@@ -3,9 +3,16 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { CardPdfRequest } from "@shared/cardPdf";
-import { COLOR_THEME_ATTRIBUTE, COLOR_THEME_SHEET } from "@shared/colorThemes";
+import { cardPageScript } from "@shared/cardPdfPageRead";
 import * as m from "@shared/i18n/messages.generated";
-import { app, BrowserWindow, session, type WebContents, type WebFrameMain } from "electron";
+import {
+  app,
+  BrowserWindow,
+  type Session,
+  session,
+  type WebContents,
+  type WebFrameMain,
+} from "electron";
 import { answerFrameRequest, type FrameHosts } from "../frames/frameProtocol";
 import { buildCardPdfHtml, type CardPdfChrome, type CardPdfFrameRead } from "./cardPdfDocument";
 import { CAPTURE_WINDOW_BACKGROUND } from "./panelCaptureDocument";
@@ -40,60 +47,6 @@ const MAX_INLINE_TOTAL = 96 * 1024 * 1024;
 /** The longest a frame may take to answer a read, and the print to finish. */
 const READ_TIMEOUT_MS = 20_000;
 const PRINT_TIMEOUT_MS = 60_000;
-
-/**
- * The card on the page the button marked, read as text: head, title, the
- * asked line, the files and the frames it holds, in order. Text only: a
- * card's own words are read with `innerText`, never copied as markup.
- */
-function chromeScript(cardId: string): string {
-  return `(() => {
-    const root = document.querySelector('[data-response-card][data-card-pdf-source="' + CSS.escape(${JSON.stringify(cardId)}) + '"]');
-    if (!root) return null;
-    const text = (selector) => {
-      const el = root.querySelector(selector);
-      return el ? (el.innerText || "").trim() : "";
-    };
-    const files = [...root.querySelectorAll("[data-card-file]")].map((row) => {
-      const line = row.querySelector("[data-card-file-line]");
-      return line ? (line.textContent || "").split(" · ").slice(0, 2).join(" · ").trim() : "";
-    }).filter(Boolean);
-    const frames = [...root.querySelectorAll("iframe")].map((frame) => ({
-      name: frame.getAttribute("name") || "",
-      facts: frame.closest("[data-card-facts]") !== null,
-      body: frame.closest("[data-card-body]") !== null,
-    }));
-    const body = root.querySelector("[data-card-body]");
-
-    const titleEl = root.querySelector("[data-card-title], [data-past-title]");
-    let title = "";
-    if (titleEl) {
-      const copy = titleEl.cloneNode(true);
-      copy.querySelectorAll("[data-card-aside]").forEach((node) => node.remove());
-      title = (copy.textContent || "").trim();
-    }
-    const sheet = document.getElementById(${JSON.stringify(COLOR_THEME_SHEET.id)});
-    return {
-      chrome: {
-        key: text("[data-card-key]"),
-        // A past card has no meta line: its strip names that it is past and how it ended.
-        meta: text("[data-card-meta]") || text("[data-past-strip]").split("\\n").map((part) => part.trim()).filter(Boolean).join(" · "),
-        place: text("[data-card-place]").replace(/^·\\s*/, ""),
-        model: text("[data-model-chip]"),
-        title,
-        revised: text("[data-card-revised]"),
-        asked: text("[data-card-asked-row]"),
-        files,
-        bodyText: body && !body.querySelector("iframe") ? (body.innerText || "").trim() : "",
-      },
-      frames,
-      theme: document.body.dataset.theme === "light" ? "light" : "dark",
-      backdrop: getComputedStyle(document.body).getPropertyValue("--bg-0").trim(),
-      colorTheme: document.body.getAttribute(${JSON.stringify(COLOR_THEME_ATTRIBUTE)}),
-      colorSheet: sheet ? { rule: sheet.textContent || "", base: sheet.getAttribute(${JSON.stringify(COLOR_THEME_SHEET.base)}) } : null,
-    };
-  })()`;
-}
 
 type PageRead = {
   chrome: CardPdfChrome;
@@ -186,23 +139,16 @@ function within<T>(work: Promise<T>, ms: number, step: Step): Promise<T> {
   });
 }
 
-/** The frame of the page whose own name is `name`: the card's iframes carry a name of their own, and srcdoc frames share one address. */
-async function frameNamed(contents: WebContents, name: string): Promise<WebFrameMain | undefined> {
+/** The frame of the page named `name`: the card's iframes carry a name of their own, and srcdoc frames share one address. Read from the host's own record, so a frame that has stopped answering cannot stall the search. */
+function frameNamed(contents: WebContents, name: string): WebFrameMain | undefined {
   if (!name) return undefined;
-  for (const frame of contents.mainFrame.framesInSubtree) {
-    if (frame === contents.mainFrame) continue;
-    const own = await within(
-      frame.executeJavaScript("window.name", true),
-      READ_TIMEOUT_MS,
-      "frame",
-    ).catch(() => undefined);
-    if (own === name) return frame;
-  }
-  return undefined;
+  return contents.mainFrame.framesInSubtree.find(
+    (frame) => frame !== contents.mainFrame && frame.name === name,
+  );
 }
 
 async function readFrame(contents: WebContents, name: string): Promise<CardPdfFrameRead | null> {
-  const frame = await frameNamed(contents, name);
+  const frame = frameNamed(contents, name);
   if (!frame) return null;
   const read = (await within(
     frame.executeJavaScript(FRAME_SCRIPT, true),
@@ -262,17 +208,28 @@ function printDocumentDir(): Promise<string> {
   return documentDir;
 }
 
-/** The print session: in memory, answering no request but the one document it loads. */
-function printSession(file: string) {
-  const printing = session.fromPartition(PRINT_PARTITION, { cache: false });
-  printing.setPermissionRequestHandler((_contents, _permission, done) => done(false));
-  printing.setPermissionCheckHandler(() => false);
-  printing.on("will-download", (event) => event.preventDefault());
-  const allowed = pathToFileURL(file).href;
-  printing.webRequest.onBeforeRequest((details, done) => {
-    done({ cancel: details.url !== allowed && !details.url.startsWith("data:") });
+/** The documents the print windows now load: the only files the print session answers. */
+const printingFiles = new Set<string>();
+
+let prepared: Session | undefined;
+
+/**
+ * The print session: in memory, answering no request but a document being
+ * printed. It is set up once, since a listener or request filter added per
+ * print would pile up or replace the one a print already running depends on.
+ */
+function printSession(): Session {
+  if (prepared) return prepared;
+  const ses = session.fromPartition(PRINT_PARTITION, { cache: false });
+  ses.setPermissionRequestHandler((_contents, _permission, done) => done(false));
+  ses.setPermissionCheckHandler(() => false);
+  ses.setDevicePermissionHandler(() => false);
+  ses.on("will-download", (event) => event.preventDefault());
+  ses.webRequest.onBeforeRequest((details, done) => {
+    done({ cancel: !printingFiles.has(details.url) && !details.url.startsWith("data:") });
   });
-  return printing;
+  prepared = ses;
+  return ses;
 }
 
 /** What a page's footer says: its number of the whole, in the card's own look. */
@@ -291,7 +248,7 @@ export async function printCardPdf(
   hosts: FrameHosts,
 ): Promise<Buffer> {
   const page = (await within(
-    sender.mainFrame.executeJavaScript(chromeScript(request.cardId), true),
+    sender.mainFrame.executeJavaScript(cardPageScript(request.cardId), true),
     READ_TIMEOUT_MS,
     "card",
   )) as PageRead | null;
@@ -318,7 +275,7 @@ export async function printCardPdf(
   });
   const [inlined] = await inlineFrameAssets([html], hosts);
   const file = join(await printDocumentDir(), `${randomUUID()}.html`);
-  const printing = printSession(file);
+  const allowed = pathToFileURL(file).href;
   const win = new BrowserWindow({
     show: false,
     width: 900,
@@ -328,7 +285,7 @@ export async function printCardPdf(
     skipTaskbar: true,
     backgroundColor: CAPTURE_WINDOW_BACKGROUND[page.theme],
     webPreferences: {
-      session: printing,
+      session: printSession(),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -340,6 +297,7 @@ export async function printCardPdf(
   });
   printWindows.add(win);
   try {
+    printingFiles.add(allowed);
     // The only navigation this window makes is the load below.
     win.webContents.on("will-navigate", (event) => event.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -359,6 +317,7 @@ export async function printCardPdf(
       "print",
     );
   } finally {
+    printingFiles.delete(allowed);
     printWindows.delete(win);
     if (!win.isDestroyed()) win.destroy();
     await rm(file, { force: true }).catch(() => undefined);

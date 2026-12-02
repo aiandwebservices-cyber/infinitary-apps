@@ -236,7 +236,7 @@ The assessment rides the card (`Card.risk`, `cards.risk_json`) and the task's de
 A self-merging task's story note keeps them the same way; it is the one card with a risk and no actions, which is how the host and the stage know it takes the fact strip (`takesTaskFacts`, `src/shared/cards.ts`).
 
 **The chart.**
-The card's chrome draws it (`RiskChart` in `src/renderer/src/design/cards/`), never the body: 128 px tall, level with the headline's top and flush with the card's content edge, as wide as its labels need (216 px for the seven names), with rings 80 px across (`riskRadarGeometry`).
+The card's chrome draws it (`RiskChart` in `src/renderer/src/design/cards/`), never the body: 128 px tall, level with the headline's top and flush with the card's content edge, as wide as its labels need (216 px for the seven names), with rings 80 px across (`riskRadarGeometry` in `src/shared/riskRadar.ts`, which the PDF's copy of the chart reads too).
 Three faint rings and the axes are in the line tokens, the shape of the levels is in the accent, and each dot is in its level's color from the checks: low `--ok`, medium `--warn`, high `--danger`.
 The headline and the revised line give way by the chart's width.
 The body carries the app's spacer at its start (`INSET_SPACER`), floated right and as big as the chart's box over the body, which the stage measures and sends the frame (the bridge's `inset`, as `--inf-inset-width` and `--inf-inset-height`), so Why and What changed flow around the chart.
@@ -1059,12 +1059,12 @@ The captain asked for "some kind of download pdf button to these infinitary card
 The button is the page with an arrow in the card's corner beside Find, and `cards.save-pdf` (⌘P) does the same (`docs/keyboard.md`, "Saving the shown card as a PDF").
 
 - **What the PDF holds.**
-  The card's head (its key, place and model), title, "You asked" line, risk chart as a legend with each rating's reason, the whole body, the fact strip over its buttons, its file list and the reply thread under it.
+  The card's head (its kind, key, place and model), title, asked row under its own heading ("You asked", "Run by an automation" or "From" a task), risk chart with a legend of each rating's reason, the whole body, the fact strip over its buttons, its file list and the reply thread under it.
   It is vector and searchable, paginated on A4 with a page number in the footer, tagged, and has an outline.
   It paints the window's theme, so a dark window prints dark paper and a light one light.
 - **The body is a copy, not the screen.**
   The window clips, scrolls and animates the body in a frame of its own, so the host reads each frame (`framesInSubtree`) and builds a flat document from it (`src/main/host/cardPdfDocument.ts`): the frame's own CSS and tokens, its markup with every script, event handler and live control removed, every `<details>` open, clipping and scroll heights undone, each `<canvas>` drawn as a picture, and each form field showing the value picked.
-  The head, title, asked line and files are read from the window's page as text, the risk assessment and the thread come with the request, and the card's pictures and fonts are put inside the document as data (`inlineFrameAssets`) because the print loads nothing.
+  The head, title, asked row and files are read from the window's page as text, the risk assessment and the thread come with the request, and the card's pictures and fonts are put inside the document as data (`inlineFrameAssets`) because the print loads nothing.
 - **Saving.**
   The window's host prints it in a hidden window (`src/main/host/cardPdf.ts`) and saves the bytes into Downloads with the same save the card's files use, remembering the file under the card (`CARD_PDF_FILE_ID`) so Open finds it.
   A failed read, print or save says "The PDF could not be saved.

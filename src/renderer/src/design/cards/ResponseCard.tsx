@@ -332,9 +332,11 @@ export function ResponseCard({
                     style={{ height: ICON_BUTTON_SIZE, marginInlineEnd: -HEAD_GAP }}
                   />
                 )}
-                <Badge tone={k.tone} dot style={{ flexShrink: 0 }}>
-                  {k.label}
-                </Badge>
+                <span data-card-kind={kind} style={{ display: "inline-flex", flexShrink: 0 }}>
+                  <Badge tone={k.tone} dot>
+                    {k.label}
+                  </Badge>
+                </span>
                 {reviewFinding && (
                   <Badge tone="warn" style={{ flexShrink: 0 }}>
                     {m.cardReviewFinding()}

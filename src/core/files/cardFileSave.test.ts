@@ -18,7 +18,12 @@ import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { keepCardFiles } from "../pi/cardFiles";
 import { CardFileReads } from "./cardFileReads";
-import { saveAllIntoDownloads, saveIntoDownloads } from "./downloadsSave";
+import {
+  downloadsFolderName,
+  saveAllIntoDownloads,
+  saveBytesIntoDownloads,
+  saveIntoDownloads,
+} from "./downloadsSave";
 import { protectedPlaces } from "./fileReach";
 
 /**
@@ -353,5 +358,20 @@ describe("files for the captain on a card", () => {
       "boiler gauge.txt",
       "letter to the landlord.txt",
     ]);
+  });
+
+  // A decision card's title often ends in "?", which Windows refuses in a name, so its PDF would not save there.
+  it("names a saved file or folder without the characters Windows refuses", async () => {
+    const downloads = scratchDir("card-files-names-");
+    expect(downloadsFolderName('Which CRM? "Best" <fit> | a/b\\c: d*')).toBe(
+      "Which CRM- -Best- -fit- - a-b-c- d-",
+    );
+    const saved = await saveBytesIntoDownloads({
+      folder: downloads,
+      name: `${downloadsFolderName("Ship the fix now?")}.pdf`,
+      data: Buffer.from("%PDF-1.7\n"),
+    });
+    expect(saved.savedAs).toBe("Ship the fix now-.pdf");
+    expect(readdirSync(downloads)).toEqual(["Ship the fix now-.pdf"]);
   });
 });

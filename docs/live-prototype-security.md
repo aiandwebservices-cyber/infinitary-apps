@@ -388,7 +388,7 @@ What it prints is a copy of the card's text, styles and markup read out of its f
   It holds a CSP of `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:`, so even markup that slipped past the clone loads nothing.
   `@page` takes a color only when it matches the shape of one the window's own tokens hold.
 - **The window.**
-  It is hidden, never focusable, has `javascript: false`, `sandbox`, `contextIsolation`, no node integration and no web view, denies every navigation, popup, permission and download, and runs on a session of its own kept in memory (`inf-card-pdf`, `cache: false`) whose `onBeforeRequest` cancels every request but its one document file and `data:` addresses.
+  It is hidden, never focusable, has `javascript: false`, `sandbox`, `contextIsolation`, no node integration and no web view, denies every navigation, popup, permission and download, and runs on a session of its own kept in memory (`inf-card-pdf`, `cache: false`), set up once, whose `onBeforeRequest` cancels every request but the document files being printed now and `data:` addresses.
   It is never one of the app's windows (`isCardPdfWindow`, `appWindows`), so no shortcut, menu or capture reaches it.
 - **Pictures and fonts.**
   Only `app-frame://fonts/`, `images/` and `typefaces/` addresses are read, through the same `answerFrameRequest` the frame protocol answers with, so a card gets exactly the files it could already draw; each is at most 24 MB and all of them 96 MB.

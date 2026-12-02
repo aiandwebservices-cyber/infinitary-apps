@@ -9,20 +9,23 @@ import {
 } from "./cardPdfDocument";
 
 const CHROME: CardPdfChrome = {
-  key: "INA-13",
+  kind: "Decision",
+  key: "TASK-7",
   meta: "first mate",
   place: "",
   model: "claude",
-  title: "AeroCRM compared with the top automotive CRMs",
+  title: "Which editor library should the notes app use?",
   revised: "",
-  asked: "Compare AeroCRM with the rest.",
+  askedLabel: "You asked · 9:10 AM",
+  asked: "Compare the editor libraries for the notes app.",
   files: ["letter.txt · 2 KB"],
   bodyText: "",
 };
 
 const FRAME: CardPdfFrameRead = {
   css: "p { color: red } /* </style><script>alert(1)</script> */",
-  bodyHtml: "<p>Body sentinel</p><details open><summary>More</summary>Folded</details>",
+  bodyHtml:
+    "<p>The first option keeps edits offline.</p><details open><summary>More</summary>Folded</details>",
   htmlClass: "root-class",
   htmlStyle: "--bg-0: #101010",
   bodyClass: "body-class",
@@ -41,6 +44,15 @@ const RISK = {
   },
 } as RiskAssessment;
 
+const FACTS: CardPdfFrameRead = {
+  css: ".inf-facts { color: teal }",
+  bodyHtml: "<span>4 libraries weighed over 2 weeks</span>",
+  htmlClass: "",
+  htmlStyle: "",
+  bodyClass: "facts-class",
+  bodyStyle: "",
+};
+
 const WORDS = { asked: "You asked", thread: "Thread", files: "Files (1)" };
 
 const build = (over: Partial<CardPdfInput> = {}) =>
@@ -57,11 +69,12 @@ describe("buildCardPdfHtml", () => {
   it("lays out the head, the asked line, the body and the file list in reading order", () => {
     const html = build();
     const order = [
-      "INA-13",
-      "AeroCRM compared with the top automotive CRMs</h1>",
-      "You asked",
-      "Compare AeroCRM with the rest.",
-      "Body sentinel",
+      "Decision",
+      "TASK-7",
+      "Which editor library should the notes app use?</h1>",
+      "You asked · 9:10 AM",
+      "Compare the editor libraries for the notes app.",
+      "The first option keeps edits offline.",
       "Files (1)",
       "letter.txt",
     ].map((words) => html.indexOf(words));
@@ -88,6 +101,9 @@ describe("buildCardPdfHtml", () => {
       chrome: { ...CHROME, title: '"><img src=x onerror=1>', asked: "<b>bold</b>" },
     });
     expect(html).not.toContain("</style><script>");
+    // The browser closes a style element at any casing of its end tag.
+    const loud = build({ body: { ...FRAME, css: "a{} </STYLE ><script>x()</script>" } });
+    expect(loud).not.toMatch(/<\/style\s*><script>/i);
     expect(html).not.toContain("<img src=x");
     expect(html).toContain("&lt;b&gt;bold&lt;/b&gt;");
   });
@@ -99,13 +115,44 @@ describe("buildCardPdfHtml", () => {
     expect(html.match(/data-risk="/g)).toHaveLength(7);
   });
 
+  it("draws the risk radar beside the legend, one dot per rating in its level's color", () => {
+    const html = build({ risk: RISK });
+    const radar = html.match(/<svg class="cpdf-radar"[\s\S]*?<\/svg>/)?.[0] ?? "";
+    expect(radar.match(/<circle /g)).toHaveLength(7);
+    expect(radar.match(/fill:var\(--(ok|warn|danger|accent)\)/g)).toHaveLength(7);
+    expect(html.indexOf('class="cpdf-risk"')).toBeLessThan(html.indexOf('class="cpdf-radar"'));
+    expect(build()).not.toContain('<svg class="cpdf-radar"');
+  });
+
+  it("heads the asked row with the page's own label, never a second fixed one", () => {
+    const automation = build({
+      chrome: { ...CHROME, askedLabel: "Run by an automation · 3:00 AM", asked: "Nightly check" },
+    });
+    expect(automation).toContain("Run by an automation · 3:00 AM");
+    expect(automation).not.toContain("You asked");
+    // A row the page gave no label for keeps the fixed heading.
+    expect(build({ chrome: { ...CHROME, askedLabel: "" } })).toContain(">You asked<");
+    // A label alone, such as a task's key, still prints.
+    const from = build({ chrome: { ...CHROME, askedLabel: "From TASK-3", asked: "" } });
+    expect(from).toContain("From TASK-3");
+  });
+
+  it("prints the facts strip from its own frame after the body", () => {
+    const html = build({ facts: FACTS });
+    expect(html).toContain('<section class="cpdf-block cpdf-frame facts-class" data-pdf-facts>');
+    expect(html).toContain("4 libraries weighed over 2 weeks");
+    expect(html).toContain(".inf-facts { color: teal }");
+    expect(html.indexOf("data-pdf-body")).toBeLessThan(html.indexOf("data-pdf-facts"));
+    expect(build()).not.toContain("data-pdf-facts");
+  });
+
   it("appends the reply thread under its own heading, and omits what is empty", () => {
     const withThread = build({
       thread: [{ who: "you", time: "1:36 PM", text: "Which is cheapest?" }],
     });
     expect(withThread).toContain("data-pdf-thread");
     expect(withThread).toContain("you · 1:36 PM");
-    const bare = build({ chrome: { ...CHROME, asked: "", files: [] }, thread: [] });
+    const bare = build({ chrome: { ...CHROME, asked: "", askedLabel: "", files: [] }, thread: [] });
     for (const part of ["data-pdf-thread", "data-pdf-asked", "data-pdf-files", "data-pdf-risk"])
       expect(bare, part).not.toContain(part);
   });

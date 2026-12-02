@@ -5,8 +5,13 @@ import {
   riskStep,
   riskTone,
 } from "@shared/risk";
+import {
+  RISK_CHART_GAP,
+  type RiskRadarGeometry,
+  radarPoint,
+  riskRadarGeometry,
+} from "@shared/riskRadar";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RISK_CHART_GAP, type RiskRadarGeometry, radarPoint, riskRadarGeometry } from "./riskRadar";
 
 /**
  * A merge card's risk chart (FI3-1127's plan, round 8; design skill

@@ -5,18 +5,24 @@ import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import * as m from "../../src/shared/i18n/messages.generated";
 import { SMALLEST_WINDOW } from "../../src/shared/smallestWindow";
+import { bodyIn } from "./frames";
 import { launchApp } from "./launch";
 import { resizeWindow } from "./layout";
 import { readPdf, squash } from "./pdfText";
 import {
+  HOSTILE_CARD_FILE,
   HOSTILE_CARD_TITLE,
   HOSTILE_SENTINEL,
+  PAST_CARD_FOLDED_WORDS,
   PAST_CARD_ID,
   PAST_CARD_TITLE,
   PAST_CARD_WORDS,
   PDF_CARD_CANVAS_WORDS,
   PDF_CARD_FACTS_WORDS,
+  PDF_CARD_FILE,
   PDF_CARD_FOLDED_WORDS,
+  PDF_CARD_ID,
+  PDF_CARD_REPLY_WORDS,
   PDF_CARD_SVG_WORDS,
   PDF_CARD_TABLE_LAST_COLUMN,
   PDF_CARD_THREAD_WORDS,
@@ -66,13 +72,17 @@ test("saves the live card as a PDF with all of its content, from the corner butt
     const downloads = await downloadsOf(app);
     expect(pdfsIn(downloads)).toEqual([]);
     await expect(pdfButton(page)).toHaveAccessibleName(new RegExp(m.uiCardPdf()));
+    // The facts strip is a frame of its own above the foot, as a card that takes its task's facts draws it.
+    await expect(
+      bodyIn(shownEntry(page).locator("[data-card-facts]")).locator("[data-facts]"),
+    ).toContainText(PDF_CARD_FACTS_WORDS);
     await pdfButton(page).click();
     expect(await untilSaveEnds(page)).toBe("saved");
 
     // Saved straight into Downloads, named for the card, with an Open beside it.
     const saved = pdfsIn(downloads);
-    expect(saved).toEqual([`${PDF_CARD_TITLE}.pdf`]);
-    await expect(pdfStatus(page)).toContainText(`${PDF_CARD_TITLE}.pdf`);
+    expect(saved).toEqual([PDF_CARD_FILE]);
+    await expect(pdfStatus(page)).toContainText(PDF_CARD_FILE);
     await expect(pdfStatus(page).getByRole("button", { name: m.cardFileOpen() })).toBeVisible();
 
     const pdf = readPdf(readFileSync(join(downloads, saved[0] ?? "")));
@@ -82,6 +92,10 @@ test("saves the live card as a PDF with all of its content, from the corner butt
     // The head, then the risk legend with each rating's reason.
     expect(text).toContain(squash(PDF_CARD_TITLE));
     expect(text).toContain(squash("first mate"));
+    // The kind chip the card's head shows, as it shows it.
+    const chip = await shownEntry(page).locator("[data-card-kind]").innerText();
+    expect(chip.trim()).not.toBe("");
+    expect(text).toContain(squash(chip));
     for (const words of [
       "Blast radius",
       "Only the card corner and one host module change.",
@@ -96,7 +110,7 @@ test("saves the live card as a PDF with all of its content, from the corner butt
       PDF_CARD_SVG_WORDS,
       PDF_CARD_FACTS_WORDS,
       PDF_CARD_THREAD_WORDS,
-      "Tekion, at the list price.",
+      PDF_CARD_REPLY_WORDS,
     ])
       expect(text, words).toContain(squash(words));
     // The canvas has no text to search, so it travels as a picture.
@@ -132,7 +146,7 @@ test("saves a past card from the keyboard, and the PDF follows a light window", 
     const text = squash(pdf.pages.join("\n"));
     expect(text).toContain(squash(PAST_CARD_TITLE));
     expect(text).toContain(squash(PAST_CARD_WORDS));
-    expect(text).toContain(squash("Past folded sentinel."));
+    expect(text).toContain(squash(PAST_CARD_FOLDED_WORDS));
     // A light window prints on light paper.
     expect(
       pdf.firstFill?.every((channel) => channel > 200),
@@ -167,7 +181,7 @@ test("prints a card that reaches for the network without any request leaving", a
 
     const downloads = await downloadsOf(app);
     const saved = pdfsIn(downloads);
-    expect(saved).toEqual([`${HOSTILE_CARD_TITLE}.pdf`]);
+    expect(saved).toEqual([HOSTILE_CARD_FILE]);
     const pdf = readPdf(readFileSync(join(downloads, saved[0] ?? "")));
     const text = squash(pdf.pages.join("\n"));
     // The words print; the script's title change does not reach the file.
@@ -193,12 +207,12 @@ test("says so when the PDF cannot be saved, and saves again once it can", async 
     expect(await untilSaveEnds(page)).toBe("failed");
     await expect(pdfStatus(page)).toContainText(m.uiCardPdfFailed());
     await expect(pdfStatus(page).getByRole("button")).toHaveCount(0);
-    expect(existsSync(join(downloads, `${PDF_CARD_TITLE}.pdf`))).toBe(false);
+    expect(existsSync(join(downloads, PDF_CARD_FILE))).toBe(false);
 
     chmodSync(downloads, 0o700);
     await pdfButton(page).click();
     expect(await untilSaveEnds(page)).toBe("saved");
-    expect(pdfsIn(downloads)).toEqual([`${PDF_CARD_TITLE}.pdf`]);
+    expect(pdfsIn(downloads)).toEqual([PDF_CARD_FILE]);
   } finally {
     if (downloads) chmodSync(downloads, 0o700);
     await close();
@@ -227,7 +241,47 @@ test("Open hands the saved PDF to the system's viewer", async () => {
     const downloads = await downloadsOf(app);
     await expect
       .poll(() => app.evaluate((): string[] => Reflect.get(globalThis, "cardPdfOpens")))
-      .toEqual([join(downloads, `${PDF_CARD_TITLE}.pdf`)]);
+      .toEqual([join(downloads, PDF_CARD_FILE)]);
+  } finally {
+    await close();
+  }
+});
+
+test("prints two saves of one card at once without either losing its page or leaving a listener behind", async () => {
+  const userDataDir = seedCardPdfCards();
+  const { app, page, close } = await launchApp({ userDataDir, withMockProvider: true });
+  try {
+    await resizeWindow(app, page, { width: 1280, height: 900 });
+    await showCard(page, PDF_CARD_TITLE);
+    await stageAtRest(page);
+    // The window marks the card for the host while it saves; two saves mark it together.
+    const saved = await page.evaluate(async (cardId) => {
+      const card = document.querySelector(
+        "[data-card-layer] [data-stage-entry=shown] [data-response-card]",
+      );
+      card?.setAttribute("data-card-pdf-source", cardId);
+      try {
+        const both = await Promise.all([
+          window.infinitary.cards.savePdf({ cardId, name: "First of two" }),
+          window.infinitary.cards.savePdf({ cardId, name: "Second of two" }),
+        ]);
+        return both.map((file) => file.savedAs);
+      } finally {
+        card?.removeAttribute("data-card-pdf-source");
+      }
+    }, PDF_CARD_ID);
+    expect(saved.sort()).toEqual(["First of two.pdf", "Second of two.pdf"]);
+    const downloads = await downloadsOf(app);
+    for (const name of saved) {
+      const pdf = readPdf(readFileSync(join(downloads, name)));
+      expect(squash(pdf.pages.join("\n")), name).toContain(squash(PDF_CARD_FOLDED_WORDS));
+    }
+    // One download refusal on the print session, however many prints it has served.
+    expect(
+      await app.evaluate(({ session }) =>
+        session.fromPartition("inf-card-pdf", { cache: false }).listenerCount("will-download"),
+      ),
+    ).toBe(1);
   } finally {
     await close();
   }

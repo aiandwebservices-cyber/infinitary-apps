@@ -9,7 +9,7 @@
       "picture": {
         "dark": "card-download-pdf-dark.webp",
         "light": "card-download-pdf-light.webp",
-        "alt": "A decision card with the page-and-arrow button lit in its top corner beside the magnifying glass, and below it the line saying the PDF was saved in Downloads with an Open button"
+        "alt": "A card with the page-and-arrow button lit in its top corner beside the magnifying glass, and below it the line saying the PDF was saved in Downloads with an Open button"
       },
       "docsSite": ["cards-and-decisions"],
       "provenance": { "origin": "change" }

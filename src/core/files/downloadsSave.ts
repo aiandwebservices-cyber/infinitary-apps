@@ -23,6 +23,9 @@ import {
 /** How many numbered names are tried before the save is refused. */
 const NUMBERED_NAMES = 999;
 
+/** The characters Windows refuses in a file or folder name, which a title or a crewmate's file name may hold. */
+const WINDOWS_REFUSED_NAME_CHARS = /[:*?"<>|]/g;
+
 /** A name a file can take in a folder: its own last part, without control characters or a leading dot. */
 export function downloadsName(name: string): string {
   const plain = basename(name.replace(/\\/g, "/"))
@@ -92,7 +95,7 @@ export async function saveIntoDownloads(options: {
   mark?: (path: string) => Promise<void>;
 }): Promise<CardFileSaved> {
   const first = await options.read(0);
-  const name = downloadsName(first.name.replace(/:/g, "-"));
+  const name = downloadsName(first.name.replace(WINDOWS_REFUSED_NAME_CHARS, "-"));
   const { bytes, sha256 } = first;
   await mkdir(options.folder, { recursive: true });
   const folder = await realpath(options.folder);
@@ -173,7 +176,7 @@ export function saveBytesIntoDownloads(options: {
 /** A folder name from a task's title: one name, without slashes, control characters or a leading dot. */
 export function downloadsFolderName(title: string): string {
   return (
-    downloadsName(title.replace(/[\\/:]/g, "-"))
+    downloadsName(title.replace(/[\\/]/g, "-").replace(WINDOWS_REFUSED_NAME_CHARS, "-"))
       .slice(0, 120)
       .trim() || "files"
   );

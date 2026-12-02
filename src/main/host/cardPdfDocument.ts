@@ -1,6 +1,7 @@
 import type { CardPdfThreadLine } from "@shared/cardPdf";
 import type { RiskAssessment } from "@shared/cards";
-import { RISK_DIMENSIONS, RISK_LABELS, riskTone } from "@shared/risk";
+import { RISK_DIMENSIONS, RISK_LABELS, riskStep, riskTone } from "@shared/risk";
+import { radarPoint, riskRadarGeometry } from "@shared/riskRadar";
 import { type CaptureColorSheet, captureColorRule } from "./panelCaptureDocument";
 
 /**
@@ -28,12 +29,16 @@ export type CardPdfFrameRead = {
 
 /** What the page's own markup says of the card's head and rows, as text. */
 export type CardPdfChrome = {
+  /** The kind chip's word (Decision, Note) or, on a past card, its Past mark. */
+  kind: string;
   key: string;
   meta: string;
   place: string;
   model: string;
   title: string;
   revised: string;
+  /** The asked row's own heading, such as "You asked · 9:10 AM" or "Run by an automation · 3:00 AM". */
+  askedLabel: string;
   asked: string;
   files: string[];
   /** The body when it is not a frame: the words it shows. */
@@ -41,6 +46,7 @@ export type CardPdfChrome = {
 };
 
 export type CardPdfWords = {
+  /** The heading over the asked row when the page gave none. */
   asked: string;
   thread: string;
   /** The heading over the card's file list, with its count. */
@@ -73,7 +79,7 @@ export function escapeHtml(text: string): string {
 
 /** Copied CSS is data: a `</style` inside it must not close the element. */
 function styleText(css: string): string {
-  return css.replaceAll("</style", "<\\/style");
+  return css.replace(/<\/style/gi, "<\\/style");
 }
 
 /** A frame's own root attributes, which its scripts may have set after the page loaded. */
@@ -100,6 +106,9 @@ body { font-family: var(--font-sans, system-ui, sans-serif); font-size: 13px; li
 .cpdf-block { margin-top: 14px; }
 .cpdf-label { font-family: var(--font-mono, monospace); font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-3); margin: 0 0 4px; break-after: avoid; }
 .cpdf-asked { white-space: pre-wrap; color: var(--fg-1); overflow-wrap: anywhere; }
+.cpdf-riskbox { display: flex; gap: 16px; align-items: flex-start; break-inside: avoid; }
+.cpdf-riskbox .cpdf-risk { flex: 1; min-width: 0; }
+.cpdf-radar { flex: none; }
 .cpdf-risk { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .cpdf-risk li { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: baseline; break-inside: avoid; }
 .cpdf-risk i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -128,7 +137,9 @@ function pageBackground(backdrop: string | undefined): string {
 }
 
 function head(chrome: CardPdfChrome): string {
-  const parts = [chrome.key, chrome.meta, chrome.place, chrome.model].filter((part) => part !== "");
+  const parts = [chrome.kind, chrome.key, chrome.meta, chrome.place, chrome.model].filter(
+    (part) => part !== "",
+  );
   return parts.length
     ? `<div class="cpdf-head">${parts.map((part) => `<span>${escapeHtml(part)}</span>`).join("")}</div>`
     : "";
@@ -143,6 +154,38 @@ function riskList(risk: RiskAssessment): string {
   return `<ul class="cpdf-risk">${rows.join("")}</ul>`;
 }
 
+/** The card's risk radar as the window draws it (`RiskChart`), without the labels the legend beside it carries. */
+function riskRadar(risk: RiskAssessment): string {
+  const { cx, cy, radius, axes, width, height } = riskRadarGeometry();
+  const ring = (step: number) =>
+    axes.map((axis) => radarPoint({ cx, cy }, (radius * step) / 3, axis.angle).join(",")).join(" ");
+  const points = axes.map((axis) => ({
+    dimension: axis.dimension,
+    at: radarPoint(
+      { cx, cy },
+      (radius * riskStep(risk.declared[axis.dimension].level)) / 3,
+      axis.angle,
+    ),
+  }));
+  const rings = [1, 2, 3]
+    .map((step) => `<polygon points="${ring(step)}" fill="none" style="stroke:var(--line-1)"/>`)
+    .join("");
+  const spokes = axes
+    .map((axis) => {
+      const [x, y] = radarPoint({ cx, cy }, radius, axis.angle);
+      return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" style="stroke:var(--line-1)"/>`;
+    })
+    .join("");
+  const shape = `<polygon points="${points.map((point) => point.at.join(",")).join(" ")}" stroke-width="1.25" stroke-linejoin="round" style="fill:var(--accent-dim);stroke:var(--accent)"/>`;
+  const dots = points
+    .map(
+      (point) =>
+        `<circle cx="${point.at[0]}" cy="${point.at[1]}" r="4" stroke-width="1.5" style="fill:var(--${riskTone(risk.declared[point.dimension].level)});stroke:var(--bg-2)"/>`,
+    )
+    .join("");
+  return `<svg class="cpdf-radar" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">${rings}${spokes}${shape}${dots}</svg>`;
+}
+
 export function buildCardPdfHtml(input: CardPdfInput): string {
   const { chrome, body, facts, words } = input;
   const theme = input.theme === "light" ? "light" : "dark";
@@ -153,12 +196,18 @@ export function buildCardPdfHtml(input: CardPdfInput): string {
   const parts: string[] = [head(chrome)];
   if (chrome.title) parts.push(`<h1 class="cpdf-title">${escapeHtml(chrome.title)}</h1>`);
   if (chrome.revised) parts.push(`<div class="cpdf-revised">${escapeHtml(chrome.revised)}</div>`);
-  if (chrome.asked)
+  if (chrome.asked || chrome.askedLabel)
     parts.push(
-      section(words.asked, `<div class="cpdf-asked">${escapeHtml(chrome.asked)}</div>`, "asked"),
+      section(
+        chrome.askedLabel || words.asked,
+        chrome.asked ? `<div class="cpdf-asked">${escapeHtml(chrome.asked)}</div>` : "",
+        "asked",
+      ),
     );
   if (input.risk)
-    parts.push(`<section class="cpdf-block" data-pdf-risk>${riskList(input.risk)}</section>`);
+    parts.push(
+      `<section class="cpdf-block cpdf-riskbox" data-pdf-risk>${riskList(input.risk)}${riskRadar(input.risk)}</section>`,
+    );
   if (body) {
     parts.push(frameSection("body", body));
   } else if (chrome.bodyText) {

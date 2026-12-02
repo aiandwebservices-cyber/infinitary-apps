@@ -17,21 +17,26 @@ import { scratchDir } from "../../helpers/scratchDirs";
  */
 
 export const PDF_CARD_ID = "card-pdf-compare";
-export const PDF_CARD_TITLE = "AeroCRM compared with the top automotive CRMs";
-export const PDF_CARD_FOLDED_WORDS = "Folded sentinel: the appendix names every rival.";
-export const PDF_CARD_TABLE_LAST_COLUMN = "Tekion-last-column-sentinel";
-export const PDF_CARD_CANVAS_WORDS = "Canvas sentinel: drawn by the page script";
-export const PDF_CARD_THREAD_WORDS = "Thread sentinel: which rival is cheapest?";
-export const PDF_CARD_SVG_WORDS = "SVG sentinel: seven store loops";
-export const PDF_CARD_FACTS_WORDS = "Facts sentinel: 12 moves in 3 waves";
+export const PDF_CARD_TITLE = "Pick an editor library for the notes app";
+export const PDF_CARD_FILE = `${PDF_CARD_TITLE}.pdf`;
+export const PDF_CARD_FOLDED_WORDS = "The appendix lists every library the team weighed.";
+export const PDF_CARD_TABLE_LAST_COLUMN = "Offline plugin, community-maintained";
+export const PDF_CARD_CANVAS_WORDS = "Weekly releases, drawn by the page script";
+export const PDF_CARD_THREAD_WORDS = "Which option keeps comments working offline?";
+export const PDF_CARD_REPLY_WORDS = "The third option, through its offline plugin.";
+export const PDF_CARD_SVG_WORDS = "Seven editing loops";
+export const PDF_CARD_FACTS_WORDS = "4 libraries weighed over 2 weeks";
 
 export const HOSTILE_CARD_ID = "card-pdf-hostile";
-export const HOSTILE_CARD_TITLE = "A card that reaches for the network";
-export const HOSTILE_SENTINEL = "Hostile sentinel: the visible words of a card that misbehaves.";
+export const HOSTILE_CARD_TITLE = "Does a card that reaches for the network still print?";
+/** The saved file's name: the title's "?" is one Windows refuses in a name, so Downloads writes "-" there. */
+export const HOSTILE_CARD_FILE = "Does a card that reaches for the network still print-.pdf";
+export const HOSTILE_SENTINEL = "The visible words of a card that misbehaves.";
 
 export const PAST_CARD_ID = "card-pdf-past";
 export const PAST_CARD_TITLE = "Closed earlier: the keyboard map";
-export const PAST_CARD_WORDS = "Past sentinel: the map has one new row.";
+export const PAST_CARD_WORDS = "The map has one new row for saving a card.";
+export const PAST_CARD_FOLDED_WORDS = "The notes explain where the new row sits.";
 
 const RISK: RiskAssessment = {
   declared: {
@@ -45,23 +50,44 @@ const RISK: RiskAssessment = {
   },
 } as RiskAssessment;
 
+const CAPABILITIES = [
+  "Rich text with headings and lists",
+  "Inline comments and mentions",
+  "Offline edits that merge on reconnect",
+  "Tables with merged cells",
+  "Markdown shortcuts",
+  "Drag to reorder blocks",
+  "Version history",
+  "Export to Markdown",
+];
+const LEVELS = ["Built in", "Official plugin", "Community plugin", "Not supported"];
+
 const ROWS = Array.from(
   { length: 40 },
   (_, i) =>
-    `<tr><td>Row ${i + 1}</td><td>Pipeline and ADF intake for store ${i + 1}</td><td>Speed to lead under sixty seconds</td><td>${i === 39 ? PDF_CARD_TABLE_LAST_COLUMN : `Column ${i + 1}`}</td></tr>`,
+    `<tr><td>${i + 1}</td><td>${CAPABILITIES[i % CAPABILITIES.length]}</td><td>${LEVELS[i % LEVELS.length]}</td><td>${i === 39 ? PDF_CARD_TABLE_LAST_COLUMN : `Library ${(i % 4) + 1}`}</td></tr>`,
 ).join("");
 
+const OPTION_NOTES = [
+  "Ships weekly releases and keeps its changelog short.",
+  "Needs a paid license for comments, which the budget does not cover.",
+  "Stores edits as operations, so offline changes merge without a server.",
+  "Has the largest plugin list, though most plugins lack tests.",
+  "Loads in under 80 ms on the oldest laptop we test on.",
+  "Pastes from other editors without losing lists or links.",
+  "Keeps its schema in one file, which makes migrations small.",
+  "Ships types, but its docs lag two releases behind.",
+  "Has one maintainer, which raises the risk of a stalled project.",
+  "Passes every screen reader check we ran against it.",
+];
+
 const COMPARE_BODY =
-  `<p>AeroCRM keeps inventory, recon, floor plan, credit and accounting in one database.</p>` +
-  Array.from(
-    { length: 10 },
-    (_, i) =>
-      `<p>Paragraph ${i + 1}: standalone CRMs stop at the pipeline and bill a monthly bridge fee for delayed syncs, while one shared database triggers revenue workflows no standalone tool can see.</p>`,
-  ).join("") +
-  `<figure><svg viewBox="0 0 400 80" width="100%" role="img" aria-label="loops"><rect x="2" y="2" width="396" height="76" rx="8" fill="none" stroke="currentColor"/><text x="20" y="46">${PDF_CARD_SVG_WORDS}</text></svg><figcaption>One database, seven loops.</figcaption></figure>` +
+  `<p>The notes app needs rich text, comments and offline edits in one library.</p>` +
+  OPTION_NOTES.map((note, i) => `<p>Option ${i + 1}: ${note}</p>`).join("") +
+  `<figure><svg viewBox="0 0 400 80" width="100%" role="img" aria-label="loops"><rect x="2" y="2" width="396" height="76" rx="8" fill="none" stroke="currentColor"/><text x="20" y="46">${PDF_CARD_SVG_WORDS}</text></svg><figcaption>One schema, seven loops.</figcaption></figure>` +
   `<canvas id="drawn" width="360" height="60" style="display:block;border:1px solid currentColor"></canvas>` +
   `<script>const c=document.getElementById("drawn").getContext("2d");c.fillStyle="#2a8";c.fillRect(0,0,360,60);c.fillStyle="#fff";c.font="18px sans-serif";c.fillText(${JSON.stringify(PDF_CARD_CANVAS_WORDS)},12,36);</script>` +
-  `<table><thead><tr><th>Row</th><th>Capability</th><th>Service level</th><th>Rival</th></tr></thead><tbody>${ROWS}</tbody></table>` +
+  `<table><thead><tr><th>Row</th><th>Capability</th><th>Support</th><th>Library</th></tr></thead><tbody>${ROWS}</tbody></table>` +
   `<details><summary>Appendix</summary><p>${PDF_CARD_FOLDED_WORDS}</p></details>` +
   `<div class="inf-facts" data-facts><span>${PDF_CARD_FACTS_WORDS}</span></div>`;
 
@@ -97,14 +123,15 @@ export function seedCardPdfCards(beaconOrigin = "https://beacon.invalid"): strin
       body: COMPARE_BODY,
       status: "ready",
       createdAt: Date.now(),
-      actions: ACTIONS,
+      // A card with a risk chart and no buttons takes the host's fact strip, which the stage draws in a frame of its own above its foot.
+      actions: [],
       risk: RISK,
     });
     store.appendMessage({ cardId: PDF_CARD_ID, who: "captain", text: PDF_CARD_THREAD_WORDS });
     store.appendMessage({
       cardId: PDF_CARD_ID,
       who: "firstmate",
-      text: "Tekion, at the list price.",
+      text: PDF_CARD_REPLY_WORDS,
     });
     store.upsert({
       id: HOSTILE_CARD_ID,
@@ -123,7 +150,7 @@ export function seedCardPdfCards(beaconOrigin = "https://beacon.invalid"): strin
       priority: 20,
       meta: "first mate",
       title: PAST_CARD_TITLE,
-      body: `<p>${PAST_CARD_WORDS}</p><details><summary>Notes</summary><p>Past folded sentinel.</p></details>`,
+      body: `<p>${PAST_CARD_WORDS}</p><details><summary>Notes</summary><p>${PAST_CARD_FOLDED_WORDS}</p></details>`,
       status: "ready",
       createdAt: Date.now() - 86_400_000,
       actions: ACTIONS,
