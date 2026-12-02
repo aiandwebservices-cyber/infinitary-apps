@@ -290,6 +290,11 @@ Every match is lit in `--accent-dim` and the current one in `--accent` with `--b
 Enter goes to the next match and Shift+Enter to the previous one; the current match comes into sight and a closed folded section holding it opens.
 One Escape, or Close, closes the field back into the magnifying glass, clears the highlights and gives focus back (`docs/keyboard.md`, "Finding in the shown card").
 
+**Download as PDF.**
+The stage's shown card carries a page with an arrow (Lucide `file-down`) just before Find, an `IconButton` labelled `Download as PDF` with its installed key hint (default ⌘P); a panel's card, a task's record or Browser tab and the conversation carry none, and nor does the phone.
+Pressed, or on ⌘P, it saves the card as a PDF into Downloads and a status row appears above the card's buttons, a `--line-1` hairline over `--text-xs` words in `--fg-3`: `Saving`, then `saved in Downloads as <name>` with a secondary Open button, or `The PDF could not be saved. Try again.`; the button is off while it saves.
+The PDF follows the window's theme and holds the whole card, not the part the window shows (`docs/card-authoring.md`, "The card as a PDF").
+
 **Maximize.**
 Every card on the stage - a decision, a note, an attention card, a task's record, a past card, a panel's card such as the task board, and a task's browser where the build offers it - carries one size control immediately before its minimize minus, after the magnifying glass where there is one: an `IconButton` with outward diagonal arrows (Lucide `maximize-2`), labelled `Maximize card`.
 While the card is maximized the same control reads `Restore card`, with inward arrows (Lucide `minimize-2`); the minus keeps its presentation-only meaning.

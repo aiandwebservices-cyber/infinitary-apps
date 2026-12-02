@@ -828,6 +828,8 @@
 "commandCardsPreviousTab" = "이전 탭";
 "commandCardsPreviousTabWords" = "작업, 탭";
 "commandCardsQuestionWords" = "결정, 선택, 옵션, 답, 이동";
+"commandCardsSavePdf" = "이 카드를 PDF로 저장";
+"commandCardsSavePdfWords" = "저장, 내보내기, 인쇄, 문서, 파일, 다운로드";
 "commandCardsShowActivity" = "활동 보기";
 "commandCardsShowActivityWords" = "작업, 기록, 탭, 타임라인, 내역";
 "commandCardsShowBrowser" = "브라우저 보기";
@@ -3069,6 +3071,7 @@
 "refuseTheseAreTheLastProjects" = "마지막 프로젝트들이에요";
 "refuseThisCardAsksNoQuestions" = "이 카드에는 질문이 없어요";
 "refuseThisCardCannotBeFound" = "단어는 카드, 지난 카드, 작업 기록에서 찾을 수 있어요";
+"refuseThisCardCannotBeSavedAsPdf" = "PDF는 카드나 지난 카드로 만들 수 있어요";
 "refuseThisCardHasNoButtons" = "이 카드에는 버튼이 없어요";
 "refuseThisCardHasNoChangeLinks" = "이 카드에는 변경 링크가 없어요";
 "refuseThisCardHasNoDoneOrGot" = "이 카드에는 완료나 확인이 없어요";
@@ -5074,6 +5077,8 @@
 "uiCardKindTask" = "작업";
 "uiCardMaximize" = "카드 최대화";
 "uiCardNextQuestion" = "다음 질문";
+"uiCardPdf" = "PDF로 저장";
+"uiCardPdfFailed" = "PDF를 저장할 수 없습니다. 다시 시도하세요.";
 "uiCardPreviousQuestion" = "이전 질문";
 "uiCardPutEveryCardAside" = "모든 카드 치워 두기";
 "uiCardRestore" = "카드 복원";

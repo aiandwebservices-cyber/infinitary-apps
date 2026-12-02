@@ -626,6 +626,20 @@ export const KEYBOARD_COMMANDS = {
     risk: "navigate",
     keys: [{ key: "g", meta: true, shift: true }],
   },
+  // The PDF of the shown card goes to Downloads, as ⌘P prints in a page.
+  "cards.save-pdf": {
+    get label() {
+      return m.commandCardsSavePdf();
+    },
+    get searchWords() {
+      return searchWords(m.commandCardsSavePdfWords());
+    },
+    scope: "window",
+    runs: "shell",
+    repeat: false,
+    risk: "view",
+    keys: [{ key: "p", meta: true }],
+  },
   "cards.next-revision": {
     get label() {
       return m.commandCardsNextRevision();

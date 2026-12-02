@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "Previous tab",
   "commandCardsPreviousTabWords": "task, tab",
   "commandCardsQuestionWords": "decision, pick, option, answer, jump",
+  "commandCardsSavePdf": "Download this card as PDF",
+  "commandCardsSavePdfWords": "save, export, print, document, file, downloads",
   "commandCardsShowActivity": "Show Activity",
   "commandCardsShowActivityWords": "task, record, tab, timeline, history",
   "commandCardsShowBrowser": "Show Browser",

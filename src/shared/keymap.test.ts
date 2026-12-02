@@ -65,7 +65,7 @@ describe("reading what is saved", () => {
     expect(readSavedKeymap({ version: 1, keys: { "cards.next": [{ key: 7 }] } }).unreadable).toBe(
       true,
     );
-    const kept = saved({ "commands.search": [{ key: "p", meta: true }] });
+    const kept = saved({ "commands.search": [{ key: "y", meta: true }] });
     expect(readSavedKeymap(kept)).toEqual({ saved: kept, unreadable: false });
   });
 
@@ -115,7 +115,7 @@ describe("reading what is saved", () => {
 
 describe("the keys a command may take", () => {
   it("takes a chord that holds ⌘ or ⌃, or a function key", () => {
-    expect(bindingProblem({ key: "p", meta: true }, "commands.search")).toBeNull();
+    expect(bindingProblem({ key: "y", meta: true }, "commands.search")).toBeNull();
     expect(bindingProblem({ key: "j", ctrl: true, shift: true }, "cards.next")).toBeNull();
     expect(bindingProblem({ key: "F6" }, "focus.main-message")).toBeNull();
     expect(bindingProblem({ key: "]", meta: true, alt: true }, "cards.next")).toBeNull();
@@ -347,11 +347,11 @@ describe("clashes", () => {
 
 describe("the installed map", () => {
   it("runs a changed command on its new key, and no longer on its old one", () => {
-    const bindings = resolveBindings(saved({ "commands.search": [{ key: "p", meta: true }] }));
-    expect(commandFor(press("p", { meta: true }), {}, bindings)).toBe("commands.search");
+    const bindings = resolveBindings(saved({ "commands.search": [{ key: "y", meta: true }] }));
+    expect(commandFor(press("y", { meta: true }), {}, bindings)).toBe("commands.search");
     expect(commandFor(press("k", { meta: true }), {}, bindings)).toBeUndefined();
-    expect(keyHint("commands.search", bindings)).toBe("⌘P");
-    expect(menuAccelerator("commands.search", bindings)).toBe("Command+P");
+    expect(keyHint("commands.search", bindings)).toBe("⌘Y");
+    expect(menuAccelerator("commands.search", bindings)).toBe("Command+Y");
   });
 
   it("tells an explicit no key from the catalog's keys", () => {
@@ -398,7 +398,7 @@ describe("the installed map", () => {
 describe("a change, installed whole or not at all", () => {
   it("installs a change whose every key holds", () => {
     expect(
-      keymapRefusal(saved({ "commands.search": [{ key: "p", meta: true }] }), DEFAULT_SAVED_KEYMAP),
+      keymapRefusal(saved({ "commands.search": [{ key: "y", meta: true }] }), DEFAULT_SAVED_KEYMAP),
     ).toBeNull();
   });
 
@@ -466,19 +466,19 @@ describe("a change, installed whole or not at all", () => {
       keymapRefusal(
         saved({
           "commands.search": [
-            { key: "p", meta: true },
-            { key: "P", meta: true },
+            { key: "y", meta: true },
+            { key: "Y", meta: true },
           ],
         }),
         DEFAULT_SAVED_KEYMAP,
       ),
-    ).toBe("Search commands lists ⌘P twice");
+    ).toBe("Search commands lists ⌘Y twice");
   });
 });
 
 describe("changes Keyboard settings makes", () => {
   it("saves the catalog's own keys as no change at all", () => {
-    const changed = withKeys(DEFAULT_SAVED_KEYMAP, "commands.search", [{ key: "p", meta: true }]);
+    const changed = withKeys(DEFAULT_SAVED_KEYMAP, "commands.search", [{ key: "y", meta: true }]);
     expect(isChanged(changed, "commands.search")).toBe(true);
     expect(withKeys(changed, "commands.search", [{ key: "k", meta: true }])).toEqual(
       DEFAULT_SAVED_KEYMAP,
@@ -490,16 +490,16 @@ describe("changes Keyboard settings makes", () => {
 
   it("resets every command it knows and keeps the ones it does not", () => {
     const later = saved({
-      "commands.search": [{ key: "p", meta: true }],
+      "commands.search": [{ key: "y", meta: true }],
       "panes.split": [{ key: "u", meta: true }],
     });
     expect(withAllCatalogKeys(later)).toEqual(saved({ "panes.split": [{ key: "u", meta: true }] }));
   });
 
   it("saves only a key's own fields", () => {
-    const extra = { key: "p", meta: true, shift: false, label: "x" } as unknown as KeyBinding;
+    const extra = { key: "y", meta: true, shift: false, label: "x" } as unknown as KeyBinding;
     expect(withKeys(DEFAULT_SAVED_KEYMAP, "commands.search", [extra]).keys).toEqual({
-      "commands.search": [{ key: "p", meta: true }],
+      "commands.search": [{ key: "y", meta: true }],
     });
   });
 
@@ -590,7 +590,7 @@ describe("presets", () => {
   const BEFORE_PRESETS = {
     version: 1,
     keys: {
-      "commands.search": [{ key: "p", meta: true }],
+      "commands.search": [{ key: "y", meta: true }],
       "cards.maximize": [{ key: "m", meta: true, alt: true }],
     },
   };
@@ -602,7 +602,7 @@ describe("presets", () => {
     expect(saved.keys).toEqual(BEFORE_PRESETS.keys);
     expect(legacyOffered(saved)).toBe(true);
     const bindings = resolveBindings(saved);
-    expect(bindings["commands.search"]).toEqual([{ key: "p", meta: true }]);
+    expect(bindings["commands.search"]).toEqual([{ key: "y", meta: true }]);
     expect(bindings["focus.main-message"]).toEqual(DEFAULT_BINDINGS["focus.main-message"]);
   });
 

@@ -124,6 +124,15 @@ It looks through the whole card: its title, its body, its folded sections and it
 A folded section opens when the match is inside it.
 It works the same in a past card, in [the whole conversation](/the-first-mate/#the-whole-conversation) and on a task's card, except on its Browser tab.
 
+## Saving a card as a PDF
+
+Press **Download as PDF** at the card's top, the page with an arrow, or ⌘P (Ctrl+P on Linux and Windows), to save the card on screen as a PDF.
+The file goes straight into your Downloads folder, named after the card, and an Open button appears beside its name.
+It is an ordinary PDF, so you can search it and select its words.
+It holds the card's title, its risk chart, its whole body with the folded sections open, every row of a table, and the thread under the card.
+It follows your window's theme, dark or light.
+It works the same in a past card.
+
 ## Links in a card
 
 A web address in a card opens in your default browser when you click it, tap it or press Enter on it.

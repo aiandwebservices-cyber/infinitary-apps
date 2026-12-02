@@ -45,6 +45,7 @@
   "refuseTheseAreTheLastProjects": "最後のプロジェクトを表示しています",
   "refuseThisCardAsksNoQuestions": "このカードには質問がありません",
   "refuseThisCardCannotBeFound": "言葉を検索できるのはカード、過去のカード、タスクの記録です",
+  "refuseThisCardCannotBeSavedAsPdf": "PDFにできるのはカードまたは過去のカードです",
   "refuseThisCardHasNoButtons": "このカードにはボタンがありません",
   "refuseThisCardHasNoChangeLinks": "このカードには変更箇所へのリンクがありません",
   "refuseThisCardHasNoDoneOrGot": "このカードには「完了」も「了解」もありません",

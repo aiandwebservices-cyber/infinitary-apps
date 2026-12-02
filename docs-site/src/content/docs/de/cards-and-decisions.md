@@ -1,5 +1,5 @@
 ---
-source: 5d928a0d387810c0
+source: c767cb854750dd1b
 title: Karten und Entscheidungen
 description: Wie dein erster Offizier und deine Crew dir Antworten und Entscheidungen als Karten bringen und wie du sie beantwortest.
 ---
@@ -124,6 +124,15 @@ Ein Zähler wie „2 von 7“ sagt, bei welchem Treffer du bist.
 Die Suche geht durch die ganze Karte: ihren Titel, ihren Text, ihre eingeklappten Abschnitte und ihren Verlauf.
 Ein eingeklappter Abschnitt öffnet sich, wenn der Treffer darin liegt.
 Sie funktioniert genauso in einer früheren Karte, in [der ganzen Unterhaltung](/de/the-first-mate/#the-whole-conversation) und auf der Karte einer Aufgabe, außer auf ihrem Tab „Browser“.
+
+## Eine Karte als PDF sichern {#saving-a-card-as-a-pdf}
+
+Drück oben in der Karte auf **Als PDF sichern**, die Seite mit einem Pfeil, oder auf ⌘P (Ctrl+P unter Linux und Windows), um die Karte auf dem Bildschirm als PDF zu sichern.
+Die Datei landet direkt in deinem Ordner „Downloads“, benannt nach der Karte, und neben ihrem Namen erscheint „Öffnen“.
+Es ist ein gewöhnliches PDF, du kannst es also durchsuchen und seine Worte markieren.
+Es enthält den Titel der Karte, ihr Risikodiagramm, ihren ganzen Text mit geöffneten eingeklappten Abschnitten, jede Zeile einer Tabelle und den Verlauf unter der Karte.
+Es folgt dem Design deines Fensters, dunkel oder hell.
+Es funktioniert genauso in einer früheren Karte.
 
 ## Links in einer Karte {#links-in-a-card}
 

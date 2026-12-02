@@ -107,6 +107,7 @@ Every reader takes the installed map ("The installed map"), never the catalog's 
 | `cards.maximize`, Maximize or restore card | window, run by the shell page | none: chosen by name (full, screen, enlarge, expand and bigger find it too) |
 | `cards.find`, Find in this card | window, run by the shell page | ⌘F (Ctrl+F on Linux and Windows; search, look for, words, text, match and highlight find it too); "Finding in the shown card" |
 | `cards.find-next`, Find next match; `cards.find-previous`, Find previous match | window, run by the shell page | ⌘G and ⇧⌘G (Ctrl+G and Ctrl+Shift+G on Linux and Windows), while the find field is open |
+| `cards.save-pdf`, Download this card as PDF | window, run by the shell page | ⌘P (Ctrl+P on Linux and Windows; save, export, print, document, file and downloads find it too; Emacs on Linux Ctrl+X W, VS Code ⌘K ⌘P); "Saving the shown card as a PDF" |
 | `cards.next-revision`, Go to the next revised area | window, run by the shell page | none: chosen by name; selected revision, otherwise newest released list |
 | `cards.next-question`, Go to the next question; `cards.previous-question`, Go to the previous question | window, run by the shell page | ⌘J and ⇧⌘J (Ctrl+J and Ctrl+Shift+J on Linux); the shown card's body ("Moving between a card's questions") |
 | `cards.unanswered-question`, Go to the next unanswered question | window, run by the shell page | none: chosen by name, or the footer's picked count clicked |
@@ -636,6 +637,21 @@ One finding runs at a time, in whichever entry the stage shows: a card, a past c
 The window's own words are matched in the window (`cardFind.ts`).
 A card's page never receives the words typed: its bridge hands out the words it shows on `find-read`, the window matches them, and `find-mark` sends back only where the matches are, as offsets into those words; the bridge draws them, opens the folded section holding the current one and answers `found` with its box (`frameFindScript.ts`, `bridge.ts`; `docs/live-prototype-security.md`, "Finding in a card").
 The phone has no find field.
+
+## Saving the shown card as a PDF
+
+The shown card, live or past, is saved as a searchable PDF from the keyboard (the captain: "add some kind of download pdf button to these infinitary cards").
+It is the same press as the page-and-arrow button just before Find in the card's corner (`CardPdf.tsx`).
+Only the stage's shown card carries the button and answers the key; a panel's card, a task's record or Browser tab and the conversation have none, and the command is refused there with the reason command search shows (`pdfRefusal`, `commandRefusals.ts`).
+
+- ⌘P (Ctrl+P on Linux and Windows) is the default.
+  Under Vim and tmux it is the default too; under Emacs ⌘P stays on a Mac, and Ctrl+P there moves up, so on Linux the key is Ctrl+X W (`linX`, since Ctrl+W closes the window); under VS Code ⌘P finds a task, so the key is ⌘K ⌘P.
+- The PDF goes straight into this computer's Downloads, named for the card, and the card's status row above its buttons says where it went with an Open (`useCardPdf.ts`; `saveBytesIntoDownloads`).
+  It says so too when the save failed.
+- The command repeats nothing: a second press while one save is running does nothing.
+
+How the PDF is made is in `docs/card-authoring.md`, "The card as a PDF"; what it keeps out of the print is in `docs/live-prototype-security.md`, "Saving a card as a PDF".
+The phone has no PDF button.
 
 ## Where focus lands
 

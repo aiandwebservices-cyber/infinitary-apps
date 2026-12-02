@@ -13,6 +13,8 @@
   "uiCardKindTask": "Aufgabe",
   "uiCardMaximize": "Karte maximieren",
   "uiCardNextQuestion": "Nächste Frage",
+  "uiCardPdf": "Als PDF sichern",
+  "uiCardPdfFailed": "Das PDF konnte nicht gesichert werden. Versuche es erneut.",
   "uiCardPreviousQuestion": "Vorherige Frage",
   "uiCardPutEveryCardAside": "Alle Karten beiseitelegen",
   "uiCardRestore": "Karte wiederherstellen",

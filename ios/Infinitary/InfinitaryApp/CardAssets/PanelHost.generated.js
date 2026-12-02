@@ -30247,6 +30247,60 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     }
     return `decision, pick, option, answer, jump`;
   }
+  function commandCardsSavePdf() {
+    switch (currentLanguage()) {
+      case "ar":
+        return `حفظ هذه البطاقة كملف PDF`;
+      case "de":
+        return `Diese Karte als PDF sichern`;
+      case "es":
+        return `Guardar esta tarjeta como PDF`;
+      case "fr":
+        return `Enregistrer cette carte en PDF`;
+      case "ja":
+        return `このカードをPDFとして保存`;
+      case "ko":
+        return `이 카드를 PDF로 저장`;
+      case "pt-BR":
+        return `Salvar este cartão como PDF`;
+      case "zh-Hans":
+        return `将此卡片保存为 PDF`;
+      case "zh-Hant":
+        return `將這張卡片儲存為 PDF`;
+      case "en-XA":
+        return `[Ðöŵñļöáð ţĥîš çáŕð áš ÞÐƑ ~~~~~~~~~]`;
+      case "ar-XB":
+        return `‮Download this card as PDF‬`;
+    }
+    return `Download this card as PDF`;
+  }
+  function commandCardsSavePdfWords() {
+    switch (currentLanguage()) {
+      case "ar":
+        return `حفظ, تصدير, طباعة, مستند, ملف, تنزيلات`;
+      case "de":
+        return `sichern, exportieren, drucken, Dokument, Datei, Downloads`;
+      case "es":
+        return `guardar, exportar, imprimir, documento, archivo, descargas`;
+      case "fr":
+        return `enregistrer, exporter, imprimer, document, fichier, téléchargements`;
+      case "ja":
+        return `保存, 書き出し, 印刷, 文書, ファイル, ダウンロード`;
+      case "ko":
+        return `저장, 내보내기, 인쇄, 문서, 파일, 다운로드`;
+      case "pt-BR":
+        return `salvar, exportar, imprimir, documento, arquivo, downloads`;
+      case "zh-Hans":
+        return `保存, 导出, 打印, 文档, 文件, 下载`;
+      case "zh-Hant":
+        return `儲存, 匯出, 列印, 文件, 檔案, 下載`;
+      case "en-XA":
+        return `[šáṽé, éẋþöŕţ, þŕîñţ, ðöçûɱéñţ, ƒîļé, ðöŵñļöáðš ~~~~~~~~~~~~~~~~]`;
+      case "ar-XB":
+        return `‮save, export, print, document, file, downloads‬`;
+    }
+    return `save, export, print, document, file, downloads`;
+  }
   function commandCardsShowActivity() {
     switch (currentLanguage()) {
       case "ar":
@@ -67023,6 +67077,33 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         return `‮Words are found in a card, a past card or a task's record‬`;
     }
     return `Words are found in a card, a past card or a task's record`;
+  }
+  function refuseThisCardCannotBeSavedAsPdf() {
+    switch (currentLanguage()) {
+      case "ar":
+        return `يُنشأ ملف PDF من بطاقة أو بطاقة سابقة`;
+      case "de":
+        return `Ein PDF entsteht aus einer Karte oder einer früheren Karte`;
+      case "es":
+        return `Un PDF se hace de una tarjeta o de una tarjeta anterior`;
+      case "fr":
+        return `Un PDF se fait à partir d’une carte ou d’une carte passée`;
+      case "ja":
+        return `PDFにできるのはカードまたは過去のカードです`;
+      case "ko":
+        return `PDF는 카드나 지난 카드로 만들 수 있어요`;
+      case "pt-BR":
+        return `Um PDF é feito de um cartão ou de um cartão anterior`;
+      case "zh-Hans":
+        return `只能用卡片或过去的卡片生成 PDF`;
+      case "zh-Hant":
+        return `只能用卡片或過去的卡片產生 PDF`;
+      case "en-XA":
+        return `[Å ÞÐƑ îš ɱáðé ƒŕöɱ á çáŕð öŕ á þášţ çáŕð ~~~~~~~~~~~~~~]`;
+      case "ar-XB":
+        return `‮A PDF is made from a card or a past card‬`;
+    }
+    return `A PDF is made from a card or a past card`;
   }
   function refuseThisCardHasNoButtons() {
     switch (currentLanguage()) {
@@ -126013,6 +126094,60 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     }
     return `Next question`;
   }
+  function uiCardPdf() {
+    switch (currentLanguage()) {
+      case "ar":
+        return `حفظ كملف PDF`;
+      case "de":
+        return `Als PDF sichern`;
+      case "es":
+        return `Guardar como PDF`;
+      case "fr":
+        return `Enregistrer en PDF`;
+      case "ja":
+        return `PDFとして保存`;
+      case "ko":
+        return `PDF로 저장`;
+      case "pt-BR":
+        return `Salvar como PDF`;
+      case "zh-Hans":
+        return `保存为 PDF`;
+      case "zh-Hant":
+        return `儲存為 PDF`;
+      case "en-XA":
+        return `[Ðöŵñļöáð áš ÞÐƑ ~~~~~]`;
+      case "ar-XB":
+        return `‮Download as PDF‬`;
+    }
+    return `Download as PDF`;
+  }
+  function uiCardPdfFailed() {
+    switch (currentLanguage()) {
+      case "ar":
+        return `تعذر حفظ ملف PDF. حاول مرة أخرى.`;
+      case "de":
+        return `Das PDF konnte nicht gesichert werden. Versuche es erneut.`;
+      case "es":
+        return `No se pudo guardar el PDF. Inténtalo de nuevo.`;
+      case "fr":
+        return `Impossible d’enregistrer le PDF. Réessayez.`;
+      case "ja":
+        return `PDFを保存できませんでした。もう一度お試しください。`;
+      case "ko":
+        return `PDF를 저장할 수 없습니다. 다시 시도하세요.`;
+      case "pt-BR":
+        return `Não foi possível salvar o PDF. Tente novamente.`;
+      case "zh-Hans":
+        return `无法保存 PDF。请重试。`;
+      case "zh-Hant":
+        return `無法儲存 PDF。請再試一次。`;
+      case "en-XA":
+        return `[Ţĥé ÞÐƑ çöûļð ñöţ ƀé šáṽéð. Ţŕý áĝáîñ. ~~~~~~~~~~~~~]`;
+      case "ar-XB":
+        return `‮The PDF could not be saved. Try again.‬`;
+    }
+    return `The PDF could not be saved. Try again.`;
+  }
   function uiCardPreviousQuestion() {
     switch (currentLanguage()) {
       case "ar":
@@ -132794,6 +132929,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     commandCardsPreviousTab,
     commandCardsPreviousTabWords,
     commandCardsQuestionWords,
+    commandCardsSavePdf,
+    commandCardsSavePdfWords,
     commandCardsShowActivity,
     commandCardsShowActivityWords,
     commandCardsShowBrowser,
@@ -134032,6 +134169,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     refuseTheseAreTheLastProjects,
     refuseThisCardAsksNoQuestions,
     refuseThisCardCannotBeFound,
+    refuseThisCardCannotBeSavedAsPdf,
     refuseThisCardHasNoButtons,
     refuseThisCardHasNoChangeLinks,
     refuseThisCardHasNoDoneOrGot,
@@ -136080,6 +136218,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     uiCardKindTask,
     uiCardMaximize,
     uiCardNextQuestion,
+    uiCardPdf,
+    uiCardPdfFailed,
     uiCardPreviousQuestion,
     uiCardPutEveryCardAside,
     uiCardRestore,
@@ -137056,6 +137196,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     "commandCardsPreviousTab": [],
     "commandCardsPreviousTabWords": [],
     "commandCardsQuestionWords": [],
+    "commandCardsSavePdf": [],
+    "commandCardsSavePdfWords": [],
     "commandCardsShowActivity": [],
     "commandCardsShowActivityWords": [],
     "commandCardsShowBrowser": [],
@@ -138294,6 +138436,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     "refuseTheseAreTheLastProjects": [],
     "refuseThisCardAsksNoQuestions": [],
     "refuseThisCardCannotBeFound": [],
+    "refuseThisCardCannotBeSavedAsPdf": [],
     "refuseThisCardHasNoButtons": [],
     "refuseThisCardHasNoChangeLinks": [],
     "refuseThisCardHasNoDoneOrGot": [],
@@ -140342,6 +140485,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     "uiCardKindTask": [],
     "uiCardMaximize": [],
     "uiCardNextQuestion": [],
+    "uiCardPdf": [],
+    "uiCardPdfFailed": [],
     "uiCardPreviousQuestion": [],
     "uiCardPutEveryCardAside": [],
     "uiCardRestore": [],
@@ -141066,6 +141211,20 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       repeat: false,
       risk: "navigate",
       keys: [{ key: "g", meta: true, shift: true }]
+    },
+    // The PDF of the shown card goes to Downloads, as ⌘P prints in a page.
+    "cards.save-pdf": {
+      get label() {
+        return commandCardsSavePdf();
+      },
+      get searchWords() {
+        return searchWords(commandCardsSavePdfWords());
+      },
+      scope: "window",
+      runs: "shell",
+      repeat: false,
+      risk: "view",
+      keys: [{ key: "p", meta: true }]
     },
     "cards.next-revision": {
       get label() {

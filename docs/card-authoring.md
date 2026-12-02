@@ -1053,6 +1053,29 @@ Done closes the answer task `done/answered`; the saved note supplies the same op
 No timer completes a put-away answer, and its task remains Waiting on you with the answer's recorded age.
 So the card carries the answer itself rather than a pointer to it: a builder spawned with `basis` naming that task receives this body verbatim, saved whole in a file its brief names, and any agent can read it back with the `tasks` query by key.
 
+## The card as a PDF
+
+The captain asked for "some kind of download pdf button to these infinitary cards": a card on the stage, live or past, can be saved as a PDF to read, keep and send.
+The button is the page with an arrow in the card's corner beside Find, and `cards.save-pdf` (⌘P) does the same (`docs/keyboard.md`, "Saving the shown card as a PDF").
+
+- **What the PDF holds.**
+  The card's head (its key, place and model), title, "You asked" line, risk chart as a legend with each rating's reason, the whole body, the fact strip over its buttons, its file list and the reply thread under it.
+  It is vector and searchable, paginated on A4 with a page number in the footer, tagged, and has an outline.
+  It paints the window's theme, so a dark window prints dark paper and a light one light.
+- **The body is a copy, not the screen.**
+  The window clips, scrolls and animates the body in a frame of its own, so the host reads each frame (`framesInSubtree`) and builds a flat document from it (`src/main/host/cardPdfDocument.ts`): the frame's own CSS and tokens, its markup with every script, event handler and live control removed, every `<details>` open, clipping and scroll heights undone, each `<canvas>` drawn as a picture, and each form field showing the value picked.
+  The head, title, asked line and files are read from the window's page as text, the risk assessment and the thread come with the request, and the card's pictures and fonts are put inside the document as data (`inlineFrameAssets`) because the print loads nothing.
+- **Saving.**
+  The window's host prints it in a hidden window (`src/main/host/cardPdf.ts`) and saves the bytes into Downloads with the same save the card's files use, remembering the file under the card (`CARD_PDF_FILE_ID`) so Open finds it.
+  A failed read, print or save says "The PDF could not be saved.
+  Try again." in the card's status row.
+- **Limits.**
+  A thread's last 200 lines of 20,000 characters each ride the request (`src/shared/cardPdf.ts`); a card's pictures and fonts count up to 24 MB each and 96 MB in all; a read of a frame waits 20 seconds and the print 60.
+- **Where it stops.**
+  The desktop only: the iPhone and iPad app has no PDF button.
+  A card whose body only the window can draw, such as a task's Browser tab, has none.
+  A frame's video or audio prints as its poster or nothing.
+
 ## Replying to a card
 
 Every card is the head of a thread with its AUTHOR (`docs/card-threads.md`).

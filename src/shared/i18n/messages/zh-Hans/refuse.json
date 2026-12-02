@@ -45,6 +45,7 @@
   "refuseTheseAreTheLastProjects": "这已是最后一组项目",
   "refuseThisCardAsksNoQuestions": "这张卡片没有提问",
   "refuseThisCardCannotBeFound": "只能在卡片、过去的卡片或任务记录中查找文字",
+  "refuseThisCardCannotBeSavedAsPdf": "只能用卡片或过去的卡片生成 PDF",
   "refuseThisCardHasNoButtons": "这张卡片没有按钮",
   "refuseThisCardHasNoChangeLinks": "这张卡片没有改动链接",
   "refuseThisCardHasNoDoneOrGot": "这张卡片没有“完成”或“知道了”",

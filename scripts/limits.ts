@@ -590,6 +590,14 @@ export const LIMITS: Record<string, Record<string, LimitEntry>> = {
   "src/main/host/linuxSecretCustody.ts": {
     KEYRING_PROMPT_LIMIT_MS: physical("Unlock cancels the store's prompt and stops waiting on it, and the card offers Set up keyring again, whose next press opens a fresh prompt"),
   },
+  "src/main/host/cardPdf.ts": {
+    MAX_INLINE_BYTES: physical(
+      "the picture or font stays an address, which the print window refuses, so the PDF leaves it out",
+    ),
+    MAX_INLINE_TOTAL: physical(
+      "the pictures and fonts after the ones that fit stay addresses the print window refuses, so the PDF leaves them out",
+    ),
+  },
   "src/main/host/panelCapture.ts": {
     CAPTURE_STABLE_MAX_POLLS: physical("photographs the last measured box anyway"),
   },

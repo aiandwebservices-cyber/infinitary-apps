@@ -9,6 +9,7 @@ import {
   savedCardFilesSchema,
 } from "../cardFiles";
 import { cardNotesSchema } from "../cardNotes";
+import { cardPdfRequestSchema } from "../cardPdf";
 import {
   CARD_DATA_TYPE,
   CARD_LOG_TYPES,
@@ -278,6 +279,15 @@ export const cardChannels = {
       z.string().min(1).max(1024),
     ]),
     response: cardFilesSavedSchema,
+  },
+  // Download PDF on a card: the card the window shows, printed to a PDF in
+  // Downloads on the computer whose window asked, never over another file
+  // (docs/card-authoring.md, "The card as a PDF").
+  "inf:cards:save-pdf": {
+    effect: "change",
+    surface: "host",
+    request: z.tuple([cardPdfRequestSchema]),
+    response: cardFileSavedSchema,
   },
   "inf:cards:saved-files": {
     effect: "read",

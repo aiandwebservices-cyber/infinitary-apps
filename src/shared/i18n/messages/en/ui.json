@@ -13,6 +13,8 @@
   "uiCardKindTask": "Task",
   "uiCardMaximize": "Maximize card",
   "uiCardNextQuestion": "Next question",
+  "uiCardPdf": "Download as PDF",
+  "uiCardPdfFailed": "The PDF could not be saved. Try again.",
   "uiCardPreviousQuestion": "Previous question",
   "uiCardPutEveryCardAside": "Put every card aside",
   "uiCardRestore": "Restore card",

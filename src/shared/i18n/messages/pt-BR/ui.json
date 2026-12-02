@@ -13,6 +13,8 @@
   "uiCardKindTask": "Tarefa",
   "uiCardMaximize": "Maximizar o cartão",
   "uiCardNextQuestion": "Próxima pergunta",
+  "uiCardPdf": "Salvar como PDF",
+  "uiCardPdfFailed": "Não foi possível salvar o PDF. Tente novamente.",
   "uiCardPreviousQuestion": "Pergunta anterior",
   "uiCardPutEveryCardAside": "Deixar todos os cartões de lado",
   "uiCardRestore": "Restaurar o cartão",

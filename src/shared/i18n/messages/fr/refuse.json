@@ -45,6 +45,7 @@
   "refuseTheseAreTheLastProjects": "Ce sont les derniers projets",
   "refuseThisCardAsksNoQuestions": "Cette carte ne pose aucune question",
   "refuseThisCardCannotBeFound": "Les mots se recherchent dans une carte, une carte passée ou le dossier d’une tâche",
+  "refuseThisCardCannotBeSavedAsPdf": "Un PDF se fait à partir d’une carte ou d’une carte passée",
   "refuseThisCardHasNoButtons": "Cette carte n’a pas de boutons",
   "refuseThisCardHasNoChangeLinks": "Cette carte n’a pas de liens de modification",
   "refuseThisCardHasNoDoneOrGot": "Cette carte n’a ni Terminé ni Compris",

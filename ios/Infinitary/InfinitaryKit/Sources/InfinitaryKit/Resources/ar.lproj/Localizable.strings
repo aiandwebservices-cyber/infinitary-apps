@@ -828,6 +828,8 @@
 "commandCardsPreviousTab" = "علامة التبويب السابقة";
 "commandCardsPreviousTabWords" = "مهمة, علامة تبويب";
 "commandCardsQuestionWords" = "قرار, اختيار, خيار, إجابة, انتقال";
+"commandCardsSavePdf" = "حفظ هذه البطاقة كملف PDF";
+"commandCardsSavePdfWords" = "حفظ, تصدير, طباعة, مستند, ملف, تنزيلات";
 "commandCardsShowActivity" = "عرض النشاط";
 "commandCardsShowActivityWords" = "مهمة, سجل, علامة تبويب, خط زمني, تاريخ";
 "commandCardsShowBrowser" = "عرض المتصفح";
@@ -3069,6 +3071,7 @@
 "refuseTheseAreTheLastProjects" = "هذه المشاريع الأخيرة";
 "refuseThisCardAsksNoQuestions" = "لا تطرح هذه البطاقة أسئلة";
 "refuseThisCardCannotBeFound" = "يُبحث عن الكلمات في بطاقة أو بطاقة سابقة أو سجل مهمة";
+"refuseThisCardCannotBeSavedAsPdf" = "يُنشأ ملف PDF من بطاقة أو بطاقة سابقة";
 "refuseThisCardHasNoButtons" = "ليس في هذه البطاقة أزرار";
 "refuseThisCardHasNoChangeLinks" = "ليس في هذه البطاقة روابط تغيير";
 "refuseThisCardHasNoDoneOrGot" = "ليس في هذه البطاقة «تم» أو «فهمت»";
@@ -5072,6 +5075,8 @@
 "uiCardKindTask" = "مهمة";
 "uiCardMaximize" = "تكبير البطاقة";
 "uiCardNextQuestion" = "السؤال التالي";
+"uiCardPdf" = "حفظ كملف PDF";
+"uiCardPdfFailed" = "تعذر حفظ ملف PDF. حاول مرة أخرى.";
 "uiCardPreviousQuestion" = "السؤال السابق";
 "uiCardPutEveryCardAside" = "وضع كل البطاقات جانبًا";
 "uiCardRestore" = "استعادة البطاقة";

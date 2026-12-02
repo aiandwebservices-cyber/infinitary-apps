@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { fixedKeys } from "../core/fixedKeys";
 import { IconButton } from "../core/IconButton";
 import { CardFindButton } from "./CardFind";
+import { CardPdfButton } from "./CardPdf";
 
 /**
  * The shown card's size, lent by the stage to the card it shows (design
@@ -156,6 +157,7 @@ export function CardCorner({
         ...style,
       }}
     >
+      <CardPdfButton />
       <CardFindButton />
       <CardSizeToggle />
       <IconButton

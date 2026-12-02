@@ -13,6 +13,8 @@
   "uiCardKindTask": "مهمة",
   "uiCardMaximize": "تكبير البطاقة",
   "uiCardNextQuestion": "السؤال التالي",
+  "uiCardPdf": "حفظ كملف PDF",
+  "uiCardPdfFailed": "تعذر حفظ ملف PDF. حاول مرة أخرى.",
   "uiCardPreviousQuestion": "السؤال السابق",
   "uiCardPutEveryCardAside": "وضع كل البطاقات جانبًا",
   "uiCardRestore": "استعادة البطاقة",

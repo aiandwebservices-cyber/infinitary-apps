@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "Onglet précédent",
   "commandCardsPreviousTabWords": "tâche, onglet",
   "commandCardsQuestionWords": "décision, choisir, option, réponse, sauter",
+  "commandCardsSavePdf": "Enregistrer cette carte en PDF",
+  "commandCardsSavePdfWords": "enregistrer, exporter, imprimer, document, fichier, téléchargements",
   "commandCardsShowActivity": "Afficher Activité",
   "commandCardsShowActivityWords": "tâche, fiche, onglet, chronologie, historique",
   "commandCardsShowBrowser": "Afficher Navigateur",

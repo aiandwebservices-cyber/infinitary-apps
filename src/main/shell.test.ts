@@ -193,10 +193,10 @@ describe("the app as a view of another Mac", () => {
     // This Mac's own keys, kept by its own core.
     const own = {
       ...DEFAULT_SAVED_KEYMAP,
-      keys: { "commands.search": [{ key: "p", meta: true }] },
+      keys: { "commands.search": [{ key: "y", meta: true }] },
     };
     air.shell.keymap.save(own);
-    expect(air.shell.keymap.bindings()["commands.search"]).toEqual([{ key: "p", meta: true }]);
+    expect(air.shell.keymap.bindings()["commands.search"]).toEqual([{ key: "y", meta: true }]);
 
     await expect(air.shell.join(await pro.link())).resolves.toEqual({ ok: true });
     await air.until(() => air.restartWindows.mock.calls.length === 1);

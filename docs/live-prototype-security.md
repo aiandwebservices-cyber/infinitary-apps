@@ -375,6 +375,30 @@ The pins protect the lib's integrity, not its correctness.
 - [x] Content provenance
   - Bodies come only from the task's own crewmate session or the first mate through the emit_card tool, and are never interpreted outside the sandbox (no innerHTML in the app document).
 
+## Saving a card as a PDF
+
+Saving the shown card as a PDF (`docs/card-authoring.md`, "The card as a PDF") renders a card's markup a second time, in a window of the host's own, so it is part of this review.
+What it prints is a copy of the card's text, styles and markup read out of its frames; the card's script never runs there, and nothing in the copy can reach the network.
+
+- **The read.**
+  `webContents.mainFrame.framesInSubtree` finds the card's frame by the name the page gave its iframe, and the host runs its one fixed script in it (`FRAME_SCRIPT`), which clones the body, removes every `<script>`, `<iframe>`, `<object>`, `<embed>`, `<link>`, `<base>`, `<meta>` and `<noscript>`, every `on*` attribute, every form `action` and `formaction` and every `javascript:` or `vbscript:` address, and returns the copy as strings; an address to the network that stays in the copy (an `<img src>`, a CSS `url()`) is refused by the document's CSP and the session below.
+  A card's script that runs first can shape what is read, as it can shape what it shows; it learns nothing from the read, which sends nothing back into the card.
+- **The document.**
+  `buildCardPdfHtml` escapes every word of the head, asked line, files and thread, and carries the copied CSS only as the text of one `<style>` with `</style` broken.
+  It holds a CSP of `default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:`, so even markup that slipped past the clone loads nothing.
+  `@page` takes a color only when it matches the shape of one the window's own tokens hold.
+- **The window.**
+  It is hidden, never focusable, has `javascript: false`, `sandbox`, `contextIsolation`, no node integration and no web view, denies every navigation, popup, permission and download, and runs on a session of its own kept in memory (`inf-card-pdf`, `cache: false`) whose `onBeforeRequest` cancels every request but its one document file and `data:` addresses.
+  It is never one of the app's windows (`isCardPdfWindow`, `appWindows`), so no shortcut, menu or capture reaches it.
+- **Pictures and fonts.**
+  Only `app-frame://fonts/`, `images/` and `typefaces/` addresses are read, through the same `answerFrameRequest` the frame protocol answers with, so a card gets exactly the files it could already draw; each is at most 24 MB and all of them 96 MB.
+  Any other address stays in the text and the session refuses it.
+- **The request.**
+  `inf:cards:save-pdf` is host-only (`src/shared/channels/cards.ts`): it takes the card's id, name, risk and thread in a strict schema (`src/shared/cardPdf.ts`) from the app's own window, never from a frame, and its only effect is one file in Downloads under a name `saveBytesIntoDownloads` sanitizes.
+- **Proof.**
+  `tests/e2e/card-pdf.spec.ts` prints a card that asks a local server for a picture, a style sheet, a background, a frame, an object and a form post, and holds that the server hears nothing and the card's words still print.
+
+
 ## Desktop annotation comments
 
 Desktop annotation targets name only parts the current card declared for revision navigation, with bounded excerpts and text offsets.

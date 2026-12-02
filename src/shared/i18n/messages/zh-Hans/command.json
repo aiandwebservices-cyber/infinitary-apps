@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "上一个标签页",
   "commandCardsPreviousTabWords": "任务, 标签页",
   "commandCardsQuestionWords": "决定, 选择, 选项, 回答, 跳转",
+  "commandCardsSavePdf": "将此卡片保存为 PDF",
+  "commandCardsSavePdfWords": "保存, 导出, 打印, 文档, 文件, 下载",
   "commandCardsShowActivity": "显示动态",
   "commandCardsShowActivityWords": "任务, 记录, 标签页, 时间线, 历史",
   "commandCardsShowBrowser": "显示浏览器",

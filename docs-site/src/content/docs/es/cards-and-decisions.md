@@ -1,5 +1,5 @@
 ---
-source: 5d928a0d387810c0
+source: c767cb854750dd1b
 title: Tarjetas y decisiones
 description: Cómo tu primer oficial y tu tripulación te traen respuestas y decisiones como tarjetas, y cómo responderlas.
 ---
@@ -124,6 +124,15 @@ Un contador como «2 de 7» dice en qué coincidencia estás.
 Busca en toda la tarjeta: su título, su cuerpo, sus secciones plegadas y su hilo.
 Una sección plegada se abre cuando la coincidencia está dentro.
 Funciona igual en una tarjeta anterior, en [toda la conversación](/es/the-first-mate/#the-whole-conversation) y en la tarjeta de una tarea, salvo en su pestaña Navegador.
+
+## Guardar una tarjeta como PDF {#saving-a-card-as-a-pdf}
+
+Presiona **Guardar como PDF** en la parte superior de la tarjeta, la página con una flecha, o ⌘P (Ctrl+P en Linux y Windows), para guardar como PDF la tarjeta en pantalla.
+El archivo va directo a tu carpeta Descargas (Downloads), con el nombre de la tarjeta, y junto a su nombre aparece un botón Abrir.
+Es un PDF normal, así que puedes buscar en él y seleccionar sus palabras.
+Incluye el título de la tarjeta, su gráfico de riesgo, todo su cuerpo con las secciones plegadas abiertas, cada fila de una tabla y el hilo bajo la tarjeta.
+Sigue el tema de tu ventana, oscuro o claro.
+Funciona igual en una tarjeta anterior.
 
 ## Enlaces en una tarjeta {#links-in-a-card}
 

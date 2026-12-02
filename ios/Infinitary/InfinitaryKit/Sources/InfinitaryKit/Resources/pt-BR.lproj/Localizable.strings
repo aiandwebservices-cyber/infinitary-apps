@@ -828,6 +828,8 @@
 "commandCardsPreviousTab" = "Aba anterior";
 "commandCardsPreviousTabWords" = "tarefa, aba";
 "commandCardsQuestionWords" = "decisão, escolher, opção, resposta, pular";
+"commandCardsSavePdf" = "Salvar este cartão como PDF";
+"commandCardsSavePdfWords" = "salvar, exportar, imprimir, documento, arquivo, downloads";
 "commandCardsShowActivity" = "Mostrar Atividade";
 "commandCardsShowActivityWords" = "tarefa, registro, aba, linha do tempo, histórico";
 "commandCardsShowBrowser" = "Mostrar Navegador";
@@ -3069,6 +3071,7 @@
 "refuseTheseAreTheLastProjects" = "Estes são os últimos projetos";
 "refuseThisCardAsksNoQuestions" = "Este cartão não faz perguntas";
 "refuseThisCardCannotBeFound" = "As palavras são buscadas em um cartão, um cartão anterior ou o registro de uma tarefa";
+"refuseThisCardCannotBeSavedAsPdf" = "Um PDF é feito de um cartão ou de um cartão anterior";
 "refuseThisCardHasNoButtons" = "Este cartão não tem botões";
 "refuseThisCardHasNoChangeLinks" = "Este cartão não tem links de alteração";
 "refuseThisCardHasNoDoneOrGot" = "Este cartão não tem Concluído nem Entendi";
@@ -5072,6 +5075,8 @@
 "uiCardKindTask" = "Tarefa";
 "uiCardMaximize" = "Maximizar o cartão";
 "uiCardNextQuestion" = "Próxima pergunta";
+"uiCardPdf" = "Salvar como PDF";
+"uiCardPdfFailed" = "Não foi possível salvar o PDF. Tente novamente.";
 "uiCardPreviousQuestion" = "Pergunta anterior";
 "uiCardPutEveryCardAside" = "Deixar todos os cartões de lado";
 "uiCardRestore" = "Restaurar o cartão";

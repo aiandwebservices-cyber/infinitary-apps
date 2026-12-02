@@ -420,6 +420,11 @@ const SHELL_COMMANDS: Readonly<Record<ShellCommandId, (via: CommandVia) => void>
   "cards.find": () => openCardFind(false),
   "cards.find-next": () => stepCardFind(1),
   "cards.find-previous": () => stepCardFind(-1),
+  "cards.save-pdf": () =>
+    toShownPart(
+      (entryId) => shownPart(entryId, "[data-card-pdf]:not([aria-disabled=true])"),
+      (button) => button.click(),
+    ),
   "cards.next-revision": () =>
     toShownPart(cardBody, (body) =>
       body.dispatchEvent(new Event("fm-next-revision", { bubbles: true })),

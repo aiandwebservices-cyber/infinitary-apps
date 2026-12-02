@@ -879,6 +879,8 @@ public enum PhoneMessages {
     public static func `commandCardsPreviousTab`() -> String { PhoneWords.format("commandCardsPreviousTab", []) }
     public static func `commandCardsPreviousTabWords`() -> String { PhoneWords.format("commandCardsPreviousTabWords", []) }
     public static func `commandCardsQuestionWords`() -> String { PhoneWords.format("commandCardsQuestionWords", []) }
+    public static func `commandCardsSavePdf`() -> String { PhoneWords.format("commandCardsSavePdf", []) }
+    public static func `commandCardsSavePdfWords`() -> String { PhoneWords.format("commandCardsSavePdfWords", []) }
     public static func `commandCardsShowActivity`() -> String { PhoneWords.format("commandCardsShowActivity", []) }
     public static func `commandCardsShowActivityWords`() -> String { PhoneWords.format("commandCardsShowActivityWords", []) }
     public static func `commandCardsShowBrowser`() -> String { PhoneWords.format("commandCardsShowBrowser", []) }
@@ -3215,6 +3217,7 @@ public enum PhoneMessages {
     public static func `refuseTheseAreTheLastProjects`() -> String { PhoneWords.format("refuseTheseAreTheLastProjects", []) }
     public static func `refuseThisCardAsksNoQuestions`() -> String { PhoneWords.format("refuseThisCardAsksNoQuestions", []) }
     public static func `refuseThisCardCannotBeFound`() -> String { PhoneWords.format("refuseThisCardCannotBeFound", []) }
+    public static func `refuseThisCardCannotBeSavedAsPdf`() -> String { PhoneWords.format("refuseThisCardCannotBeSavedAsPdf", []) }
     public static func `refuseThisCardHasNoButtons`() -> String { PhoneWords.format("refuseThisCardHasNoButtons", []) }
     public static func `refuseThisCardHasNoChangeLinks`() -> String { PhoneWords.format("refuseThisCardHasNoChangeLinks", []) }
     public static func `refuseThisCardHasNoDoneOrGot`() -> String { PhoneWords.format("refuseThisCardHasNoDoneOrGot", []) }
@@ -5263,6 +5266,8 @@ public enum PhoneMessages {
     public static func `uiCardKindTask`() -> String { PhoneWords.format("uiCardKindTask", []) }
     public static func `uiCardMaximize`() -> String { PhoneWords.format("uiCardMaximize", []) }
     public static func `uiCardNextQuestion`() -> String { PhoneWords.format("uiCardNextQuestion", []) }
+    public static func `uiCardPdf`() -> String { PhoneWords.format("uiCardPdf", []) }
+    public static func `uiCardPdfFailed`() -> String { PhoneWords.format("uiCardPdfFailed", []) }
     public static func `uiCardPreviousQuestion`() -> String { PhoneWords.format("uiCardPreviousQuestion", []) }
     public static func `uiCardPutEveryCardAside`() -> String { PhoneWords.format("uiCardPutEveryCardAside", []) }
     public static func `uiCardRestore`() -> String { PhoneWords.format("uiCardRestore", []) }
@@ -6342,6 +6347,8 @@ extension PhoneWords {
         "commandCardsPreviousTab": [],
         "commandCardsPreviousTabWords": [],
         "commandCardsQuestionWords": [],
+        "commandCardsSavePdf": [],
+        "commandCardsSavePdfWords": [],
         "commandCardsShowActivity": [],
         "commandCardsShowActivityWords": [],
         "commandCardsShowBrowser": [],
@@ -8678,6 +8685,7 @@ extension PhoneWords {
         "refuseTheseAreTheLastProjects": [],
         "refuseThisCardAsksNoQuestions": [],
         "refuseThisCardCannotBeFound": [],
+        "refuseThisCardCannotBeSavedAsPdf": [],
         "refuseThisCardHasNoButtons": [],
         "refuseThisCardHasNoChangeLinks": [],
         "refuseThisCardHasNoDoneOrGot": [],
@@ -10726,6 +10734,8 @@ extension PhoneWords {
         "uiCardKindTask": [],
         "uiCardMaximize": [],
         "uiCardNextQuestion": [],
+        "uiCardPdf": [],
+        "uiCardPdfFailed": [],
         "uiCardPreviousQuestion": [],
         "uiCardPutEveryCardAside": [],
         "uiCardRestore": [],

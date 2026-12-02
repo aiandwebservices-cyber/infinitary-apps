@@ -13,6 +13,8 @@
   "uiCardKindTask": "작업",
   "uiCardMaximize": "카드 최대화",
   "uiCardNextQuestion": "다음 질문",
+  "uiCardPdf": "PDF로 저장",
+  "uiCardPdfFailed": "PDF를 저장할 수 없습니다. 다시 시도하세요.",
   "uiCardPreviousQuestion": "이전 질문",
   "uiCardPutEveryCardAside": "모든 카드 치워 두기",
   "uiCardRestore": "카드 복원",

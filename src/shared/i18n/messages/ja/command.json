@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "前のタブ",
   "commandCardsPreviousTabWords": "タスク, タブ",
   "commandCardsQuestionWords": "判断, 選択, 選択肢, 回答, ジャンプ",
+  "commandCardsSavePdf": "このカードをPDFとして保存",
+  "commandCardsSavePdfWords": "保存, 書き出し, 印刷, 文書, ファイル, ダウンロード",
   "commandCardsShowActivity": "アクティビティを表示",
   "commandCardsShowActivityWords": "タスク, 記録, タブ, タイムライン, 履歴",
   "commandCardsShowBrowser": "ブラウザを表示",

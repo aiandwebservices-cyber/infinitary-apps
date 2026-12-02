@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "이전 탭",
   "commandCardsPreviousTabWords": "작업, 탭",
   "commandCardsQuestionWords": "결정, 선택, 옵션, 답, 이동",
+  "commandCardsSavePdf": "이 카드를 PDF로 저장",
+  "commandCardsSavePdfWords": "저장, 내보내기, 인쇄, 문서, 파일, 다운로드",
   "commandCardsShowActivity": "활동 보기",
   "commandCardsShowActivityWords": "작업, 기록, 탭, 타임라인, 내역",
   "commandCardsShowBrowser": "브라우저 보기",

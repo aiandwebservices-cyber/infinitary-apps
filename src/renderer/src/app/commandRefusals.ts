@@ -150,6 +150,16 @@ function findRefusal(s: RefusalState): string | null {
   return entry && cardFindable(entry) ? null : m.refuseThisCardCannotBeFound();
 }
 
+/** A PDF of the shown entry: a card or a past card, never a record, a panel's card, the conversation or a browser. */
+function pdfRefusal(s: RefusalState): string | null {
+  const refused = cardRefusal(s);
+  if (refused) return refused;
+  const entry = shownEntry(s);
+  return entry && (!isHeldEntry(entry) || entry.pastCardId !== undefined)
+    ? null
+    : m.refuseThisCardCannotBeSavedAsPdf();
+}
+
 /** The next or previous match: only while the find field is open. */
 function findStepRefusal(s: RefusalState, facts: WindowFacts): string | null {
   return findRefusal(s) ?? (facts.cardFinding ? null : m.refuseNothingIsBeingFound());
@@ -274,6 +284,7 @@ const WAITS_FOR_CARD = new Set<ShellCommandId>([
   "cards.find",
   "cards.find-next",
   "cards.find-previous",
+  "cards.save-pdf",
   "focus.card-reply",
 ]);
 
@@ -373,6 +384,7 @@ const REFUSALS: Readonly<
     cardRefusal(s) ?? (facts.declineReady ? null : m.refuseThisCardHasNoWayToSay()),
   "cards.maximize": cardRefusal,
   "cards.find": findRefusal,
+  "cards.save-pdf": pdfRefusal,
   "cards.find-next": (s, facts) => findStepRefusal(s, facts),
   "cards.find-previous": (s, facts) => findStepRefusal(s, facts),
   // A thread exists once its first message is sent; a recording keeps focus

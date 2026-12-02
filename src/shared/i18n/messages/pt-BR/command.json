@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "Aba anterior",
   "commandCardsPreviousTabWords": "tarefa, aba",
   "commandCardsQuestionWords": "decisão, escolher, opção, resposta, pular",
+  "commandCardsSavePdf": "Salvar este cartão como PDF",
+  "commandCardsSavePdfWords": "salvar, exportar, imprimir, documento, arquivo, downloads",
   "commandCardsShowActivity": "Mostrar Atividade",
   "commandCardsShowActivityWords": "tarefa, registro, aba, linha do tempo, histórico",
   "commandCardsShowBrowser": "Mostrar Navegador",

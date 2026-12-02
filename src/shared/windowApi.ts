@@ -17,6 +17,7 @@ import type {
   SavedCardFiles,
 } from "./cardFiles";
 import type { CardNote } from "./cardNotes";
+import type { CardPdfRequest } from "./cardPdf";
 import type {
   Card,
   CardActionSource,
@@ -795,6 +796,12 @@ export type FirstmateApi = {
      * as its own file named for `name`, into this computer's Downloads.
      */
     savePicture: (name: string, source: PictureSaveSource) => Promise<CardFileSaved>;
+    /**
+     * Download PDF on a card: the card this window shows, printed into this
+     * computer's Downloads. The window adds the risk assessment and the
+     * reply thread its page keeps as state; the host reads the rest from the page.
+     */
+    savePdf: (request: CardPdfRequest) => Promise<CardFileSaved>;
     /** Save all: every named file into one new Downloads folder named `name` (the task's title). */
     saveFiles: (cardId: string, fileIds: string[], name: string) => Promise<CardFilesSaved>;
     /** Only this computer's saved display names, and a folder if Save all made one. */

@@ -13,6 +13,8 @@
   "uiCardKindTask": "任务",
   "uiCardMaximize": "最大化卡片",
   "uiCardNextQuestion": "下一个问题",
+  "uiCardPdf": "保存为 PDF",
+  "uiCardPdfFailed": "无法保存 PDF。请重试。",
   "uiCardPreviousQuestion": "上一个问题",
   "uiCardPutEveryCardAside": "把所有卡片放到一边",
   "uiCardRestore": "还原卡片",

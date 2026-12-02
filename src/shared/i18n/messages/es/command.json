@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "Pestaña anterior",
   "commandCardsPreviousTabWords": "tarea, pestaña",
   "commandCardsQuestionWords": "decisión, elegir, opción, respuesta, saltar",
+  "commandCardsSavePdf": "Guardar esta tarjeta como PDF",
+  "commandCardsSavePdfWords": "guardar, exportar, imprimir, documento, archivo, descargas",
   "commandCardsShowActivity": "Mostrar actividad",
   "commandCardsShowActivityWords": "tarea, registro, pestaña, cronología, historial",
   "commandCardsShowBrowser": "Mostrar navegador",

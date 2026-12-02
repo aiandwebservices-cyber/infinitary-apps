@@ -828,6 +828,8 @@
 "commandCardsPreviousTab" = "Previous tab";
 "commandCardsPreviousTabWords" = "task, tab";
 "commandCardsQuestionWords" = "decision, pick, option, answer, jump";
+"commandCardsSavePdf" = "Download this card as PDF";
+"commandCardsSavePdfWords" = "save, export, print, document, file, downloads";
 "commandCardsShowActivity" = "Show Activity";
 "commandCardsShowActivityWords" = "task, record, tab, timeline, history";
 "commandCardsShowBrowser" = "Show Browser";
@@ -3069,6 +3071,7 @@
 "refuseTheseAreTheLastProjects" = "These are the last projects";
 "refuseThisCardAsksNoQuestions" = "This card asks no questions";
 "refuseThisCardCannotBeFound" = "Words are found in a card, a past card or a task's record";
+"refuseThisCardCannotBeSavedAsPdf" = "A PDF is made from a card or a past card";
 "refuseThisCardHasNoButtons" = "This card has no buttons";
 "refuseThisCardHasNoChangeLinks" = "This card has no change links";
 "refuseThisCardHasNoDoneOrGot" = "This card has no Done or Got it";
@@ -5072,6 +5075,8 @@
 "uiCardKindTask" = "Task";
 "uiCardMaximize" = "Maximize card";
 "uiCardNextQuestion" = "Next question";
+"uiCardPdf" = "Download as PDF";
+"uiCardPdfFailed" = "The PDF could not be saved. Try again.";
 "uiCardPreviousQuestion" = "Previous question";
 "uiCardPutEveryCardAside" = "Put every card aside";
 "uiCardRestore" = "Restore card";

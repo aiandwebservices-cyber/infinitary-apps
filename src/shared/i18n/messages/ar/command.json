@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "علامة التبويب السابقة",
   "commandCardsPreviousTabWords": "مهمة, علامة تبويب",
   "commandCardsQuestionWords": "قرار, اختيار, خيار, إجابة, انتقال",
+  "commandCardsSavePdf": "حفظ هذه البطاقة كملف PDF",
+  "commandCardsSavePdfWords": "حفظ, تصدير, طباعة, مستند, ملف, تنزيلات",
   "commandCardsShowActivity": "عرض النشاط",
   "commandCardsShowActivityWords": "مهمة, سجل, علامة تبويب, خط زمني, تاريخ",
   "commandCardsShowBrowser": "عرض المتصفح",

@@ -13,9 +13,9 @@ import {
   startRecording,
 } from "./windowKeys";
 
-const COMMAND_P = keyWords({ key: "p", meta: true });
+const COMMAND_Y = keyWords({ key: "y", meta: true });
 const COMMAND_L = keyWords({ key: "l", meta: true });
-const COMMAND_P_ACCELERATOR = chordAccelerator({ key: "p", meta: true });
+const COMMAND_Y_ACCELERATOR = chordAccelerator({ key: "y", meta: true });
 const SETTINGS_OPEN_ACCELERATOR = menuAccelerator("settings.open");
 
 /**
@@ -47,31 +47,31 @@ test("a person changes keys, moves one on purpose, and keeps them across a resta
     const { app, page } = launched;
     const keyboard = keyboardSettings(page);
 
-    await test.step("records ⌘P for Open Settings, which then opens Settings", async () => {
+    await test.step("records ⌘Y for Open Settings, which then opens Settings", async () => {
       await openKeyboardSettings(app, page);
       await startRecording(page, "settings.open");
-      await pressWindowKey(app, "p", ["meta"]);
+      await pressWindowKey(app, "y", ["meta"]);
       await expect(keyboard.verdict("settings.open")).toHaveAttribute(
         "data-keyboard-verdict",
         "free",
       );
       await endRecording(app, page, "Enter");
       await expect(keyboard.row("settings.open")).toHaveAttribute("data-keyboard-changed", "true");
-      await expect(keyboard.keys("settings.open").locator("kbd")).toHaveText([COMMAND_P]);
+      await expect(keyboard.keys("settings.open").locator("kbd")).toHaveText([COMMAND_Y]);
       // A desktop whose window draws its own controls has no app menu.
       if (HAS_APP_MENU)
-        expect(await menuItemAccelerator(app, "settings-open")).toBe(COMMAND_P_ACCELERATOR);
+        expect(await menuItemAccelerator(app, "settings-open")).toBe(COMMAND_Y_ACCELERATOR);
 
       await page.getByRole("button", { name: "Back", exact: true }).click();
       await expect(promptInput(page)).toBeVisible();
-      // ⌘, is no longer the window's; ⌘P is.
+      // ⌘, is no longer the window's; ⌘Y is.
       await pressWindowKey(app, ",", ["meta"]);
       await expect(keyboard.section).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveAttribute(
         "aria-keyshortcuts",
-        ariaKeysOf("settings.open", { key: "p", meta: true }) ?? "",
+        ariaKeysOf("settings.open", { key: "y", meta: true }) ?? "",
       );
-      await pressWindowKey(app, "p", ["meta"]);
+      await pressWindowKey(app, "y", ["meta"]);
       await expect(page.locator("[data-screen-label]")).toHaveAttribute(
         "data-screen-label",
         "Settings",
@@ -138,15 +138,15 @@ test("a person changes keys, moves one on purpose, and keeps them across a resta
 
     await test.step("after a restart the changed keys are installed, shown and in the menu", async () => {
       if (HAS_APP_MENU)
-        expect(await menuItemAccelerator(app, "settings-open")).toBe(COMMAND_P_ACCELERATOR);
-      await pressWindowKey(app, "p", ["meta"]);
+        expect(await menuItemAccelerator(app, "settings-open")).toBe(COMMAND_Y_ACCELERATOR);
+      await pressWindowKey(app, "y", ["meta"]);
       await expect(page.locator("[data-screen-label]")).toHaveAttribute(
         "data-screen-label",
         "Settings",
       );
       await page.getByRole("tab", { name: "Keyboard", exact: true }).click();
       await expect(keyboard.keys("cards.next").locator("kbd")).toHaveText([COMMAND_L]);
-      await expect(keyboard.keys("settings.open").locator("kbd")).toHaveText([COMMAND_P]);
+      await expect(keyboard.keys("settings.open").locator("kbd")).toHaveText([COMMAND_Y]);
     });
 
     await test.step("Reset all keys puts every key back", async () => {

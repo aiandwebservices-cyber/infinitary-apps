@@ -184,6 +184,7 @@ describe("the command catalog", () => {
       "cards.find",
       "cards.find-next",
       "cards.find-previous",
+      "cards.save-pdf",
       "cards.next-revision",
       // INF-3963's approved plan: the footer's stepper through a card's questions.
       "cards.next-question",

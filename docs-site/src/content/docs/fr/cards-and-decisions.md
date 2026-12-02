@@ -1,5 +1,5 @@
 ---
-source: 5d928a0d387810c0
+source: c767cb854750dd1b
 title: Cartes et décisions
 description: Comment votre second et votre équipage vous apportent réponses et décisions sous forme de cartes, et comment y répondre.
 ---
@@ -124,6 +124,15 @@ Un compteur comme « 2 sur 7 » dit sur quel résultat vous êtes.
 La recherche parcourt toute la carte : son titre, son corps, ses sections repliées et son fil.
 Une section repliée s’ouvre quand le résultat s’y trouve.
 Elle marche de la même façon dans une carte passée, dans [toute la conversation](/fr/the-first-mate/#the-whole-conversation) et sur la carte d’une tâche, sauf sur son onglet Navigateur.
+
+## Enregistrer une carte en PDF {#saving-a-card-as-a-pdf}
+
+Appuyez sur **Enregistrer en PDF** en haut de la carte, la page avec une flèche, ou sur ⌘P (Ctrl+P sous Linux et Windows), pour enregistrer en PDF la carte à l’écran.
+Le fichier va directement dans votre dossier Téléchargements (Downloads), au nom de la carte, et un bouton Ouvrir apparaît à côté de son nom.
+C’est un PDF ordinaire : vous pouvez y chercher des mots et les sélectionner.
+Il contient le titre de la carte, son graphique de risque, tout son corps avec les sections repliées ouvertes, chaque ligne d’un tableau et le fil sous la carte.
+Il suit le thème de votre fenêtre, sombre ou clair.
+Il marche de la même façon dans une carte passée.
 
 ## Liens dans une carte {#links-in-a-card}
 

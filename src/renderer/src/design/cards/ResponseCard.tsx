@@ -5,6 +5,7 @@ import { Badge, type BadgeTone } from "../core/Badge";
 import { ICON_BUTTON_SIZE } from "../core/IconButton";
 import { ModelChip } from "../core/ModelChip";
 import { useCardFindField } from "./CardFind";
+import { CardPdfStatusRow } from "./CardPdf";
 import { CardCorner } from "./CardSize";
 
 /**
@@ -569,6 +570,7 @@ export function ResponseCard({
           {attachment}
         </div>
       )}
+      {!bare && <CardPdfStatusRow />}
       {!bare && comment && (
         <div
           data-card-comment-row=""

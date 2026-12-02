@@ -51,6 +51,8 @@
   "commandCardsPreviousTab": "上一個分頁",
   "commandCardsPreviousTabWords": "任務, 分頁",
   "commandCardsQuestionWords": "決定, 選擇, 選項, 回答, 跳轉",
+  "commandCardsSavePdf": "將這張卡片儲存為 PDF",
+  "commandCardsSavePdfWords": "儲存, 匯出, 列印, 文件, 檔案, 下載",
   "commandCardsShowActivity": "顯示動態",
   "commandCardsShowActivityWords": "任務, 紀錄, 分頁, 時間軸, 歷史",
   "commandCardsShowBrowser": "顯示瀏覽器",

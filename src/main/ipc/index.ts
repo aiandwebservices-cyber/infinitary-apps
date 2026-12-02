@@ -3,6 +3,7 @@ import { importChosenFile, inspectPath } from "@core/attachments";
 import type { BrowserViewer } from "@core/browser/browserViews";
 import { setUpHere, setUpStandIns } from "@core/devices/setUpHere";
 import {
+  downloadsFolderName,
   saveAllIntoDownloads,
   saveBytesIntoDownloads,
   saveIntoDownloads,
@@ -14,6 +15,7 @@ import { recordStarPageOpened } from "@core/releaseNotes/starAsk";
 import { writePrivateFile } from "@core/secrets/custody";
 import { readStandIns } from "@core/standIns";
 import { CHOSEN_FILES_MAX } from "@shared/attachments";
+import { CARD_PDF_FILE_ID } from "@shared/cardPdf";
 import * as m from "@shared/i18n/messages.generated";
 import {
   CORE_INVOKE_CHANNELS,
@@ -35,7 +37,9 @@ import {
 } from "electron";
 import { copyInWindow, showBrowserMenu } from "../browserMenu";
 import type { CardOverlayHost } from "../cardOverlayWindow";
+import { frameFontFiles } from "../frames/fontFiles";
 import type { FrameMountRegistry } from "../frames/frameMounts";
+import { printCardPdf } from "../host/cardPdf";
 import { offerWindowKey, pressMoveKey, recordWindowKeys } from "../keyboard";
 import type { KeyReminderStore } from "../keyReminders";
 import { noticedCard, takeNotifiedCard } from "../notifiedCard";
@@ -373,6 +377,23 @@ export function registerIpc(options: IpcOptions): void {
       data: file.data,
       mark: markDownload,
     });
+  });
+  // Download PDF on a card: the card the window shows, printed (../host/cardPdf.ts)
+  // and saved into this computer's Downloads under its title, which Open finds again.
+  handleInvoke("inf:cards:save-pdf", rendererSource, async (event, request) => {
+    const pdf = await printCardPdf(event.sender, request, {
+      mounts: frameMounts,
+      fonts: frameFontFiles,
+      pictures: () => shell.pictures(),
+    });
+    const saved = await saveBytesIntoDownloads({
+      folder: app.getPath("downloads"),
+      name: `${downloadsFolderName(request.name)}.pdf`,
+      data: pdf,
+      mark: markDownload,
+    });
+    await savedCardFiles.remember(request.cardId, [{ id: CARD_PDF_FILE_ID, ...saved }]);
+    return saved;
   });
   // Save all: every file of the card into one new folder in Downloads, named for the task.
   handleInvoke("inf:cards:save-files", rendererSource, async (_event, cardId, fileIds, name) => {

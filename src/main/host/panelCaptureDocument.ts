@@ -38,7 +38,7 @@ export type CaptureColorSheet = { rule: string; base: string | null };
  * base, which carries a person's own theme as well as a built-in one, else
  * the built-in theme's rule or the base's own.
  */
-function captureColorRule(
+export function captureColorRule(
   theme: CaptureTheme,
   colorTheme?: string | null,
   colorSheet?: CaptureColorSheet | null,

@@ -116,16 +116,16 @@ describe("Keyboard settings' recorder", () => {
         DEFAULT_SAVED_KEYMAP,
         DEFAULT_BINDINGS,
         "commands.search",
-        { key: "p", meta: true },
+        { key: "y", meta: true },
         "replace",
       ),
-    ).toEqual({ ...DEFAULT_SAVED_KEYMAP, keys: { "commands.search": [{ key: "p", meta: true }] } });
+    ).toEqual({ ...DEFAULT_SAVED_KEYMAP, keys: { "commands.search": [{ key: "y", meta: true }] } });
     expect(
       savedAfterRecording(
         DEFAULT_SAVED_KEYMAP,
         DEFAULT_BINDINGS,
         "commands.search",
-        { key: "p", meta: true },
+        { key: "y", meta: true },
         "add",
       ),
     ).toEqual({
@@ -133,7 +133,7 @@ describe("Keyboard settings' recorder", () => {
       keys: {
         "commands.search": [
           { key: "k", meta: true },
-          { key: "p", meta: true },
+          { key: "y", meta: true },
         ],
       },
     });

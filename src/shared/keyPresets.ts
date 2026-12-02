@@ -177,6 +177,8 @@ const EMACS: PresetTable = {
 const VSCODE: PresetTable = {
   "commands.search": [cmd("p", true), { key: "F1" }],
   "panel:now/find": [cmd("p"), cmd("f", true)],
+  // ⌘P finds a task here, so the card's PDF takes the ⌘K layer.
+  "cards.save-pdf": [cmdK(cmd("p"))],
   "settings.keyboard": [cmdK(cmd("s"))],
   "cards.maximize": [cmdK({ key: "z" })],
   "cards.minimize": [cmdK({ key: "w" }), cmd("m", true)],
@@ -244,6 +246,8 @@ const EMACS_CTRL: PresetTable = {
   // Ctrl+F moves and Ctrl+G cancels here, so finding in the shown card takes
   // Alt+S, Emacs's search prefix, and F3 and Shift+F3 step, as on Linux.
   "cards.find": [{ key: "s", alt: true }],
+  // Ctrl+P moves up here, so the card's PDF takes C-x w, for write.
+  "cards.save-pdf": [linX({ key: "w" })],
   "cards.find-next": [{ key: "F3" }],
   "cards.find-previous": [{ key: "F3", shift: true }, lin("g", true)],
   "focus.main-message": [linX({ key: "m" }), lin("l")],

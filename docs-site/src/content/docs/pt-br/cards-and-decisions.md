@@ -1,5 +1,5 @@
 ---
-source: 5d928a0d387810c0
+source: c767cb854750dd1b
 title: Cartões e decisões
 description: Como o seu imediato e a sua tripulação trazem respostas e decisões para você em cartões, e como respondê-los.
 ---
@@ -124,6 +124,15 @@ Um contador como “2 de 7” diz em qual resultado você está.
 A busca percorre o cartão inteiro: o título, o corpo, as seções recolhidas e a conversa do cartão.
 Uma seção recolhida se abre quando o resultado está dentro dela.
 Funciona do mesmo jeito em um cartão anterior, na [conversa inteira](/pt-br/the-first-mate/#the-whole-conversation) e no cartão de uma tarefa, menos na aba Navegador.
+
+## Salvar um cartão como PDF {#saving-a-card-as-a-pdf}
+
+Pressione **Salvar como PDF** no alto do cartão, a página com uma seta, ou ⌘P (Ctrl+P no Linux e no Windows), para salvar como PDF o cartão que está na tela.
+O arquivo vai direto para a sua pasta Downloads, com o nome do cartão, e um botão Abrir aparece ao lado do nome.
+É um PDF comum, então você pode buscar nele e selecionar as palavras.
+Ele traz o título do cartão, o gráfico de risco, o corpo inteiro com as seções recolhidas abertas, cada linha de uma tabela e a conversa abaixo do cartão.
+Ele segue o tema da sua janela, escuro ou claro.
+Funciona do mesmo jeito em um cartão anterior.
 
 ## Links em um cartão {#links-in-a-card}
 

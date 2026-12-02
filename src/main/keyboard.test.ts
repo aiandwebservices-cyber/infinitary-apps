@@ -446,9 +446,9 @@ describe("InstalledKeymap", () => {
     keymap.subscribe((snapshot) => installs.push(snapshot.version));
     const next = {
       ...DEFAULT_SAVED_KEYMAP,
-      keys: { "commands.search": [{ key: "p", meta: true }] },
+      keys: { "commands.search": [{ key: "y", meta: true }] },
     };
-    expect(keymap.save(next).bindings["commands.search"]).toEqual([{ key: "p", meta: true }]);
+    expect(keymap.save(next).bindings["commands.search"]).toEqual([{ key: "y", meta: true }]);
     expect(kept.setKeymap).toHaveBeenCalledWith(next);
     expect(installs).toEqual([2]);
   });

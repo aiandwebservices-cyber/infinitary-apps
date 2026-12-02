@@ -45,6 +45,7 @@
   "refuseTheseAreTheLastProjects": "這已經是最後面的專案",
   "refuseThisCardAsksNoQuestions": "這張卡片沒有提問",
   "refuseThisCardCannotBeFound": "只能在卡片、過去的卡片或任務紀錄中尋找文字",
+  "refuseThisCardCannotBeSavedAsPdf": "只能用卡片或過去的卡片產生 PDF",
   "refuseThisCardHasNoButtons": "這張卡片沒有按鈕",
   "refuseThisCardHasNoChangeLinks": "這張卡片沒有變更連結",
   "refuseThisCardHasNoDoneOrGot": "這張卡片沒有「完成」或「知道了」",

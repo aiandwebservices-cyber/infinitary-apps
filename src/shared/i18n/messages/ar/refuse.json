@@ -45,6 +45,7 @@
   "refuseTheseAreTheLastProjects": "هذه المشاريع الأخيرة",
   "refuseThisCardAsksNoQuestions": "لا تطرح هذه البطاقة أسئلة",
   "refuseThisCardCannotBeFound": "يُبحث عن الكلمات في بطاقة أو بطاقة سابقة أو سجل مهمة",
+  "refuseThisCardCannotBeSavedAsPdf": "يُنشأ ملف PDF من بطاقة أو بطاقة سابقة",
   "refuseThisCardHasNoButtons": "ليس في هذه البطاقة أزرار",
   "refuseThisCardHasNoChangeLinks": "ليس في هذه البطاقة روابط تغيير",
   "refuseThisCardHasNoDoneOrGot": "ليس في هذه البطاقة «تم» أو «فهمت»",

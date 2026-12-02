@@ -83,6 +83,7 @@ describe("why a window command cannot run now", () => {
       "cards.find",
       "cards.find-next",
       "cards.find-previous",
+      "cards.save-pdf",
       "focus.card-reply",
     ] as const) {
       expect(commandRefusal(command, state, arriving)).toBe("The card is still coming up");

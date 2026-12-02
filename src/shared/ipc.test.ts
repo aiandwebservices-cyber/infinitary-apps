@@ -342,6 +342,8 @@ describe("ipc contract", () => {
       "inf:cards:save-file",
       // Save all: every file of a card into one new folder in that computer's Downloads.
       "inf:cards:save-files",
+      // Download PDF on a card: the card printed into that computer's Downloads.
+      "inf:cards:save-pdf",
       // The picture viewer's Save to Downloads, into that computer's Downloads.
       "inf:cards:save-picture",
       "inf:cards:saved-files",

@@ -123,7 +123,7 @@ const WHO: Record<CardMessageWho, { label: string; color: string }> = {
   },
 };
 
-function timeOf(at: number): string {
+export function timeOf(at: number): string {
   return formatTime(at, { hour: "2-digit", minute: "2-digit" });
 }
 
@@ -1251,7 +1251,7 @@ function WorkingRow({ entrance, doing }: { entrance: boolean; doing?: string | u
  * pictures or files shows their own words, its pictures and files drawn
  * apart, never the line naming them or a file's preview.
  */
-function shownText(message: CardMessage): string {
+export function shownText(message: CardMessage): string {
   return message.who === "captain" && message.words !== undefined ? message.words : message.text;
 }
 

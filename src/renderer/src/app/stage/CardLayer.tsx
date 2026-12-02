@@ -1,7 +1,7 @@
 import { cardCornerOf } from "@shared/cardLeave";
 import { placeKey } from "@shared/cardNotes";
 import { isDrawingSource, withDrawingFaces } from "@shared/cardPictures";
-import { cardTakesReplies } from "@shared/cards";
+import { type CardMessage, cardTakesReplies } from "@shared/cards";
 import * as m from "@shared/i18n/messages.generated";
 import type { FramePicture } from "@shared/plugins/bridge";
 import type { DefaultCardSize } from "@shared/preferences";
@@ -54,9 +54,11 @@ import {
   slotRoles,
 } from "../../cards/stageSlots";
 import { cardWidth, THREAD_CARD_MAX, THREAD_STAGE_MARGIN } from "../../cards/threadGeometry";
+import { useCardPdf } from "../../cards/useCardPdf";
 import { useSeenReport } from "../../cards/useSeenReport";
 import { CardStack } from "../../design";
 import { type CardFind, CardFindContext } from "../../design/cards/CardFind";
+import { CardPdfContext } from "../../design/cards/CardPdf";
 import { type CardSize, CardSizeContext } from "../../design/cards/CardSize";
 import { CardPeeks } from "../../design/cards/CardStack";
 import { cardFace } from "../../design/cards/drawingFaces";
@@ -157,6 +159,8 @@ type Frozen = {
 
 const noop = () => {};
 const noAction = () => Promise.resolve();
+/** A thread not read yet, as one list the PDF hook may depend on. */
+const NO_MESSAGES: CardMessage[] = [];
 
 /**
  * Where a leaving drawing stays: exactly the box it was shown in, centred
@@ -200,6 +204,7 @@ export function CardLayer({ onEmptied }: { onEmptied: () => void }) {
   const minimizeKeys = useCommandKeys("cards.minimize");
   const minimizeAllKeys = useCommandKeys("cards.minimize-all");
   const findKeys = useCommandKeys("cards.find");
+  const pdfKeys = useCommandKeys("cards.save-pdf");
   const finding = useCardFind((s) => s.open);
   const putEveryCardAside = useShellStore((s) => s.putEveryCardAside);
   const cards = useShellStore((s) => s.cards);
@@ -918,6 +923,20 @@ export function CardLayer({ onEmptied }: { onEmptied: () => void }) {
   const cardFind: CardFind | null = findable
     ? { open: finding, start: () => openCardFind(true), field: <CardFindField />, ...findKeys }
     : null;
+  // The PDF of the shown card (docs/card-authoring.md, "The card as a PDF"):
+  // a card, or a past card once it is read; no held record, panel card,
+  // conversation or browser.
+  const pastCard = pastRead?.state === "ready" ? pastRead.card : undefined;
+  const printable = card !== undefined && (card.pastCardId ? !!pastCard : !isHeldEntry(card));
+  const printedId = card?.pastCardId ?? card?.id ?? "";
+  const cardPdf = useCardPdf({
+    entryId: card?.id ?? "",
+    cardId: printedId,
+    title: pastCard?.title ?? card?.title ?? "",
+    risk: pastCard ? pastCard.risk : card?.risk,
+    messages: pastCard ? pastCard.messages : (threads[printedId] ?? NO_MESSAGES),
+    keys: pdfKeys,
+  });
   useCardFindStage(cardId && findable ? `${cardId}:${card?.recordView ?? ""}` : undefined);
   useEffect(() => {
     if (!findable) closeCardFind();
@@ -1214,30 +1233,32 @@ export function CardLayer({ onEmptied }: { onEmptied: () => void }) {
                   />
                   {/* Always provided, so a prepared entry promoted in place keeps its tree. */}
                   <CardSizeContext.Provider value={isShown ? cardSize : null}>
-                    <CardFindContext.Provider value={isShown ? cardFind : null}>
-                      {/* Offered to every entry, so a prepared entry promoted in place
+                    <CardPdfContext.Provider value={isShown && printable ? cardPdf : null}>
+                      <CardFindContext.Provider value={isShown ? cardFind : null}>
+                        {/* Offered to every entry, so a prepared entry promoted in place
                       offers full screen from birth; only a shown card opens it. */}
-                      <ExpandPartContext.Provider value={isShown ? openPart : noop}>
-                        <EntrySurface
-                          entry={entry}
-                          view={at}
-                          role={role}
-                          active={isShown}
-                          theme={theme}
-                          slot={key}
-                          drawKey={drawKey(entry, at)}
-                          onDrawn={markDrawn}
-                          onHeld={markHeld}
-                          onBorn={markBorn}
-                          onInteraction={isShown ? presentation.cancelGeometry : undefined}
-                          onClose={isShown ? closeRecord : noop}
-                          onAction={isShown ? onCardAction : noAction}
-                          onPicture={isShown ? openPictures : undefined}
-                          onThread={isShown ? showThread : undefined}
-                          working={working(entry)}
-                        />
-                      </ExpandPartContext.Provider>
-                    </CardFindContext.Provider>
+                        <ExpandPartContext.Provider value={isShown ? openPart : noop}>
+                          <EntrySurface
+                            entry={entry}
+                            view={at}
+                            role={role}
+                            active={isShown}
+                            theme={theme}
+                            slot={key}
+                            drawKey={drawKey(entry, at)}
+                            onDrawn={markDrawn}
+                            onHeld={markHeld}
+                            onBorn={markBorn}
+                            onInteraction={isShown ? presentation.cancelGeometry : undefined}
+                            onClose={isShown ? closeRecord : noop}
+                            onAction={isShown ? onCardAction : noAction}
+                            onPicture={isShown ? openPictures : undefined}
+                            onThread={isShown ? showThread : undefined}
+                            working={working(entry)}
+                          />
+                        </ExpandPartContext.Provider>
+                      </CardFindContext.Provider>
+                    </CardPdfContext.Provider>
                   </CardSizeContext.Provider>
                 </StageEntry>
               );

@@ -13,6 +13,8 @@
   "uiCardKindTask": "Tarea",
   "uiCardMaximize": "Maximizar la tarjeta",
   "uiCardNextQuestion": "Pregunta siguiente",
+  "uiCardPdf": "Guardar como PDF",
+  "uiCardPdfFailed": "No se pudo guardar el PDF. Inténtalo de nuevo.",
   "uiCardPreviousQuestion": "Pregunta anterior",
   "uiCardPutEveryCardAside": "Apartar todas las tarjetas",
   "uiCardRestore": "Restaurar la tarjeta",

@@ -828,6 +828,8 @@
 "commandCardsPreviousTab" = "Vorheriger Tab";
 "commandCardsPreviousTabWords" = "Aufgabe, Tab";
 "commandCardsQuestionWords" = "Entscheidung, wählen, Option, Antwort, springen";
+"commandCardsSavePdf" = "Diese Karte als PDF sichern";
+"commandCardsSavePdfWords" = "sichern, exportieren, drucken, Dokument, Datei, Downloads";
 "commandCardsShowActivity" = "Aktivität anzeigen";
 "commandCardsShowActivityWords" = "Aufgabe, Protokoll, Tab, Zeitachse, Verlauf";
 "commandCardsShowBrowser" = "Browser anzeigen";
@@ -3069,6 +3071,7 @@
 "refuseTheseAreTheLastProjects" = "Das sind die letzten Projekte";
 "refuseThisCardAsksNoQuestions" = "Diese Karte stellt keine Fragen";
 "refuseThisCardCannotBeFound" = "Wörter werden in einer Karte, einer früheren Karte oder der Akte einer Aufgabe gefunden";
+"refuseThisCardCannotBeSavedAsPdf" = "Ein PDF entsteht aus einer Karte oder einer früheren Karte";
 "refuseThisCardHasNoButtons" = "Diese Karte hat keine Tasten";
 "refuseThisCardHasNoChangeLinks" = "Diese Karte hat keine Änderungslinks";
 "refuseThisCardHasNoDoneOrGot" = "Diese Karte hat kein „Fertig“ oder „Verstanden“";
@@ -5072,6 +5075,8 @@
 "uiCardKindTask" = "Aufgabe";
 "uiCardMaximize" = "Karte maximieren";
 "uiCardNextQuestion" = "Nächste Frage";
+"uiCardPdf" = "Als PDF sichern";
+"uiCardPdfFailed" = "Das PDF konnte nicht gesichert werden. Versuche es erneut.";
 "uiCardPreviousQuestion" = "Vorherige Frage";
 "uiCardPutEveryCardAside" = "Alle Karten beiseitelegen";
 "uiCardRestore" = "Karte wiederherstellen";
