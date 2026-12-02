@@ -273,6 +273,33 @@ describe("an Antigravity crewmate", () => {
     });
   });
 
+  it("keeps the list a session named across an app restart", async () => {
+    // Intent: INA-9's approved plan - the offered list is saved in the settings
+    // store and read back at start, so the account stops falling back to the
+    // shipped list after a restart.
+    let saved: Record<string, { id: string; name: string }[]> = {};
+    const store = {
+      getAntigravityOffers: () => saved,
+      setAntigravityOffers: (next: typeof saved) => {
+        saved = JSON.parse(JSON.stringify(next));
+      },
+    };
+    const before = new AntigravityOffers();
+    before.keepIn(store);
+    const run = setUp(
+      { models: [OTHER, GEMINI], currentModel: GEMINI.id, turns: [[{ say: "Ready." }]] },
+      { offers: before },
+    );
+    await (await run.start()).prompt("Look at the footer.");
+
+    const after = new AntigravityOffers();
+    after.keepIn(store);
+    expect(await after.reader()(ACCOUNT)).toEqual({ status: "ok", models: [GEMINI] });
+
+    after.forget(ACCOUNT.accountId);
+    expect(saved).toEqual({});
+  });
+
   it("refuses a model that is not Gemini, and a program that offers none", async () => {
     await expect(
       setUp({ models: [OTHER, GEMINI], turns: [] }, { model: OTHER.id }).start(),

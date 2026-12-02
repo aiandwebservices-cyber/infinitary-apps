@@ -19,6 +19,7 @@ import type {
   UsageConnectionSaved,
   UsageConnectionView,
 } from "@shared/usageConnection";
+import type { AntigravityOffers } from "./antigravity/antigravityModels";
 import type { AxiChannel } from "./axi/channel";
 import type { Batches } from "./batches/batches";
 import type { HomeSource } from "./connection/connection";
@@ -150,6 +151,8 @@ export type CoreServices = {
   slots: ModelSlots;
   /** The runtime catalog reads (docs/model-lists.md); never awaited on a user path. */
   servedModels: ServedModels;
+  /** The Antigravity accounts' saved model lists (docs/antigravity-client.md). */
+  antigravityOffers: AntigravityOffers;
   /** Settles once the usage report's last sends have ended, or after `QUIT_SEND_MS` when they have not. */
   stopLivenessSweep: () => Promise<void>;
   /**

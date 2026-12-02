@@ -25,8 +25,10 @@ import {
   EMPTY_MODEL_SLOTS,
   type ModelSlotsState,
   modelSlotsStateSchema,
+  type SavedAntigravityOffers,
   type SavedServedStarters,
   type ServedBaselines,
+  savedAntigravityOffersSchema,
   savedServedStartersSchema,
   servedBaselinesSchema,
 } from "@shared/modelSlots";
@@ -282,6 +284,16 @@ export class SettingsStore {
 
   setServedStarters(saved: SavedServedStarters): void {
     this.set("served-starters", saved);
+  }
+
+  /** The Gemini models each Antigravity account last offered; a bad row reads as none. */
+  getAntigravityOffers(): SavedAntigravityOffers {
+    const parsed = savedAntigravityOffersSchema.safeParse(this.get("antigravity-offers"));
+    return parsed.success ? parsed.data : {};
+  }
+
+  setAntigravityOffers(saved: SavedAntigravityOffers): void {
+    this.set("antigravity-offers", saved);
   }
 
   /**

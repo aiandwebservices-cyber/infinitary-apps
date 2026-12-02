@@ -17102,6 +17102,10 @@ ${events}` : prompt;
     arrived: record(string(), number()).optional()
   });
   record(string(), array(string()));
+  record(
+    string(),
+    array(object({ id: string(), name: string() }))
+  );
   const servedStartersSchema = object({
     schema: literal(1),
     starters: record(string(), record(string(), array(slotSchema)))

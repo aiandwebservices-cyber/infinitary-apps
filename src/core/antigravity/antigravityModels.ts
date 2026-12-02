@@ -41,6 +41,11 @@ export function antigravityReasoningCapabilities(): ReasoningCapabilities {
   return { levels: ["low", "medium", "high"] };
 }
 
+export interface OffersStore {
+  getAntigravityOffers(): Record<string, ServedModel[]>;
+  setAntigravityOffers(saved: Record<string, ServedModel[]>): void;
+}
+
 /**
  * The models each account's sessions found the program offering, Gemini
  * only. A session hands them over when its conversation opens, so the list
@@ -49,6 +54,28 @@ export function antigravityReasoningCapabilities(): ReasoningCapabilities {
  */
 export class AntigravityOffers {
   private readonly offered = new Map<string, ServedModel[]>();
+  private store: OffersStore | undefined;
+
+  /**
+   * Seeds the lists from the store and saves each later change to it, so a
+   * restart keeps them. Late-bound because the home is built before the
+   * settings store.
+   */
+  keepIn(store: OffersStore): void {
+    this.store = store;
+    for (const [accountId, models] of Object.entries(store.getAntigravityOffers())) {
+      if (!this.offered.has(accountId)) this.offered.set(accountId, models);
+    }
+  }
+
+  /** Drops a removed account's list; a sign-out keeps it, since the same sign-in returns. */
+  forget(accountId: string): void {
+    if (this.offered.delete(accountId)) this.save();
+  }
+
+  private save(): void {
+    this.store?.setAntigravityOffers(Object.fromEntries(this.offered));
+  }
 
   /** Keeps what a session saw; true when it changed what the account offers. */
   note(accountId: string, models: readonly OfferedModel[]): boolean {
@@ -59,6 +86,7 @@ export class AntigravityOffers {
     const before = this.offered.get(accountId);
     if (before && sameModels(before, gemini)) return false;
     this.offered.set(accountId, gemini);
+    this.save();
     return true;
   }
 

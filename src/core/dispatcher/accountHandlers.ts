@@ -49,6 +49,7 @@ export function accountHandlers(services: CoreServices, emit: CoreEventSink): Ac
       }
       await services.vault.remove(accountId);
       services.servedModels.forget(accountId);
+      services.antigravityOffers.forget(accountId);
       if (custom && removed) {
         services.slots.forgetProvider(removed.providerId);
         const routing = services.settings.getRoutingSettings();

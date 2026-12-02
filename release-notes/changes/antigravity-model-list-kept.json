@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "antigravity-model-list-kept",
+      "kind": "fix",
+      "area": "models",
+      "title": "Your Google AI plan keeps its model list after a restart",
+      "body": "The Gemini models your Google AI plan offers now stay listed when Infinitary restarts. Before, the list fell back to one model until a session opened.",
+      "noPicture": "This changes which models the existing lists hold after a restart, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

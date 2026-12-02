@@ -557,6 +557,7 @@ export async function createServices(
     },
   });
   const quota = homeQuota.quota;
+  antigravity.offers.keepIn(settings);
   antigravity.connect(vault, homeQuota.pushed, quota, homeQuota.noteCutOff);
   const quotaCatalogModels = homeQuota.catalogModels;
   const { recordClaudeRateLimit, noteCutOff } = homeQuota;
@@ -1680,6 +1681,7 @@ export async function createServices(
     availableModels,
     slots,
     servedModels: served,
+    antigravityOffers: antigravity.offers,
     decisions,
     eventScreenOffer,
     corrections,

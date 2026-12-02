@@ -99,6 +99,16 @@ export const servedBaselinesSchema = z.record(z.string(), z.array(z.string()));
 export type ServedBaselines = z.infer<typeof servedBaselinesSchema>;
 
 /**
+ * The Gemini models each Antigravity account's last session named, by
+ * account id (docs/antigravity-client.md, "The model list").
+ */
+export const savedAntigravityOffersSchema = z.record(
+  z.string(),
+  z.array(z.object({ id: z.string(), name: z.string() })),
+);
+export type SavedAntigravityOffers = z.infer<typeof savedAntigravityOffersSchema>;
+
+/**
  * The settled starter map (captain, 2026-09-10). Today's default-approved
  * entries with their slot attached, plus the captain's anchors. A row for
  * an id the provider never ships is inert: seeding only runs over offerings
