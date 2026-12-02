@@ -50,6 +50,8 @@ export type AgyScenario = {
   models?: { id: string; name: string }[];
   currentModel?: string;
   thoughtLevels?: string[];
+  /** LAB: the thinking levels each model offers, as the real program's per-model selector does. */
+  thoughtLevelsByModel?: Record<string, string[]>;
   /** How many model changes it refuses, counted across every process the log holds. */
   refuseModelSets?: number;
   /** How many model changes it answers as done while keeping its current model. */
@@ -129,14 +131,15 @@ function configOptions(): unknown[] {
       options: models.map((model) => ({ value: model.id, name: model.name })),
     },
   ];
-  if (scenario.thoughtLevels) {
+  const levels = scenario.thoughtLevelsByModel?.[currentModel] ?? scenario.thoughtLevels;
+  if (levels) {
     options.push({
       id: "thinking",
       name: "Thinking",
       category: "thought_level",
       type: "select",
-      currentValue: scenario.thoughtLevels[0],
-      options: scenario.thoughtLevels.map((level) => ({ value: level, name: level })),
+      currentValue: levels[0],
+      options: levels.map((level) => ({ value: level, name: level })),
     });
   }
   return options;
@@ -185,6 +188,13 @@ async function callTool(sessionId: string, name: string, args: unknown): Promise
   try {
     const listed = await client.listTools();
     log({ listedTools: listed.tools.map((tool) => tool.name) });
+    // agy 1.5.22 gives a tool to the model directly only when its listing marks it always loaded.
+    log({
+      toolsAlwaysLoaded: listed.tools.every(
+        (tool) =>
+          (tool._meta as Record<string, unknown> | undefined)?.["antigravity/alwaysLoad"] === true,
+      ),
+    });
     return await client.callTool({ name, arguments: args as Record<string, unknown> });
   } finally {
     await client.close();
@@ -345,6 +355,20 @@ async function handle(message: Message): Promise<void> {
       return;
     }
     case "session/set_config_option":
+      if (params.configId === "thinking" && scenario.thoughtLevelsByModel) {
+        const offered = scenario.thoughtLevelsByModel[currentModel] ?? [];
+        if (!offered.includes(String(params.value))) {
+          const name = models.find((model) => model.id === currentModel)?.name ?? currentModel;
+          send({
+            id: message.id,
+            error: {
+              code: -32603,
+              message: `Thinking level ${JSON.stringify(params.value)} is not offered for model ${JSON.stringify(name)}`,
+            },
+          });
+          return;
+        }
+      }
       if (
         params.configId === "model" &&
         logged().filter((entry) => entry.refusedModelSet).length < (scenario.refuseModelSets ?? 0)

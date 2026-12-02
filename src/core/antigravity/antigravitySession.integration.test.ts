@@ -579,6 +579,69 @@ describe("an Antigravity crewmate", () => {
     expect(reopened?.[1]).toBe("Continue.");
   });
 
+  it("opens a model at a thinking level that model offers, not the default model's", async () => {
+    // Intent: INA-5 - a Hard task on Argon (levels low to high) failed with
+    // "Thinking level xhigh is not offered" because the levels came from the
+    // default model, Neon (low to xhigh), read before the switch.
+    const NEON = { id: "gemini-4-neon", name: "Gemini 4 Neon" };
+    const ARGON = { id: "gemini-pro-orchestrator-argon", name: "Orchestrator (Argon)" };
+    const run = setUp(
+      {
+        models: [NEON, ARGON],
+        currentModel: NEON.id,
+        thoughtLevelsByModel: {
+          [NEON.id]: ["low", "medium", "high", "xhigh"],
+          [ARGON.id]: ["low", "medium", "high"],
+        },
+        turns: [[{ say: "Ready." }]],
+      },
+      { model: ARGON.id },
+    );
+    run.spec.thinking = { level: "xhigh" };
+    const session = await run.start();
+    await session.prompt("Go.");
+    expect(run.events.filter((event) => event.type === "turn_failed")).toEqual([]);
+    expect(run.log()).toContainEqual({
+      method: "session/set_config_option",
+      params: expect.objectContaining({ configId: "thinking", value: "high" }),
+    });
+  });
+
+  it("marks every tool always loaded, so the program hands them to the model directly", async () => {
+    // Intent: INA-5 - agy 1.5.22 hides a server's tools behind a lookup unless
+    // its tools/list marks them _meta antigravity/alwaysLoad; the crewmate
+    // then made no call to any Infinitary tool.
+    const run = setUp({
+      turns: [
+        [{ tool: { name: "note_progress", args: { text: "Tests pass" } } }, { say: "Done." }],
+      ],
+    });
+    const session = await run.start();
+    await session.prompt("Note it.");
+    expect(run.log()).toContainEqual({ toolsAlwaysLoaded: true });
+  });
+
+  it("keeps the first message under the program's per-message limit and the task intact", async () => {
+    // Intent: INA-5 - agy 1.5.22 keeps 192,000 bytes of a message; 381 runbook
+    // skills with full paths pushed the instructions past it and the task was cut.
+    const run = setUp({ turns: [[{ say: "One." }]] });
+    run.spec.runbookSkills = Array.from({ length: 400 }, (_, index) => ({
+      name: `skill-${index}`,
+      files: {
+        "SKILL.md": Buffer.from(
+          `---\nname: skill-${index}\ndescription: ${"Does a long and careful job. ".repeat(20)}\n---\nBody.`,
+        ).toString("base64"),
+      },
+    }));
+    const session = await run.start();
+    await session.prompt("Do the task at the end.");
+    const [first] = run.prompts();
+    const bytes = (first ?? []).reduce((sum, text) => sum + Buffer.byteLength(text), 0);
+    expect(bytes).toBeLessThan(150_000);
+    expect(first?.at(-1)).toBe("Do the task at the end.");
+    expect(first?.[0]).toContain("skill-399");
+  });
+
   it("refuses the first mate's seat and the one-shot roles", async () => {
     const run = setUp({ turns: [] });
     await expect(run.factory.open({ ...run.spec, builtins: "none" })).rejects.toThrow(

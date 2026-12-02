@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "antigravity-crewmates-newer-program",
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Antigravity crewmates work with the current Antigravity release",
+      "body": "A crewmate on Antigravity now gets every Infinitary tool, reads its whole task, and opens each Gemini model at a thinking level that model offers. Before, tasks sent to Argon stopped on an unavailable thinking level, and a crewmate could miss its task or its tools.",
+      "noPicture": "This changes what a crewmate receives from the Antigravity program, not how any view looks.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

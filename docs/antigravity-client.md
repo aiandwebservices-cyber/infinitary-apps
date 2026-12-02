@@ -31,13 +31,14 @@ The app ships and downloads no program.
 The program's documentation does not name where its installer puts `agy`, so those folders are the usual install homes, not a documented promise.
 A session starts `agy acp` in the task's working copy with the task's shell environment (`withTaskShell`).
 The program must be 1.5.1 or later, the release that fixed cancel and resume after 1.5.0 added `agy acp`, and must reach MCP servers over HTTP.
-The installed program (1.5.6) names no MCP capability in its `initialize` answer, yet lists an HTTP tool server's tools before it answers `session/new`; so a program that says it serves HTTP is trusted, and any other must list the tools when the conversation opens (`AcpToolServer.takeListed`).
+A program of 1.5.6 names no MCP capability in its `initialize` answer, yet lists an HTTP tool server's tools before it answers `session/new`; so a program that says it serves HTTP is trusted, and any other must list the tools when the conversation opens (`AcpToolServer.takeListed`).
 A missing program, an older one, one that says it has no MCP over HTTP or never lists the app's tools, and a signed-out one (the protocol's `auth_required`) each refuse the session with plain words (`ANTIGRAVITY_WORDS`).
 
 ## The protocol
 
 The Agent Client Protocol is JSON-RPC 2.0, one message per line on the program's stdin and stdout (`acpConnection.ts`).
 A session opens with `session/new`, or reopens its recorded conversation with `session/resume` (or `session/load` on a program that offers only that), and chooses its model and thinking level with `session/set_config_option`.
+The thinking levels come from the reply to the model switch, since each model offers its own (Argon's stop at high, Neon's reach xhigh), and from `session/new` only when no switch is needed.
 Each of those exchanges, and `initialize`, waits two minutes at most for the program's answer; a program that stays silent is stopped and the session refused, so a hung program never holds the task.
 A recorded conversation the program cannot reopen starts a new one; the session then names the new conversation, and the crew carries it as a conversation that could not be reopened: a note on the task's record, and the restart notice with the brief on its first prompt (`CrewSessions.openCrewmate`).
 A turn is one `session/prompt`; the program streams `session/update` notifications for words, thinking and tool calls, and answers the prompt with its stop reason and usage.
@@ -51,6 +52,7 @@ The app's tools reach the program as an MCP server on this computer's loopback (
 Each session's server has its own 256-bit key, handed to the program only inside `session/new`, `session/resume` or `session/load`, never on a command line.
 A request without the key, one naming another host, or one carrying an origin is refused before it is read, the task channel's rules (`docs/axi-commands.md`).
 Each call is checked against its tool's schema before it runs.
+Since 1.5.22 the program hides a server's tools behind a lookup tool unless its `tools/list` marks each one `_meta: {"antigravity/alwaysLoad": true}`, so the server marks every tool; without it a crewmate never calls an app tool.
 
 ## Instructions
 
@@ -62,7 +64,8 @@ With the personal opt-in on, the instructions also carry the person's own instru
 Even then, the crewmate is told not to use the tools of MCP servers the program loads from the person's own Antigravity folder (`ANTIGRAVITY_PERSONAL_MCP`), since Pi and Claude never offer personal MCP servers either.
 With it off, nothing the program documents for `agy acp` stops it loading the rules, skills, hooks and MCP servers in the person's own Antigravity folder (`~/.gemini`): its custom agent settings that leave them out (`inheritCustomizations`) apply only to an agent file in a folder it scans, and hooks load regardless.
 The app writes nothing into that folder or the working copy, and moving the program's home would move its sign-in, so the crewmate is instead told to leave those rules, skills and servers alone (`ANTIGRAVITY_PERSONAL_OFF`); that is an instruction, not a block.
-Runbook skills are written beside the record and listed in the instructions with where each one's `SKILL.md` is, after the project and personal skills, leaving out any a skill before them names.
+Runbook skills are written beside the record and listed in the instructions after the project and personal skills, leaving out any a skill before them names; the list names the shared staging folder once and gives each skill its name and a short description.
+The program keeps only the first 192,000 bytes of a message and cuts the rest, so the instructions stay under 120,000 bytes: past that, the runbook skills are listed by name alone, and the task block follows the instructions in the prompt.
 
 ## The record
 

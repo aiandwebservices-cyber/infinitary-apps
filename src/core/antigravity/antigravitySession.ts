@@ -579,6 +579,7 @@ export class AntigravitySession implements ModelSession {
         models.set(live.sessionId, id);
       },
     };
+    let levelsFrom: unknown = opened;
     if (chosen.id !== said.current) {
       // A model selector answers with its options' current values, which
       // confirm the switch; until it or a model update says, no model is
@@ -586,17 +587,18 @@ export class AntigravitySession implements ModelSession {
       // the switch.
       said.current = undefined;
       await this.setModel(live, chosen.id, (reply) => {
+        if (thinkingChoiceOf(reply)) levelsFrom = reply;
         said.current = this.modelConfigId
           ? (modelChoiceOf(reply).current ?? said.current)
           : chosen.id;
       });
     }
     const thinking = openingThinking(
-      thinkingChoiceOf(opened),
+      thinkingChoiceOf(levelsFrom),
       this.spec.thinking.level,
       this.spec.thinking.quick === true,
     );
-    const choiceOfThinking = thinkingChoiceOf(opened);
+    const choiceOfThinking = thinkingChoiceOf(levelsFrom);
     if (thinking.value !== undefined && choiceOfThinking) {
       await live.acp.request(
         "session/set_config_option",
@@ -955,19 +957,38 @@ export class AntigravitySession implements ModelSession {
     }
     const taken = new Set<string>();
     const lines: string[] = [];
-    for (const skill of [...projectSkills, ...(personal?.skills ?? []), ...this.runbookSkills]) {
+    const runbookRoot = this.staging ? join(this.staging.dir, "runbook-skills") : undefined;
+    const runbookLines: string[] = [];
+    for (const skill of [...projectSkills, ...(personal?.skills ?? [])]) {
       if (taken.has(skill.name)) continue;
       taken.add(skill.name);
       lines.push(skillLine(skill));
     }
-    if (lines.length > 0) {
-      parts.push(
-        // i18n-exempt: served to the crewmate's model, never shown
-        `Your skills: when your work matches a skill's description, read its SKILL.md with your file tool before you go on, and follow it.\n${lines.join("\n")}`,
-      );
+    for (const skill of this.runbookSkills) {
+      if (taken.has(skill.name)) continue;
+      taken.add(skill.name);
+      runbookLines.push(skillLine(skill, runbookRoot ? "short" : "full"));
     }
-    // i18n-exempt: served to the crewmate's model, never shown
-    return `Infinitary's instructions for this conversation follow. They hold for every turn until new ones arrive.\n<instructions>\n${parts.join("\n\n")}\n</instructions>`;
+    const skillsText = (names: boolean) =>
+      [
+        // i18n-exempt: served to the crewmate's model, never shown
+        "Your skills: when your work matches a skill's description, read its SKILL.md with your file tool before you go on, and follow it.",
+        ...lines,
+        ...(runbookLines.length > 0 && runbookRoot
+          ? [
+              // i18n-exempt: served to the crewmate's model, never shown
+              `Runbook skills: each one's SKILL.md is at ${runbookRoot}/<name>/SKILL.md.`,
+            ]
+          : []),
+        ...(names ? runbookLines.map((line) => line.split(": ")[0] as string) : runbookLines),
+      ].join("\n");
+    const head = (skills: string) =>
+      // i18n-exempt: served to the crewmate's model, never shown
+      `Infinitary's instructions for this conversation follow. They hold for every turn until new ones arrive.\n<instructions>\n${[...parts, skills].join("\n\n")}\n</instructions>`;
+    const described = head(skillsText(false));
+    // The program keeps only the first 192,000 bytes of a message, so the
+    // descriptions give way before the task that follows the instructions does.
+    return Buffer.byteLength(described) <= INSTRUCTIONS_BUDGET ? described : head(skillsText(true));
   }
 
   /**
@@ -990,8 +1011,11 @@ export class AntigravitySession implements ModelSession {
   }
 }
 
+/** The most the instructions may weigh: well under the 192,000 bytes the program keeps of a message. */
+const INSTRUCTIONS_BUDGET = 120_000;
+
 /** A skill as its model reads it: its name, where its SKILL.md is, and its description. */
-function skillLine(skill: { name: string; dir: string }): string {
+function skillLine(skill: { name: string; dir: string }, path: "full" | "short" = "full"): string {
   const file = join(skill.dir, "SKILL.md");
   let head = "";
   try {
@@ -1000,7 +1024,10 @@ function skillLine(skill: { name: string; dir: string }): string {
     // Unreadable: listed by its name and file alone.
   }
   const description = /^description:\s*(.+)$/m.exec(head)?.[1]?.trim();
-  return `- ${skill.name} (${file})${description ? `: ${description}` : ""}`;
+  const named = path === "full" ? `${skill.name} (${file})` : skill.name;
+  const brief =
+    description && description.length > 160 ? `${description.slice(0, 157)}...` : description;
+  return `- ${named}${brief ? `: ${brief}` : ""}`;
 }
 
 /** A turn's cut, read fresh: an abort can arrive while the turn awaits its answer. */

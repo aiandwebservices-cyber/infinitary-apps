@@ -148,6 +148,8 @@ export class AcpToolServer {
           name: tool.name,
           description: tool.description,
           inputSchema: tool.parameters as { type: "object" },
+          // agy 1.5.22 hides a server's tools behind a lookup tool unless each one is marked.
+          _meta: { "antigravity/alwaysLoad": true },
         })),
       };
     });

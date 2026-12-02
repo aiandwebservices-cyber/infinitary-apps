@@ -169,6 +169,12 @@ export const LIMITS: Record<string, Record<string, LimitEntry>> = {
       way: "the client stops the command; the crewmate starts it again with a fresh limit",
     },
   },
+  "src/core/antigravity/antigravitySession.ts": {
+    // The program keeps 192,000 bytes of a message and cuts the rest (agy 1.5.22).
+    INSTRUCTIONS_BUDGET: outside(
+      "the runbook skills are listed by name alone; a crewmate reads a skill's SKILL.md from the staging folder when its work matches",
+    ),
+  },
   "src/core/connection/journal.ts": {
     DEFAULT_JOURNAL_LIMITS: physical("the oldest pushes drop; a device behind them is told to reload"),
   },
