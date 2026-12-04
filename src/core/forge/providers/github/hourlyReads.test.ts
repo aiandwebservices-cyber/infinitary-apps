@@ -57,6 +57,43 @@ function finish(twin: GitHubTwin, number: number, conclusion: "success" | "failu
   for (const status of commit.statuses) status.state = conclusion;
 }
 
+/** A push to the pull request's branch: a new head whose checks start over. */
+function push(twin: GitHubTwin, number: number) {
+  const pull = twin.pulls.find((candidate) => candidate.number === number);
+  if (!pull) throw new Error(`no pull request ${number} in the twin`);
+  pull.head = "f".repeat(2) + pull.head.slice(2);
+  twin.workflowRun(pull.head, {
+    workflow: "Verify",
+    branch: pull.branch,
+    status: "in_progress",
+    jobs: [
+      { name: "Unit tests", status: "in_progress", startedAt: ISO(30) },
+      { name: "Types", status: "in_progress", startedAt: ISO(30) },
+      { name: "Journeys", status: "queued" },
+    ],
+  });
+  twin.commit(pull.head).statuses.push({
+    context: "ci/deploy",
+    state: "pending",
+    description: "waiting",
+    createdAt: ISO(30),
+    updatedAt: ISO(30),
+  });
+}
+
+/** A failed job is run again: the same job starts over and settles later. */
+function rerun(twin: GitHubTwin, number: number) {
+  const pull = twin.pulls.find((candidate) => candidate.number === number);
+  if (!pull) throw new Error(`no pull request ${number} in the twin`);
+  for (const run of twin.commit(pull.head).runs) {
+    if (run.conclusion !== "failure") continue;
+    run.status = "in_progress";
+    run.conclusion = undefined;
+    run.completedAt = undefined;
+    run.startedAt = ISO(38);
+  }
+}
+
 async function runHour(recorded: boolean): Promise<Hour> {
   const twin = await GitHubTwin.start();
   try {
@@ -130,7 +167,12 @@ async function runHour(recorded: boolean): Promise<Hour> {
     for (let minute = 1; minute <= MINUTES; minute++) {
       now = start + minute * MINUTE;
       if (minute === 20) for (let n = 1; n <= 5; n++) finish(twin, n, "success");
+      if (minute === 30) push(twin, 7);
+      if (minute === 35) finish(twin, 8, "failure");
+      if (minute === 38) rerun(twin, 8);
       if (minute === 40) finish(twin, 6, "failure");
+      if (minute === 45) finish(twin, 7, "success");
+      if (minute === 50) finish(twin, 8, "success");
       await watcher.poll(now);
     }
     const counts = twin.count();
@@ -167,9 +209,11 @@ describe("an hour of the check watch over ten open pull requests (docs/forge.md,
     );
     check("the recorded hour read GraphQL", recorded.graphql > 0);
     check(
-      "five pull requests ended green and one red",
-      recorded.ends.filter((end) => end.endsWith(":green")).length === 5 &&
-        recorded.ends[5]?.endsWith(":red") === true,
+      "seven pull requests ended green and one red, among them the one pushed mid-hour and the one whose failed job was run again",
+      recorded.ends.filter((end) => end.endsWith(":green")).length === 7 &&
+        recorded.ends[5]?.endsWith(":red") === true &&
+        recorded.ends[6]?.endsWith(":green") === true &&
+        recorded.ends[7]?.endsWith(":green") === true,
     );
     check(
       "the watch woke crewmates as often either way",
