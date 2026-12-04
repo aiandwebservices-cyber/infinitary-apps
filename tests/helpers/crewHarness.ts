@@ -299,6 +299,7 @@ export type SetupExtras = {
   step?: CrewSupervisorOptions["step"];
   mergePullRequest?: CrewSupervisorOptions["mergePullRequest"];
   mergeReview?: CrewSupervisorOptions["mergeReview"];
+  autoMerge?: CrewSupervisorOptions["autoMerge"];
   reviewGate?: CrewSupervisorOptions["reviewGate"];
   readPull?: CrewSupervisorOptions["readPull"];
   mergedStory?: CrewSupervisorOptions["mergedStory"];
@@ -662,6 +663,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
       : {}),
     ...(extras.prepareChange ? { prepareChange: extras.prepareChange } : {}),
     ...(extras.mergeCardSteps ? { mergeCardSteps: extras.mergeCardSteps } : {}),
+    ...(extras.autoMerge ? { autoMerge: extras.autoMerge } : {}),
     ...(extras.validateLocalStory ? { validateLocalStory: extras.validateLocalStory } : {}),
     ...(extras.checkChange ? { checkChange: extras.checkChange } : {}),
     ...(extras.readWorkflow ? { readWorkflow: extras.readWorkflow } : {}),

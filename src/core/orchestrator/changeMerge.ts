@@ -1166,6 +1166,29 @@ export class ChangeMerge {
     mergeTask?: string,
     place?: { host: string; owner: string; name: string },
   ): Promise<ForgePull | undefined> {
+    const forge = this.pullForge(taskId, prNumber, place);
+    if (!forge?.pull) return undefined;
+    const pull = await this.context.pullOf(forge, prNumber);
+    // A merge the host took and had not confirmed, still open: the host's
+    // own word on that merge says whether it failed.
+    if (mergeTask && forge.mergeTaskRefused && pull.state === "open" && !pull.merged) {
+      if (await forge.mergeTaskRefused(prNumber, mergeTask))
+        return { ...pull, mergeTaskRefused: true };
+    }
+    return pull;
+  }
+
+  /**
+   * The forge that holds a task's pull request by its number: the
+   * repository a kept approval pinned (`place`), else the task's own
+   * project or the other managed one it opened that number in (INF-2510).
+   * Undefined where the host has no pull requests or the task no change.
+   */
+  pullForge(
+    taskId: string,
+    prNumber: number,
+    place?: { host: string; owner: string; name: string },
+  ): Forge | undefined {
     const record = this.options.tasks.get(taskId);
     if (!record) return undefined;
     // A kept approval's read names the repository it pinned (`place`): it is
@@ -1185,16 +1208,7 @@ export class ChangeMerge {
     if (elsewhere === null) return undefined;
     const own = pinned ?? elsewhere ?? (repo ? publicationRepo(record, repo) : undefined);
     if (!own) return undefined;
-    const forge = this.options.forgeFor(own);
-    if (!forge.pull) return undefined;
-    const pull = await this.context.pullOf(forge, prNumber);
-    // A merge the host took and had not confirmed, still open: the host's
-    // own word on that merge says whether it failed.
-    if (mergeTask && forge.mergeTaskRefused && pull.state === "open" && !pull.merged) {
-      if (await forge.mergeTaskRefused(prNumber, mergeTask))
-        return { ...pull, mergeTaskRefused: true };
-    }
-    return pull;
+    return this.options.forgeFor(own);
   }
 
   /**

@@ -781,6 +781,131 @@ export class GitHubForge implements Forge {
     return queued;
   }
 
+  /**
+   * One GraphQL call on the pull request: its node id and whether the host
+   * already holds an auto-merge request on it. Auto-merge is GraphQL-only
+   * on GitHub, which also keeps these calls off the REST allowance.
+   */
+  private async autoMergeState(
+    number: number,
+  ): Promise<{ id: string; state: string; draft: boolean; held: boolean; allowed: boolean }> {
+    const answer = (await this.request(
+      "POST",
+      "",
+      {
+        query:
+          "query AutoMerge($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { autoMergeAllowed pullRequest(number: $number) { id state isDraft autoMergeRequest { enabledAt } } } }",
+        variables: { owner: this.owner(), name: this.location.name as string, number },
+      },
+      API_VERSION,
+      undefined,
+      githubGraphqlUrl(this.base),
+    )) as {
+      errors?: unknown[];
+      data?: {
+        repository?: {
+          autoMergeAllowed?: boolean;
+          pullRequest?: {
+            id?: string;
+            state?: string;
+            isDraft?: boolean;
+            autoMergeRequest?: { enabledAt?: string } | null;
+          } | null;
+        } | null;
+      };
+    } | null;
+    const repository = answer?.data?.repository;
+    const pull = repository?.pullRequest;
+    if (answer?.errors?.length || !pull?.id || typeof pull.state !== "string")
+      throw new ForgeError("transient", `${this.place} did not describe #${number} for auto-merge`);
+    return {
+      id: pull.id,
+      state: pull.state,
+      draft: pull.isDraft === true,
+      held: Boolean(pull.autoMergeRequest),
+      allowed: repository?.autoMergeAllowed === true,
+    };
+  }
+
+  async autoMerge(change: ForgeChange, headSha: string): Promise<"enabled" | "already" | "clean"> {
+    this.requireMaintainer();
+    if (change.number === undefined)
+      throw new ForgeError("refused", "the change has no pull request number", true);
+    const pull = await this.autoMergeState(change.number);
+    if (pull.state !== "OPEN" || pull.draft)
+      throw new ForgeError("refused", `${this.label(change)} is not an open, ready pull request`);
+    if (!pull.allowed)
+      throw new ForgeError(
+        "refused",
+        `${this.place} does not allow auto-merge on this project; turn it on in the project's settings`,
+      );
+    if (pull.held) return "already";
+    const answer = (await this.request(
+      "POST",
+      "",
+      {
+        query:
+          "mutation EnableAutoMerge($input: EnablePullRequestAutoMergeInput!) { enablePullRequestAutoMerge(input: $input) { pullRequest { autoMergeRequest { enabledAt } } } }",
+        variables: {
+          input: {
+            pullRequestId: pull.id,
+            mergeMethod: "SQUASH",
+            // The words the app's own squash sends, so either merge writes the same commit.
+            commitHeadline: requireNamed(
+              change.title ?? "",
+              "pull request title",
+              this.options.namingRule?.() ?? null,
+            ),
+            commitBody: change.squashMessage ?? change.body ?? "",
+            // GitHub holds the request to this version.
+            expectedHeadOid: headSha,
+          },
+        },
+      },
+      API_VERSION,
+      undefined,
+      githubGraphqlUrl(this.base),
+    )) as {
+      errors?: { message?: string }[];
+      data?: {
+        enablePullRequestAutoMerge?: {
+          pullRequest?: { autoMergeRequest?: { enabledAt?: string } | null } | null;
+        } | null;
+      } | null;
+    } | null;
+    const said = answer?.errors?.map((error) => error.message ?? "").find(Boolean);
+    // A pull request that already passes its rules has nothing to wait for: the app's merge goes ahead.
+    if (said && /\bclean status\b/i.test(said)) return "clean";
+    if (said) throw new ForgeError("refused", `${this.place} did not enable auto-merge: ${said}`);
+    if (!answer?.data?.enablePullRequestAutoMerge?.pullRequest?.autoMergeRequest)
+      throw new ForgeError(
+        "refused",
+        `${this.place} did not confirm auto-merge on ${this.label(change)}`,
+      );
+    return "enabled";
+  }
+
+  async cancelAutoMerge(number: number): Promise<boolean> {
+    this.requireMaintainer();
+    const pull = await this.autoMergeState(number);
+    if (!pull.held) return false;
+    const answer = (await this.request(
+      "POST",
+      "",
+      {
+        query:
+          "mutation CancelAutoMerge($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { pullRequest { autoMergeRequest { enabledAt } } } }",
+        variables: { id: pull.id },
+      },
+      API_VERSION,
+      undefined,
+      githubGraphqlUrl(this.base),
+    )) as { errors?: { message?: string }[] } | null;
+    const said = answer?.errors?.map((error) => error.message ?? "").find(Boolean);
+    if (said) throw new ForgeError("refused", `${this.place} did not disable auto-merge: ${said}`);
+    return true;
+  }
+
   async markReady(change: ForgeChange, beforeSend: () => void): Promise<ForgeChange> {
     const pull = (await this.request(
       "GET",

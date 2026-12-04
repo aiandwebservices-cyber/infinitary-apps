@@ -53,7 +53,14 @@ export type MergeCardWalk = {
   did: string[];
   stop?: MergeCardStop;
   /** The committed version the walk verified pushed: the one the card offers (INF-4018). */
-  ready?: { revision: number; title: string; head: string; selectedRequest?: number };
+  ready?: {
+    revision: number;
+    title: string;
+    head: string;
+    selectedRequest?: number;
+    /** The pull request that carries the story, once it is open and the story is published on it. */
+    pull?: { number: number; branch: string };
+  };
 };
 
 const SUPPLIER_WORDS: Record<MergeCardSupplier, string> = {
@@ -450,6 +457,7 @@ export class MergeCardSteps {
         !done(after, read)
       )
         return stop(read ? "publish" : "pull", answer, "app");
+      open = read;
       did.push(
         !hosted
           ? `Recorded ${changeWords(forge, read)} as the change; ${forge.place ?? "where the project lives"} keeps no pull requests, so the story stays on the merge card.`
@@ -458,6 +466,18 @@ export class MergeCardSteps {
             : `${open ? "Published the story on" : "Opened"} ${changeWords(forge, read)}${open ? "" : " with the story"} and read it back.`,
       );
     }
-    return { did, ready: { revision: shown, title, head, ...target } };
+    const pull = onBranch(open) ? undefined : open;
+    return {
+      did,
+      ready: {
+        revision: shown,
+        title,
+        head,
+        ...target,
+        ...(pull?.number !== undefined
+          ? { pull: { number: pull.number, branch: pull.branch } }
+          : {}),
+      },
+    };
   }
 }

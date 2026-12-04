@@ -13,6 +13,7 @@ import type {
 } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
 import type { RepoRegistry } from "../workspace/repoRegistry";
+import type { AutoMergeTarget } from "./changeAutoMerge";
 import type { MergeGuard, PrOutcome } from "./changeMerge";
 import {
   approvableOffer,
@@ -97,6 +98,12 @@ function endsWith(ended: MergeAuthorization): ((item: MergeAuthorization) => boo
 /** A generation past every approval the task holds, in front or not (INF-2746). */
 function nextGeneration(top: MergeAuthorization | undefined): number {
   return Math.max(0, ...[top, ...(top?.queued ?? [])].map((item) => item?.generation ?? 0)) + 1;
+}
+
+/** The pull request an approval covers, as the host's auto-merge names it; none for a branch that merges in a batch. */
+function autoMergeTarget(authorization: MergeAuthorization): AutoMergeTarget | undefined {
+  const { prNumber, branch, host, owner, name } = authorization.target;
+  return prNumber === undefined ? undefined : { prNumber, branch, place: { host, owner, name } };
 }
 
 function samePull(a: MergeAuthorization, b: MergeAuthorization): boolean {
@@ -287,6 +294,7 @@ export class KeptApproval {
         },
       );
       this.locks.retryWhenFree(taskId);
+      this.askAutoMerge(taskId, minted);
       return "queued";
     }
     if (minted) {
@@ -311,6 +319,7 @@ export class KeptApproval {
         news: true,
         data: { mergeAuthorization: minted.id, generation },
       });
+      this.askAutoMerge(taskId, minted);
       return "standing";
     }
     // A click that approves no head asks again only for its own pull request.
@@ -450,7 +459,10 @@ export class KeptApproval {
     const record = this.host.tasks.get(taskId);
     const dropped = ended.queued?.filter(drop) ?? [];
     if (!record || dropped.length === 0) return;
-    for (const item of dropped) this.removeQueueMark(taskId, item);
+    for (const item of dropped) {
+      this.removeQueueMark(taskId, item);
+      this.cancelAutoMerge(taskId, item);
+    }
     const kept = ended.queued?.filter((item) => !drop(item)) ?? [];
     this.host.tasks.delivery.recordPermissionRecords(taskId, {
       mergeAuthorization: {
@@ -651,6 +663,7 @@ export class KeptApproval {
     });
     this.host.tasks.delivery.recordPermissionRecords(taskId, { mergeAuthorization: ended });
     this.removeQueueMark(taskId, authorization);
+    this.cancelAutoMerge(taskId, authorization);
     // An approval of another pull request waiting behind it stands next,
     // unless this end ends it too (INF-2746, `endsWith`).
     const drop = endsWith(ended);
@@ -665,6 +678,31 @@ export class KeptApproval {
       });
     }
     return true;
+  }
+
+  /**
+   * The host's own auto-merge on an approved pull request, asked as the
+   * approval is kept and taken back as it ends or the captain's guidance
+   * holds its merge: GitHub merges at whatever version it finds, so it
+   * must never outlive the approval it came from. Neither blocks the
+   * approval, and a refusal leaves the app's own kept merge as the way in.
+   */
+  private askAutoMerge(taskId: string, authorization: MergeAuthorization): void {
+    const target = autoMergeTarget(authorization);
+    if (!target) return;
+    void this.host.autoMerge
+      ?.enable(taskId, { ...target, head: authorization.approvedHead })
+      .catch((caught: unknown) => console.warn("[settle] auto-merge could not be asked:", caught));
+  }
+
+  private cancelAutoMerge(taskId: string, authorization: MergeAuthorization): void {
+    const target = autoMergeTarget(authorization);
+    if (!target) return;
+    void this.host.autoMerge
+      ?.cancel(taskId, target)
+      .catch((caught: unknown) =>
+        console.warn("[settle] auto-merge could not be taken back:", caught),
+      );
   }
 
   /** The captain's or the Firstmate's interruption withdraws the approval (interrupt = revoke). */
@@ -710,6 +748,7 @@ export class KeptApproval {
         guidance: { ...before, latest: mark, at: now, ...(vacated ? { vacated } : {}) },
       },
     });
+    this.cancelAutoMerge(taskId, authorization);
     this.host.tasks.note(
       taskId,
       `The captain's guidance (mark ${mark}) holds the kept merge until its crewmate declares its impact.`,
@@ -771,6 +810,7 @@ export class KeptApproval {
         guidance: { ...guidance, stranded },
       },
     });
+    this.cancelAutoMerge(taskId, authorization);
     const newest = Math.max(...unread.map((entry) => entry.mark));
     this.host.tasks.note(
       taskId,

@@ -530,6 +530,8 @@ export type CrewSupervisorOptions = {
   ) => Promise<ForgePull | undefined>;
   /** The merge card a pull request read merged outside the app can show, or why none (INF-3799). */
   mergedStory?: (taskId: string, pull: ForgePull) => MergedStory | undefined;
+  /** The host's own auto-merge, asked when a merge the app allowed has its pull request (`SettleServiceHost.autoMerge`). */
+  autoMerge?: import("./settleHost").SettleServiceHost["autoMerge"];
   removeQueuedApproval?: (
     taskId: string,
     removal: import("../storage/taskRecords").QueueApprovalRemoval,

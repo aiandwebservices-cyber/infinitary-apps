@@ -1,3 +1,4 @@
+import { ChangeAutoMerge } from "./changeAutoMerge";
 import { ChangeChecks } from "./changeChecks";
 import { ChangeContext, type ChangeDeliveryOptions } from "./changeContext";
 import { ChangeMerge } from "./changeMerge";
@@ -19,7 +20,10 @@ export type ChangeDelivery = {
   checks: ChangeChecks;
   merges: ChangeMerge;
   reviews: MergeReviews;
-  settleHooks: Pick<SettleServiceHost, "mergePullRequest" | "removeQueuedApproval" | "mergeReview">;
+  settleHooks: Pick<
+    SettleServiceHost,
+    "mergePullRequest" | "removeQueuedApproval" | "mergeReview" | "autoMerge"
+  >;
   checkTool: CheckChangeTool;
   publication: ChangePublication;
   /** show_merge_card's steps up to the card: the story, the push, the proof and the publication. */
@@ -37,6 +41,7 @@ export function createChangeDelivery(options: ChangeDeliveryOptions): ChangeDeli
   const readiness = new DraftReadiness(context);
   const checks = new ChangeChecks(context, readiness);
   const merges = new ChangeMerge(context, checks);
+  const autoMerge = new ChangeAutoMerge(context, merges);
   const reviews = new MergeReviews(context, checks, merges);
   const publication = new ChangePublication(context, checks, readiness);
   options.presentations?.startingCommitsFrom((taskId, base, head) =>
@@ -50,6 +55,10 @@ export function createChangeDelivery(options: ChangeDeliveryOptions): ChangeDeli
       mergePullRequest: merges.merge.bind(merges),
       removeQueuedApproval: merges.removeQueuedApproval.bind(merges),
       mergeReview: reviews.mergeReview.bind(reviews),
+      autoMerge: {
+        enable: autoMerge.enable.bind(autoMerge),
+        cancel: autoMerge.cancel.bind(autoMerge),
+      },
     },
     checkTool: new CheckChangeTool(context, checks, reviews),
     publication,

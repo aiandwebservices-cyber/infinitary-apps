@@ -547,6 +547,18 @@ export interface Forge {
    */
   inHostQueue?(number: number): Promise<boolean>;
   /**
+   * Ask the host to squash-merge the change itself once its required checks
+   * pass, only while its head is still `headSha`, with the commit words the
+   * app's own merge would send. `already` is a request the host holds from
+   * before; `clean` means the change is already mergeable, so there is
+   * nothing to wait for and the app's own merge goes ahead. A refusal throws
+   * a `ForgeError`: the app's own merge stays the way in. Absent where the
+   * host has no such request.
+   */
+  autoMerge?(change: ForgeChange, headSha: string): Promise<"enabled" | "already" | "clean">;
+  /** Take back a request `autoMerge` made; whether the host held one. Absent where it has none. */
+  cancelAutoMerge?(number: number): Promise<boolean>;
+  /**
    * The merges the project allows, from its own settings and its default
    * branch's rules, as the host answers them now.
    */

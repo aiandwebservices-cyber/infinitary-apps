@@ -19,6 +19,7 @@ import {
   fakeCrewTimersEachTest,
   intentOf,
   METER_RISK,
+  type SetupExtras,
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
@@ -45,7 +46,11 @@ const PUSHED = "732a709e5b1c48d2a9f03e6c7d1b84a2f5e90c13";
  * A queue-pr task whose story revision 1 is ready for its merge card; with
  * `onGitHub`, a direct-pr task of a project that lives on GitHub.
  */
-async function ready(checks: "green" | "pending" | "red" = "green", onGitHub = false) {
+async function ready(
+  checks: "green" | "pending" | "red" = "green",
+  onGitHub = false,
+  options: { autonomy?: boolean; autoMerge?: SetupExtras["autoMerge"] } = {},
+) {
   const crewmate = fakeCrewmate();
   let story: ChangePresentation | undefined;
   /** The pull request's checks as the next read finds them. */
@@ -75,6 +80,7 @@ async function ready(checks: "green" | "pending" | "red" = "green", onGitHub = f
     openChange,
     checkChange: async () => "Checks passed.",
     mergeCardSteps,
+    ...(options.autoMerge ? { autoMerge: options.autoMerge } : {}),
   });
   const repoId = onGitHub
     ? seedProject(at.db, {
@@ -95,7 +101,7 @@ async function ready(checks: "green" | "pending" | "red" = "green", onGitHub = f
   vi.spyOn(at.supervisor.facts, "taskDelivery").mockReturnValue(
     onGitHub ? "direct-pr" : "queue-pr",
   );
-  vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+  vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(options.autonomy === true);
   story = {
     version: 1,
     taskId,
@@ -994,5 +1000,60 @@ describe("a merge card behind its change (INF-4031)", () => {
     await tick();
     expect(shown()?.body).not.toContain("Filed while working on this");
     expect(merges(shown())).toHaveLength(1);
+  });
+});
+
+// SCR-446, auto-merge at open: a merge the app may make from the card is asked of the host's
+// own auto-merge as soon as the pull request is open, before its checks finish.
+describe("show_merge_card and the host's auto-merge", () => {
+  const OPENED: MergeCardWalk = {
+    did: ["Opened #7 with the story and read it back."],
+    ready: {
+      revision: 1,
+      title: "The meter reads true",
+      head: HEAD,
+      pull: { number: 7, branch: "inf/fix-meter" },
+    },
+  };
+  const asked = () => {
+    const enable = vi.fn(async (_taskId: string, _target: unknown) => {});
+    return { enable, autoMerge: { enable, cancel: vi.fn(async () => {}) } };
+  };
+
+  it("asks for it at the opened version while the checks still run, when the task merges on its own", async () => {
+    const { enable, autoMerge } = asked();
+    const at = await ready("pending", true, { autonomy: true, autoMerge });
+    const answer = await at.call({ id: "merge-meter" }, OPENED);
+    expect(answer).toContain("Missing (checks):");
+    expect(enable).toHaveBeenCalledOnce();
+    expect(enable).toHaveBeenCalledWith(at.taskId, {
+      prNumber: 7,
+      branch: "inf/fix-meter",
+      head: HEAD,
+    });
+  });
+
+  it("asks for nothing while the captain's click is the merge: autonomy off", async () => {
+    const { enable, autoMerge } = asked();
+    const at = await ready("pending", true, { autonomy: false, autoMerge });
+    await at.call({ id: "merge-meter" }, OPENED);
+    expect(enable).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing on a card that asks first, which stays the captain's click", async () => {
+    const { enable, autoMerge } = asked();
+    const at = await ready("pending", true, { autonomy: true, autoMerge });
+    await at.call(
+      { id: "merge-meter", asksFirst: "Standing direction: ask before shared code" },
+      OPENED,
+    );
+    expect(enable).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing when the change has no pull request of its own", async () => {
+    const { enable, autoMerge } = asked();
+    const at = await ready("pending", true, { autonomy: true, autoMerge });
+    await at.call({ id: "merge-meter" });
+    expect(enable).not.toHaveBeenCalled();
   });
 });
