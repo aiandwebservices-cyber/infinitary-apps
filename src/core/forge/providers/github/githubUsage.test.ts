@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { conditionalGets } from "./conditionalGets";
 import { GitHubUsageCounter } from "./githubUsage";
+import { PullReads } from "./pullReads";
 
 /**
  * "Show an hourly count of REST calls and GraphQL points per sign-in where
@@ -73,5 +75,60 @@ describe("the hourly count of what the app spends of a sign-in's allowance", () 
     }) as typeof fetch);
     expect(await send("https://api.github.com/user")).toBe(answer);
     expect(seen).toEqual(["https://api.github.com/user"]);
+  });
+
+  it("counts a read GitHub answered 304 as the call it was, though the caller sees a 200", async () => {
+    const counter = counterAt({ at: 0 });
+    const sent: (string | null)[] = [];
+    const github = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const tag = new Headers(init?.headers).get("if-none-match");
+      sent.push(tag);
+      return tag === '"v1"'
+        ? new Response(null, { status: 304 })
+        : new Response('{"number":7}', {
+            headers: { etag: '"v1"', "content-type": "application/json" },
+          });
+    }) as typeof fetch;
+    const read = conditionalGets(counter.counting(github));
+    const init = { headers: { Authorization: "Bearer sign-in" } };
+    const url = "https://api.github.com/repos/acme/widgets/pulls/7";
+    const first = await read(url, init);
+    const second = await read(url, init);
+    expect(sent).toEqual([null, '"v1"']);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(await second.json()).toEqual({ number: 7 });
+    expect(counter.hourly("github.com").restCalls).toBe(2);
+  });
+
+  it("counts a GraphQL answer that names no cost as one call and one point", async () => {
+    const counter = counterAt({ at: 0 });
+    const answer = {
+      data: {
+        repository: {
+          defaultBranchRef: null,
+          pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+        },
+      },
+    };
+    const hub = new PullReads({
+      fetch: counter.counting((async () => Response.json(answer)) as unknown as typeof fetch),
+      points: (host, points) => counter.addPoints(host, points),
+    });
+    const record = await hub.repository(
+      {
+        host: "github.com",
+        owner: "acme",
+        name: "widgets",
+        graphqlUrl: "https://api.github.com/graphql",
+        token: async () => "sign-in",
+      },
+      "quiet",
+    );
+    expect(record?.pulls).toEqual([]);
+    expect(counter.hourly("github.com")).toEqual({
+      restCalls: 0,
+      graphqlCalls: 1,
+      graphqlPoints: 1,
+    });
   });
 });

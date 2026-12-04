@@ -2,7 +2,10 @@ import { BATCH_BRANCH_PREFIX } from "@shared/batches";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { requestDeadlinesOnLoadClock, unitLoadClock } from "../../../../../tests/helpers/budgets";
 import { GitHubTwin, type TwinPull } from "../../../../../tests/helpers/githubTwin";
-import type { ForgeChange, ForgeChecks } from "../../forge";
+import { scratchDir } from "../../../../../tests/helpers/scratchDirs";
+import { openDatabase } from "../../../storage/db";
+import { PullReadStore } from "../../../storage/pullReadStore";
+import { type ForgeChange, type ForgeChecks, ForgeError } from "../../forge";
 import { GitHubForge } from "./githubForge";
 import { FAILED_BACKOFF_MS, type PullReadStorage, PullReads, QUIET_AGE_MS } from "./pullReads";
 
@@ -208,6 +211,31 @@ describe("a head's checks from the recorded read", () => {
       },
     },
     {
+      name: "a skipped job and a neutral check beside a passed one",
+      build: (pull) => {
+        twin.workflowRun(pull.head, {
+          workflow: "Verify",
+          branch: pull.branch,
+          status: "completed",
+          jobs: [
+            { name: "Unit tests", conclusion: "success", startedAt: ISO(1), completedAt: ISO(2) },
+            {
+              name: "Deploy preview",
+              conclusion: "skipped",
+              startedAt: ISO(2),
+              completedAt: ISO(2),
+            },
+            {
+              name: "Coverage note",
+              conclusion: "neutral",
+              startedAt: ISO(1),
+              completedAt: ISO(3),
+            },
+          ],
+        });
+      },
+    },
+    {
       name: "a check another app made, which no workflow run owns",
       build: (pull) => {
         const commit = twin.commit(pull.head);
@@ -293,6 +321,29 @@ describe("a head's checks from the recorded read", () => {
   });
 });
 
+describe("a branch's change when a fork has the same branch name", () => {
+  const FORK = { fullName: "stranger/widgets", id: 2 };
+
+  it("reads the project's own pull request as REST does, and never the fork's", async () => {
+    openPull({ number: 7, fork: FORK });
+    const own = openPull({ number: 8 });
+    const forge = forgeOn(hubOn());
+    const recorded = await forge.recordedChange(own.branch, "quiet");
+    expect(recorded).toMatchObject({ number: 8 });
+    expect(recorded).toEqual(
+      await forgeOn()
+        .changeFor(own.branch)
+        .then((read) => ({ ...read, body: undefined })),
+    );
+  });
+
+  it("holds nothing for a branch only a fork has, where REST finds no change either", async () => {
+    const pull = openPull({ number: 7, fork: FORK });
+    expect(await forgeOn(hubOn()).recordedChange(pull.branch, "quiet")).toBeUndefined();
+    expect(await forgeOn().changeFor(pull.branch)).toBeNull();
+  });
+});
+
 describe("when the recorded read is not the answer", () => {
   it("reads over REST for a head the record does not hold", async () => {
     const pull = openPull();
@@ -371,6 +422,47 @@ describe("when the recorded read is not the answer", () => {
     expect(await forge.recordedChange(pull.branch, "quiet")).toMatchObject({ number: 7 });
   });
 
+  it("asks GitHub no more than once a minute through a rate limit or an outage that lasts the hour, and reads the same over REST", async () => {
+    const pull = openPull();
+    twin.workflowRun(HEAD, {
+      workflow: "Verify",
+      branch: pull.branch,
+      status: "completed",
+      jobs: [{ name: "Unit tests", conclusion: "success", startedAt: ISO(1), completedAt: ISO(2) }],
+    });
+    const forge = forgeOn(hubOn());
+    const viaRest = await forgeOn().checks(change(pull));
+    for (const status of [403, 502]) {
+      twin.graphqlRefusal = status;
+      twin.calls.length = 0;
+      const start = time + FAILED_BACKOFF_MS;
+      for (let tick = 0; tick <= 180; tick++) {
+        time = start + tick * 20_000;
+        sameChecks(await forge.checks(change(pull), undefined, "quiet"), viaRest);
+      }
+      // Three readers a minute ask GitHub once, at each minute's start; every read went over REST.
+      expect(twin.count().graphql).toBe(61);
+      expect(twin.count().rest).toBeGreaterThanOrEqual(181 * 3);
+    }
+  });
+
+  it("tells the sign-in it was rejected when GraphQL answers 401, and reads over REST where the same sign-in is refused too", async () => {
+    const pull = openPull();
+    const rejected: string[] = [];
+    const forge = new GitHubForge(location, {
+      token: async () => "not-the-twins-token",
+      apiBaseUrl: twin.url,
+      pullReads: hubOn(),
+      onSignInRejected: () => rejected.push("rejected"),
+    });
+    twin.calls.length = 0;
+    expect(await forge.recordedChange(pull.branch, "quiet")).toBeUndefined();
+    expect(rejected).toEqual(["rejected"]);
+    expect(twin.count()).toMatchObject({ graphql: 0 });
+    await expect(forge.checks(change(pull), undefined, "quiet")).rejects.toBeInstanceOf(ForgeError);
+    expect(rejected.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("never answers a branch that two open pull requests share", async () => {
     openPull({ number: 7 });
     openPull({ number: 8, base: "release" });
@@ -425,6 +517,76 @@ describe("how often GitHub is asked", () => {
     expect(quiet?.headSha).toBe(HEAD);
     const asked = await forge.recordedChange(pull.branch, now());
     expect(asked?.headSha).toBe("c".repeat(40));
+  });
+
+  it("keeps the row in the saved database, and a reopened app reads from it without asking GitHub", async () => {
+    const pull = openPull();
+    const dir = scratchDir("infinitary-pull-reads-");
+    let db = openDatabase(dir);
+    const first = time;
+    const hub = hubOn(new PullReadStore(db));
+    twin.calls.length = 0;
+    await Promise.all(
+      Array.from({ length: 10 }, () => forgeOn(hub).recordedChange(pull.branch, "quiet")),
+    );
+    expect(twin.count().graphql).toBe(1);
+    const row = db.prepare("SELECT repo, read_at, snapshot FROM pull_reads").all() as {
+      repo: string;
+      read_at: number;
+      snapshot: string;
+    }[];
+    expect(row.map((item) => [item.repo, item.read_at])).toEqual([
+      ["github.com/acme/widgets", first],
+    ]);
+    expect(JSON.parse(row[0]?.snapshot ?? "{}").pulls).toMatchObject([
+      { number: 7, headSha: HEAD },
+    ]);
+    db.close();
+
+    db = openDatabase(dir);
+    twin.calls.length = 0;
+    time = first + 30_000;
+    expect(
+      await forgeOn(hubOn(new PullReadStore(db))).recordedChange(pull.branch, "quiet"),
+    ).toMatchObject({ number: 7, headSha: HEAD });
+    expect(twin.count().graphql).toBe(0);
+    time = first + 90_000;
+    await forgeOn(hubOn(new PullReadStore(db))).recordedChange(pull.branch, "quiet");
+    expect(twin.count().graphql).toBe(1);
+    expect(db.prepare("SELECT read_at FROM pull_reads").all()).toEqual([
+      { read_at: first + 90_000 },
+    ]);
+    db.close();
+  });
+
+  it("asks once for each repository when two are read on the same tick", async () => {
+    openPull();
+    const other = await GitHubTwin.start({ name: "gadgets" });
+    try {
+      other.pulls.push({
+        number: 3,
+        title: "Add the gadget",
+        branch: "inf/add-gadget",
+        base: "main",
+        head: "e".repeat(40),
+      });
+      const hub = hubOn();
+      const gadgets = new GitHubForge(
+        { ...location, name: "gadgets" },
+        { token: async () => other.token, apiBaseUrl: other.url, pullReads: hub },
+      );
+      twin.calls.length = 0;
+      const [widget, gadget] = await Promise.all([
+        forgeOn(hub).recordedChange("inf/add-widget", "quiet"),
+        gadgets.recordedChange("inf/add-gadget", "quiet"),
+      ]);
+      expect(widget).toMatchObject({ number: 7 });
+      expect(gadget).toMatchObject({ number: 3 });
+      expect(twin.count().graphql).toBe(1);
+      expect(other.count().graphql).toBe(1);
+    } finally {
+      await other.stop();
+    }
   });
 
   it("starts from the kept record after a restart without asking GitHub", async () => {
