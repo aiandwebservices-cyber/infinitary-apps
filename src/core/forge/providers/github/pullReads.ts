@@ -113,6 +113,7 @@ export class PullReads {
     const readAt = this.now();
     try {
       const token = await target.token();
+      // i18n-exempt: a reason in the app's own log, never shown to a person
       if (!token) return this.failed(key, "no sign-in");
       const pulls: RecordedPull[] = [];
       let defaultBranch: RecordedRepository["defaultBranch"] = null;
@@ -126,6 +127,7 @@ export class PullReads {
           target.graphqlUrl,
           {
             method: "POST",
+            // i18n-exempt: protocol text for GitHub, never shown to a person
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: "application/vnd.github+json",
@@ -140,8 +142,10 @@ export class PullReads {
         );
         if (response.status === 401) {
           target.onSignInRejected?.();
+          // i18n-exempt: a reason in the app's own log, never shown to a person
           return this.failed(key, "GitHub answered 401");
         }
+        // i18n-exempt: a reason in the app's own log, never shown to a person
         if (!response.ok) return this.failed(key, `GitHub answered ${response.status}`);
         const read = parsePullPage(await response.json());
         if ("problem" in read) return this.failed(key, read.problem);
@@ -167,6 +171,7 @@ export class PullReads {
 
   private failed(key: string, why: string): undefined {
     this.failedAt.set(key, this.now());
+    // i18n-exempt: a reason in the app's own log, never shown to a person
     this.options.warn?.(`could not read ${key}'s pull requests in one request: ${why}`);
     return undefined;
   }

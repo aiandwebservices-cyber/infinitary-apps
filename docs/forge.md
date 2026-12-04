@@ -1717,7 +1717,8 @@ The record holds, for each open pull request, its number, title, branch, base, h
 It holds the default branch's checks too, which the main-check wake reads.
 The newest read of each repository is one row of `pull_reads` in `firstmate.db` (`PullReadStore`, the only writer), so a restart reads from it before it asks GitHub again; a repository nothing has read for a week is dropped from it (`docs/saved-data-compatibility.md`).
 
-- **One read serves every reader.** The check watch, `check_change`, the kept-merge reads, the main-check wake and the pull request comment watch all ask the same `PullReads` object, which the home's forge wiring builds once (`homeForges.ts`).
+- **One read serves every reader.**
+  The check watch, `check_change`, the kept-merge reads, the main-check wake and the pull request comment watch all ask the same `PullReads` object, which the home's forge wiring builds once (`homeForges.ts`).
   Readers that ask together share one request in flight, so ten tasks on one repository cost one GraphQL call.
   A repository with more than 50 open pull requests takes a page each, up to four; a repository past that is recorded as incomplete and its unread pull requests read over REST.
 - **Two ages** (`ForgeReadAge`).
@@ -1728,9 +1729,11 @@ The newest read of each repository is one row of `pull_reads` in `firstmate.db` 
   - the head's checks of a pull request the record lacks, one whose recorded head is not the head asked for, one with more contexts or suites than a page holds (`complete` is false), a batch's branch, which reads job attempts the record does not hold, and a read GitHub refused, which backs off 60 s (`FAILED_BACKOFF_MS`);
   - a branch no open pull request or more than one open pull request names: the record answers only a branch with exactly one match;
   - the merge itself, the publication reads and `pull(number)` where the answer gates an irreversible act or tells a closed pull request from one the record did not read.
-  A pull request missing from the record is read as unread, never as closed.
-- **A known difference.** A commit status has no last-change time in the record, so a settled status has a start and no finish; a check run keeps both.
-- **The allowance is shown.** Every request the app sends to a GitHub host goes through one counter below the conditional store (`GitHubUsageCounter`), so a 304 counts as a call.
+    A pull request missing from the record is read as unread, never as closed.
+- **A known difference.**
+  A commit status has no last-change time in the record, so a settled status has a start and no finish; a check run keeps both.
+- **The allowance is shown.**
+  Every request the app sends to a GitHub host goes through one counter below the conditional store (`GitHubUsageCounter`), so a 304 counts as a call.
   It keeps 60 one-minute buckets per host in memory: REST calls, GraphQL calls and the GraphQL points the answers report (`rateLimit { cost }`).
   A sign-in's view carries the last hour's counts as `usage`, and the github.com row of Settings, Integrations says them after its action count.
 - **The proof** is `src/core/forge/providers/github/hourlyReads.test.ts`: the real check watch and check reads for an hour of one-minute ticks over ten open pull requests on a local twin of GitHub's API (`tests/helpers/githubTwin.ts`, a real HTTP server that answers the REST routes the app reads and the one GraphQL query it sends).

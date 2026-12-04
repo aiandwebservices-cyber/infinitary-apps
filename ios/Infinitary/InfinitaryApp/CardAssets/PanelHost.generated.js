@@ -100123,6 +100123,35 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     }
     return `could not reach it`;
   }
+  function settingsIntegrationsUsage(input2) {
+    const calls = input2.calls;
+    const points = input2.points;
+    switch (currentLanguage()) {
+      case "ar":
+        return `آخر ساعة: استدعاءات REST ${calls}، نقاط GraphQL ${points}`;
+      case "de":
+        return `Letzte Stunde: REST-Aufrufe ${calls}, GraphQL-Punkte ${points}`;
+      case "es":
+        return `Última hora: llamadas REST ${calls}, puntos GraphQL ${points}`;
+      case "fr":
+        return `Dernière heure : appels REST ${calls}, points GraphQL ${points}`;
+      case "ja":
+        return `直近1時間: REST 呼び出し ${calls}、GraphQL ポイント ${points}`;
+      case "ko":
+        return `최근 1시간: REST 호출 ${calls}, GraphQL 포인트 ${points}`;
+      case "pt-BR":
+        return `Última hora: chamadas REST ${calls}, pontos GraphQL ${points}`;
+      case "zh-Hans":
+        return `过去一小时：REST 调用 ${calls}，GraphQL 点数 ${points}`;
+      case "zh-Hant":
+        return `過去一小時：REST 呼叫 ${calls}，GraphQL 點數 ${points}`;
+      case "en-XA":
+        return `[Ļášţ ĥöûŕ: ŔÉŠŢ çáļļš ${calls}, ĜŕáþĥǪĻ þöîñţš ${points} ~~~~~~~~~~~~~]`;
+      case "ar-XB":
+        return `‮Last hour: REST calls ‬${calls}‮, GraphQL points ‬${points}`;
+    }
+    return `Last hour: REST calls ${calls}, GraphQL points ${points}`;
+  }
   function settingsKeepHomeFailed() {
     switch (currentLanguage()) {
       case "ar":
@@ -145472,6 +145501,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     settingsIntegrationsThroughCli,
     settingsIntegrationsTitle,
     settingsIntegrationsUnreachable,
+    settingsIntegrationsUsage,
     settingsKeepHomeFailed,
     settingsKeepHomeHere,
     settingsKeepHomeLabel,
@@ -150079,6 +150109,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     "settingsIntegrationsThroughCli": [],
     "settingsIntegrationsTitle": [],
     "settingsIntegrationsUnreachable": [],
+    "settingsIntegrationsUsage": ["calls", "points"],
     "settingsKeepHomeFailed": [],
     "settingsKeepHomeHere": [],
     "settingsKeepHomeLabel": [],
@@ -161831,6 +161862,11 @@ ${FRAME_KEYBOARD_SCRIPT}
     /** This kind also offers browser sign-in with a registered application. */
     browser: boolean().optional()
   }).strict();
+  const forgeUsageViewSchema = object({
+    restCalls: number().int().nonnegative(),
+    graphqlCalls: number().int().nonnegative(),
+    graphqlPoints: number().int().nonnegative()
+  }).strict();
   const forgeSignInViewSchema = object({
     /** The host name the sign-in is for, lower case ("github.com"). */
     host: string().min(1).max(253),
@@ -161841,6 +161877,8 @@ ${FRAME_KEYBOARD_SCRIPT}
     state: forgeSignInStateSchema,
     /** How many of the person's projects live on this host. */
     projects: number().int().nonnegative(),
+    /** What the app spent of the sign-in's allowance over the last hour; absent for a host it does not count. */
+    usage: forgeUsageViewSchema.optional(),
     /** When the sign-in was made. */
     since: number().int().nonnegative(),
     /** Public application identifier, never an application secret. */

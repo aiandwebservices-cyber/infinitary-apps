@@ -342,15 +342,19 @@ export type PulledPage = {
  */
 export function parsePullPage(body: unknown): PulledPage | { problem: string } {
   const page = pageSchema.safeParse(body);
+  // i18n-exempt: a reason in the app's own log, never shown to a person
   if (!page.success) return { problem: "GitHub's pull request read had an unexpected shape" };
   const { data, errors } = page.data;
   if (errors?.length)
+    // i18n-exempt: a reason in the app's own log, never shown to a person
     return { problem: errors.map((error) => error.message ?? error.type ?? "an error").join("; ") };
   const repository = data?.repository;
+  // i18n-exempt: a reason in the app's own log, never shown to a person
   if (!repository) return { problem: "GitHub found no such repository" };
   const pulls: RecordedPull[] = [];
   for (const node of repository.pullRequests.nodes) {
     const parsed = pullSchema.safeParse(node);
+    // i18n-exempt: a reason in the app's own log, never shown to a person
     if (!parsed.success) return { problem: "GitHub's pull request read had an unexpected shape" };
     const pull = parsed.data;
     const newest = pull.commits.nodes[0]?.commit;

@@ -17627,6 +17627,11 @@ ${events}` : prompt;
     /** This kind also offers browser sign-in with a registered application. */
     browser: boolean().optional()
   }).strict();
+  const forgeUsageViewSchema = object({
+    restCalls: number().int().nonnegative(),
+    graphqlCalls: number().int().nonnegative(),
+    graphqlPoints: number().int().nonnegative()
+  }).strict();
   const forgeSignInViewSchema = object({
     /** The host name the sign-in is for, lower case ("github.com"). */
     host: string().min(1).max(253),
@@ -17637,6 +17642,8 @@ ${events}` : prompt;
     state: forgeSignInStateSchema,
     /** How many of the person's projects live on this host. */
     projects: number().int().nonnegative(),
+    /** What the app spent of the sign-in's allowance over the last hour; absent for a host it does not count. */
+    usage: forgeUsageViewSchema.optional(),
     /** When the sign-in was made. */
     since: number().int().nonnegative(),
     /** Public application identifier, never an application secret. */
