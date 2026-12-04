@@ -1078,6 +1078,60 @@ describe("show_merge_card and the host's auto-merge", () => {
     expect(autoMerge.cancelAll).toHaveBeenCalledWith(at.taskId);
   });
 
+  /** The approval kept on the record at HEAD, as the card's click or autonomy's own mint leaves it. */
+  const standingAt = (at: Awaited<ReturnType<typeof ready>>, issuer: "autonomy" | "captain") =>
+    seedDelivery(at.tasks, at.taskId, {
+      mergeAuthorization: {
+        version: 1,
+        id: "90c79f39-4ec4-4587-80ec-1176e5ca282c",
+        generation: 1,
+        issuer,
+        at: 1,
+        card: { id: "merge-meter", offerId: "", actionId: "merge" },
+        target: {
+          repoId: "meter",
+          host: "github.com",
+          owner: "octo",
+          name: "meter",
+          prNumber: 7,
+          branch: at.tasks.get(at.taskId)?.branch ?? "",
+          delivery: "direct-pr",
+          method: "squash",
+        },
+        after: "close",
+        approvedHead: HEAD,
+        lineage: [],
+        proceedWithOpen: false,
+        status: "standing",
+        waiting: { on: "queue", head: HEAD, at: 1 },
+      },
+    });
+
+  it("ends the approval the app kept itself when autonomy goes off, but not the captain's own", async () => {
+    const { autoMerge } = asked();
+    const own = await ready("pending", true, { autonomy: true, autoMerge });
+    standingAt(own, "autonomy");
+    vi.spyOn(own.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+    own.supervisor.policiesChanged(own.taskId, { autonomy: false });
+    expect(own.tasks.get(own.taskId)?.delivery?.mergeAuthorization).toMatchObject({
+      status: "revoked",
+      issuer: "autonomy",
+    });
+    expect(autoMerge.cancel).toHaveBeenCalledOnce();
+
+    const kept = asked().autoMerge;
+    const theirs = await ready("pending", true, { autonomy: true, autoMerge: kept });
+    standingAt(theirs, "captain");
+    vi.spyOn(theirs.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+    theirs.supervisor.policiesChanged(theirs.taskId, { autonomy: false });
+    expect(theirs.tasks.get(theirs.taskId)?.delivery?.mergeAuthorization).toMatchObject({
+      status: "standing",
+      issuer: "captain",
+    });
+    expect(kept.cancelAll).not.toHaveBeenCalled();
+    expect(kept.cancel).not.toHaveBeenCalled();
+  });
+
   it("judges a request no approval stands behind by the merge gate: allowed on autonomy, not once it is off or the task is closed", async () => {
     const { autoMerge } = asked();
     const at = await ready("pending", true, { autonomy: true, autoMerge });
