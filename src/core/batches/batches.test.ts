@@ -1207,6 +1207,22 @@ describe("after a restart", () => {
     expect(home.host.merges).toEqual([]);
   });
 
+  // Intent: a batch a person squash-merged on the host's page at a version the record no longer
+  // holds (aerocrm #1399, 2026-12-04) must finish every member, not loop on "no open pull request".
+  it("finishes every member of a batch a person merged at another version than the record holds", async () => {
+    const home = await batchOfTwo();
+    home.host.land(31, "squash");
+    home.host.trails = true;
+    (home.host.pulls.get(31) as StandInPull).head = "9f8e7d6c5b4a39281706f5e4d3c2b1a009182736";
+    await home.restart();
+    expect(home.record().open).toBeUndefined();
+    expect(home.record().receipts.map((receipt) => receipt.taskId)).toEqual([
+      "t-parser",
+      "t-export",
+    ]);
+    expect(home.heard.settled).toEqual([["t-parser", "t-export"]]);
+  });
+
   it("puts the changes back at the front of the line when the pull request was closed unmerged, and forms the next batch", async () => {
     const home = await batchOfTwo();
     home.approve(LEGEND);

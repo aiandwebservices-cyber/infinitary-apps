@@ -172,6 +172,10 @@ export class CheckChangeTool {
         });
     }
     if (input.pull !== undefined) {
+      // A reading of a pull request would return before the batch answer is recorded:
+      // refused in words, so the repair never believes it declared its fix.
+      if (input.batch)
+        return "Batch declaration refused: send batch on its own, not beside pull. Nothing was recorded; send batch alone.";
       if (input.declaration) {
         const recorded = declareCheckAction(
           this.options.tasks,

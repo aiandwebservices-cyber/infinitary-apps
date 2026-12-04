@@ -12,6 +12,7 @@ import {
   CHECK_REFRESH_MS,
   CHECK_WATCH_BOUND_MS,
   CHECK_WATCH_FAST_MS,
+  CHECK_WATCH_PARKED_BOUND_MS,
   CheckWatcher,
   type CheckWatcherHost,
   checkWatchOnce,
@@ -265,6 +266,32 @@ describe("CheckWatcher", () => {
     await at(minutes(200));
     expect(reads).toHaveLength(readsAtEnd);
     expect(reads.at(-1)).toBeGreaterThanOrEqual(CHECK_WATCH_BOUND_MS);
+  });
+
+  // Intent: aerocrm 2026-12-04, a declared fix parked behind its held batch woke nobody for
+  // 1.3 to 2.7 hours. No run moves it, so it wakes within 10 minutes; a check that runs long
+  // (money-pg, 15 to 17 minutes) keeps the two-hour bound.
+  it("wakes a parked fix within ten minutes, and a long running check not before its bound", async () => {
+    const parked = setup();
+    parked.answer({
+      kind: "pending",
+      head: HEAD,
+      change: "PR #7",
+      pending: [{ name: "infinitary/queue", state: "pending" }],
+      batch: "The batch is held.",
+      parked: true,
+    });
+    for (let minute = 1; minute <= 11; minute++) await parked.at(minutes(minute));
+    expect(CHECK_WATCH_PARKED_BOUND_MS).toBe(minutes(10));
+    expect(parked.steers).toHaveLength(1);
+    expect(parked.steers[0]?.facts).toMatchObject({
+      outcome: "timed-out",
+      batch: "The batch is held.",
+    });
+    const long = setup();
+    for (let minute = 1; minute <= 20; minute++) await long.at(minutes(minute));
+    expect(long.steers).toEqual([]);
+    expect(long.watch()).toBeDefined();
   });
 
   it("reads again after a host hiccup, and ends with one wake on a refusal", async () => {

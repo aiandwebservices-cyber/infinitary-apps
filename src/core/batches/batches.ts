@@ -863,7 +863,9 @@ export class Batches {
       // Merged by hand where the project lives at the early run's commit: it carried the fix.
       const ran = mergedAtTrial(record, pull.headSha);
       if (ran) return this.finish(repo, this.save(repo.id, ran), forge, pull.mergedSha);
-      return pull.headSha === open.head ? this.finish(repo, record, forge, pull.mergedSha) : record;
+      // Merged by a person at another version than the record holds (the batch was combined
+      // again after they read it): the host's merge is final, so every member finishes with it.
+      return this.finish(repo, record, forge, pull.mergedSha);
     }
     if (pull.state === "closed") {
       // Closed where the project lives without a merge: the changes go back in line.

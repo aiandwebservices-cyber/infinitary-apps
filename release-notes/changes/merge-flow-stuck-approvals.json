@@ -1,0 +1,14 @@
+{
+  "entries": [
+    {
+      "id": "merge-flow-stuck-approvals",
+      "kind": "fix",
+      "title": "Approved changes no longer wait for hours behind a held batch",
+      "body": "A batch you merged by hand on the host's page now finishes all its changes in Infinitary. A change you approved while its project merged in batches opens its own pull request once the project switches to pull requests, and merges. A repair that sends a batch answer beside a pull request is told so at once, and a repair's fix that waits behind a held batch wakes its crewmate after ten minutes.",
+      "area": "tasks",
+      "noPicture": "Nothing on screen changes; approved changes stop sitting idle and finish on their own.",
+      "noDocsSite": "No docs site page describes batches or the check watch.",
+      "provenance": { "origin": "change" }
+    }
+  ]
+}

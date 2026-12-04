@@ -128,6 +128,11 @@ describe("a repair's answer to its project's held batch", () => {
         absentChecks: { headSha: HEAD, evidence: "none run", localGate: "passed" },
       }),
     ).toBe("Batch declaration refused: send batch on its own, not beside absentChecks.");
+    // aerocrm, 2026-12-04: a repair sent pull beside batch, the reading returned first and the
+    // fix was never recorded, so it sat behind the held batch for hours.
+    expect(await tool.checkForCrew(TASK, { pull: 31, batch: { fix: true, evidence } })).toMatch(
+      /^Batch declaration refused: send batch on its own, not beside pull\./,
+    );
     expect(at.batches.record(REPO).fixes).toBeUndefined();
     expect(at.open()?.hold).toBeDefined();
   });

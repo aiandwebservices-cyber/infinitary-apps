@@ -258,6 +258,31 @@ describe("the wait a stopped merge leaves the approval on", () => {
   });
 });
 
+// Intent: aerocrm 2026-12-04: approvals kept while the project merged in batches name no pull
+// request. Once it delivers pull requests, the branch opens its own and the approval merges
+// that, instead of idling on "no open pull request was found for it".
+describe("a kept approval made where changes merged in a batch", () => {
+  it("opens the branch's own pull request and carries the approval to it", async () => {
+    const opened: string[] = [];
+    const world = settleWorld({
+      openKeptChange: async (taskId) => {
+        opened.push(taskId);
+        return PR;
+      },
+    });
+    const { prNumber: _none, ...target } = standingApproval().target;
+    seedDelivery(world.tasks, TASK, { mergeAuthorization: standingApproval({ target }) });
+    const merged: (number | undefined)[] = [];
+    world.merge = async () => {
+      merged.push(approvalOf(world)?.target.prNumber);
+      return { ok: true, text: `Merged #${PR} on GitHub.`, receipt: { head: HEAD } };
+    };
+    await world.kept.runMergeAuthorization(TASK);
+    expect(opened).toEqual([TASK]);
+    expect(merged).toEqual([PR]);
+  });
+});
+
 describe("the checks a host-run merge makes before it asks anything", () => {
   it("ends the approval without merging when the task's change is another pull request", async () => {
     const world = approved();

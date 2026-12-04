@@ -88,6 +88,7 @@ export function settleWorld(
   options: {
     reviews?: boolean;
     removeQueuedApproval?: SettleServiceHost["removeQueuedApproval"];
+    openKeptChange?: SettleServiceHost["openKeptChange"];
   } = {},
 ): SettleWorld {
   const now = 1_000;
@@ -184,6 +185,7 @@ export function settleWorld(
     },
     endLiveTask: () => {},
     ...(options.removeQueuedApproval ? { removeQueuedApproval: options.removeQueuedApproval } : {}),
+    ...(options.openKeptChange ? { openKeptChange: options.openKeptChange } : {}),
     mergePullRequest: (_taskId, guard, boundary) => {
       log.push(`merge: ${state()}`);
       return world.merge(guard, boundary);

@@ -48,6 +48,13 @@ import type { TypedWake, WakeFacts } from "./wakes";
 /** How long a watch reads one head before it wakes the crewmate that its checks are still running. */
 export const CHECK_WATCH_BOUND_MS = 2 * 60 * 60 * 1000;
 
+/**
+ * How long a watch reads a declared fix whose batch is held before it wakes the crewmate.
+ * Nothing runs for a parked fix, so a check's own length (money-pg runs 15 to 17 minutes)
+ * never reaches it.
+ */
+export const CHECK_WATCH_PARKED_BOUND_MS = 10 * 60_000;
+
 /** How long finished checks on a live pull request stand before the quiet refresh reads them again. */
 export const CHECK_REFRESH_MS = 5 * 60_000;
 
@@ -108,6 +115,8 @@ export type WatchedReading =
        * of that batch, for the bound's wake.
        */
       batch?: string;
+      /** The change is the declared fix of its project's held batch: it waits on the repair, not on a run. */
+      parked?: true;
     }
   | {
       kind: "finished";
@@ -554,7 +563,9 @@ export class CheckWatcher {
       (read.kind === "pending" || read.kind === "finished") && read.head !== watch.head
         ? { head: read.head, since: now, nextAt: now, tries: 0 }
         : watch;
-    const inBound = now - current.since < CHECK_WATCH_BOUND_MS;
+    const bound =
+      read.kind === "pending" && read.parked ? CHECK_WATCH_PARKED_BOUND_MS : CHECK_WATCH_BOUND_MS;
+    const inBound = now - current.since < bound;
     switch (read.kind) {
       case "pending": {
         if (!inBound) {
