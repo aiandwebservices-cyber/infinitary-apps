@@ -235,6 +235,7 @@ export function startHomeCrew({
     modelName: (model) => slots.nameOf(model),
     personalResourcesEnabled: () => settings.getPersonalResourcesEnabled(),
     summaryPoint: () => settings.getSummaryPoint(),
+    idleWatchdogMs: () => settings.getIdleWatchdogMinutes() * 60_000,
     personalVersion: async () => (await homePersonalSet.current()).version,
     runbooks,
     build: host.app.version,

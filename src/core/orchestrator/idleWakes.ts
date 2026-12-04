@@ -22,6 +22,9 @@ import type { WaitingMessage } from "./waitingWords";
 import { waitingWords } from "./waitingWords";
 import type { KindWords, TypedWake, WakeTask } from "./wakes";
 
+/** The kinds of task event that leave the crewmate a next step (`idleWatchdog.ts`). */
+export type NextStepEvent = "decided" | "card_resolved" | "steered";
+
 export type IdleFacts =
   | {
       /** The idle ladder's first rung, to the crewmate. */
@@ -38,6 +41,8 @@ export type IdleFacts =
       answer?: true;
       /** A card in `waiting` offers a merge of the task's own change (INF-8206). */
       merge?: true;
+      /** The idle watchdog's wake: the step its newest event left, and how long it sat idle. */
+      next?: { event: NextStepEvent; text: string; idleMs: number };
     }
   | {
       /** Rung 2 (and its repeat): an idle crewmate nobody is moving. */
@@ -292,6 +297,21 @@ export function idleNudge(
   };
 }
 
+// i18n-exempt: served to the crewmate, never shown to a person
+const NEXT_STEP_SINCE: Record<NextStepEvent, string> = {
+  decided: "a decision on your task was resolved",
+  card_resolved: "a card of your task was resolved",
+  steered: "guidance reached you",
+};
+
+/** The idle watchdog's wake: the step its newest event left, named so the crewmate does it. */
+export function idleNextStep(
+  next: { event: NextStepEvent; text: string },
+  idleMs: number,
+): TypedWake {
+  return { facts: { kind: "idle-nudge", thread: false, next: { ...next, idleMs } } };
+}
+
 const SECOND_WAKE =
   " This is the second time: if nothing is done about it in 30 minutes, the host puts it to the captain on a card of its own.";
 
@@ -336,9 +356,16 @@ export function finishedOpenWake(
   };
 }
 
+// i18n-exempt: served to the crewmate, never shown to a person
+function idleNextStepText(next: NonNullable<Extract<IdleFacts, { kind: "idle-nudge" }>["next"]>) {
+  // i18n-exempt: served to the crewmate, never shown to a person
+  return `You have been idle for ${formatDurationShort(next.idleMs)} since ${NEXT_STEP_SINCE[next.event]}:\n${next.text}\nThat leaves a next step. Do it now, or say what blocks you.`;
+}
+
 export const IDLE_WORDS: KindWords<IdleFacts> = {
   "idle-nudge": (facts) => {
     if (facts.thread) return idleThreadNudgeText(facts.waiting, facts.merge === true);
+    if (facts.next) return idleNextStepText(facts.next);
     if (facts.note) return idleNoteNudgeText(facts.note, facts.step === true, facts.answer);
     if (facts.step) return IDLE_STEP_NUDGE_TEXT;
     return facts.answer ? IDLE_ANSWER_NUDGE_TEXT : IDLE_NUDGE_TEXT;

@@ -642,6 +642,20 @@ export class SettingsStore {
     this.set("runbooks", runbookStateSchema.parse(states));
   }
 
+  /**
+   * Minutes an active crewmate may sit idle before the idle watchdog acts
+   * (docs/report-sort.md, "The idle watchdog"), ten until set. No screen
+   * shows it: a person meets no extra setting.
+   */
+  getIdleWatchdogMinutes(): number {
+    const minutes = this.get("idle-watchdog-minutes");
+    return typeof minutes === "number" && Number.isFinite(minutes) && minutes > 0 ? minutes : 10;
+  }
+
+  setIdleWatchdogMinutes(minutes: number): void {
+    this.set("idle-watchdog-minutes", minutes);
+  }
+
   /** Global instructions and skills for new crewmate sessions, off by default. */
   getPersonalResourcesEnabled(): boolean {
     return this.get("personal-resources") === true;
