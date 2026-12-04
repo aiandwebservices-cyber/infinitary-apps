@@ -44,6 +44,7 @@ describe("a sub-task's brief", () => {
     const crewmate = fakeCrewmate();
     const h = setup(crewmate);
     const parent = h.supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Fix the sign-in check",
       intent: intentOf("fix the sign-in check"),
     });

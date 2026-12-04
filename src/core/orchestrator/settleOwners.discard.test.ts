@@ -974,6 +974,7 @@ describe("closing an answer task another task builds on", () => {
     await reportAndIdle(crew, spawned.taskId, `${title}: done.`);
     const key = tasks.get(spawned.taskId)?.key ?? spawned.taskId;
     const next = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: `Build on ${title}`,
       intent: intentOf("build on it"),
       shape: { basis: key },
@@ -1086,6 +1087,7 @@ describe("closing an answer task another task builds on", () => {
     });
     await tick();
     const gone = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Fix the dock",
       intent: intentOf("fix the dock"),
     });
@@ -1179,6 +1181,7 @@ describe("closing an answer task another task builds on", () => {
     await tick();
     const busyKey = tasks.get(busy.taskId)?.key ?? busy.taskId;
     supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Fix the drift",
       intent: intentOf("fix"),
       shape: { basis: busyKey },
@@ -1228,6 +1231,7 @@ describe("closing an answer task another task builds on", () => {
     await reportAndIdle(carded, shown.taskId, "reproduced: yes");
     const shownKey = tasks.get(shown.taskId)?.key ?? shown.taskId;
     supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Fix the flash",
       intent: intentOf("fix"),
       shape: { basis: shownKey },

@@ -183,10 +183,13 @@ describe("a rule's notes", () => {
       f.tasks.fileFollowup({
         id,
         originId: audit,
-        title: "Fix the stale session reader",
+        // Another title per row: an open row of the same title is not filed twice.
+        title: `Fix the stale session reader (${actor})`,
         goal: "The audit reads every session.",
         why: "The audit found a gap.",
         prompt: "Fix the reader.",
+        // A Build row the captain chose is held until their Start.
+        ...(actor === "captain" ? { startPolicy: "on-request" as const } : {}),
         actor,
       }).record.id;
     let page = LEARNED;

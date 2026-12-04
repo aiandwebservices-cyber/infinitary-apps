@@ -341,9 +341,9 @@ const LEDGER: { rule: string; home: Home; says: string }[] = [
     says: "The captain's verbatim words for this task or the ask it is a step of; outrank every elaboration downstream; else omit",
   },
   {
-    rule: "a created task waits on request until it is started",
+    rule: "a created task starts when ready, and waits on request only as a hold",
     home: { tool: "create_task", parameter: "start_policy" },
-    says: "on-request (the default): no crewmate starts on it until update_task start_now",
+    says: "when-ready (the default) starts when room frees and blocks/holds clear. on-request holds it: no crewmate starts on it until update_task start_now",
   },
   {
     rule: "update_task edits, moves and drops a task",

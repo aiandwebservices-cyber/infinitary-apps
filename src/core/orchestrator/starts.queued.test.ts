@@ -380,6 +380,7 @@ describe("the task graph (R1)", () => {
     const crew = fakeCrewmate();
     const { supervisor, tasks } = setup(crew);
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Transitions",
       intent: intentOf("Original scope"),
     });
@@ -410,6 +411,7 @@ describe("the task graph (R1)", () => {
     );
     const { supervisor, tasks } = setup(crew, { classifier: { classify: async () => classified } });
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Transitions",
       intent: intentOf("Original scope"),
     });
@@ -441,6 +443,7 @@ describe("the task graph (R1)", () => {
       },
     });
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Transitions",
       intent: intentOf("Original scope"),
     });
@@ -472,6 +475,7 @@ describe("the task graph (R1)", () => {
       onRouteDecide: ({ shape }) => routed.push(shape),
     });
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Transitions",
       intent: intentOf("Original scope"),
     });
@@ -499,6 +503,7 @@ describe("the task graph (R1)", () => {
       routedModel: { provider: "fm-mock", id: "mock-1" },
     });
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Transitions",
       intent: intentOf("Original scope"),
     });
@@ -547,6 +552,7 @@ describe("the task graph (R1)", () => {
     });
     tasks.turns.recordReport(spec.id, { text: "Replacement-only shell-height interpolation." });
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Transitions",
       intent: intentOf("Original scope"),
     });
@@ -994,7 +1000,12 @@ describe("the task graph (R1)", () => {
       intent: intentOf("a"),
       startPolicy: "when-ready",
     });
-    const b = supervisor.intake.plan({ title: "B", intent: intentOf("b"), blockedBy: [a.id] });
+    const b = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "B",
+      intent: intentOf("b"),
+      blockedBy: [a.id],
+    });
     expect(await supervisor.starts.startQueuedNow(b.key)).toContain(`it waits on ${a.key} "A"`);
     expect(tasks.get(b.id)?.status).toBe("open");
   });
@@ -1016,6 +1027,7 @@ describe("the task graph (R1)", () => {
       startPolicy: "when-ready",
     });
     const b = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Merge pull request 50 now",
       intent: intentOf("b"),
       blockedBy: [a.id],
@@ -1036,9 +1048,18 @@ describe("the task graph (R1)", () => {
 
   it("a start refusal says the task starts when its work closes and names the dead edge to remove, never dropping the blocker (FI3-244, INF-3167)", async () => {
     const { supervisor, tasks } = setup(fakeCrewmate());
-    const a = supervisor.intake.plan({ title: "A", intent: intentOf("a") });
-    const c = supervisor.intake.plan({ title: "C", intent: intentOf("c") });
+    const a = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "A",
+      intent: intentOf("a"),
+    });
+    const c = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "C",
+      intent: intentOf("c"),
+    });
     const b = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "B",
       intent: intentOf("b"),
       blockedBy: [a.id, c.id],
@@ -1095,9 +1116,18 @@ describe("the task graph (R1)", () => {
       routedModel: { provider: "openai-codex", id: "gpt-6-astra" },
       onRouteDecide: (args) => decideCalls.push(args),
     });
-    const parent = supervisor.intake.plan({ title: "Gauge work", intent: intentOf("gauge work") });
-    const spec = supervisor.intake.plan({ title: "Gauge spec", intent: intentOf("spec it") });
+    const parent = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Gauge work",
+      intent: intentOf("gauge work"),
+    });
+    const spec = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Gauge spec",
+      intent: intentOf("spec it"),
+    });
     const filed = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Calibrate the gauge",
       intent: intentOf("calibrate the gauge"),
       parent: parent.key,
@@ -1151,7 +1181,11 @@ describe("the task graph (R1)", () => {
         rule: "R3",
       },
     });
-    const filed = supervisor.intake.plan({ title: "Trim the log", intent: intentOf("trim it") });
+    const filed = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Trim the log",
+      intent: intentOf("trim it"),
+    });
     expect(tasks.updateFields(filed.id, { reasoning: "medium" }, "firstmate")).toEqual([
       "reasoning medium",
     ]);
@@ -1181,7 +1215,11 @@ describe("the task graph (R1)", () => {
     const { supervisor, tasks, ops, sessionSpecs, events } = setup(crewmate, {
       routedModel: { provider: "fm-mock", id: "mock-1" },
     });
-    const filed = supervisor.intake.plan({ title: "Trim the log", intent: intentOf("trim it") });
+    const filed = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Trim the log",
+      intent: intentOf("trim it"),
+    });
     const named = `${CLAUDE_PROVIDER_ID}/claude-fable-5-1`;
     const said = () =>
       events.flatMap((event) =>
@@ -1224,7 +1262,11 @@ describe("the task graph (R1)", () => {
       routeResult: { bucket: "high", rule: "R0" },
       accountlessModels: () => [served],
     });
-    const missing = supervisor.intake.plan({ title: "Trim the log", intent: intentOf("trim it") });
+    const missing = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Trim the log",
+      intent: intentOf("trim it"),
+    });
     tasks.updateFields(missing.id, { model: "fm-mock/mock-9" }, "firstmate");
     await supervisor.starts.startQueuedNow(missing.key);
     await tick();
@@ -1234,7 +1276,11 @@ describe("the task graph (R1)", () => {
     );
     expect(sessionSpecs).toEqual([]);
 
-    const named = supervisor.intake.plan({ title: "Mend the dial", intent: intentOf("mend it") });
+    const named = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Mend the dial",
+      intent: intentOf("mend it"),
+    });
     tasks.updateFields(named.id, { model: "fm-mock/mock-1" }, "firstmate");
     await supervisor.starts.startQueuedNow(named.key);
     await tick();
@@ -1245,7 +1291,11 @@ describe("the task graph (R1)", () => {
   it("never confirms the named model on a start with no model recorded (FI3-444)", async () => {
     const crewmate = fakeCrewmate({ model: undefined });
     const { supervisor, tasks, ops } = setup(crewmate);
-    const filed = supervisor.intake.plan({ title: "Trim the log", intent: intentOf("trim it") });
+    const filed = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Trim the log",
+      intent: intentOf("trim it"),
+    });
     tasks.updateFields(filed.id, { model: "claude-fable-5-1" }, "firstmate");
     expect(await supervisor.starts.startQueuedNow(filed.key)).toContain(
       `${filed.key} "Trim the log" is starting.`,
@@ -1264,7 +1314,11 @@ describe("the task graph (R1)", () => {
       onRouteDecide: (args) => routes.push(args),
     });
     const parent = seedTask(tasks, { id: "live-chart", title: "Chart", status: "idle" });
-    const basis = supervisor.intake.plan({ title: "Spec", intent: intentOf("describe it") });
+    const basis = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Spec",
+      intent: intentOf("describe it"),
+    });
     tasks.close(basis.id, { status: "done", reason: "answered", actor: "host" });
     const intent = {
       ...intentOf("finish the chart"),
@@ -1375,7 +1429,11 @@ describe("the task graph (R1)", () => {
 
   it("start again refuses closed successes, live work, replacements, stronger retries and parents without writes", () => {
     const { supervisor, tasks } = setup(fakeCrewmate());
-    const open = supervisor.intake.plan({ title: "Open", intent: intentOf("do it") });
+    const open = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Open",
+      intent: intentOf("do it"),
+    });
     const done = seedTask(tasks, { id: "done-again", title: "Done", status: "idle" });
     tasks.close(done.id, { status: "done", reason: "merged", actor: "host" });
     const parent = seedTask(tasks, { id: "parent-again", title: "Parent", status: "cancelled" });

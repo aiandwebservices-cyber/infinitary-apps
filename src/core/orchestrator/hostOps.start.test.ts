@@ -35,6 +35,7 @@ describe("the task graph (R1)", () => {
         retryConverse: vi.fn(),
       });
       const task = ctx.supervisor.intake.plan({
+        startPolicy: "on-request",
         title: "Fix the test",
         intent: intentOf("fix it"),
       });
@@ -86,6 +87,7 @@ describe("the task graph (R1)", () => {
       );
 
       const lost = supervisor.intake.plan({
+        startPolicy: "on-request",
         title: "Fix another test",
         intent: intentOf("fix it"),
       });
@@ -140,6 +142,7 @@ describe("the task graph (R1)", () => {
           retryConverse: vi.fn(),
         });
         const task = ctx.supervisor.intake.plan({
+          startPolicy: "on-request",
           title: "Fix the test",
           intent: intentOf("fix it"),
         });
@@ -219,8 +222,17 @@ describe("the task graph (R1)", () => {
 
   it("a Start the host refuses at once comes back as text as well as the feed line", () => {
     const { supervisor, tasks, events } = setup(fakeCrewmate());
-    const a = supervisor.intake.plan({ title: "A", intent: intentOf("a") });
-    const b = supervisor.intake.plan({ title: "B", intent: intentOf("b"), blockedBy: [a.id] });
+    const a = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "A",
+      intent: intentOf("a"),
+    });
+    const b = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "B",
+      intent: intentOf("b"),
+      blockedBy: [a.id],
+    });
     const refusal = `Cannot start ${b.key} "B" now: it waits on ${a.key} "A".`;
     expect(supervisor.hostOps.runTaskOp(b.id, "start-task")).toBe(refusal);
     expect(events.findLast((event) => event.type === "firstmate_note")).toMatchObject({
@@ -232,10 +244,19 @@ describe("the task graph (R1)", () => {
   it("the task board's queue starts never-started work that nothing holds, and unqueue puts it back", async () => {
     const crewmate = fakeCrewmate();
     const { supervisor, tasks, sessions, ops } = setup(crewmate);
-    const later = supervisor.intake.plan({ title: "Write the ADR", intent: intentOf("write it") });
+    const later = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Write the ADR",
+      intent: intentOf("write it"),
+    });
     expect(later).toMatchObject({ status: "open", startPolicy: "on-request" });
-    const blocker = supervisor.intake.plan({ title: "A", intent: intentOf("a") });
+    const blocker = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "A",
+      intent: intentOf("a"),
+    });
     const waits = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "B",
       intent: intentOf("b"),
       blockedBy: [blocker.id],
@@ -283,6 +304,7 @@ describe("the task graph (R1)", () => {
     const crewmate = fakeCrewmate();
     const { supervisor, tasks } = setup(crewmate);
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Write the ADR",
       intent: intentOf("write it"),
     });
@@ -315,7 +337,11 @@ describe("the task graph (R1)", () => {
   it("closes started work as done on the captain's press from its record, and refuses work that has not started", async () => {
     const crewmate = fakeCrewmate();
     const { supervisor, tasks, ops } = setup(crewmate);
-    const unstarted = supervisor.intake.plan({ title: "Never mind", intent: intentOf("nope") });
+    const unstarted = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Never mind",
+      intent: intentOf("nope"),
+    });
     const key = tasks.get(unstarted.id)?.key || unstarted.id;
     await expect(supervisor.hostOps.closeDoneFromRecord(unstarted.id)).resolves.toEqual({
       ok: false,
@@ -324,6 +350,7 @@ describe("the task graph (R1)", () => {
     expect(tasks.get(unstarted.id)?.status).toBe("open");
 
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Write the ADR",
       intent: intentOf("write it"),
     });
@@ -353,6 +380,7 @@ describe("the task graph (R1)", () => {
     const crewmate = fakeCrewmate();
     const { supervisor, tasks, ops } = setup(crewmate);
     const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Write the ADR",
       intent: intentOf("write it"),
     });
@@ -385,7 +413,11 @@ describe("the task graph (R1)", () => {
         .timeline(planned.id)
         .filter((event) => event.kind === "status" && event.data?.status === "dropped"),
     ).toMatchObject([{ actor: "captain", data: { via: "task-card" } }]);
-    const unstarted = supervisor.intake.plan({ title: "Never mind", intent: intentOf("nope") });
+    const unstarted = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Never mind",
+      intent: intentOf("nope"),
+    });
     expect(
       supervisor.hostOps.runTaskOp(unstarted.id, "drop-task", {
         parts: [],

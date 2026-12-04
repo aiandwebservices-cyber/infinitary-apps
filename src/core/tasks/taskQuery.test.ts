@@ -61,8 +61,8 @@ describe("the tasks query's text", () => {
 
 describe("the tasks query's backlog read", () => {
   // INF-1712: the context lists only started work, so a follow-up waiting
-  // on request is placed by where it was found through this read.
-  it("names an unstarted follow-up's origin and that it starts on request", () => {
+  // for a start is placed by where it was found through this read.
+  it("names an unstarted follow-up's origin and that it starts when ready", () => {
     const { tasks, query } = setup();
     const origin = tasks.create({
       id: "origin",
@@ -82,7 +82,7 @@ describe("the tasks query's backlog read", () => {
     expect(row).toMatchObject({
       task_id: "found",
       discovered_from: [origin.key || origin.id],
-      start_policy: "on-request",
+      start_policy: "when-ready",
     });
   });
 });

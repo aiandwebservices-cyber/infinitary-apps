@@ -98,7 +98,7 @@ A parent stays on request - its children do its work - and completes when its la
 The seeded document supplies the objective skip test.
 A declared direct build is the whole ask and has no parent; the host prints its reason in the feed and stores it in the task shape without checking whether the reason is sound.
 
-`start_policy` is worded in the host's terms: `when-ready` means the host starts a crewmate on the task once nothing blocks or holds it, and a parent stays on request.
+`start_policy` is worded in the host's terms and defaults to `when-ready`, so a step or parent that must wait is filed `on-request` by name: `when-ready` means the host starts a crewmate on the task once nothing blocks or holds it, and a parent stays on request.
 `create_task` requires an explicit `blocked_by` list before admitting automatic creation; what `[]` declares, and what an update adds, is `docs/task-graph.md`, "Tools".
 Its description names the purpose, recording project work without starting, and the immediate start rather than promising that creation never starts work; approved pieces carry all prerequisites at creation.
 `create_task`'s answer for an admitted `when-ready` row nothing waits on says a crewmate starts on it now, and the next context block's crew rows show a crewmate working on it; no wake says so unless it started on another model than the one named (`queued-started`).

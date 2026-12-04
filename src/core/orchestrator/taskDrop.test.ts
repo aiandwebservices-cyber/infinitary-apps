@@ -98,6 +98,7 @@ describe("the one drop", () => {
     const { supervisor, tasks } = harness;
     const parentId = await idleTask(harness, crewmate);
     const part = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Mark the bar",
       intent: intentOf("mark it"),
       parent: parentId,
@@ -116,8 +117,13 @@ describe("the one drop", () => {
   it("drops never-started work with an open part from the record, which stays planned, and refuses a changed review", async () => {
     const crewmate = fakeCrewmate();
     const { supervisor, tasks } = setup(crewmate);
-    const parent = supervisor.intake.plan({ title: "Chart the coast", intent: intentOf("all") });
+    const parent = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Chart the coast",
+      intent: intentOf("all"),
+    });
     const part = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Sound the channel",
       intent: intentOf("part"),
       parent: parent.id,

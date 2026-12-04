@@ -664,7 +664,7 @@ describe("the served text of every remaining wake (the typed envelope, P3)", () 
     await tick();
     await reportTurn(crewmate, taskId, "Meter fixed; two follow-ups filed.");
     expect(ops).toEqual([
-      `[fm-op] crewmate 1 reported on task ${taskId} "Fix the meter": Meter fixed; two follow-ups filed. Filed this turn: SCR-2 "Flaky meter test" (not blocking), SCR-3 "Unblock" (blocks this task). Each waits on request, discovered from this task. It waits on SCR-3 "Unblock" (not started); nothing starts that work by itself. Its cards on the captain's screen: card-${taskId}-1 (note) "PR 58 is merged", card-${taskId}-2 (note) "Also merged".`,
+      `[fm-op] crewmate 1 reported on task ${taskId} "Fix the meter": Meter fixed; two follow-ups filed. Filed this turn: SCR-2 "Flaky meter test" (not blocking), SCR-3 "Unblock" (blocks this task). Each starts when it has room, discovered from this task. Its cards on the captain's screen: card-${taskId}-1 (note) "PR 58 is merged", card-${taskId}-2 (note) "Also merged".`,
     ]);
 
     const plain = fakeCrewmate();
@@ -805,14 +805,22 @@ describe("the served text of every remaining wake (the typed envelope, P3)", () 
     const { supervisor, workspace, ops, tasks } = setup(crewmate);
     // The Firstmate's own start_now: the tool's answer is its receipt, and
     // the start runs behind it (INF-3060) with no started wake.
-    const own = supervisor.intake.plan({ title: "Own", intent: intentOf("do") });
+    const own = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Own",
+      intent: intentOf("do"),
+    });
     expect(await supervisor.starts.startQueuedNow(own.key)).toBe(
       `${own.key} "Own" is starting. Its tile shows any wait, such as for room on its computer; you hear an [fm-op] if it cannot start or waits for something its tile does not name.`,
     );
     await vi.waitFor(() => expect(tasks.get(own.id)?.status).toBe("active"));
     await vi.waitFor(() => expect(tasks.starts.startAttemptOf(own.id)).toBeUndefined());
 
-    const planned = supervisor.intake.plan({ title: "Planned", intent: intentOf("do") });
+    const planned = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Planned",
+      intent: intentOf("do"),
+    });
     vi.mocked(workspace.createTaskWorktree).mockRejectedValueOnce(
       new Error("a branch named 'fm/task-x' already exists"),
     );

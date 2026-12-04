@@ -159,3 +159,41 @@ it("polls disk only while idle and returns to full sampling when work starts", a
     vi.useRealTimers();
   }
 });
+
+// Room frees when a computer's fresh reading lands, so the start line can run then, not on its timer.
+describe("a fresh reading", () => {
+  it("tells each reader once per completed reading", async () => {
+    vi.useFakeTimers();
+    let working = true;
+    const feed = new ComputerResourceFeed({
+      resources: {
+        read: () => ({ status: "unknown", reason: "missing" }),
+        refresh: async () => ({ status: "unknown", reason: "missing" }),
+        sampledAt: () => undefined,
+      },
+      computers: () => [{ computerId: null, label: "This computer" }],
+      onComputers: () => () => {},
+      onContact: () => () => {},
+      working: () => working,
+      emit: () => {},
+      now: () => Date.now(),
+    });
+    const read = vi.fn();
+    const stop = feed.onRead(read);
+    try {
+      await vi.advanceTimersByTimeAsync(RESOURCE_REFRESH_MS);
+      const once = read.mock.calls.length;
+      expect(once).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(RESOURCE_REFRESH_MS);
+      expect(read.mock.calls.length).toBeGreaterThan(once);
+      stop();
+      const stopped = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(RESOURCE_REFRESH_MS * 2);
+      expect(read).toHaveBeenCalledTimes(stopped);
+    } finally {
+      working = false;
+      feed.dispose();
+      vi.useRealTimers();
+    }
+  });
+});

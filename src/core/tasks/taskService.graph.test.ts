@@ -1459,7 +1459,7 @@ describe("the task graph (task-system P2)", () => {
       expect(tasks.resolve(" ")).toBeUndefined();
     });
 
-    it("files a follow-up as its own on-request task, discovered from the origin but never under it", () => {
+    it("files a follow-up as its own when-ready task, discovered from the origin but never under it", () => {
       const { tasks, work } = setup();
       work("origin", { repoId: "r1", status: "active" });
       const { record: followup } = tasks.fileFollowup({
@@ -1478,14 +1478,14 @@ describe("the task graph (task-system P2)", () => {
         projectId: "proj-r1",
         repoId: "r1",
         status: "open",
-        startPolicy: "on-request",
+        startPolicy: "when-ready",
         goal: "The meter test passes ten times in a row",
       });
       expect(tasks.graph.discoveredFrom("origin").map((r) => r.id)).toEqual(["fu"]);
       expect(tasks.graph.discoveredOrigins("fu").map((r) => r.id)).toEqual(["origin"]);
       expect(tasks.graph.openChildren("origin")).toEqual([]);
       expect(tasks.graph.blockers("origin")).toEqual([]);
-      expect(tasks.graph.listReady()).toEqual([]);
+      expect(tasks.graph.listReady().map((r) => r.id)).toEqual(["fu"]);
       expect(tasks.timeline("fu").map((e) => [e.kind, e.actor])).toEqual([
         ["created", "crewmate"],
         ["note", "crewmate"],

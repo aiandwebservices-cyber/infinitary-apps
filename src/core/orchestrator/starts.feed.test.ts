@@ -20,7 +20,9 @@ describe("completed prerequisites in the start feed", () => {
     const { supervisor, tasks, events, sessions } = setup(fakeCrewmate());
     const prerequisites = ["Split card handling", "Check saved answers", "Review task delivery"]
       .slice(0, count)
-      .map((title) => supervisor.intake.plan({ title, intent: intentOf(title) }));
+      .map((title) =>
+        supervisor.intake.plan({ startPolicy: "on-request", title, intent: intentOf(title) }),
+      );
     const dependent = supervisor.intake.plan({
       title: "Simplify card ownership",
       intent: intentOf("Give each card one owner"),
