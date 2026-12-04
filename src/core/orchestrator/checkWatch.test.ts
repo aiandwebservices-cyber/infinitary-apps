@@ -242,23 +242,23 @@ describe("CheckWatcher", () => {
     expect(reads).toEqual([minutes(1) + 1_000, minutes(1) + 2_000]);
   });
 
-  it("reads every minute for 10 minutes, then every 2, writing nothing but its clock", async () => {
+  it("reads every minute inside its bound, writing nothing but its clock", async () => {
     const { reads, steers, at, watch } = setup();
-    for (let minute = 1; minute <= 30; minute++) await at(minutes(minute));
-    expect(reads).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30].map(minutes),
-    );
+    for (let minute = 1; minute <= 9; minute++) await at(minutes(minute));
+    expect(reads).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map(minutes));
     expect(steers).toEqual([]);
-    expect(watch()).toMatchObject({ head: HEAD, tries: 20 });
+    expect(watch()).toMatchObject({ head: HEAD, tries: 9 });
   });
 
-  it("wakes once when the checks are still running at its bound, naming them, and stops", async () => {
+  // Intent: the captain's ask to lower the stall watcher from two hours to ten minutes, so
+  // checks that never settle wake the crewmate within minutes.
+  it("wakes once when the checks are still running at ten minutes, naming them, and stops", async () => {
     const { reads, steers, at, watch } = setup();
-    for (let minute = 1; minute <= 130; minute++) await at(minutes(minute));
+    for (let minute = 1; minute <= 10; minute++) await at(minutes(minute));
     expect(steers).toHaveLength(1);
     expect(steers[0]?.once).toBe(`check-watch:${HEAD}:1000000:end`);
     expect(renderWake(steers[0] as TypedWake)).toBe(
-      "The checks on PR #7 at cafe000 are still running after 2h: linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+      "The checks on PR #7 at cafe000 are still running after 10m: linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
     );
     expect(watch()).toBeUndefined();
     const readsAtEnd = reads.length;

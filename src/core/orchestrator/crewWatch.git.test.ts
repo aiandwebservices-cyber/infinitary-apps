@@ -593,7 +593,8 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     expect(sorts.at(-1)).toEqual({ taskId, verdict: "routine", rule: "still-moving" });
     const prompts = crewmate.promptCalls.length;
 
-    for (let minute = 1; minute <= 40; minute++) await at(minutes(minute));
+    // Inside the watch's ten-minute bound (CHECK_WATCH_BOUND_MS).
+    for (let minute = 1; minute <= 8; minute++) await at(minutes(minute));
     expect(crewmate.promptCalls).toHaveLength(prompts);
     expect(crewmate.steer).not.toHaveBeenCalled();
     expect(forge.checkReads).toBeGreaterThan(2);
@@ -601,7 +602,7 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     expect(tasks.timeline(taskId).filter((event) => event.kind === "steered")).toEqual([]);
 
     forge.states = ["success", "success"];
-    await at(minutes(45));
+    await at(minutes(9));
     const wokenAt = hostNow;
     expect(crewmate.promptCalls).toHaveLength(prompts + 1);
     expect(crewmate.promptCalls.at(-1)).toBe(
@@ -634,7 +635,7 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     await tick();
     expect(tasks.get(taskId)?.idleSince).toBeGreaterThanOrEqual(wokenAt);
     const reads = forge.checkReads;
-    for (let minute = 46; minute <= 55; minute++) await at(minutes(minute));
+    for (let minute = 10; minute <= 19; minute++) await at(minutes(minute));
     expect(forge.checkReads).toBe(reads + 2);
     expect(watchWakes(crewmate.promptCalls)).toHaveLength(1);
   });
@@ -662,17 +663,18 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
         `t+${minute}m reads=${forge.checkReads} github=[${forge.states.join(",")}] ci=${d?.ci} ciAt=${rel(d?.ciAt)} age=${fact?.ageMinutes}m watch=${d?.ciWatch ? `since ${rel(d.ciWatch.since)} next ${rel(d.ciWatch.nextAt)}` : "none"} posture=${supervisor.postures.workPosture(record).reason} wakes=${crewmate.promptCalls.length - prompts}`,
       );
     };
-    for (let minute = 1; minute <= 10; minute++) {
+    // Inside the watch's ten-minute bound (CHECK_WATCH_BOUND_MS).
+    for (let minute = 1; minute <= 2; minute++) {
       await at(minutes(minute));
       snap(minute);
     }
     // Two Linux journey jobs fail; the full Mac lane keeps running.
     forge.states = ["failure", "failure", "pending"];
-    for (let minute = 11; minute <= 56; minute++) {
+    for (let minute = 3; minute <= 9; minute++) {
       await at(minutes(minute));
       snap(minute);
     }
-    const readsAtRed = Number(/reads=(\d+)/.exec(log[10] ?? "")?.[1]);
+    const readsAtRed = Number(/reads=(\d+)/.exec(log[2] ?? "")?.[1]);
     console.log(log.join("\n"));
     console.log(
       "ci events:",
@@ -697,7 +699,7 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     // The failing check: the recorded reading time should follow the last read.
     expect(ciFactOf(record.delivery, hostNow)?.ageMinutes).toBeLessThanOrEqual(5);
     // Both unchanged pending and unchanged red reads use the host's reading clock.
-    expect(readingTimes.length).toBeGreaterThan(10);
+    expect(readingTimes.length).toBeGreaterThan(5);
     for (const { saved, read } of readingTimes) expect(saved).toBe(read);
     expect(ciFactOf(record.delivery, hostNow)?.readAt).toBe(
       new Date(record.delivery?.ciAt as number).toISOString(),

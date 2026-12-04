@@ -32,8 +32,9 @@ import type { TypedWake, WakeFacts } from "./wakes";
  *   twice, even across a restart between the wake and the clear. A read
  *   that first sees a failure and also sees the checks finished sends
  *   only the end wake.
- * - Bounded: it reads on the shared tick, every minute for ten minutes
- *   and then every two, and stops at `CHECK_WATCH_BOUND_MS`.
+ * - Bounded: it reads on the shared tick, every minute, and stops at
+ *   `CHECK_WATCH_BOUND_MS`, ten minutes, so checks that stall wake the
+ *   crewmate within minutes, not hours.
  * - Finished checks on live pull requests refresh quietly every five minutes
  *   through the same reader, and on the first tick after the crewmate's
  *   turn ends, since that turn may have pushed a new version.
@@ -46,7 +47,7 @@ import type { TypedWake, WakeFacts } from "./wakes";
  */
 
 /** How long a watch reads one head before it wakes the crewmate that its checks are still running. */
-export const CHECK_WATCH_BOUND_MS = 2 * 60 * 60 * 1000;
+export const CHECK_WATCH_BOUND_MS = 10 * 60_000;
 
 /** How long finished checks on a live pull request stand before the quiet refresh reads them again. */
 export const CHECK_REFRESH_MS = 5 * 60_000;
@@ -57,7 +58,7 @@ export const CHECK_WATCH_FAST_READS = 10;
 /** The pause before each of the first `CHECK_WATCH_FAST_READS` reads. */
 export const CHECK_WATCH_FAST_MS = 60_000;
 
-/** The pause before each later read, through the two-hour bound. */
+/** The pause before each later read, through the bound. */
 export const CHECK_WATCH_SLOW_MS = 2 * 60_000;
 
 export function checkWatchDelay(tries: number): number {
