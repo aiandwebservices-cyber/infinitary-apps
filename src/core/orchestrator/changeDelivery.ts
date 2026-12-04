@@ -42,6 +42,7 @@ export function createChangeDelivery(options: ChangeDeliveryOptions): ChangeDeli
   const checks = new ChangeChecks(context, readiness);
   const merges = new ChangeMerge(context, checks);
   const autoMerge = new ChangeAutoMerge(context, merges);
+  context.changeSeen = (taskId, seen) => autoMerge.observe(taskId, seen);
   const reviews = new MergeReviews(context, checks, merges);
   const publication = new ChangePublication(context, checks, readiness);
   options.presentations?.startingCommitsFrom((taskId, base, head) =>
@@ -58,6 +59,8 @@ export function createChangeDelivery(options: ChangeDeliveryOptions): ChangeDeli
       autoMerge: {
         enable: autoMerge.enable.bind(autoMerge),
         cancel: autoMerge.cancel.bind(autoMerge),
+        cancelAll: autoMerge.cancelAll.bind(autoMerge),
+        guard: autoMerge.guard.bind(autoMerge),
       },
     },
     checkTool: new CheckChangeTool(context, checks, reviews),

@@ -20,6 +20,10 @@ function world() {
       cancel: async (task, target) => {
         calls.push(`cancel ${task} #${target.prNumber}`);
       },
+      cancelAll: async (task) => {
+        calls.push(`cancel all ${task}`);
+      },
+      guard: () => {},
     },
   });
   // The offer the host published after its checks passed at a known head.
@@ -91,22 +95,39 @@ describe("the host's auto-merge under a kept merge approval", () => {
     expect(calls).toEqual([`enable ${TASK} #${PR + 1} fm/task-meter-2 at ${head}`]);
   });
 
-  it("is taken back when the approval ends, and an end with no approval takes back nothing", () => {
+  it("is taken back when the approval ends, and an end with no approval still takes back the task's requests", () => {
     const { calls, approvals } = world();
     expect(approvals.endAuthorization(TASK, "invalidated", "the work changed")).toBe(false);
-    expect(calls).toEqual([]);
+    expect(calls).toEqual([`cancel all ${TASK}`]);
     approvals.authorizeMerge(TASK, OFFER, false);
     calls.length = 0;
     expect(approvals.endAuthorization(TASK, "invalidated", "the work changed")).toBe(true);
     expect(calls).toEqual([`cancel ${TASK} #${PR}`]);
   });
 
-  it("is taken back while the captain's guidance holds the merge", () => {
+  it("is taken back while the captain's guidance holds the merge, with or without an approval", () => {
     const { calls, approvals } = world();
+    expect(approvals.holdForGuidance(TASK)).toBeUndefined();
+    expect(calls).toEqual([`cancel all ${TASK}`]);
     approvals.authorizeMerge(TASK, OFFER, false);
     calls.length = 0;
     expect(approvals.holdForGuidance(TASK)).toBe(1);
-    expect(calls).toEqual([`cancel ${TASK} #${PR}`]);
+    expect(calls).toEqual([`cancel all ${TASK}`, `cancel ${TASK} #${PR}`]);
+  });
+
+  it("is taken back when the captain's guidance never reached the task, with no approval standing", () => {
+    const { calls, approvals } = world();
+    expect(approvals.strandGuidance(TASK, [{ row: 1, mark: 1 }])).toBeUndefined();
+    expect(calls).toEqual([`cancel all ${TASK}`]);
+    calls.length = 0;
+    expect(approvals.strandGuidance(TASK, [])).toBeUndefined();
+    expect(calls).toEqual([]);
+  });
+
+  it("is taken back when an interruption revokes the merge with no approval standing", () => {
+    const { calls, approvals } = world();
+    expect(approvals.revokeMergeAuthorization(TASK, "the captain interrupted it")).toBe(false);
+    expect(calls).toEqual([`cancel all ${TASK}`]);
   });
 
   it("is not asked when the merge is spent: a consumed approval takes nothing back", () => {
@@ -116,4 +137,16 @@ describe("the host's auto-merge under a kept merge approval", () => {
     approvals.consumeStanding(TASK, { head: HEAD });
     expect(calls).toEqual([]);
   });
+
+  it.each([
+    ["dropped", "cancelled", [`cancel all ${TASK}`]],
+    ["done", "merged", []],
+  ] as const)(
+    "is taken back when the task closes %s, unless the host merged it",
+    async (status, reason, expected) => {
+      const { calls, closing } = world();
+      await closing.closeTask(TASK, { status, reason, actor: "firstmate" });
+      expect(calls).toEqual(expected);
+    },
+  );
 });

@@ -356,6 +356,17 @@ export class ChangeChecks {
     record: NonNullable<ReturnType<TaskService["get"]>>,
     branch: string,
     forge: Forge,
+    repo: RepoView | undefined,
+  ): Promise<ForgeChange | null> {
+    const change = await this.readChange(record, branch, forge, repo);
+    if (change) this.context.changeSeen?.(record.id, change);
+    return change;
+  }
+
+  private async readChange(
+    record: NonNullable<ReturnType<TaskService["get"]>>,
+    branch: string,
+    forge: Forge,
     /** The project the change is in, as `locate` found it (INF-2510). */
     repo: RepoView | undefined,
   ): Promise<ForgeChange | null> {

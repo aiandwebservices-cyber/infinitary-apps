@@ -526,6 +526,8 @@ export class TaskClosing {
    * end too (INF-2746). Runs inside the close's own transaction.
    */
   private endApprovals(open: TaskRecord, reason: ClosingReason): void {
+    // A merge by the host is not this close's to stop; any other close takes back the host's auto-merge.
+    if (reason !== "merged") this.approvals.cancelAllAutoMerge(open.id);
     const standing = standingAuthorization(open.delivery);
     const ended = open.delivery?.mergeAuthorization;
     if (standing) {

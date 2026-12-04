@@ -561,6 +561,20 @@ export class CrewSupervisor {
       broadcastCrewCounts: () => this.facts.broadcastCrewCounts(),
       broadcastEvent: options.broadcastEvent,
     });
+    // A request the host holds outlives no permission: one with no kept approval behind it is
+    // judged by the same merge gate that lets the app merge from a card (`SettleService.mergeRefusal`).
+    options.autoMerge?.guard((taskId) => {
+      const record = options.tasks.get(taskId);
+      if (!record || TaskService.isClosed(record)) return false;
+      return (
+        standingAuthorization(record.delivery) !== undefined ||
+        this.settling.settle.mergeRefusal(
+          record,
+          this.cardActions.merges.mergeModeFor(taskId),
+          "app",
+        ) === undefined
+      );
+    });
     const machines = options.machines;
     this.repositoryMoves = new RepositoryMoves(
       {

@@ -4,7 +4,7 @@
       "id": "auto-merge-when-pull-request-opens",
       "kind": "improvement",
       "title": "Approved changes merge the moment their checks pass",
-      "body": "When Infinitary opens a pull request on GitHub for a change that is allowed to merge, it now asks GitHub to merge it by itself once the checks your project requires pass. With merging on its own off, it asks when you click Merge. The app still merges the change itself if GitHub does not take the request, and it takes the request back if your approval ends or your new words hold the merge.",
+      "body": "When Infinitary opens a pull request on GitHub for a change that is allowed to merge, it now asks GitHub to merge it by itself once the checks your project requires pass. With merging on its own off, it asks when you click Merge. The app still merges the change itself if GitHub does not take the request, and it takes the request back if your approval ends, your new words hold the merge, the task stops or closes, merging on its own is turned off, or the pull request changes after the request.",
       "area": "projects",
       "noPicture": "Nothing new appears on screen: the same merge cards and notes appear, and a change merges sooner after its checks pass.",
       "noDocsSite": "No page describes how a merge is sent; the docs describe only whether a project asks first, which does not change.",

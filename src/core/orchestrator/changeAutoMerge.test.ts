@@ -175,4 +175,61 @@ describe("ChangeAutoMerge", () => {
     await expect(failing.autoMerge.cancel("task", TARGET)).resolves.toBeUndefined();
     expect(failing.notes[0]).toContain("Could not take back");
   });
+
+  describe("remembering what GitHub holds", () => {
+    it("takes back every request of one task and no other task's", async () => {
+      const { autoMerge, sent } = world({
+        changeFor: vi.fn(async (branch: string) =>
+          branch === "inf/other" ? { ...CHANGE, number: 8, branch } : CHANGE,
+        ),
+      } as never);
+      await autoMerge.enable("task", TARGET);
+      await autoMerge.enable("task", { ...TARGET, prNumber: 8, branch: "inf/other" });
+      await autoMerge.enable("elsewhere", TARGET);
+      sent.length = 0;
+      await autoMerge.cancelAll("task", "held");
+      expect(sent).toEqual(["cancel 7", "cancel 8"]);
+      await autoMerge.cancelAll("task");
+      expect(sent).toEqual(["cancel 7", "cancel 8"]);
+    });
+
+    it("takes a request back when the pull request reads at another version, and not at the same one", async () => {
+      const { autoMerge, sent, notes } = world();
+      await autoMerge.enable("task", TARGET);
+      sent.length = 0;
+      autoMerge.observe("task", { number: 7, headSha: "feedbeef" });
+      autoMerge.observe("task", { number: 9, headSha: "other" });
+      await Promise.resolve();
+      expect(sent).toEqual([]);
+      autoMerge.observe("task", { number: 7, headSha: "pushed" });
+      await vi.waitFor(() => expect(sent).toEqual(["cancel 7"]));
+      expect(notes.at(-1)).toContain("(the pull request moved to another version)");
+    });
+
+    it("takes every request of a task back when the app no longer merges it on its own", async () => {
+      const { autoMerge, sent } = world();
+      let allowed = true;
+      autoMerge.guard(() => allowed);
+      await autoMerge.enable("task", TARGET);
+      sent.length = 0;
+      autoMerge.observe("task", { number: 7, headSha: "feedbeef" });
+      await Promise.resolve();
+      expect(sent).toEqual([]);
+      allowed = false;
+      autoMerge.observe("task", { number: 7, headSha: "feedbeef" });
+      await vi.waitFor(() => expect(sent).toEqual(["cancel 7"]));
+    });
+
+    it("lifts a request made at an older version before asking at the new one", async () => {
+      const { autoMerge, sent, forge } = world();
+      await autoMerge.enable("task", TARGET);
+      (forge.changeFor as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ...CHANGE,
+        headSha: "newer",
+      });
+      sent.length = 0;
+      await autoMerge.enable("task", { ...TARGET, head: "newer" });
+      expect(sent).toEqual(["cancel 7", "enable newer Story words"]);
+    });
+  });
 });

@@ -653,6 +653,8 @@ export class KeptApproval {
   ): boolean {
     const record = this.host.tasks.get(taskId);
     const authorization = standingAuthorization(record?.delivery);
+    // A request made at open has no approval behind it: an end still takes it back.
+    if (record && !authorization) this.cancelAllAutoMerge(taskId);
     if (!record || !authorization) return false;
     const ended = endedAuthorization(authorization, {
       status,
@@ -705,6 +707,15 @@ export class KeptApproval {
       );
   }
 
+  /** Take back every request the host holds for the task: its merge is held, ended or closed. */
+  cancelAllAutoMerge(taskId: string): void {
+    void this.host.autoMerge
+      ?.cancelAll(taskId)
+      .catch((caught: unknown) =>
+        console.warn("[settle] auto-merge could not be taken back:", caught),
+      );
+  }
+
   /** The captain's or the Firstmate's interruption withdraws the approval (interrupt = revoke). */
   revokeMergeAuthorization(taskId: string, why: string): boolean {
     return this.endAuthorization(taskId, "revoked", why, { holds: true, feed: true });
@@ -723,6 +734,8 @@ export class KeptApproval {
   holdForGuidance(taskId: string, vacates?: { mark: number; scope?: string }): number | undefined {
     const record = this.host.tasks.get(taskId);
     const authorization = standingAuthorization(record?.delivery);
+    // Guidance holds a request made at open too, which has no approval to hold.
+    if (record && !TaskService.isClosed(record)) this.cancelAllAutoMerge(taskId);
     if (!record || !authorization || TaskService.isClosed(record)) return undefined;
     const now = this.host.now();
     const before = authorization.guidance ?? {
@@ -789,6 +802,7 @@ export class KeptApproval {
     const record = this.host.tasks.get(taskId);
     const authorization = standingAuthorization(record?.delivery);
     const guidance = authorization?.guidance;
+    if (record && rows.length > 0 && !TaskService.isClosed(record)) this.cancelAllAutoMerge(taskId);
     if (!record || !authorization || !guidance || TaskService.isClosed(record)) return undefined;
     const unread = rows.filter(
       (entry) =>

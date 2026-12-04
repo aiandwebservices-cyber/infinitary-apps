@@ -1144,8 +1144,18 @@ It is asked at two places:
 2. The kept merge approval, when it is kept (`KeptApproval.authorizeMerge`): the captain's click with autonomy off, or the app's own approval under autonomy.
    It names the version approved and is repeated safely, since a repeat at the same version is skipped and GitHub answers `already` for a request it holds.
 
-It is taken back when the approval ends (`endAuthorization`, an approval dropped with it) and when the captain's guidance holds the merge (`holdForGuidance`, `strandGuidance`), because GitHub merges at whatever version it finds.
+GitHub merges at whatever version it finds, so a request never outlives the permission it came from, and `ChangeAutoMerge` remembers each one for that (`asked`).
+It is taken back when:
+
+- the approval ends (`endAuthorization`, an approval dropped with it) or the captain's guidance holds the merge (`holdForGuidance`, `strandGuidance`);
+- an interruption, a withdrawal, a new merge card or the captain's guidance meets a request with no approval behind it, as one made at `show_merge_card` is (`KeptApproval.cancelAllAutoMerge`);
+- the task closes any way but a merge (`TaskClosing.endApprovals`);
+- the app no longer merges the task on its own, read from the one merge gate (`SettleService.mergeRefusal`) the next time the app reads its pull request, while no approval stands (`ChangeAutoMerge.guard`);
+- a reading of the pull request, from the check watch or `check_change`, finds a version other than the one the request was made at (`ChangeAutoMerge.observe`), since GitHub holds a request to its version only against a push from someone without write access.
+
+A request made at another version than the one remembered is taken back before the new one is asked.
 A merge the app made itself is spent, not ended, and takes nothing back.
+A request made before the app restarted is not remembered; an approval that still stands takes its own back when it ends, and nothing else does.
 Calls on one pull request run in the order they were made, so a request taken back never overtakes the one asked after it.
 
 Nothing here blocks a merge or a card.
@@ -1154,7 +1164,7 @@ That kept merge is unchanged and stays the fallback where an approval stands: it
 The checks GitHub waits for are the ones the project's rules require; a check outside those rules does not hold auto-merge, so a project that wants every check to hold it requires each in its rule set.
 The story's words are read when the request is made, so a story edited after it merges with the words it had.
 
-Evidence: `providers/github/autoMerge.test.ts` (the request's words, version and GraphQL-only calls, a request already held, a clean pull request, each refusal and the take-back), `changeAutoMerge.test.ts` (the story's words, the version guard, the order of calls and the notes), `keptApproval.autoMerge.test.ts` (asked at the click, taken back at an end and at guidance, not at a merge) and `crewmateCards.mergeCard.test.ts` ("show_merge_card and the host's auto-merge").
+Evidence: `providers/github/autoMerge.test.ts` (the request's words, version and GraphQL-only calls, a request already held, a clean pull request, each refusal and the take-back), `changeAutoMerge.test.ts` (the story's words, the version guard, the order of calls, the notes, the remembered requests and their take-backs), `keptApproval.autoMerge.test.ts` (asked at the click and for a queued approval, taken back at an end, at guidance, at an interruption and at a close, not at a merge), `changeChecks.autoMerge.test.ts` (a check reading tells it the version) and `crewmateCards.mergeCard.test.ts` ("show_merge_card and the host's auto-merge").
 
 ## Batches of your own
 

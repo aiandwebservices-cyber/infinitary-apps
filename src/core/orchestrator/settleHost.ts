@@ -213,6 +213,10 @@ export type SettleServiceHost = {
   autoMerge?: {
     enable(taskId: string, target: AutoMergeTarget): Promise<void>;
     cancel(taskId: string, target: AutoMergeTarget): Promise<void>;
+    /** Every request the task holds, for a hold, a guidance or a close that ends the permission of all. */
+    cancelAll(taskId: string): Promise<void>;
+    /** Says whether the app may still merge a task on its own; read when the task's pull request is read. */
+    guard(permits: (taskId: string) => boolean): void;
   };
   /** The active naming runbook's rule, which names the footers a story's squash carries. */
   namingRule?: () => NamingRule | null;

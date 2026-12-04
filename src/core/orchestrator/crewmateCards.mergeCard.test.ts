@@ -1017,7 +1017,15 @@ describe("show_merge_card and the host's auto-merge", () => {
   };
   const asked = () => {
     const enable = vi.fn(async (_taskId: string, _target: unknown) => {});
-    return { enable, autoMerge: { enable, cancel: vi.fn(async () => {}) } };
+    return {
+      enable,
+      autoMerge: {
+        enable,
+        cancel: vi.fn(async () => {}),
+        cancelAll: vi.fn(async () => {}),
+        guard: vi.fn(),
+      },
+    };
   };
 
   it("asks for it at the opened version while the checks still run, when the task merges on its own", async () => {
@@ -1055,5 +1063,15 @@ describe("show_merge_card and the host's auto-merge", () => {
     const at = await ready("pending", true, { autonomy: true, autoMerge });
     await at.call({ id: "merge-meter" });
     expect(enable).not.toHaveBeenCalled();
+  });
+
+  it("judges a request no approval stands behind by the merge gate: allowed on autonomy, not once it is off or the task is closed", async () => {
+    const { autoMerge } = asked();
+    const at = await ready("pending", true, { autonomy: true, autoMerge });
+    const permits = autoMerge.guard.mock.calls[0]?.[0] as (taskId: string) => boolean;
+    expect(permits(at.taskId)).toBe(true);
+    vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+    expect(permits(at.taskId)).toBe(false);
+    expect(permits("no-such-task")).toBe(false);
   });
 });

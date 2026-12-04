@@ -12,6 +12,11 @@ export type AutoMergeTarget = {
   head?: string;
 };
 
+// i18n-exempt: the reasons a timeline note gives for a take-back, English-only like the approval's notes
+const MOVED = "the pull request moved to another version";
+// i18n-exempt: as above
+const NOT_ALLOWED = "the app no longer merges it on its own";
+
 /**
  * GitHub's own auto-merge (docs/forge.md, "Auto-merge"): the host squash-merges
  * a pull request the moment its required checks pass, so a merge the app
@@ -20,18 +25,28 @@ export type AutoMergeTarget = {
  * the request, and it reads a merge the host made as any merge outside the
  * app. Nothing here throws or holds a merge: a refusal is a note on the task.
  *
+ * GitHub merges at whatever version it finds, so each request is remembered
+ * (`asked`) and taken back when the permission it came from ends: a hold, a
+ * guidance, an interruption, a close, the app no longer merging on its own
+ * (`guard`), or a read of the pull request at another version (`observe`).
+ * A request made before a restart is not remembered.
+ *
  * Calls on one pull request run in the order they were made, so a request
- * ended by a superseded approval and asked again by the next one never
- * cross.
+ * taken back and asked again never cross.
  */
 export class ChangeAutoMerge {
   private readonly lines = new Map<string, Promise<unknown>>();
   /**
-   * The version each pull request was last asked at. A repeat for it is
-   * skipped: each ask reads the pull request and the project's merge ways over
-   * REST, and a card under autonomy asks twice (at open, then at the approval).
+   * The requests GitHub holds, by pull request, with the version each was made
+   * at. A repeat at that version is skipped: each ask reads the pull request and
+   * the project's merge ways over REST, and a card under autonomy asks twice
+   * (at open, then at the approval).
    */
-  private readonly asked = new Map<string, string>();
+  private readonly asked = new Map<
+    string,
+    { taskId: string; target: AutoMergeTarget; head: string }
+  >();
+  private permits: ((taskId: string) => boolean) | undefined;
 
   constructor(
     private readonly context: ChangeContext,
@@ -45,7 +60,11 @@ export class ChangeAutoMerge {
    */
   enable(taskId: string, target: AutoMergeTarget): Promise<void> {
     return this.inOrder(taskId, target, async (key) => {
-      if (target.head !== undefined && this.asked.get(key) === target.head) return;
+      const prior = this.asked.get(key);
+      if (prior && target.head !== undefined) {
+        if (prior.head === target.head) return;
+        await this.release(taskId, key, prior.target, MOVED);
+      }
       const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
       if (!forge?.autoMerge) return;
       const label = numberLabel(forge, target.prNumber);
@@ -70,7 +89,7 @@ export class ChangeAutoMerge {
           forge,
         );
         const outcome = await forge.autoMerge(story ?? change, change.headSha);
-        this.asked.set(key, change.headSha);
+        this.asked.set(key, { taskId, target, head: change.headSha });
         if (outcome === "enabled")
           this.note(
             taskId,
@@ -88,28 +107,64 @@ export class ChangeAutoMerge {
   }
 
   /** Take the request back: the merge it asked for is no longer allowed or covers another version. */
-  cancel(taskId: string, target: AutoMergeTarget): Promise<void> {
-    return this.inOrder(taskId, target, async (key) => {
-      this.asked.delete(key);
-      const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
-      if (!forge?.cancelAutoMerge) return;
-      const label = numberLabel(forge, target.prNumber);
-      // i18n-exempt: a timeline note, English-only like the kept approval's other notes
-      const place = forge.place ?? "the project's host";
-      try {
-        if (await forge.cancelAutoMerge(target.prNumber))
-          this.note(
-            taskId,
-            // i18n-exempt: a timeline note, English-only like the kept approval's other notes
-            `Took back the auto-merge request on ${label}: ${place} no longer merges it by itself.`,
-          );
-      } catch (caught) {
+  cancel(taskId: string, target: AutoMergeTarget, why?: string): Promise<void> {
+    return this.inOrder(taskId, target, (key) => this.release(taskId, key, target, why));
+  }
+
+  /** Take back every request the task holds: its merge is held, or it is closed. */
+  async cancelAll(taskId: string, why?: string): Promise<void> {
+    const held = [...this.asked.values()].filter((asked) => asked.taskId === taskId);
+    await Promise.all(held.map((asked) => this.cancel(taskId, asked.target, why)));
+  }
+
+  /** The predicate that says whether the app may still merge a task on its own; asked on each `observe`. */
+  guard(permits: (taskId: string) => boolean): void {
+    this.permits = permits;
+  }
+
+  /**
+   * A read of the task's pull request: a request whose permission ended, or whose
+   * pull request now reads at another version than it was made at, is taken back.
+   */
+  observe(taskId: string, seen: { number?: number; headSha: string }): void {
+    for (const asked of [...this.asked.values()]) {
+      if (asked.taskId !== taskId) continue;
+      const why =
+        this.permits?.(taskId) === false
+          ? NOT_ALLOWED
+          : asked.target.prNumber === seen.number && asked.head !== seen.headSha
+            ? MOVED
+            : undefined;
+      if (why) void this.cancel(taskId, asked.target, why);
+    }
+  }
+
+  private async release(
+    taskId: string,
+    key: string,
+    target: AutoMergeTarget,
+    why?: string,
+  ): Promise<void> {
+    this.asked.delete(key);
+    const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
+    if (!forge?.cancelAutoMerge) return;
+    const label = numberLabel(forge, target.prNumber);
+    // i18n-exempt: a timeline note, English-only like the kept approval's other notes
+    const place = forge.place ?? "the project's host";
+    try {
+      if (await forge.cancelAutoMerge(target.prNumber))
         this.note(
           taskId,
-          `Could not take back the auto-merge request on ${label}: ${caught instanceof Error ? caught.message : String(caught)}. Check ${place}.`,
+          // i18n-exempt: a timeline note, English-only like the kept approval's other notes
+          `Took back the auto-merge request on ${label}${why ? ` (${why})` : ""}: ${place} no longer merges it by itself.`,
         );
-      }
-    });
+    } catch (caught) {
+      this.note(
+        taskId,
+        // i18n-exempt: a timeline note, English-only like the kept approval's other notes
+        `Could not take back the auto-merge request on ${label}: ${caught instanceof Error ? caught.message : String(caught)}. Check ${place}.`,
+      );
+    }
   }
 
   private async changeOf(

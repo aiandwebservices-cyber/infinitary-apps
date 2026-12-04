@@ -143,6 +143,9 @@ export type Located = {
 };
 
 export class ChangeContext {
+  /** Told of each read of a task's pull request, so a host request made at another version is taken back (`ChangeAutoMerge.observe`). */
+  changeSeen?: (taskId: string, seen: { number?: number; headSha: string }) => void;
+
   constructor(readonly options: ChangeDeliveryOptions) {}
 
   /**
