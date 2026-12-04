@@ -1178,12 +1178,7 @@ export class ChangeMerge {
     return pull;
   }
 
-  /**
-   * The forge that holds a task's pull request by its number: the
-   * repository a kept approval pinned (`place`), else the task's own
-   * project or the other managed one it opened that number in (INF-2510).
-   * Undefined where the host has no pull requests or the task no change.
-   */
+  /** The forge holding a task's pull request by number (see `pullState`); undefined where it has none. */
   pullForge(
     taskId: string,
     prNumber: number,
@@ -1191,19 +1186,15 @@ export class ChangeMerge {
   ): Forge | undefined {
     const record = this.options.tasks.get(taskId);
     if (!record) return undefined;
-    // A kept approval's read names the repository it pinned (`place`): it is
-    // read there, whatever the task's own project delivers now or whether it
-    // is still managed, so a merge sent earlier is always read back, and a
-    // number another project shares never answers it.
+    // A pinned `place` is read there whatever the project delivers now, so a
+    // merge sent earlier is always read back and a shared number never answers it.
     const pinned = place ? this.pinnedRepo(record, place) : undefined;
     if (place && !pinned) return undefined;
     const repo = record.repoId ? this.options.repos.get(record.repoId) : undefined;
     if (!pinned && (!repo || !opensPullRequest(deliveryForRecord(record, repo.delivery))))
       return undefined;
-    // Reading a named pull request needs the project's saved host identity,
-    // not a local branch or folder (nor an in-reach work computer): the
-    // task's own project, or the other managed one the task opened that
-    // number in (INF-2510).
+    // A named pull request is read through a project's saved host identity: the
+    // task's own, or the other managed one it opened that number in (INF-2510).
     const elsewhere = pinned ? undefined : this.projectOfNumber(record, prNumber);
     if (elsewhere === null) return undefined;
     const own = pinned ?? elsewhere ?? (repo ? publicationRepo(record, repo) : undefined);

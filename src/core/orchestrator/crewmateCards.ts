@@ -68,6 +68,7 @@ import type { CardRefusal, CompletionOffer, TaskRecord } from "../storage/taskRe
 import { keptYeses } from "../tasks/alreadyAllowed";
 import { recordValidation as checkValidationTransition } from "../tasks/liveValidation";
 import { TaskService } from "../tasks/taskService";
+import { askAutoMergeAtOpen, mergeEffectFor } from "./autoMergeAtOpen";
 import { followBase } from "./baseFollow";
 import { CardBrowserActions } from "./cardBrowserActions";
 import { revisionNotice } from "./cardChanges";
@@ -105,15 +106,6 @@ const CARD_ASKS_AGAIN = contractChange("card-asks-again");
  */
 export const COMPLETION_REVISED_WHILE_RUNNING =
   "The card is shown; its merge waits on the checks. Do not emit it again just for that. Read missing results and fix failures as usual.";
-
-/** The merge effect a show_merge_card call puts on its card. */
-function mergeEffectFor(request: MergeCardRequest): MergeEffect {
-  return {
-    kind: "merge",
-    after: request.after ?? "close",
-    ...(request.asksFirst?.trim() ? { asksFirst: request.asksFirst } : {}),
-  };
-}
 
 /** The one merge a card's actions declare, if any (INF-2744). */
 function mergeOf(actions: readonly { effect?: unknown }[] | undefined): MergeEffect | undefined {
@@ -401,22 +393,8 @@ export class CrewmateCards {
         return stop("waits", waiting.text, "first-mate");
       }
     }
-    // A merge the app is allowed to make from this card is asked of the host's own
-    // auto-merge now that the pull request is open, before its checks finish, so the
-    // merge waits on no tick and no turn. The card below stays the approval: the app
-    // merges when the host did not. A card that asks first, a hold or autonomy off
-    // asks nothing yet; the captain's click does (`KeptApproval.authorizeMerge`).
-    if (walk.ready.pull && this.appMergesFromCard(task.id, mergeEffectFor(request))) {
-      void this.options.autoMerge
-        ?.enable(task.id, {
-          prNumber: walk.ready.pull.number,
-          branch: walk.ready.pull.branch,
-          head: walk.ready.head,
-        })
-        .catch((caught: unknown) => {
-          console.warn("[crew] auto-merge could not be asked:", caught);
-        });
-    }
+    if (walk.ready.pull && this.appMergesFromCard(task.id, mergeEffectFor(request)))
+      askAutoMergeAtOpen(this.options.autoMerge, task.id, walk.ready.pull, walk.ready.head);
     try {
       const shown = await this.crewmateCardWrite(task, {
         title: walk.ready.title,

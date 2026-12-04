@@ -833,10 +833,12 @@ export class GitHubForge implements Forge {
       throw new ForgeError("refused", "the change has no pull request number", true);
     const pull = await this.autoMergeState(change.number);
     if (pull.state !== "OPEN" || pull.draft)
+      // i18n-exempt: a refusal the host records in a task note, beside the other forge refusals
       throw new ForgeError("refused", `${this.label(change)} is not an open, ready pull request`);
     if (!pull.allowed)
       throw new ForgeError(
         "refused",
+        // i18n-exempt: a refusal the host records in a task note, beside the other forge refusals
         `${this.place} does not allow auto-merge on this project; turn it on in the project's settings`,
       );
     if (pull.held) return "already";
@@ -876,10 +878,12 @@ export class GitHubForge implements Forge {
     const said = answer?.errors?.map((error) => error.message ?? "").find(Boolean);
     // A pull request that already passes its rules has nothing to wait for: the app's merge goes ahead.
     if (said && /\bclean status\b/i.test(said)) return "clean";
+    // i18n-exempt: a refusal the host records in a task note, beside the other forge refusals
     if (said) throw new ForgeError("refused", `${this.place} did not enable auto-merge: ${said}`);
     if (!answer?.data?.enablePullRequestAutoMerge?.pullRequest?.autoMergeRequest)
       throw new ForgeError(
         "refused",
+        // i18n-exempt: a refusal the host records in a task note, beside the other forge refusals
         `${this.place} did not confirm auto-merge on ${this.label(change)}`,
       );
     return "enabled";
@@ -902,6 +906,7 @@ export class GitHubForge implements Forge {
       githubGraphqlUrl(this.base),
     )) as { errors?: { message?: string }[] } | null;
     const said = answer?.errors?.map((error) => error.message ?? "").find(Boolean);
+    // i18n-exempt: a refusal the host records in a task note, beside the other forge refusals
     if (said) throw new ForgeError("refused", `${this.place} did not disable auto-merge: ${said}`);
     return true;
   }

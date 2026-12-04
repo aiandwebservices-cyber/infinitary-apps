@@ -42,6 +42,7 @@ export class ChangeAutoMerge {
       const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
       if (!forge?.autoMerge) return;
       const label = numberLabel(forge, target.prNumber);
+      // i18n-exempt: a timeline note, English-only like the kept approval's other notes
       const place = forge.place ?? "the project's host";
       try {
         const change = await this.changeOf(taskId, forge, target);
@@ -58,11 +59,13 @@ export class ChangeAutoMerge {
         if (outcome === "enabled")
           this.note(
             taskId,
+            // i18n-exempt: a timeline note, English-only like the kept approval's other notes
             `Asked ${place} to merge ${label} by itself once its checks pass (auto-merge, squash) at ${change.headSha}.`,
           );
       } catch (caught) {
         this.note(
           taskId,
+          // i18n-exempt: a timeline note, English-only like the kept approval's other notes
           `${place} took no auto-merge request for ${label}: ${caught instanceof Error ? caught.message : String(caught)}. The app merges it itself once its checks pass.`,
         );
       }
@@ -75,11 +78,13 @@ export class ChangeAutoMerge {
       const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
       if (!forge?.cancelAutoMerge) return;
       const label = numberLabel(forge, target.prNumber);
+      // i18n-exempt: a timeline note, English-only like the kept approval's other notes
       const place = forge.place ?? "the project's host";
       try {
         if (await forge.cancelAutoMerge(target.prNumber))
           this.note(
             taskId,
+            // i18n-exempt: a timeline note, English-only like the kept approval's other notes
             `Took back the auto-merge request on ${label}: ${place} no longer merges it by itself.`,
           );
       } catch (caught) {
@@ -101,6 +106,7 @@ export class ChangeAutoMerge {
     if (target.head !== undefined && change.headSha !== target.head) {
       this.note(
         taskId,
+        // i18n-exempt: a timeline note, English-only like the kept approval's other notes
         `The branch moved past the version approved for ${numberLabel(forge, target.prNumber)}, so no auto-merge was requested for it.`,
       );
       return undefined;
