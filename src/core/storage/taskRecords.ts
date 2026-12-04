@@ -1,6 +1,7 @@
 import { type HoldOverride, type OverridableHold, overridePasses } from "@shared/holds";
 import type { CommittedPlacement } from "@shared/placement";
 import type { WorkShape } from "@shared/routingPolicy";
+import { foldForSearch } from "@shared/searchText";
 import type { SpawnIntent } from "../orchestrator/intentBrief";
 import type {
   PartCounts,
@@ -777,6 +778,19 @@ export class TaskStore {
         `SELECT * FROM ${this.readTable()} WHERE test_path = ? AND status IN ('open', 'active') ORDER BY created_at, seq LIMIT 1`,
       )
       .get(testPath) as Row | undefined;
+    return row ? this.record(row) : undefined;
+  }
+
+  /** The oldest open or active task of a project whose title reads as `title` does (folded, as task search folds). */
+  openByTitle(projectId: string, title: string): TaskRecord | undefined {
+    const folded = foldForSearch(title.trim());
+    const rows = this.db
+      .prepare(
+        // i18n-exempt: SQL, never shown
+        `SELECT * FROM ${this.readTable()} WHERE project_id = ? AND status IN ('open', 'active') ORDER BY created_at, seq`,
+      )
+      .all(projectId) as Row[];
+    const row = rows.find((candidate) => foldForSearch(candidate.title.trim()) === folded);
     return row ? this.record(row) : undefined;
   }
 
