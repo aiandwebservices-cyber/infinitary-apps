@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "check-watch-failure-excerpt",
+      "reason": "The early wake for a red check now also tells the crewmate the failing test file and first error lines; only what the crewmate is told changes, and no screen or setting a person sees changes."
+    }
+  ]
+}

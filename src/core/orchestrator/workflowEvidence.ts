@@ -21,6 +21,7 @@ import { evidenceDirectory, writeEvidenceFile } from "../tasks/evidenceFile";
 import { TaskService } from "../tasks/taskService";
 import { ArtifactFolderError, writeArtifact } from "../workspace/artifacts";
 import type { RepoRegistry } from "../workspace/repoRegistry";
+import { failureExcerpt } from "./failureExcerpt";
 import {
   failedRunJobs,
   RUN_WATCH_LIMIT,
@@ -122,6 +123,22 @@ export class WorkflowEvidenceService {
   async readWatched(taskId: string, runId: number): Promise<RunReading> {
     const { workflows } = this.context(taskId);
     return { run: await workflows.run(runId), list: await workflows.jobs(runId) };
+  }
+
+  /**
+   * The early check wake's read of one red check (docs/forge.md, "The check
+   * watch"): the run's job that bears the check's name, else its first failed
+   * job, and what its log says first went wrong. Two forge reads, made once
+   * per head, never on a tick.
+   */
+  async failureExcerpt(taskId: string, runId: number, check: string): Promise<string | undefined> {
+    const { workflows } = this.context(taskId);
+    const { jobs } = await workflows.jobs(runId);
+    const failed = jobs.filter((job) => job.failedAt !== null || job.conclusion === "failure");
+    const job =
+      failed.find((job) => job.name === check || job.name.endsWith(`/ ${check}`)) ?? failed[0];
+    if (!job) return undefined;
+    return failureExcerpt((await workflows.jobLog(runId, job.id)).text);
   }
 
   /** An accepted start has an exact run number; arm before the host queues its new attempt. */
