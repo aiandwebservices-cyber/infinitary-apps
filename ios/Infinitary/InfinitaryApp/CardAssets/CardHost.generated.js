@@ -164780,6 +164780,14 @@ ${startersHtml()}`;
     /** The host's own words for a merge it refused. */
     detail: string().optional(),
     /**
+     * The checks of the held version as read when the host refused its merge
+     * (`checksReadOf`), and whether a later reading at that version differed:
+     * a newer check result sends the merge again, once per refusal. Absent on
+     * a refusal kept before it was recorded, and on holds of another kind.
+     */
+    checksRead: string().optional(),
+    rechecked: boolean().optional(),
+    /**
      * The checks of the held version that were cancelled, skipped or still
      * unfinished when last read: none of them ran to an end on its changes.
      * Absent where it is not known: the reading was incomplete, the batch is

@@ -114,6 +114,19 @@ export { BATCH_WORDS, batchTitle };
 const TIME_OF_DAY: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 /**
+ * One reading of a batch's checks, as alike readings compare equal: each
+ * check's name, state, run and finish time, so a rerun that finished
+ * between two passes reads as a new result too.
+ */
+export function checksReadOf(items: readonly ForgeCheck[]): string {
+  return JSON.stringify(
+    items
+      .map((item) => [item.name, item.state, item.run ?? null, item.finishedAt ?? null])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+  );
+}
+
+/**
  * The checks of a held batch's reading that never ran to an end on its
  * changes, each name once: cancelled, skipped or not finished yet, a manual
  * job nobody started, and a job its project allows to fail that was
@@ -1089,6 +1102,21 @@ export class Batches {
     });
     const failed = items.filter((item) => isRedCheckState(item.state));
     this.read(repo.id, open.head, items);
+    // A reading unlike the one the host refused the merge under is the next check result;
+    // kept on the hold, since a pending reading between two alike green ones counts too.
+    const refusal =
+      open.hold?.reason === "merge-way" && open.hold.head === open.head ? open.hold : undefined;
+    if (
+      refusal?.checksRead !== undefined &&
+      !refusal.rechecked &&
+      refusal.checksRead !== checksReadOf(items)
+    ) {
+      record = this.save(repo.id, {
+        ...record,
+        open: { ...open, hold: { ...refusal, rechecked: true } },
+      });
+      open = record.open as OpenBatch;
+    }
     if (summary.overall === "red") {
       const never = notRun(checks);
       const held = hold(record, {
@@ -1111,9 +1139,12 @@ export class Batches {
     // The host's own reading of a moved default branch, with no rule of the app's.
     if (pull.readiness === "behind" || pull.readiness === "conflict")
       return this.recombine(repo, record, "none");
-    // A merge the host refused at this version is never sent again: Try again makes a new one.
-    if (open.hold?.reason === "merge-way" && open.hold.head === open.head && open.hold.detail)
-      return record;
+    // A merge the host refused at this version waits for the next check result there, then
+    // goes again; one refused before that was recorded waits for Try again.
+    if (open.hold?.reason === "merge-way" && open.hold.head === open.head && open.hold.detail) {
+      if (!open.hold.rechecked) return record;
+      record = this.save(repo.id, release(record));
+    }
     // A rule of the default branch holds it, such as a required review or
     // signed commits: nothing is sent, and the batch says so once.
     if (pull.readiness === "blocked") {
@@ -1132,7 +1163,7 @@ export class Batches {
     // The host lets it through again: a hold of its rules ends by itself.
     if (open.hold?.reason === "rules") record = this.save(repo.id, release(record));
     if (pull.readiness !== "clean") return record;
-    return this.merge(repo, record, forge, change);
+    return this.merge(repo, record, forge, change, checksReadOf(items));
   }
 
   /**
@@ -1283,6 +1314,7 @@ export class Batches {
     followed: BatchRecord,
     forge: Forge,
     change: ForgeChange,
+    checksRead: string,
   ): Promise<BatchRecord> {
     const open = followed.open as OpenBatch;
     const ways = await this.ways(repo, forge);
@@ -1372,13 +1404,15 @@ export class Batches {
         });
       }
       if (!(caught instanceof ForgeError) || caught.failure !== "refused") throw caught;
-      // The host's verdict on the merge itself: held with its own words, never sent again.
+      // The host's verdict on the merge itself: held with its own words until the next check
+      // result at this version.
       const held = hold(record, {
         at: this.options.now(),
         head: open.head,
         reason: "merge-way",
         checks: [],
         detail: caught.message,
+        checksRead,
       });
       if (held.fresh) {
         this.save(repo.id, held.record);

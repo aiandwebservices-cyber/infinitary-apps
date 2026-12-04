@@ -749,7 +749,7 @@ describe("merging a batch of several", () => {
     ]);
   });
 
-  it("holds a merge the host refused with the host's own words, and never sends it again at that version", async () => {
+  it("holds a merge the host refused with the host's own words, and sends nothing more while its checks read the same", async () => {
     const home = await batchOfTwo();
     home.host.report([passed("build")]);
     home.host.ready("clean");
@@ -786,6 +786,44 @@ describe("merging a batch of several", () => {
       home.heard.pushes.at(-1)?.head,
     ]);
     expect(home.place(PARSER)).toMatchObject({ state: "merged" });
+  });
+});
+
+// Intent: the captain's bug report that a merge GitHub refused was held forever: it is sent
+// again after the next check result at that version, never dropped.
+describe("a merge the host refused", () => {
+  it("is sent again once a check runs again at that version, and merges", async () => {
+    const home = await batchOfTwo();
+    home.host.report([passed("build")]);
+    home.host.ready("clean");
+    home.host.refusal = 'Required status check "lint" is expected.';
+    await home.pass();
+    const held = home.open();
+    expect(held.hold).toMatchObject({ reason: "merge-way", head: held.head });
+
+    // The check GitHub named starts, then passes: the next check result at the same version.
+    home.host.refusal = undefined;
+    home.host.report([passed("build"), running("lint")]);
+    await home.pass();
+    expect(home.host.merges).toHaveLength(1);
+    home.host.report([passed("build"), passed("lint")]);
+    await home.pass();
+
+    expect(home.host.merges.map((merge) => merge.head)).toEqual([held.head, held.head]);
+    expect(home.place(PARSER)).toMatchObject({ state: "merged" });
+  });
+
+  it("is sent once per check result: refused again, it waits for the result after that", async () => {
+    const home = await batchOfTwo();
+    home.host.report([passed("build")]);
+    home.host.ready("clean");
+    home.host.refusal = 'Required status check "lint" is expected.';
+    await home.pass();
+    home.host.report([passed("build"), passed("lint")]);
+    await home.pass();
+    await home.pass();
+    expect(home.host.merges).toHaveLength(2);
+    expect(home.open().hold).toMatchObject({ reason: "merge-way", head: home.open().head });
   });
 });
 
