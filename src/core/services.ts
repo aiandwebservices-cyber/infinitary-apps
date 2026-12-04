@@ -133,6 +133,7 @@ import { assertSavedDataCompatible, openCheckedDatabase } from "./storage/db";
 import { DecisionStore } from "./storage/decisionStore";
 import { homeUsage, usageReads } from "./storage/homeUsage";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "./storage/inboxStore";
+import { PullReadStore } from "./storage/pullReadStore";
 import { SettingsStore } from "./storage/settingsStore";
 import type { TaskRecord } from "./storage/taskRecords";
 import { CrewActions } from "./tasks/crewActions";
@@ -308,6 +309,7 @@ export async function createServices(
     paths,
     repos,
     namingRule,
+    pullReads: new PullReadStore(db),
     push: (view) => emit("inf:forges", view),
     beforeAct,
   });

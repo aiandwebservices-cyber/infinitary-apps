@@ -213,7 +213,7 @@ export function setup(
     /** Enterprise forge hosts registered with the app. */
     knownHosts?: () => readonly KnownForgeHost[];
     /** One forge per project, by its origin, where a test names more than one project. */
-    forgeFor?: (repo: { origin?: string | null } | undefined) => FakeForge;
+    forgeFor?: (repo: { origin?: string | null } | undefined) => Forge;
     /** The active naming runbook's rule, as the app reads it; the bundled one, on by default, unless a test names another. */
     namingRule?: () => NamingRule | null;
     /** The line and open batch of projects that get batches of the person's own, read late as the app wires it. */

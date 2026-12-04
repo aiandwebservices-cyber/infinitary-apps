@@ -251,6 +251,13 @@ Files written before it read the same.
 An older build reads such a file as unreadable, because it has no token: the row reads "signed in · checking", git gets no answer and fails at once, and the sign-in card asks for GitHub; nothing is rewritten or deleted, so the sign-in works again in a build that knows the way.
 The format revision therefore stays at 1.
 
+## Recorded pull request reads
+
+The `pull_reads` table (one row per repository: its newest read of open pull requests and when it was sent) is added by a migration at the end of the list and is bounded to a week by its writer (`docs/forge.md`, "Recorded reads").
+A row holds only what GitHub said and the app can read again, so deleting the table or the row loses nothing: the next tick reads the repository over GraphQL.
+A build from before the table never reads it, and the extra table does not stop it opening the database.
+No persisted format revision changes.
+
 ## MCP server keys in Secrets
 
 Where Secrets is offered, an MCP server's line in `integrations/mcp.json` names each key as `NAME={secret:REF}` instead of its value, and at launch a line saved before moves its values into Secrets once (`docs/integrations.md`, "MCP servers").

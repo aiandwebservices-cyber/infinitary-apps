@@ -811,6 +811,7 @@
   "settingsIntegrationsThroughCli": "GitHub CLI를 통해",
   "settingsIntegrationsTitle": "연동",
   "settingsIntegrationsUnreachable": "연락이 닿지 않았음",
+  "settingsIntegrationsUsage": "최근 1시간: REST 호출 {calls}, GraphQL 포인트 {points}",
   "settingsKeepHomeFailed": "일등항해사가 하나를 남기지 못했어요. 다시 시도하세요.",
   "settingsKeepHomeHere": "이쪽 남기기",
   "settingsKeepHomeLabel": "일등항해사 둘",

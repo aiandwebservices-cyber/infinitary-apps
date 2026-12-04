@@ -24,6 +24,7 @@ import {
   ForgeError,
   ForgeMergeUnconfirmed,
   type ForgePull,
+  type ForgeReadAge,
   type ForgeReadiness,
   type ForgeRuleset,
   forkStoryForge,
@@ -1165,6 +1166,8 @@ export class ChangeMerge {
     prNumber: number,
     mergeTask?: string,
     place?: { host: string; owner: string; name: string },
+    /** With an age, a pull request the host's recorded read holds open answers from it. */
+    age?: ForgeReadAge,
   ): Promise<ForgePull | undefined> {
     const record = this.options.tasks.get(taskId);
     if (!record) return undefined;
@@ -1187,6 +1190,9 @@ export class ChangeMerge {
     if (!own) return undefined;
     const forge = this.options.forgeFor(own);
     if (!forge.pull) return undefined;
+    // The watch's quiet look for a merge made outside the app: a pull request the record holds open is not merged.
+    const recorded = age !== undefined ? await forge.recordedPull?.(prNumber, age) : undefined;
+    if (recorded && !mergeTask) return recorded;
     const pull = await this.context.pullOf(forge, prNumber);
     // A merge the host took and had not confirmed, still open: the host's
     // own word on that merge says whether it failed.

@@ -379,8 +379,8 @@ export function startHomeCrew({
           : integrations.sendTaken(rowId, taken, choice, picked),
     panelAskAnswered: (askId, declined) => panelAsks.answered(askId, declined),
     reviewGate: (taskId, reviewId) => changeDelivery.reviews.reviewGate(taskId, reviewId),
-    readPull: (taskId, prNumber, mergeTask, place) =>
-      changeDelivery.merges.pullState(taskId, prNumber, mergeTask, place),
+    readPull: (taskId, prNumber, mergeTask, place, age) =>
+      changeDelivery.merges.pullState(taskId, prNumber, mergeTask, place, age),
     mergedStory: (taskId, pull) => changeDelivery.merges.mergedStory(taskId, pull),
     closePullRequest: (taskId) => changeDelivery.merges.close(taskId),
     checkCi: (taskId) => changeDelivery.checks.readForOffer(taskId),
@@ -397,7 +397,8 @@ export function startHomeCrew({
     githubWrite: (taskId, input) => githubGateway.write(taskId, input),
     webRead: (taskId, input, signal) => readerWeb.read(taskId, input, signal),
     readerOpenIssue: (taskId, issue) => githubGateway.readerOpenIssue(taskId, issue),
-    readCheckWatch: (taskId) => changeDelivery.checks.readWatched(taskId),
+    readCheckWatch: (taskId, notBefore) =>
+      changeDelivery.checks.readWatched(taskId, notBefore ?? "quiet"),
     readComments: (taskId) => changeDelivery.comments.readTask(taskId),
     readMainChecks: (repoId) => changeDelivery.checks.readDefaultBranchChecks(repoId),
     readRunWatch: (taskId, runId) => workflowEvidence.readWatched(taskId, runId),

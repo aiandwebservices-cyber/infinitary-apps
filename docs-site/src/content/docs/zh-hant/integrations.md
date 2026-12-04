@@ -18,6 +18,7 @@ description: 連結 GitHub、GitLab、Bitbucket、Google 和 MCP 伺服器，讓
 
 每一列是一個連線。
 列上會顯示連線的名稱、它以誰的身分登入或執行什麼，以及有幾個動作是開啟的。
+GitHub 列還會顯示 Infinitary 在過去一小時內用該登入消耗的 REST 呼叫次數和 GraphQL 點數。
 打開一列，就能看到它的動作，以及它能通知你的自動化哪些事。
 
 每一列最後的選單有：

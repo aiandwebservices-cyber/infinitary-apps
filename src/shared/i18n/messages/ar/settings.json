@@ -906,6 +906,7 @@
   "settingsIntegrationsThroughCli": "عبر GitHub CLI",
   "settingsIntegrationsTitle": "التكاملات",
   "settingsIntegrationsUnreachable": "تعذّر الوصول إليه",
+  "settingsIntegrationsUsage": "آخر ساعة: استدعاءات REST {calls}، نقاط GraphQL {points}",
   "settingsKeepHomeFailed": "تعذّر على نائب القبطان الإبقاء على أحدهما. حاول مرة أخرى.",
   "settingsKeepHomeHere": "الإبقاء على هذا",
   "settingsKeepHomeLabel": "نائبا قبطان",

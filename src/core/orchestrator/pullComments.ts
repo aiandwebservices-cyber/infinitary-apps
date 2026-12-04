@@ -42,7 +42,8 @@ export class PullComments {
     const { forge } = located;
     const number = currentChange(record.delivery, located.branch).number;
     if (number === undefined || !forge.pull || !forge.pullComments) return;
-    const pull = await forge.pull(number);
+    // The quiet refresh's look at the request: the recorded read holds it open, or it is read by number.
+    const pull = (await forge.recordedPull?.(number, "quiet")) ?? (await forge.pull(number));
     if (pull.merged || pull.state !== "open") return;
     const before = record.delivery?.commentCursor;
     const cursor = before?.number === number ? before : undefined;

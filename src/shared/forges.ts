@@ -52,6 +52,20 @@ export const forgeServerViewSchema = z
   .strict();
 export type ForgeServerView = z.infer<typeof forgeServerViewSchema>;
 
+/**
+ * What the app spent of a sign-in's allowance over the last hour
+ * (docs/forge.md, "Recorded reads"): REST calls, GraphQL calls and the
+ * GraphQL points they cost.
+ */
+export const forgeUsageViewSchema = z
+  .object({
+    restCalls: z.number().int().nonnegative(),
+    graphqlCalls: z.number().int().nonnegative(),
+    graphqlPoints: z.number().int().nonnegative(),
+  })
+  .strict();
+export type ForgeUsageView = z.infer<typeof forgeUsageViewSchema>;
+
 export const forgeSignInViewSchema = z
   .object({
     /** The host name the sign-in is for, lower case ("github.com"). */
@@ -63,6 +77,8 @@ export const forgeSignInViewSchema = z
     state: forgeSignInStateSchema,
     /** How many of the person's projects live on this host. */
     projects: z.number().int().nonnegative(),
+    /** What the app spent of the sign-in's allowance over the last hour; absent for a host it does not count. */
+    usage: forgeUsageViewSchema.optional(),
     /** When the sign-in was made. */
     since: z.number().int().nonnegative(),
     /** Public application identifier, never an application secret. */

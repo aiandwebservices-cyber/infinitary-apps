@@ -27,6 +27,7 @@ import {
   type ForgeSignInState,
   type ForgeStartProblem,
   type ForgesView,
+  type ForgeUsageView,
   isForgeHostName,
 } from "@shared/forges";
 import {
@@ -385,6 +386,8 @@ export type ForgeSignInsOptions = {
   onSignedIn?: (known: KnownForgeHost) => void;
   /** How many of the person's projects live on a host, for the row's words. */
   projectsOn: (host: string) => number;
+  /** What the app spent of a host's allowance over the last hour; absent for a host it does not count. */
+  usageOn?: (host: string) => ForgeUsageView | undefined;
   /** The whole view, after every change. */
   push: (view: ForgesView) => void;
   onHealthChange?: (change: ForgeHealthChange) => void;
@@ -432,6 +435,7 @@ export class ForgeSignIns {
         login: health?.login ?? (record && record !== "unreadable" ? record.login : null),
         state: record === "unreadable" ? ("unknown" as const) : (health?.state ?? "unknown"),
         projects: this.options.projectsOn(host),
+        ...usageOf(this.options.usageOn?.(host)),
         since: record && record !== "unreadable" ? record.createdAt : 0,
         ...(record && record !== "unreadable" && record.applicationId
           ? { applicationId: record.applicationId }
@@ -1184,6 +1188,10 @@ export class ForgeSignIns {
   private now(): number {
     return this.options.now?.() ?? Date.now();
   }
+}
+
+function usageOf(usage: ForgeUsageView | undefined): { usage?: ForgeUsageView } {
+  return usage ? { usage } : {};
 }
 
 function serverOf(provider: ForgeSignInProvider | undefined): { server?: ForgeServerView } {

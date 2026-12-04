@@ -18,6 +18,7 @@ description: GitHub, GitLab, Bitbucket, Google, MCP 서버를 연결해 일등�
 
 줄마다 연결이 하나예요.
 줄은 연결의 이름, 누구로 로그인했는지 또는 무엇을 실행하는지, 동작 중 몇 개가 켜져 있는지 보여 줘요.
+GitHub 줄에는 그 로그인으로 Infinitary가 최근 1시간 동안 쓴 REST 호출 수와 GraphQL 포인트도 나와요.
 줄을 열면 그 동작들과, 자동화에 알려 줄 수 있는 것을 볼 수 있어요.
 
 줄 끝의 메뉴에는 다음이 있어요:

@@ -18,6 +18,7 @@ Você também pode buscar **Abrir Integrações** na busca de comandos.
 
 Cada linha é uma conexão.
 Ela mostra o nome da conexão, com qual login ela está ou o que ela roda, e quantas das suas ações estão ativadas.
+Uma linha do GitHub também mostra quantas chamadas REST e pontos GraphQL o Infinitary gastou com esse login na última hora.
 Abra uma linha para ver as ações dela e o que ela pode avisar às suas automações.
 
 O menu no fim de uma linha tem:

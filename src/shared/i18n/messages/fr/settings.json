@@ -849,6 +849,7 @@
   "settingsIntegrationsThroughCli": "via GitHub CLI",
   "settingsIntegrationsTitle": "Intégrations",
   "settingsIntegrationsUnreachable": "injoignable",
+  "settingsIntegrationsUsage": "Dernière heure : appels REST {calls}, points GraphQL {points}",
   "settingsKeepHomeFailed": "Votre second n’a pas pu en garder un. Réessayez.",
   "settingsKeepHomeHere": "Garder celui-ci",
   "settingsKeepHomeLabel": "Deux seconds",

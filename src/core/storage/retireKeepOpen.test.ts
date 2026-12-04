@@ -81,6 +81,7 @@ describe("migration 73 retires saved keep-open choices", () => {
       DROP TABLE task_execution;
       DROP TABLE schedule_notes;
       DROP TABLE schedule_notes_carried;
+      DROP TABLE pull_reads;
       DELETE FROM schema_migrations WHERE version >= 73;
     `);
     const legacyColumns = (before.prepare("PRAGMA table_info(cards)").all() as { name: string }[])

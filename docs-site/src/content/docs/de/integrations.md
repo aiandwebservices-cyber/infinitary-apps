@@ -18,6 +18,7 @@ Du kannst in der Befehlssuche auch nach **Integrationen öffnen** suchen.
 
 Jede Zeile ist eine Verbindung.
 Sie zeigt den Namen der Verbindung, als wer sie angemeldet ist oder was sie ausführt und wie viele ihrer Aktionen eingeschaltet sind.
+Eine GitHub-Zeile nennt außerdem, wie viele REST-Aufrufe und GraphQL-Punkte Infinitary in der letzten Stunde mit dieser Anmeldung verbraucht hat.
 Öffne eine Zeile, um ihre Aktionen zu sehen und was sie deinen Automatisierungen mitteilen kann.
 
 Das Menü am Ende einer Zeile enthält:

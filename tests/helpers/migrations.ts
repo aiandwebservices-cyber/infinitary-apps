@@ -122,9 +122,11 @@ export const MIGRATION_71_TABLE =
 /** INF-1296 piece 2's relationship rows, lent to an older schema for today's writer. */
 export const TASK_REFERENCES_TABLE =
   "CREATE TABLE task_references (task_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, target_id TEXT, actor TEXT, recorded_at INTEGER, PRIMARY KEY (task_id, kind));";
+/** The newest read of each repository's open pull requests (docs/saved-data-compatibility.md, "Recorded pull request reads"; the newest table), undone: its one table. */
+const REVERSE_PULL_READS = "DROP TABLE IF EXISTS pull_reads;\n";
 /** A rule's notes (docs/automation.md, "A rule's notes"), undone: its one table. */
-/** Lines carried to a rule's next notes (docs/saved-data-compatibility.md, "Lines carried to a rule's next notes"; the newest table), undone: its one table. */
-const REVERSE_NOTES_CARRIED = "DROP TABLE IF EXISTS schedule_notes_carried;\n";
+/** Lines carried to a rule's next notes (docs/saved-data-compatibility.md, "Lines carried to a rule's next notes"), undone with the newer table: its one table. */
+const REVERSE_NOTES_CARRIED = `${REVERSE_PULL_READS}DROP TABLE IF EXISTS schedule_notes_carried;\n`;
 /** Plan chains carried into the careful review ticks (docs/saved-data-compatibility.md, "Plan chains saved before the careful review ticks"), undone with the newer table: its backfill. */
 const REVERSE_PLAN_CHAIN_TICKS = `${REVERSE_NOTES_CARRIED}DROP TABLE IF EXISTS plan_chain_tick_backfill;\n`;
 /** The release waits' move to tags (docs/saved-data-compatibility.md, "Release waits moved to tags"), undone with the newer table: its backfill. */

@@ -18,6 +18,7 @@ description: 连接 GitHub、GitLab、Bitbucket、Google 和 MCP 服务器，让
 
 每一行是一个连接。
 它显示连接的名称、它以谁的身份登录或运行的是什么，以及它有多少个操作已打开。
+GitHub 行还会显示 Infinitary 在过去一小时内用该登录消耗的 REST 调用次数和 GraphQL 点数。
 打开一行即可查看它的操作，以及它能通知你的自动化什么。
 
 行末的菜单包含：

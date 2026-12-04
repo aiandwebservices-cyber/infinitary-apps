@@ -4188,6 +4188,7 @@
 "settingsIntegrationsThroughCli" = "عبر GitHub CLI";
 "settingsIntegrationsTitle" = "التكاملات";
 "settingsIntegrationsUnreachable" = "تعذّر الوصول إليه";
+"settingsIntegrationsUsage" = "آخر ساعة: استدعاءات REST %1$@، نقاط GraphQL %2$@";
 "settingsKeepHomeFailed" = "تعذّر على نائب القبطان الإبقاء على أحدهما. حاول مرة أخرى.";
 "settingsKeepHomeHere" = "الإبقاء على هذا";
 "settingsKeepHomeLabel" = "نائبا قبطان";

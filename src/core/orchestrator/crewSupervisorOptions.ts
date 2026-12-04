@@ -21,6 +21,7 @@ import type { TaskFiles } from "../files/taskFiles";
 import type {
   DownloadArtifactInput,
   ForgePull,
+  ForgeReadAge,
   GithubReadInput,
   GithubWriteInput,
   ReadWorkflowInput,
@@ -527,6 +528,8 @@ export type CrewSupervisorOptions = {
     prNumber: number,
     mergeTask?: string,
     place?: { host: string; owner: string; name: string },
+    /** Read the host's recorded read of open changes in place of the pull request itself (`ForgeReadAge`). */
+    age?: ForgeReadAge,
   ) => Promise<ForgePull | undefined>;
   /** The merge card a pull request read merged outside the app can show, or why none (INF-3799). */
   mergedStory?: (taskId: string, pull: ForgePull) => MergedStory | undefined;
@@ -611,7 +614,7 @@ export type CrewSupervisorOptions = {
    * again when they finish. Absent means
    * nothing is watched and a standing watch never holds the idle ladder.
    */
-  readCheckWatch?: (taskId: string) => Promise<WatchedReading>;
+  readCheckWatch?: (taskId: string, notBefore?: number) => Promise<WatchedReading>;
   /**
    * The quiet refresh's comment reading (`PullComments.readTask`,
    * docs/forge.md "Comments on a pull request"): new comments on the task's

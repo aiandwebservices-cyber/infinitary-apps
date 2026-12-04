@@ -38,6 +38,8 @@ import { bitbucketDataCenterBaseFor } from "./providers/bitbucket/dataCenterClie
 import { DataCenterForge } from "./providers/bitbucket/dataCenterForge";
 import { readOpenChanges } from "./providers/github/changes";
 import { GitHubForge, githubApiBaseFor } from "./providers/github/githubForge";
+import { GitHubUsageCounter } from "./providers/github/githubUsage";
+import { type PullReadStorage, PullReads } from "./providers/github/pullReads";
 import { readGitLabOpenChanges } from "./providers/gitlab/changes";
 import { gitlabApiBaseFor } from "./providers/gitlab/client";
 import { GitLabForge } from "./providers/gitlab/gitlabForge";
@@ -70,6 +72,8 @@ export type HomeForges = {
   access: NonNullable<FirstmateAgentOptions["forges"]>;
   /** The person's open proposed changes where their projects live: the `forge.changes` read. */
   changes: () => Promise<ForgeChangesView>;
+  /** What the app spent of each GitHub sign-in's allowance over the last hour. */
+  usage: GitHubUsageCounter;
   /** The projects on a host the app knows, as its sign-in lists them. */
   projects: (host: string) => Promise<ForgeProject[]>;
   /** The same, and whether the listing read every project or stopped at its page budget. */
@@ -95,6 +99,10 @@ export function startHomeForges(options: {
   repos: RepoRegistry;
   /** The active naming runbook's rule, read at each request; null when none is on. */
   namingRule: () => NamingRule | null;
+  /** Where each GitHub repository's recorded read of open pull requests is kept; absent, it is held in memory. */
+  pullReads?: PullReadStorage;
+  /** The clock the usage count and the recorded reads' age read; the system's by default. */
+  now?: () => number;
   /** The sign-ins' view, pushed to the window on each change. */
   push: (view: ReturnType<ForgeSignIns["view"]>) => void;
   /**
@@ -107,7 +115,21 @@ export function startHomeForges(options: {
   const forgeEndpoints = { packaged: host.app.packaged };
   // Every GitHub read the app makes, through one store of answers GitHub
   // tagged: an unchanged answer is a 304 that spends no allowance (INF-2149).
-  const githubReads = conditionalGets();
+  // The count sits below it, so a read answered 304 still counts as a call.
+  const usage = new GitHubUsageCounter({
+    hostOf: (url) => githubHostOf(url, forgeSignIns.knownHosts(), forgeEndpoints),
+    ...(options.now ? { now: options.now } : {}),
+  });
+  const githubReads = conditionalGets(usage.counting(fetch));
+  // The one GraphQL read of each repository's open pull requests, shared by
+  // every GitHub client the app builds (docs/forge.md, "Recorded reads").
+  const pullReads = new PullReads({
+    fetch: usage.counting(fetch),
+    ...(options.pullReads ? { store: options.pullReads } : {}),
+    ...(options.now ? { now: options.now } : {}),
+    points: (forgeHost, points) => usage.addPoints(forgeHost, points),
+    warn: (message) => console.warn(`[forge] ${message}`),
+  });
   let onForgeHealth: (change: ForgeHealthChange) => void = () => {};
   let onForgeRenewed: (forgeHost: string) => void = () => {};
   let integrationsChanged: () => void = () => {};
@@ -128,6 +150,10 @@ export function startHomeForges(options: {
     // A host now known: its projects stamped plain Git hosts are its kind's.
     onSignedIn: (known) => repos.stampKnownHosts([known]),
     projectsOn: (forgeHost) => projectsOnForge(forgeHost),
+    usageOn: (forgeHost) =>
+      kindOfHost(forgeHost, forgeSignIns.knownHosts()) === "github"
+        ? usage.hourly(forgeHost)
+        : undefined,
     push: (view) => {
       options.push(view);
       integrationsChanged();
@@ -145,6 +171,7 @@ export function startHomeForges(options: {
     const forgeHost = location.host ?? GITHUB_COM;
     return new GitHubForge(location, {
       fetch: githubReads,
+      pullReads,
       namingRule,
       token: () => forgeSignIns.token(forgeHost),
       apiBaseUrl: githubApiBaseFor(forgeHost, forgeEndpoints),
@@ -260,6 +287,7 @@ export function startHomeForges(options: {
             host: forgeHost,
             token,
             apiBaseUrl: githubApiBaseFor(forgeHost, forgeEndpoints),
+            fetch: usage.counting(fetch),
           });
         } catch (caught) {
           if (isSignInForgeFailure(caught)) forgeSignIns.rejected(forgeHost);
@@ -319,6 +347,7 @@ export function startHomeForges(options: {
   return {
     signIns: forgeSignIns,
     forgeFor,
+    usage,
     accountForge: (forgeHost = GITHUB_COM) => {
       const kind =
         changeRequestHostAt(forgeHost)?.kind ??
@@ -426,4 +455,27 @@ function settledFirst(forge: Forge, beforeAct: () => Promise<void>): Forge {
       return skipping(...args);
     };
   return forge;
+}
+
+/**
+ * The forge host a request to GitHub's API belongs to: github.com, or a
+ * GitHub host the app holds a sign-in or a project for, by the address its
+ * API answers at. Undefined for an address that is none of theirs.
+ */
+function githubHostOf(
+  url: string,
+  known: ReturnType<ForgeSignIns["knownHosts"]>,
+  endpoints: { packaged: boolean },
+): string | undefined {
+  let origin: string;
+  try {
+    origin = new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+  const hosts = [
+    GITHUB_COM,
+    ...known.filter((entry) => entry.kind === "github").map((entry) => entry.host),
+  ];
+  return hosts.find((host) => new URL(githubApiBaseFor(host, endpoints)).origin === origin);
 }

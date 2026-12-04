@@ -4188,6 +4188,7 @@
 "settingsIntegrationsThroughCli" = "透過 GitHub CLI";
 "settingsIntegrationsTitle" = "整合";
 "settingsIntegrationsUnreachable" = "連不上它";
+"settingsIntegrationsUsage" = "過去一小時：REST 呼叫 %1$@，GraphQL 點數 %2$@";
 "settingsKeepHomeFailed" = "大副沒能保留其中一個。請再試一次。";
 "settingsKeepHomeHere" = "保留這個";
 "settingsKeepHomeLabel" = "兩個大副";

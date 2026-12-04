@@ -18,6 +18,7 @@ También puedes buscar **Abrir Integraciones** en la búsqueda de comandos.
 
 Cada fila es una conexión.
 Muestra el nombre de la conexión, como quién tiene la sesión iniciada o qué ejecuta, y cuántas de sus acciones están activadas.
+Una fila de GitHub también indica cuántas llamadas REST y puntos GraphQL gastó Infinitary con esa sesión durante la última hora.
 Abre una fila para ver sus acciones, y lo que puede avisar a tus automatizaciones.
 
 El menú al final de una fila tiene:

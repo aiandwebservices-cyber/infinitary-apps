@@ -7,7 +7,7 @@ import type { RepoDelivery } from "@shared/repos";
 import type { Deliverable } from "@shared/routingPolicy";
 import type { NamingRule } from "@shared/runbooks";
 import type { ServedWakeOrigin } from "@shared/servedFrame";
-import type { ForgePull } from "../forge";
+import type { ForgePull, ForgeReadAge } from "../forge";
 import type { EmittedCardInput } from "../session/tools";
 import type { InboxStore } from "../storage/inboxStore";
 import type { QueueApprovalRemoval, TaskRecord } from "../storage/taskRecords";
@@ -217,6 +217,8 @@ export type SettleServiceHost = {
     prNumber: number,
     mergeTask?: string,
     place?: { host: string; owner: string; name: string },
+    /** Read the host's recorded read of open changes in place of the pull request itself (`ForgeReadAge`). */
+    age?: ForgeReadAge,
   ) => Promise<ForgePull | undefined>;
   /**
    * The merge card a pull request `readPull` read merged can show, or why it

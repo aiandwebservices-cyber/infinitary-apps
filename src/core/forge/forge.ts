@@ -52,6 +52,14 @@ export type ForgeLocation = {
   source?: { id: number; fullName: string };
 };
 
+/**
+ * How current a recorded read must be (docs/forge.md, "Recorded reads"):
+ * `quiet` takes the record while it is under a minute old, the watch's
+ * periodic read; a time (epoch milliseconds) takes only a read sent at or
+ * after it, for a person or a crewmate who just pushed or asked.
+ */
+export type ForgeReadAge = "quiet" | number;
+
 export type ForgeChange = {
   /** The host's own number for it (`#N` on GitHub, `!N` on GitLab); absent for a sent-up working copy. */
   number?: number;
@@ -486,9 +494,25 @@ export interface Forge {
    * apart from a proposed change; the close of the named task remains the
    * resume there.
    */
-  branchChecks?(): Promise<{ sha: string; checks: ForgeChecks }>;
+  branchChecks?(age?: ForgeReadAge): Promise<{ sha: string; checks: ForgeChecks }>;
   /** The open proposed change for a branch, or null when there is none. */
   changeFor(branch: string): Promise<ForgeChange | null>;
+  /**
+   * The open proposed change for a branch from the host's recorded read of
+   * every open change (`ForgeReadAge`), which one request a minute keeps:
+   * the check watch's and check_change's way to find a change without a
+   * request of their own. Undefined where nothing recorded answers (no
+   * record, a failed read, a branch the record does not hold exactly once):
+   * the caller reads `changeFor` then. Never used where a wrong answer
+   * cannot be taken back, such as a merge or a published story.
+   */
+  recordedChange?(branch: string, age: ForgeReadAge): Promise<ForgeChange | undefined>;
+  /**
+   * An open pull request from the same record, with its readiness, or
+   * undefined where the record does not hold it open: a pull request the
+   * record lacks may be merged or closed, which only a read by its number says.
+   */
+  recordedPull?(number: number, age: ForgeReadAge): Promise<ForgePull | undefined>;
   /** Host-owned readiness transition for this version, never the public write gateway. */
   markReady?(change: ForgeChange, beforeSend: () => void): Promise<ForgeChange>;
   /**
@@ -499,7 +523,7 @@ export interface Forge {
    * started (INF-988); a run on a branch still at that version may start there
    * yet (`branchesAt`, INF-1185).
    */
-  checks(change: ForgeChange, movedPast?: string): Promise<ForgeChecks>;
+  checks(change: ForgeChange, movedPast?: string, age?: ForgeReadAge): Promise<ForgeChecks>;
   /**
    * The branches whose head is `sha` (INF-1185): the host starts a run - on a
    * push, or one dispatched on a branch - only at a branch's head, so a

@@ -811,6 +811,7 @@
   "settingsIntegrationsThroughCli": "通过 GitHub CLI",
   "settingsIntegrationsTitle": "集成",
   "settingsIntegrationsUnreachable": "无法连接到它",
+  "settingsIntegrationsUsage": "过去一小时：REST 调用 {calls}，GraphQL 点数 {points}",
   "settingsKeepHomeFailed": "大副没能保留其中一个。请再试一次。",
   "settingsKeepHomeHere": "保留这个",
   "settingsKeepHomeLabel": "两个大副",

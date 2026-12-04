@@ -1,4 +1,4 @@
-import { BATCH_CHECK, type MergeWay, type MergeWays } from "@shared/batches";
+import { BATCH_BRANCH_PREFIX, BATCH_CHECK, type MergeWay, type MergeWays } from "@shared/batches";
 import { CONTRIBUTION_MERGE_REFUSAL } from "@shared/contributions";
 import { settingFrom } from "@shared/envSettings";
 import { branchComparePage, forgePlace, GITHUB_COM, isGitHubEnterpriseCloud } from "@shared/forge";
@@ -27,6 +27,7 @@ import {
   type ForgeProject,
   type ForgePull,
   type ForgePullComment,
+  type ForgeReadAge,
   type ForgeReadiness,
   type ForgeRuleset,
   type ForgeSkipMerge,
@@ -43,6 +44,8 @@ import { readCommitFiles, readOwnComments, readPullComments } from "./comments";
 import { GitHubContributions } from "./contributions";
 import { GitHubDownloads } from "./downloads";
 import { failureOf } from "./failures";
+import type { PullReadAge, PullReads } from "./pullReads";
+import type { RecordedPull, RecordedRepository } from "./pullSnapshot";
 import { checksReadRecord } from "./recordChecks";
 import { GitHubReleaseUploads, githubUploadOrigin } from "./releaseUploads";
 import { GitHubWorkflows } from "./workflows";
@@ -119,6 +122,11 @@ export type GitHubForgeOptions = {
   fetch?: typeof fetch;
   /** The wait between reads of an asynchronous merge's result; a test's stand-in skips it. */
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * The app's one GraphQL read of each repository's open pull requests
+   * (`./pullReads.ts`). Absent, every read goes over REST as before.
+   */
+  pullReads?: PullReads;
 };
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -425,8 +433,87 @@ export class GitHubForge implements Forge {
     });
   }
 
-  checks(change: ForgeChange, movedPast?: string) {
-    return this.checkReads(change).read(change, movedPast);
+  async checks(change: ForgeChange, movedPast?: string, age?: ForgeReadAge) {
+    const recorded =
+      movedPast === undefined && age ? await this.recordedChecks(change, age) : undefined;
+    return recorded ?? this.checkReads(change).read(change, movedPast);
+  }
+
+  /** The repository's record at `age`, or undefined where this forge has none to read. */
+  private recorded(age: PullReadAge): Promise<RecordedRepository | undefined> {
+    const { pullReads } = this.options;
+    const { owner, name, host } = this.location;
+    if (!pullReads || !owner || !name) return Promise.resolve(undefined);
+    const forgeHost = host ?? GITHUB_COM;
+    return pullReads.repository(
+      {
+        host: forgeHost,
+        owner,
+        name,
+        graphqlUrl: githubGraphqlUrl(this.base),
+        token: () => this.options.token(),
+        onSignInRejected: () => this.options.onSignInRejected?.(),
+      },
+      age,
+    );
+  }
+
+  /**
+   * The head's checks from the record, when it holds this pull request at
+   * exactly this head with every check read. A batch's branch reads over
+   * REST: its recovery reading follows job attempts the record does not hold.
+   */
+  private async recordedChecks(change: ForgeChange, age: PullReadAge) {
+    if (change.number === undefined || change.branch.startsWith(BATCH_BRANCH_PREFIX))
+      return undefined;
+    const pull = (await this.recorded(age))?.pulls.find((item) => item.number === change.number);
+    if (!pull || pull.headSha !== change.headSha || !pull.checks?.complete) return undefined;
+    return this.checkReads(change).fromRecord(change, pull.checks, pull);
+  }
+
+  /** The record's pull request for a branch of this project's own source, when exactly one is open. */
+  async recordedChange(branch: string, age: ForgeReadAge): Promise<ForgeChange | undefined> {
+    const record = await this.recorded(age);
+    if (!record) return undefined;
+    const source = this.location.source?.fullName;
+    const owner = (source?.split("/")[0] ?? this.location.owner ?? "").toLowerCase();
+    const found = record.pulls.filter(
+      (pull) =>
+        pull.branch === branch &&
+        pull.headRepo?.split("/")[0]?.toLowerCase() === owner &&
+        (source === undefined || pull.headRepo === source),
+    );
+    const [pull] = found;
+    return found.length === 1 && pull ? changeOfRecord(pull) : undefined;
+  }
+
+  async recordedPull(number: number, age: ForgeReadAge): Promise<ForgePull | undefined> {
+    const pull = (await this.recorded(age))?.pulls.find((item) => item.number === number);
+    if (!pull) return undefined;
+    const mergeable =
+      pull.mergeable === "MERGEABLE" ? true : pull.mergeable === "CONFLICTING" ? false : null;
+    const mergeableState = pull.mergeState?.toLowerCase();
+    return {
+      number: pull.number,
+      url: pull.url,
+      state: "open",
+      merged: false,
+      ...(pull.updatedAt ? { updatedAt: pull.updatedAt } : {}),
+      headSha: pull.headSha,
+      base: pull.base,
+      branch: pull.branch,
+      title: pull.title,
+      ...(pull.headRepo ? { headRepo: pull.headRepo } : {}),
+      ...(pull.headRepoId !== null ? { headRepoId: pull.headRepoId } : {}),
+      readiness: readinessOf({
+        draft: pull.draft,
+        mergeable,
+        ...(mergeableState ? { mergeable_state: mergeableState } : {}),
+      }),
+      mergeable,
+      ...(mergeableState ? { mergeableState } : {}),
+      ...(pull.maintainerCanModify ? { maintainerCanModify: true as const } : {}),
+    };
   }
 
   async cancelChecks(change: ForgeChange): Promise<void> {
@@ -451,7 +538,18 @@ export class GitHubForge implements Forge {
     });
   }
 
-  async branchChecks(): Promise<{ sha: string; checks: ForgeChecks }> {
+  async branchChecks(age?: ForgeReadAge): Promise<{ sha: string; checks: ForgeChecks }> {
+    const main = age ? (await this.recorded(age))?.defaultBranch : undefined;
+    if (main?.checks.complete) {
+      const { name, checks } = main;
+      return {
+        sha: checks.sha,
+        checks: await this.checkReads({ branch: name, headSha: checks.sha, url: null }).fromRecord(
+          { branch: name, headSha: checks.sha, url: null },
+          checks,
+        ),
+      };
+    }
     const branch = await this.defaultBranch();
     const sha = await this.readBranchHead(branch, this.repoPath());
     return { sha, checks: await this.checks({ branch, headSha: sha, url: null }) };
@@ -1333,6 +1431,19 @@ export class GitHubForge implements Forge {
   }
 }
 
+/** A change as `changeOf` makes it, from the record: no description, which the record does not hold. */
+function changeOfRecord(pull: RecordedPull): ForgeChange {
+  return {
+    number: pull.number,
+    url: pull.url,
+    branch: pull.branch,
+    headSha: pull.headSha,
+    ...(pull.draft ? { draft: true } : {}),
+    title: pull.title,
+    base: pull.base,
+  };
+}
+
 function changeOf(pull: PullJson, branch: string): ForgeChange {
   return {
     number: pull.number,
@@ -1352,7 +1463,9 @@ function changeOf(pull: PullJson, branch: string): ForgeChange {
  * decides that) and `has_hooks` may merge only once GitHub has computed
  * `mergeable`; a state the app does not know reads `computing`.
  */
-function readinessOf(pull: PullStateJson): ForgeReadiness {
+function readinessOf(
+  pull: Pick<PullStateJson, "draft" | "mergeable" | "mergeable_state">,
+): ForgeReadiness {
   if (pull.draft === true || pull.mergeable_state === "draft") return "draft";
   switch (pull.mergeable_state) {
     case "dirty":

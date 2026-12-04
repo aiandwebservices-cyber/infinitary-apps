@@ -1,6 +1,11 @@
 import type { AutomationList, AutomationRule } from "@shared/automation";
 import { changeRequestHostAt, isServerIntegration } from "@shared/forgeKinds";
-import { FORGE_CLI_WORDS, FORGE_SECTION_WORDS, type ForgesView } from "@shared/forges";
+import {
+  FORGE_CLI_WORDS,
+  FORGE_SECTION_WORDS,
+  type ForgesView,
+  type ForgeUsageView,
+} from "@shared/forges";
 import { formatDateTime, formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import {
@@ -547,6 +552,13 @@ export function IntegrationsTab() {
                       )?.way
                     : undefined
                 }
+                usage={
+                  integration.kind === "github" || integration.host
+                    ? forges.signIns.find(
+                        (row) => row.host === (integration.host ?? INTEGRATIONS_SIGN_IN_HOST),
+                      )?.usage
+                    : undefined
+                }
                 clientChecking={client !== undefined && googleReturn.checking}
                 open={open === integration.id}
                 busy={
@@ -939,7 +951,11 @@ function ReturnPaste({ mac, id, name }: { mac: ViewMac; id: string; name: string
  * 3 actions"; a paused one says so first, and a sign-in through GitHub CLI
  * says so after who it is: "as octo · through GitHub CLI · 2 actions".
  */
-export function integrationRowSub(integration: IntegrationView, way?: "cli"): string {
+export function integrationRowSub(
+  integration: IntegrationView,
+  way?: "cli",
+  usage?: ForgeUsageView,
+): string {
   const on = integration.actions.filter((action) => action.enabled).length;
   const actions = m.settingsIntegrationsActionCount({ count: on });
   const who = integration.account
@@ -955,6 +971,12 @@ export function integrationRowSub(integration: IntegrationView, way?: "cli"): st
     way === "cli" ? FORGE_CLI_WORDS.through : null,
     integration.runs,
     actions,
+    usage
+      ? m.settingsIntegrationsUsage({
+          calls: formatNumber(usage.restCalls),
+          points: formatNumber(usage.graphqlPoints),
+        })
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1011,6 +1033,7 @@ function IntegrationRow({
   onClient,
   clientChecking = false,
   way,
+  usage,
   open,
   busy,
   onToggle,
@@ -1028,6 +1051,8 @@ function IntegrationRow({
   clientChecking?: boolean;
   /** The sign-in is GitHub CLI's: signed in again there, so the row offers Check now. */
   way?: "cli" | undefined;
+  /** What the app spent of the sign-in's allowance over the last hour, shown after the row's counts. */
+  usage?: ForgeUsageView | undefined;
   open: boolean;
   busy: boolean;
   onToggle: () => void;
@@ -1115,7 +1140,7 @@ function IntegrationRow({
         ) : (
           <Badge tone="ok">{row.badge}</Badge>
         )}
-        <span className="fm-forges-sub">{integrationRowSub(integration, way)}</span>
+        <span className="fm-forges-sub">{integrationRowSub(integration, way, usage)}</span>
       </span>
       <span className="fm-forges-action">
         {client && (

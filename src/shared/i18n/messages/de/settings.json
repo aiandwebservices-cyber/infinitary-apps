@@ -830,6 +830,7 @@
   "settingsIntegrationsThroughCli": "über GitHub CLI",
   "settingsIntegrationsTitle": "Integrationen",
   "settingsIntegrationsUnreachable": "nicht erreichbar",
+  "settingsIntegrationsUsage": "Letzte Stunde: REST-Aufrufe {calls}, GraphQL-Punkte {points}",
   "settingsKeepHomeFailed": "Dein erster Offizier konnte keinen behalten. Versuche es noch einmal.",
   "settingsKeepHomeHere": "Diesen behalten",
   "settingsKeepHomeLabel": "Zwei erste Offiziere",

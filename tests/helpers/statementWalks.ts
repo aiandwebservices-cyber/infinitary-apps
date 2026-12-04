@@ -20,6 +20,8 @@ export const BOUNDED_TABLES: Record<string, string> = {
     "ScheduleStore.trim keeps each schedule's settled runs to 30 days and RUN_RETENTION_CAP",
   ask_thread_carries:
     "filled once by its migration with the messages open at the update to one thread per message; nothing adds a row after",
+  pull_reads:
+    "PullReadStore.write replaces a repository's row and deletes every row not read for PULL_READ_KEPT_MS",
   card_drafts:
     "rows only for open cards: its triggers delete a card's rows when the card is resolved or removed",
 };

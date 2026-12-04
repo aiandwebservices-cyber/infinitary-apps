@@ -1710,6 +1710,33 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
 - **The idle ladder** reads a standing watch as the task moving (`Witnesses.checksWatched`, `docs/report-sort.md`): the crewmate that ends its turn to wait is neither nudged nor reported stuck, and its report wakes nobody until the checks finish.
   The early wake does not clear the watch, so the task still reads Waiting for checks.
 
+## Recorded reads
+
+One GraphQL query a minute per repository reads every open pull request and keeps the answer, so the app reads a head's checks from that record and spends no REST call on them (`PullReads` in `src/core/forge/providers/github/pullReads.ts`, the query and its parser in `pullSnapshot.ts`).
+The record holds, for each open pull request, its number, title, branch, base, head commit, draft flag, `mergeable` and `mergeStateStatus` (GitHub's own words), auto-merge request and head repository, and for its head commit every check context with name, status, conclusion and start and finish times, plus the check suites and the workflow runs they belong to.
+It holds the default branch's checks too, which the main-check wake reads.
+The newest read of each repository is one row of `pull_reads` in `firstmate.db` (`PullReadStore`, the only writer), so a restart reads from it before it asks GitHub again; a repository nothing has read for a week is dropped from it (`docs/saved-data-compatibility.md`).
+
+- **One read serves every reader.** The check watch, `check_change`, the kept-merge reads, the main-check wake and the pull request comment watch all ask the same `PullReads` object, which the home's forge wiring builds once (`homeForges.ts`).
+  Readers that ask together share one request in flight, so ten tasks on one repository cost one GraphQL call.
+  A repository with more than 50 open pull requests takes a page each, up to four; a repository past that is recorded as incomplete and its unread pull requests read over REST.
+- **Two ages** (`ForgeReadAge`).
+  A quiet read, the watch's tick and the quiet refresh, takes the record while it is under 50 s old (`QUIET_AGE_MS`).
+  A read someone is waiting on names the moment it was asked, `check_change` and the first read after a crewmate's turn ended, and takes only a read sent at or after that moment, so a push the crewmate just made is never read as the old head.
+- **REST stays** where the record cannot answer or a wrong answer is costly:
+  - one log read of a failed job and every other workflow log or artifact read;
+  - the head's checks of a pull request the record lacks, one whose recorded head is not the head asked for, one with more contexts or suites than a page holds (`complete` is false), a batch's branch, which reads job attempts the record does not hold, and a read GitHub refused, which backs off 60 s (`FAILED_BACKOFF_MS`);
+  - a branch no open pull request or more than one open pull request names: the record answers only a branch with exactly one match;
+  - the merge itself, the publication reads and `pull(number)` where the answer gates an irreversible act or tells a closed pull request from one the record did not read.
+  A pull request missing from the record is read as unread, never as closed.
+- **A known difference.** A commit status has no last-change time in the record, so a settled status has a start and no finish; a check run keeps both.
+- **The allowance is shown.** Every request the app sends to a GitHub host goes through one counter below the conditional store (`GitHubUsageCounter`), so a 304 counts as a call.
+  It keeps 60 one-minute buckets per host in memory: REST calls, GraphQL calls and the GraphQL points the answers report (`rateLimit { cost }`).
+  A sign-in's view carries the last hour's counts as `usage`, and the github.com row of Settings, Integrations says them after its action count.
+- **The proof** is `src/core/forge/providers/github/hourlyReads.test.ts`: the real check watch and check reads for an hour of one-minute ticks over ten open pull requests on a local twin of GitHub's API (`tests/helpers/githubTwin.ts`, a real HTTP server that answers the REST routes the app reads and the one GraphQL query it sends).
+  The recorded hour sends no REST call for checks where the same hour over REST alone sends over 1,000, and the pass mark is under 1,500.
+  `pullReads.test.ts` reads the same heads both ways from the twin and holds the two readings equal.
+
 ## Comments on a pull request
 
 While an enabled runbook asks for the `pull-request-comments` wake (`docs/runbooks.md`, "Built-ins"; Pull request comments starts off), the host reads new comments on a followed pull request and wakes its crewmate, with plain forge calls and no model turn (`src/core/orchestrator/pullComments.ts`).

@@ -4188,6 +4188,7 @@
 "settingsIntegrationsThroughCli" = "a través de GitHub CLI";
 "settingsIntegrationsTitle" = "Integraciones";
 "settingsIntegrationsUnreachable" = "no se pudo contactar";
+"settingsIntegrationsUsage" = "Última hora: llamadas REST %1$@, puntos GraphQL %2$@";
 "settingsKeepHomeFailed" = "Tu primer oficial no pudo conservar ninguno. Inténtalo de nuevo.";
 "settingsKeepHomeHere" = "Conservar este";
 "settingsKeepHomeLabel" = "Dos primeros oficiales";

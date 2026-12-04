@@ -437,6 +437,7 @@
         "!src/core/orchestrator/firstmateAgent.turns.test.ts",
         "!src/core/orchestrator/changeChecks.test.ts",
         "!src/core/orchestrator/changeChecks.watch.test.ts",
+        "!src/core/forge/providers/github/hourlyReads.test.ts",
         "!src/core/orchestrator/changeCutover.test.ts",
         "!src/core/orchestrator/changeMerge.test.ts",
         "!src/core/orchestrator/changePublication.test.ts",

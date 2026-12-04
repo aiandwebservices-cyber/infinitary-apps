@@ -9,6 +9,7 @@ import {
   isSignInForgeFailure,
   isTransientForgeFailure,
 } from "../../forge";
+import { type RecordedChecks, type RecordedPull, restWord } from "./pullSnapshot";
 
 type CheckRunJson = {
   id?: number;
@@ -139,6 +140,102 @@ export class GitHubChecks {
           ? `${this.options.place} refused access to the remaining checks. ${why}`
           : `${this.options.place} could not provide all check runs: ${why}`;
     }
+    return this.combine(change, { runs, statuses, workflowRuns, scoped, problem });
+  }
+
+  /**
+   * A head's checks from the record of its repository's one GraphQL read
+   * (docs/forge.md, "Recorded reads"), in the shape the REST reading gives:
+   * the same supersession and pull request scoping apply, over the same
+   * three lists. A commit status carries no last-change time in the record,
+   * so a settled status has a start and no finish.
+   */
+  async fromRecord(
+    change: ForgeChange,
+    checks: RecordedChecks,
+    /** The pull request the head belongs to; absent for a branch's own checks. */
+    pull?: Pick<RecordedPull, "number" | "branch" | "headRepo" | "headRepoId">,
+  ) {
+    const suites = new Map(checks.suites.map((suite) => [suite.id, suite]));
+    const runs: CheckRunJson[] = [];
+    const statuses: StatusJson[] = [];
+    for (const context of checks.contexts) {
+      if (context.kind === "run") {
+        runs.push({
+          id: context.id,
+          name: context.name,
+          status: restWord(context.status),
+          conclusion: context.conclusion === null ? null : restWord(context.conclusion),
+          check_suite: context.suite === null ? null : { id: context.suite },
+          app: { slug: (context.suite === null ? null : suites.get(context.suite)?.app) ?? "" },
+          started_at: context.startedAt,
+          completed_at: context.completedAt,
+        });
+      } else {
+        statuses.push({
+          context: context.context,
+          state: restWord(context.state),
+          description: context.description,
+          target_url: context.url,
+          created_at: context.createdAt ?? undefined,
+        });
+      }
+    }
+    const headRepository: RunRepository | null = pull?.headRepo
+      ? { full_name: pull.headRepo, ...(pull.headRepoId === null ? {} : { id: pull.headRepoId }) }
+      : null;
+    const workflowRuns: SuiteRunJson[] = [];
+    for (const suite of checks.suites) {
+      if (!suite.run) continue;
+      const requested =
+        suite.run.event === "pull_request" || suite.run.event === "pull_request_target";
+      workflowRuns.push({
+        id: suite.run.id,
+        name: suite.run.name,
+        check_suite_id: suite.id,
+        workflow_id: suite.run.workflow,
+        event: suite.run.event,
+        run_number: suite.run.number,
+        status: restWord(suite.status),
+        path: suite.run.path ?? undefined,
+        run_started_at: suite.run.createdAt,
+        head_branch: suite.branch,
+        head_repository: headRepository,
+        // GitHub links a pull request run to the pull request it was made for.
+        pull_requests:
+          pull && requested && suite.branch === pull.branch
+            ? [{ number: pull.number, head: { ref: pull.branch, repo: headRepository } }]
+            : [],
+      });
+    }
+    const head = change.headSha;
+    const ownership = await this.scopeWorkflows(change, head, workflowRuns);
+    return this.combine(change, {
+      runs: { items: runs, complete: checks.complete },
+      statuses: { items: statuses, complete: checks.complete },
+      workflowRuns: { total_count: workflowRuns.length, workflow_runs: workflowRuns },
+      scoped: ownership.runs,
+      problem: ownership.ambiguous
+        ? // i18n-exempt: served to the crew in a check reading, as the reasons above are
+          `${this.options.place} did not identify the pull request for some workflow runs.`
+        : undefined,
+    });
+  }
+
+  private async combine(
+    change: ForgeChange,
+    input: {
+      runs: { items: CheckRunJson[]; complete: boolean };
+      statuses: { items: StatusJson[]; complete: boolean };
+      workflowRuns: { total_count?: number; workflow_runs?: SuiteRunJson[] } | null;
+      scoped: SuiteRunJson[];
+      problem: string | undefined;
+    },
+  ) {
+    const { runs, statuses, workflowRuns, scoped } = input;
+    let { problem } = input;
+    // i18n-exempt: served to the crew in a check reading, as the reasons above are
+    const unattributed = `${this.options.place} did not identify the pull request for some workflow runs.`;
     const workflows = workflowRuns?.workflow_runs ?? [];
     const listedSuites = new Set(workflows.map((run) => run.check_suite_id));
     const scopedSuites = new Set(scoped.map((run) => run.check_suite_id));

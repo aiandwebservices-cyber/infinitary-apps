@@ -17,6 +17,7 @@ You can also search for **Open Integrations** in command search.
 
 Each row is one connection.
 It shows the connection's name, who it is signed in as or what it runs, and how many of its actions are on.
+A GitHub row also says how many REST calls and GraphQL points Infinitary spent on that sign-in over the last hour.
 Open a row to see its actions, and what it can tell your automations.
 
 The menu at the end of a row has:

@@ -26,6 +26,7 @@ import {
   type ForgeCheck,
   type ForgeCheckState,
   type ForgePull,
+  type ForgeReadAge,
   isRedCheckState,
   isSignInForgeFailure,
   isTransientForgeFailure,
@@ -157,7 +158,7 @@ export class ChangeChecks {
    * records pending as well as settled checks, so every surface follows a
    * new head immediately. Pending readings spend no repair round.
    */
-  async readWatched(taskId: string): Promise<WatchedReading> {
+  async readWatched(taskId: string, age: ForgeReadAge = "quiet"): Promise<WatchedReading> {
     const located = this.context.locate(taskId);
     if ("said" in located) return { kind: "failed", transient: false, problem: located.said };
     const { record, forge } = located;
@@ -165,7 +166,7 @@ export class ChangeChecks {
     const current = currentChange(record.delivery, located.branch);
     const branch = current.branch;
     try {
-      let change = await this.checkChange(record, branch, forge, located.repo);
+      let change = await this.checkChange(record, branch, forge, located.repo, age);
       if (!change && branch === record.branch && this.context.ownBatch(taskId))
         change = await this.context.pushedBranch(forge, branch, record.delivery);
       if (!change) {
@@ -179,16 +180,16 @@ export class ChangeChecks {
       }
       change = await this.readiness.readyPrerequisite(taskId, forge, change);
       const batched = this.batchOf(record, branch);
-      const read = hostChecks(await forge.checks(change));
+      const read = hostChecks(await forge.checks(change, undefined, age));
       const checks = batched ? this.withBatchCheck(taskId, batched, change.headSha, read) : read;
-      const main = await this.mainEvidence(record, forge, change, checks);
+      const main = await this.mainEvidence(record, forge, change, checks, age);
       this.assertCheckTarget(record);
       if (
         contributesUpstream(record.delivery?.contribution) &&
         change.number !== undefined &&
         forge.pull
       ) {
-        const pull = await forge.pull(change.number);
+        const pull = await this.pullOf(forge, change.number, age);
         this.assertCheckTarget(record);
         this.observeContribution(record, forge, pull);
       }
@@ -282,6 +283,7 @@ export class ChangeChecks {
     forge: Forge,
     change: ForgeChange,
     checks: { items: readonly ForgeCheck[] },
+    age: ForgeReadAge,
   ): Promise<(MainCheckEvidence & { head: string }) | undefined> {
     if (record.delivery?.checkTarget || !forge.branchChecks) return undefined;
     const failedNames = (items: readonly Pick<ForgeCheck, "name" | "state">[]): string[] =>
@@ -298,7 +300,7 @@ export class ChangeChecks {
     )
       return kept;
     try {
-      const main = await forge.branchChecks();
+      const main = await forge.branchChecks(age);
       return {
         head: change.headSha,
         sha: main.sha,
@@ -325,7 +327,7 @@ export class ChangeChecks {
     const forge = this.options.forgeFor(repo);
     if (!forge.hasChecks || !forge.branchChecks) return { kind: "unsupported" };
     try {
-      const read = await forge.branchChecks();
+      const read = await forge.branchChecks("quiet");
       return {
         kind: "read",
         sha: read.sha,
@@ -358,9 +360,10 @@ export class ChangeChecks {
     forge: Forge,
     /** The project the change is in, as `locate` found it (INF-2510). */
     repo: RepoView | undefined,
+    age: ForgeReadAge,
   ): Promise<ForgeChange | null> {
     const target = record.delivery?.checkTarget;
-    if (!target) return forge.changeFor(branch);
+    if (!target) return (await forge.recordedChange?.(branch, age)) ?? forge.changeFor(branch);
     const origin = forgeOf(repo?.origin);
     if (
       origin.host !== target.host ||
@@ -398,7 +401,8 @@ export class ChangeChecks {
           changePageUrl(target.kind, target.host, `${target.owner}/${target.name}`, target.number),
       };
     }
-    const change = await forge.changeFor(target.branch);
+    const change =
+      (await forge.recordedChange?.(target.branch, age)) ?? (await forge.changeFor(target.branch));
     if (change && (change.number !== target.number || change.branch !== target.branch)) {
       throw new Error(
         "The selected branch now names a different pull request; select the intended pull request again.",
@@ -485,7 +489,9 @@ export class ChangeChecks {
     try {
       // i18n-exempt: a step name served to the crewmate and the first mate
       noteStep("finding the change where the project lives");
-      let change = await this.checkChange(record, branch, forge, located.repo);
+      // A person or a crewmate asked: the read waits for a request sent after the ask.
+      const age = this.context.now();
+      let change = await this.checkChange(record, branch, forge, located.repo, age);
       // A change of a project that gets batches of its own is a pushed branch
       // with no pull request of its own: its checks are read on that branch's
       // commit (docs/forge.md, "Batches of your own").
@@ -527,15 +533,17 @@ export class ChangeChecks {
       const batched = this.batchOf(record, branch);
       // i18n-exempt: a step name served to the crewmate and the first mate
       noteStep("reading the change's checks");
-      const read = hostChecks(await forge.checks(change));
+      const read = hostChecks(await forge.checks(change, undefined, age));
       const checks = batched ? this.withBatchCheck(taskId, batched, change.headSha, read) : read;
       // i18n-exempt: a step name served to the crewmate and the first mate
       noteStep("reading the default branch's run of each failed check");
-      const main = await this.mainEvidence(record, forge, change, checks);
+      const main = await this.mainEvidence(record, forge, change, checks, age);
       // i18n-exempt: a step name served to the crewmate and the first mate
       noteStep("reading the pull request");
       const mergeability =
-        change.number !== undefined && forge.pull ? await forge.pull(change.number) : undefined;
+        change.number !== undefined && forge.pull
+          ? await this.pullOf(forge, change.number, age)
+          : undefined;
       this.assertCheckTarget(record);
       if (mergeability) this.observeContribution(record, forge, mergeability);
       this.observeChecks(taskId, change.headSha, checks, audience === "crewmate");
@@ -656,6 +664,17 @@ export class ChangeChecks {
         },
         once: `contribution:${pull.number}:${next.state}:${next.updatedAt ?? pull.headSha}`,
       });
+  }
+
+  /**
+   * A pull request's readiness for a reading: from the host's recorded read
+   * where it holds the request open, otherwise by its number.
+   */
+  private async pullOf(forge: Forge, number: number, age: ForgeReadAge): Promise<ForgePull> {
+    const recorded = await forge.recordedPull?.(number, age);
+    if (recorded) return recorded;
+    if (!forge.pull) throw new Error("This host reads no pull request by its number.");
+    return forge.pull(number);
   }
 
   /**

@@ -830,6 +830,7 @@
   "settingsIntegrationsThroughCli": "through GitHub CLI",
   "settingsIntegrationsTitle": "Integrations",
   "settingsIntegrationsUnreachable": "could not reach it",
+  "settingsIntegrationsUsage": "Last hour: REST calls {calls}, GraphQL points {points}",
   "settingsKeepHomeFailed": "Your first mate could not keep one. Try again.",
   "settingsKeepHomeHere": "Keep this one",
   "settingsKeepHomeLabel": "Two first mates",

@@ -10,7 +10,7 @@ import type { MergeReview } from "@shared/mergeReview";
 import { plainProblemSaid } from "@shared/plainProblem";
 import { hostedPresentation } from "@shared/presentationDestination";
 import { opensPullRequest } from "@shared/repos";
-import type { ForgePull } from "../forge";
+import type { ForgePull, ForgeReadAge } from "../forge";
 import { currentChange } from "../storage/changeProjection";
 import type { MergeWait, TaskRecord } from "../storage/taskRecords";
 import { SETTLE_FOLD } from "../tasks/taskFeed";
@@ -514,7 +514,8 @@ export class SettleService {
       this.locks.holder(taskId)
     )
       return false;
-    const pull = await this.mergedOutside(record);
+    // The watch asks every minute: a request the recorded read holds open is not merged.
+    const pull = await this.mergedOutside(record, "quiet");
     if (!pull || this.locks.holder(taskId)) return false;
     const lease = this.locks.claim(taskId, "merge-pr");
     try {
@@ -645,10 +646,15 @@ export class SettleService {
    * where the project lives outside the app (FI3-213). Undefined when there
    * is none, it is not merged, or it cannot be read.
    */
-  private async mergedOutside(record: TaskRecord): Promise<ForgePull | undefined> {
+  private async mergedOutside(
+    record: TaskRecord,
+    age?: ForgeReadAge,
+  ): Promise<ForgePull | undefined> {
     const prNumber = currentChange(record.delivery, record.branch).number;
     if (prNumber === undefined || !this.host.readPull) return undefined;
-    const pull = await this.host.readPull(record.id, prNumber).catch(() => undefined);
+    const pull = await this.host
+      .readPull(record.id, prNumber, undefined, undefined, age)
+      .catch(() => undefined);
     return pull?.merged && pull.number === prNumber ? pull : undefined;
   }
 

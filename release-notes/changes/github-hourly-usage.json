@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "github-hourly-usage",
+      "kind": "improvement",
+      "title": "GitHub reads cost far fewer calls, and Integrations shows the count",
+      "body": "Infinitary now reads every open pull request of a project from GitHub once a minute and shares that one reading between your first mate and your crew, so watching checks no longer spends your GitHub allowance call by call. The GitHub row in Settings, Integrations shows how many calls and points the last hour used.",
+      "area": "settings",
+      "picture": {
+        "dark": "github-hourly-usage-dark.webp",
+        "light": "github-hourly-usage-light.webp",
+        "alt": "Settings, Integrations, with the GitHub row reading as octo, 2 actions, and the last hour's REST calls and GraphQL points"
+      },
+      "docsSite": ["integrations"],
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

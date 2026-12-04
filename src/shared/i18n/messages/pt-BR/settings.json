@@ -849,6 +849,7 @@
   "settingsIntegrationsThroughCli": "pelo GitHub CLI",
   "settingsIntegrationsTitle": "Integrações",
   "settingsIntegrationsUnreachable": "não foi possível contatar",
+  "settingsIntegrationsUsage": "Última hora: chamadas REST {calls}, pontos GraphQL {points}",
   "settingsKeepHomeFailed": "Seu imediato não conseguiu manter um. Tente de novo.",
   "settingsKeepHomeHere": "Manter este",
   "settingsKeepHomeLabel": "Dois imediatos",
