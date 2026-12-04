@@ -11,6 +11,7 @@
 
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { WorkWait } from "@shared/recovery";
+import type { TaskRecord } from "../storage/taskRecords";
 import { type HoldRefusal, type HoldWay, renderHold } from "./holds";
 import {
   builtOnText,
@@ -268,6 +269,21 @@ export type WakeNote = { id: string; title: string };
 export function waitingCardWords(cards: readonly WakeNote[]): string {
   const named = cards.map((card) => `"${card.title}" (${card.id})`);
   return `card${cards.length === 1 ? "" : "s"} ${named.join(" and ")}`;
+}
+
+/**
+ * Whether the task is an internal step whose result is not a change
+ * (FI3-801): its nudge asks for its answer, never the completion card its
+ * brief forbids. A change step the crew started still ends on a merge card
+ * (INF-4574), so it takes the ordinary nudge.
+ */
+export function declaredStep(record: TaskRecord | undefined): boolean {
+  return record?.shape?.internal_step === true && record.shape.deliverable !== "change";
+}
+
+/** Whether the task delivers an answer (INF-1732): its nudge names `finished`, never a completion card. */
+export function deliversAnswer(record: TaskRecord | undefined): boolean {
+  return record?.shape?.deliverable === "answer";
 }
 
 /**

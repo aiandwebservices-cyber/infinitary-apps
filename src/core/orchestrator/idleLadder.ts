@@ -20,7 +20,14 @@ import { crewHoldWays, idleStallWays } from "./holds";
 import { DependencySteers, type TaskWait } from "./idleDependencySteers";
 import { raiseStallCard } from "./idleStallCard";
 import { stallCardId, stallCardTitle } from "./idleStallCardNames";
-import { finishedOpenOnce, finishedOpenWake, idleNudge, type WakeNote } from "./idleWakes";
+import {
+  declaredStep,
+  deliversAnswer,
+  finishedOpenOnce,
+  finishedOpenWake,
+  idleNudge,
+  type WakeNote,
+} from "./idleWakes";
 import { type IdleWatchdogHost, idleWatchdog } from "./idleWatchdog";
 import {
   CHECK_BACK_BOUND,
@@ -106,21 +113,6 @@ export const FINISHED_OPEN_MS = 60 * 60 * 1000;
 
 function waitingFact(waiting: WakeNote[]): { waiting?: WakeNote[] } {
   return waiting.length > 0 ? { waiting } : {};
-}
-
-/**
- * Whether the task is an internal step whose result is not a change
- * (FI3-801): its nudge asks for its answer, never the completion card its
- * brief forbids. A change step the crew started still ends on a merge card
- * (INF-4574), so it takes the ordinary nudge.
- */
-function declaredStep(record: TaskRecord | undefined): boolean {
-  return record?.shape?.internal_step === true && record.shape.deliverable !== "change";
-}
-
-/** Whether the task delivers an answer (INF-1732): its nudge names `finished`, never a completion card. */
-function deliversAnswer(record: TaskRecord | undefined): boolean {
-  return record?.shape?.deliverable === "answer";
 }
 
 export { stallCardId, stallCardTitle };
