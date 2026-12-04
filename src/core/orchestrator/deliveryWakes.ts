@@ -207,7 +207,7 @@ export type DeliveryFacts =
       /** passed: how many checks completed. */
       count?: number;
       /** failed: the red checks; not-green: the ones that did not pass; timed-out: the ones still running. */
-      checks?: { name: string; state: string; manual?: boolean }[];
+      checks?: { name: string; state: string; manual?: boolean; excerpt?: string }[];
       /** timed-out: how long the host watched. */
       waitedMs?: number;
       /** timed-out with no check started: none reported, or every one skipped. */
@@ -641,6 +641,14 @@ export function manualHoldWords(names: readonly string[]): string {
 /** The check watch's steer, in the crewmate's words (docs/forge.md, "The check watch"). */
 export const CHECK_OBSERVATIONS_LEAD = "New check observations for";
 
+/** The red jobs' log excerpts the early wake read, one block per job. */
+function excerpts(facts: ChecksSettledFacts): string {
+  return (facts.checks ?? [])
+    .filter((check) => check.excerpt)
+    .map((check) => `\n\n${check.name}:\n${check.excerpt}\n`)
+    .join("");
+}
+
 function renderChecksSettled(facts: ChecksSettledFacts): string {
   const change = facts.change ?? "your pull request";
   const head = facts.head ? ` at ${facts.head.slice(0, 7)}` : "";
@@ -657,7 +665,7 @@ function renderChecksSettled(facts: ChecksSettledFacts): string {
       return `The checks on ${change} finished${head}: ${named || "no checks reported"}. Judge the work from these facts and your delivery guidance${facts.approval ? "." : "; offer its merge when ready."}`;
     }
     case "first-failure":
-      return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}. Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.`;
+      return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}.${excerpts(facts)} Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.`;
     case "passed":
     case "failed":
     case "not-green":

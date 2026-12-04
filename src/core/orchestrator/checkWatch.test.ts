@@ -253,6 +253,57 @@ describe("CheckWatcher", () => {
     expect(watch()).toMatchObject({ head: HEAD, tries: 20 });
   });
 
+  it("wakes at the first red check, while others run, with the job's log excerpt read once", async () => {
+    const readFailure = vi.fn(
+      async () => "Failing test file: src/a.test.ts\nFirst error lines:\nboom",
+    );
+    const { at, answer, steers, watch } = setup({ readFailure });
+    answer({
+      kind: "pending",
+      head: HEAD,
+      change: "PR #7",
+      pending: [{ name: "money-pg", state: "pending" }],
+      failing: [{ name: "linux-checks", state: "failure", run: 42 }],
+    });
+    await at(CHECK_WATCH_FAST_MS);
+    // One steer, with checks still running: the wake did not wait for the round.
+    expect(steers).toHaveLength(1);
+    expect(steers[0]?.facts).toMatchObject({
+      kind: "checks-settled",
+      outcome: "first-failure",
+      checks: [
+        {
+          name: "linux-checks",
+          excerpt: "Failing test file: src/a.test.ts\nFirst error lines:\nboom",
+        },
+      ],
+    });
+    expect(renderWake(steers[0] as TypedWake)).toContain("src/a.test.ts");
+    expect(watch()?.failureSeen).toBe(true);
+    // The watch keeps reading, and no later pass reads the log again.
+    await at(CHECK_WATCH_FAST_MS * 2);
+    expect(steers).toHaveLength(1);
+    expect(readFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it("still wakes at the first red check when its log cannot be read", async () => {
+    const { at, answer, steers } = setup({
+      readFailure: async () => {
+        throw new Error("logs expired");
+      },
+    });
+    answer({
+      kind: "pending",
+      head: HEAD,
+      change: "PR #7",
+      pending: [{ name: "money-pg", state: "pending" }],
+      failing: [{ name: "linux-checks", state: "failure", run: 42 }],
+    });
+    await at(CHECK_WATCH_FAST_MS);
+    expect(steers).toHaveLength(1);
+    expect(steers[0]?.facts).toMatchObject({ outcome: "first-failure" });
+  });
+
   it("wakes once when the checks are still running at its bound, naming them, and stops", async () => {
     const { reads, steers, at, watch } = setup();
     for (let minute = 1; minute <= 130; minute++) await at(minutes(minute));

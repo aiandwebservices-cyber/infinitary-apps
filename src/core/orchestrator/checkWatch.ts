@@ -92,7 +92,18 @@ function legacyEndOnce(watch: CiWatch): string {
 }
 
 /** A check a wake names; `manual` waits for a person to start it and holds. */
-export type WatchedCheck = { name: string; state: string; manual?: boolean };
+export type WatchedCheck = {
+  name: string;
+  state: string;
+  manual?: boolean;
+  /** A red check's workflow run, so the early wake can read the failing job's log. */
+  run?: number;
+  /** A red check's failing test file and first error lines, read once for the early wake. */
+  excerpt?: string;
+};
+
+/** How many red checks the early wake reads a log for. */
+const EXCERPT_CHECKS = 3;
 
 /**
  * What one read of a watched change found (`ChangeChecks.readWatched`).
@@ -192,6 +203,12 @@ export type CheckWatcherHost = {
    * never read.
    */
   readUnpushed?(taskId: string): Promise<void>;
+  /**
+   * The failing test file and first error lines of a red check's job log,
+   * read once for the early wake, never on a tick. Absent = the wake names
+   * the check alone.
+   */
+  readFailure?(taskId: string, check: WatchedCheck): Promise<string | undefined>;
 };
 
 type SettledWakeFacts = Extract<WakeFacts, { kind: "checks-settled" }>;
@@ -640,7 +657,7 @@ export class CheckWatcher {
           outcome: "first-failure",
           change: read.change,
           head: read.head,
-          checks: failing,
+          checks: await this.withExcerpts(taskId, failing),
         });
         if (facts) await this.host.steer(taskId, { facts, once });
       } catch (caught) {
@@ -653,6 +670,24 @@ export class CheckWatcher {
       candidate.head === standing.head && candidate.since === standing.since;
     if (!same(started) && !same(watch)) return undefined;
     return { ...watch, failureSeen: true };
+  }
+
+  /** The red checks, the first few with their job's log excerpt; a log that cannot be read leaves the check as named. */
+  private async withExcerpts(taskId: string, failing: WatchedCheck[]): Promise<WatchedCheck[]> {
+    const readFailure = this.host.readFailure;
+    if (!readFailure) return failing;
+    return Promise.all(
+      failing.map(async (check, index) => {
+        if (index >= EXCERPT_CHECKS || check.run === undefined) return check;
+        try {
+          const excerpt = await readFailure.call(this.host, taskId, check);
+          return excerpt ? { ...check, excerpt } : check;
+        } catch (caught) {
+          console.warn("[crew] check watch could not read a failed job's log:", caught);
+          return check;
+        }
+      }),
+    );
   }
 
   /**

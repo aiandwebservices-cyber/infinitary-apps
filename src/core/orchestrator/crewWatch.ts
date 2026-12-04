@@ -95,6 +95,14 @@ export class CrewWatch {
           inbox: options.inbox,
           read: readCheckWatch,
           ...(options.readComments ? { readComments: options.readComments } : {}),
+          ...(options.readCheckFailure
+            ? {
+                readFailure: async (taskId: string, check: { name: string; run?: number }) =>
+                  check.run === undefined
+                    ? undefined
+                    : options.readCheckFailure?.(taskId, check.run, check.name),
+              }
+            : {}),
           ...(options.readPull
             ? {
                 reconcileMerged: (taskId: string) =>

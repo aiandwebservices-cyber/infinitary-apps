@@ -1641,6 +1641,8 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
   A reading the crewmate takes itself that finds the checks finished ends the watch (it already knows); the merge card gate's does not, so the crewmate still hears.
 - **Two wakes at most** for one head, each a `checks-settled` steer on the crewmate's own lane, the supervisor's, through the ordinary steer path (it resumes an idle task).
   The first is `first-failure`, naming each red check, while others are still running.
+  It carries, for the first three red checks that have a workflow run, the failing test file and the first error lines of the job's log (`CheckWatcherHost.readFailure`, `WorkflowEvidence.failureExcerpt`, `failureExcerpt.ts`): two forge reads, one job list and one log, made once for that head right before the steer, never on a tick, so it adds no polling of its own.
+  A log that cannot be read leaves the wake naming the red check alone.
   A read that first sees a failure and also sees the checks finished sends only the end wake.
   At a version the captain's standing approval covers, a finish with every check passed sends no wake and runs the approval instead, and any other wake carries the approval's line (INF-4018, `docs/delivery-rigor.md` "No second card for an approved version").
   A `gone` wake after the pull request read merged outside the app carries no approval line, since nothing is left for the approval to merge or repair (INF-4161).

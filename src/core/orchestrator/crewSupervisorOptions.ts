@@ -596,6 +596,12 @@ export type CrewSupervisorOptions = {
    */
   readCheckWatch?: (taskId: string) => Promise<WatchedReading>;
   /**
+   * The failing test file and first error lines of a red check's job log
+   * (`WorkflowEvidence.failureExcerpt`), read once for the check watch's
+   * early wake. Absent means that wake names the red check alone.
+   */
+  readCheckFailure?: (taskId: string, runId: number, check: string) => Promise<string | undefined>;
+  /**
    * The quiet refresh's comment reading (`PullComments.readTask`,
    * docs/forge.md "Comments on a pull request"): new comments on the task's
    * pull request wake its crewmate once. Absent means none are read.

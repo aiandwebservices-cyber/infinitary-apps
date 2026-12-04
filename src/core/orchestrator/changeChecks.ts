@@ -225,7 +225,10 @@ export class ChangeChecks {
           recorded: true,
         };
       if (this.checksPending(record, { change, forge, ...project }, checks)) {
-        const failing = named(checks.items.filter((check) => isRedCheckState(check.state)));
+        const red = checks.items.filter((check) => isRedCheckState(check.state));
+        const failing = named(red).map((check, index) =>
+          red[index]?.run === undefined ? check : { ...check, run: red[index].run },
+        );
         const batch = this.batchWake(
           batched ?? this.context.ownBatch(taskId),
           taskId,
