@@ -334,6 +334,8 @@ export type SetupExtras = {
   /** The bundled runbooks, when a test reads the guidance the task's facts select. */
   runbooks?: CrewSupervisorOptions["runbooks"];
   readCheckWatch?: CrewSupervisorOptions["readCheckWatch"];
+  /** How long a crewmate may sit idle before the idle watchdog acts. */
+  idleWatchdogMs?: CrewSupervisorOptions["idleWatchdogMs"];
   readMainChecks?: CrewSupervisorOptions["readMainChecks"];
   knowledge?: (repos: RepoRegistry) => KnowledgeService;
   /** The kind classifier (S3); absent keeps S2's every-shape-unclear behaviour. */
@@ -660,6 +662,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.readWorkflow ? { readWorkflow: extras.readWorkflow } : {}),
     ...(extras.downloadArtifact ? { downloadArtifact: extras.downloadArtifact } : {}),
     ...(extras.readCheckWatch ? { readCheckWatch: extras.readCheckWatch } : {}),
+    ...(extras.idleWatchdogMs ? { idleWatchdogMs: extras.idleWatchdogMs } : {}),
     ...(extras.readMainChecks ? { readMainChecks: extras.readMainChecks } : {}),
     ...(extras.classifier ? { classifier: extras.classifier } : {}),
     ...(extras.browsers ? { browsers: extras.browsers } : {}),

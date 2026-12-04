@@ -20,7 +20,15 @@ import { crewHoldWays, idleStallWays } from "./holds";
 import { DependencySteers, type TaskWait } from "./idleDependencySteers";
 import { raiseStallCard } from "./idleStallCard";
 import { stallCardId, stallCardTitle } from "./idleStallCardNames";
-import { finishedOpenOnce, finishedOpenWake, idleNudge, type WakeNote } from "./idleWakes";
+import {
+  declaredStep,
+  deliversAnswer,
+  finishedOpenOnce,
+  finishedOpenWake,
+  idleNudge,
+  type WakeNote,
+} from "./idleWakes";
+import { type IdleWatchdogHost, idleWatchdog } from "./idleWatchdog";
 import {
   CHECK_BACK_BOUND,
   checkBackBoundOnce,
@@ -107,21 +115,6 @@ function waitingFact(waiting: WakeNote[]): { waiting?: WakeNote[] } {
   return waiting.length > 0 ? { waiting } : {};
 }
 
-/**
- * Whether the task is an internal step whose result is not a change
- * (FI3-801): its nudge asks for its answer, never the completion card its
- * brief forbids. A change step the crew started still ends on a merge card
- * (INF-4574), so it takes the ordinary nudge.
- */
-function declaredStep(record: TaskRecord | undefined): boolean {
-  return record?.shape?.internal_step === true && record.shape.deliverable !== "change";
-}
-
-/** Whether the task delivers an answer (INF-1732): its nudge names `finished`, never a completion card. */
-function deliversAnswer(record: TaskRecord | undefined): boolean {
-  return record?.shape?.deliverable === "answer";
-}
-
 export { stallCardId, stallCardTitle };
 
 /** The timeline events that are the Firstmate acting on a task (the ladder's "ignored" test). */
@@ -169,7 +162,7 @@ export type AccountServeability = {
 const ACCOUNT_WAKE_REF = "";
 
 /** What the ladder needs from the supervisor that composes it. */
-export type IdleLadderHost = {
+export type IdleLadderHost = IdleWatchdogHost & {
   /** The host's one clock (the ticker's). */
   now: () => number;
   tasks: TaskService;
@@ -773,6 +766,7 @@ export class IdleLadder {
       now - record.idleSince >= STALL_WAKE_MS
     )
       this.steers.tellMergeLine(record);
+    if (idleWatchdog(this.host, record, runtime, witnesses, now)) return;
     if (turn === "captain" || turn === "moving") return;
     if (turn !== "thread") {
       this.checkJobBound(record, now);

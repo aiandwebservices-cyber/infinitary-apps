@@ -150,6 +150,7 @@ export type IdleRule =
   | "next-move-card"
   | "last-part-card"
   | "idle-nudge"
+  | "idle-watchdog"
   | "idle-wake"
   | "idle-repeat"
   | "idle-card"

@@ -454,6 +454,22 @@ const CASES: WordsCases<CrewmateOtherWakeKind> = {
         "You stopped with nothing running and nothing up for the captain to decide. Either finish - report under the five headings and emit your merge card - or say what blocks you.",
     },
     {
+      name: "the idle watchdog's next step",
+      wake: {
+        facts: {
+          kind: "idle-nudge",
+          thread: false,
+          next: {
+            event: "card_resolved",
+            text: 'card "Passed its $200 limit": allow-more',
+            idleMs: 600_000,
+          },
+        },
+      },
+      words:
+        'You have been idle for 10m since a card of your task was resolved:\ncard "Passed its $200 limit": allow-more\nThat leaves a next step. Do it now, or say what blocks you.',
+    },
+    {
       name: "a thread naming its cards",
       wake: {
         facts: {

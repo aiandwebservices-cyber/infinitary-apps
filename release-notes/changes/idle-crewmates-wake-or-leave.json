@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "idle-crewmates-wake-or-leave",
+      "kind": "improvement",
+      "title": "Idle crewmates pick up their next step or step aside",
+      "body": "A crewmate left idle for 10 minutes after a decision, a card or a steer is now woken with the step that was left for it. A crewmate with nothing left to do, because its change waits on checks or its work is finished, leaves and frees its place for other work. A later failed check or review finding starts it again. A task that waits on a gate, a card for you or another task is never woken.",
+      "area": "tasks",
+      "noPicture": "The change is a crewmate that wakes or leaves by itself, with no new view to photograph.",
+      "noDocsSite": "No docs site page covers how idle crewmates are woken.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

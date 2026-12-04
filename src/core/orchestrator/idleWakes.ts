@@ -11,6 +11,7 @@
 
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { WorkWait } from "@shared/recovery";
+import type { TaskRecord } from "../storage/taskRecords";
 import { type HoldRefusal, type HoldWay, renderHold } from "./holds";
 import {
   builtOnText,
@@ -21,6 +22,9 @@ import {
 import type { WaitingMessage } from "./waitingWords";
 import { waitingWords } from "./waitingWords";
 import type { KindWords, TypedWake, WakeTask } from "./wakes";
+
+/** The kinds of task event that leave the crewmate a next step (`idleWatchdog.ts`). */
+export type NextStepEvent = "decided" | "card_resolved" | "steered";
 
 export type IdleFacts =
   | {
@@ -38,6 +42,8 @@ export type IdleFacts =
       answer?: true;
       /** A card in `waiting` offers a merge of the task's own change (INF-8206). */
       merge?: true;
+      /** The idle watchdog's wake: the step its newest event left, and how long it sat idle. */
+      next?: { event: NextStepEvent; text: string; idleMs: number };
     }
   | {
       /** Rung 2 (and its repeat): an idle crewmate nobody is moving. */
@@ -266,6 +272,21 @@ export function waitingCardWords(cards: readonly WakeNote[]): string {
 }
 
 /**
+ * Whether the task is an internal step whose result is not a change
+ * (FI3-801): its nudge asks for its answer, never the completion card its
+ * brief forbids. A change step the crew started still ends on a merge card
+ * (INF-4574), so it takes the ordinary nudge.
+ */
+export function declaredStep(record: TaskRecord | undefined): boolean {
+  return record?.shape?.internal_step === true && record.shape.deliverable !== "change";
+}
+
+/** Whether the task delivers an answer (INF-1732): its nudge names `finished`, never a completion card. */
+export function deliversAnswer(record: TaskRecord | undefined): boolean {
+  return record?.shape?.deliverable === "answer";
+}
+
+/**
  * The nudge as a typed wake: the ladder's rung 1, and the stall card's
  * Continue. The thread's nudge outranks the note's and the step's: the
  * captain spoke, and its words are the same for a step. A step's words
@@ -290,6 +311,21 @@ export function idleNudge(
       ...(answer && !step && !thread ? { answer: true as const } : {}),
     },
   };
+}
+
+// i18n-exempt: served to the crewmate, never shown to a person
+const NEXT_STEP_SINCE: Record<NextStepEvent, string> = {
+  decided: "a decision on your task was resolved",
+  card_resolved: "a card of your task was resolved",
+  steered: "guidance reached you",
+};
+
+/** The idle watchdog's wake: the step its newest event left, named so the crewmate does it. */
+export function idleNextStep(
+  next: { event: NextStepEvent; text: string },
+  idleMs: number,
+): TypedWake {
+  return { facts: { kind: "idle-nudge", thread: false, next: { ...next, idleMs } } };
 }
 
 const SECOND_WAKE =
@@ -336,9 +372,16 @@ export function finishedOpenWake(
   };
 }
 
+// i18n-exempt: served to the crewmate, never shown to a person
+function idleNextStepText(next: NonNullable<Extract<IdleFacts, { kind: "idle-nudge" }>["next"]>) {
+  // i18n-exempt: served to the crewmate, never shown to a person
+  return `You have been idle for ${formatDurationShort(next.idleMs)} since ${NEXT_STEP_SINCE[next.event]}:\n${next.text}\nThat leaves a next step. Do it now, or say what blocks you.`;
+}
+
 export const IDLE_WORDS: KindWords<IdleFacts> = {
   "idle-nudge": (facts) => {
     if (facts.thread) return idleThreadNudgeText(facts.waiting, facts.merge === true);
+    if (facts.next) return idleNextStepText(facts.next);
     if (facts.note) return idleNoteNudgeText(facts.note, facts.step === true, facts.answer);
     if (facts.step) return IDLE_STEP_NUDGE_TEXT;
     return facts.answer ? IDLE_ANSWER_NUDGE_TEXT : IDLE_NUDGE_TEXT;

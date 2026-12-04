@@ -38,6 +38,7 @@ export function relayRecovery(declared: ReportDeclaration | undefined): string |
 /** The idle ladder's rule ids: its wakes are the host's own, never a report's. */
 const IDLE_RULES: ReadonlySet<string> = new Set<IdleRule>([
   "idle-nudge",
+  "idle-watchdog",
   "idle-wake",
   "idle-repeat",
   "idle-card",

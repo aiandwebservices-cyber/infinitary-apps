@@ -419,6 +419,32 @@ Two edges carried from the specification: the card map and the card store are wr
 A crewmate declares a wait with `report`'s `waiting_on_captain`, which stores `delivery.captainWait` (`TaskService`); a typed wait on work nobody has started is row 2a.
 The host does not parse a free-text "I am waiting on X until Y".
 
+## The idle watchdog
+
+An active task never sits idle with a known next step (the captain's ask of 2026-12-04, when 10 active tasks idled while 10 more waited to start).
+`IdleWatchdog` (`idleWatchdog.ts`) runs inside the ladder's pass, before its rungs.
+It reads typed facts only: the task's timeline and the witnesses.
+It acts on a task idle for `idleWatchdogMs` (the `idle-watchdog-minutes` setting, 10 minutes until set; no screen shows it).
+
+- **A next step is left.**
+  The newest event of the task, past the host's own notes, is a decision, a resolved card or a steer, and the crewmate has not spoken since.
+  The host steers the crewmate with that step (`idle-nudge` facts with `next`, ledger rule `idle-watchdog`).
+  The steer is a `steered` task event, and one event is told once.
+  After two wakes in a row with no word from the crewmate, the ladder's own rungs take over.
+  A failed turn leaves no step here: the ladder routes it, and a provider's backoff owns its retry.
+- **Nothing is left.**
+  The host watches the checks of its open change, or the crewmate declared the work finished, and nothing runs.
+  The crewmate exits (`stopRuntime`), which frees its place.
+  The task stays active and the next event on its lane (a failed check, a review finding) resumes it.
+  A decision on finished work leaves no step, so it exits.
+  A change waiting in a line is not here: the ladder tells its crewmate about the line itself.
+- **A real blocker stops both.**
+  A gate (captain, at-time), an open wait on another task, a card for the captain, a thread awaiting the author, a put-off, an open review and a task in the backlog are never woken or released.
+  So is a task whose turn, job, lane row or account is still moving.
+
+The watchdog adds no GitHub polling: it reads the check watch's own record.
+Tests: `idleWatchdog.test.ts`.
+
 ## The next-move check
 
 INF-3846, the captain's ask to find why a workstream paused half way and broke continuity, and to avoid it by design.

@@ -237,6 +237,7 @@ export function startHomeCrew({
     personalResourcesEnabled: () => settings.getPersonalResourcesEnabled(),
     stackingOff: () => settings.getFlag(STACKING_OFF_FLAG),
     summaryPoint: () => settings.getSummaryPoint(),
+    idleWatchdogMs: () => settings.getIdleWatchdogMinutes() * 60_000,
     personalVersion: async () => (await homePersonalSet.current()).version,
     runbooks,
     build: host.app.version,
