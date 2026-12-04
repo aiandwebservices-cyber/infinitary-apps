@@ -855,6 +855,7 @@ export class GitHubForge implements Forge {
             // The words the app's own squash sends, so either merge writes the same commit.
             commitHeadline: requireNamed(
               change.title ?? "",
+              // i18n-exempt: names the field in the host's refusal, as the app's own merge does
               "pull request title",
               this.options.namingRule?.() ?? null,
             ),
