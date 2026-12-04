@@ -7,7 +7,7 @@ import { CheckWatcher } from "./checkWatch";
 import { renderWake, type TypedWake } from "./wakes";
 
 // Integration cohort (docs/test-cohorts.md): real git at the run's own
-// priority, the slowest test (the empty reading's two-hour wake) 0.36 s at its
+// priority, the slowest test (the empty reading's ten-minute wake) 0.36 s at its
 // fastest of five Mac runs, so five times fits vitest's 5 s default and the file sets no budget.
 
 // This file chains real git and is not about the utility-QoS clamp, so what
@@ -20,9 +20,9 @@ describe('the check watch\'s side of a reading (docs/forge.md, "The check watch"
   // INF-4215, the captain's "how can we prevent this kind of wasteful wait":
   // a GitHub pull request in a project with no workflows reads an empty list
   // forever. The empty list stays pending (docs/forge.md), but no reading
-  // tells the crew to wait for a wake that only the two-hour bound sends, and
+  // tells the crew to wait for a wake that only the ten-minute bound sends, and
   // that wake does not call checks running when none started.
-  it("names the way out of an empty, undeclared reading, and its two-hour wake says no check started", async () => {
+  it("names the way out of an empty, undeclared reading, and its ten-minute wake says no check started", async () => {
     let now = 1_000_000;
     const forge = new FakeForge();
     forge.states = [];

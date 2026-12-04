@@ -4,7 +4,7 @@
       "id": "batch-merge-retry-and-faster-check-wake",
       "kind": "fix",
       "title": "A batch whose merge was refused merges once its checks report again",
-      "body": "When the project's host refuses to merge a batch, the batch now tries again after its next check result, instead of waiting for you to press Try again. A crewmate whose checks are still running after 10 minutes now hears so, not after 2 hours. A crewmate that declares its change the fix for a held batch while reading another pull request is now told to send the fix on its own, instead of the fix being lost.",
+      "body": "When the project's host refuses to merge a batch, the batch now tries again after its next check result, instead of waiting for you to press Try again. A crewmate whose checks are still running after 10 minutes now hears so, not after 2 hours, and the app keeps watching them until they finish. A crewmate that declares its change the fix for a held batch while reading another pull request is now told to send the fix on its own, instead of the fix being lost.",
       "area": "projects",
       "noPicture": "No view changes: the batch's existing feed lines and hold show the retry, and the crewmate's notices keep their words.",
       "noDocsSite": "The docs site does not describe how a refused batch merge waits, the check watch's timing or a repair's batch declaration, so nothing it says changes.",

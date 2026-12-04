@@ -770,8 +770,9 @@ export type RunWatchReading = {
 /**
  * One check watch, durable so it outlives a restart: the head it watches,
  * when it began at that head (what bounds it and names its wakes), when it
- * reads next, how many reads it has taken, and whether the early failure
- * wake for this head already went or the crewmate already read a red check.
+ * reads next, how many reads it has taken, whether the early failure
+ * wake for this head already went or the crewmate already read a red check,
+ * and whether the still-running wake already went.
  */
 export type CiWatch = {
   head: string;
@@ -779,6 +780,7 @@ export type CiWatch = {
   nextAt: number;
   tries: number;
   failureSeen?: boolean;
+  stallNoticed?: boolean;
 };
 
 export type TaskRecord = {

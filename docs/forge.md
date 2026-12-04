@@ -1523,7 +1523,7 @@ A batch waiting on a merge its host still reads as running shows in the same pla
 The first mate sends the same answers through `app_change`'s `project-batch-answer`: Try again on its own judgment, and a send-back only on the captain's own words; it reads held batches only, so a merge still running is answered in Settings.
 Its line on the feed names the answer that was asked (`ACTIONS["project-batch-answer"].done`).
 Every answer names the held or waiting version it answers (`BatchAnswer`, `inf:repos:batch-answer`), so one for a hold or a wait that already ended is refused in words and changes nothing.
-A merge the host refused is never sent again at that version: Try again makes a new one.
+A merge the host refused is sent again at that version only after a later check reading differs, as "A held batch" says; Try again makes a new version at once.
 A batch GitHub removed from its own merge queue holds the same way, with GitHub's removal as its reason ("The host's merge queue").
 
 ### A change sent back
@@ -1654,7 +1654,7 @@ Evidence: `teamQueueLeft.test.ts`, `githubForge.test.ts` and `gitlabForge.test.t
 ## The check watch
 
 The host reads a change's checks for the crewmate while they run, with plain forge calls and no model turn (`src/core/orchestrator/checkWatch.ts`).
-It wakes the crewmate once when the first check fails and others are still running, and once more when the checks finish.
+It wakes the crewmate once when the first check fails and others are still running, once when checks are still running after ten minutes, and once more when the checks finish.
 Before it, a crewmate re-read `check_change` until its checks settled - up to 40 full-context model turns on one task.
 The design follows the firstmate repo's PR poll: a watcher that is not a model, bound to the change and its head, never doubled.
 
@@ -1662,10 +1662,11 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
   A reading that is only held back by a check waiting for a person to start it arms nothing: nothing is left to finish.
   A plain Git host or a project kept on this Mac has no checks, so nothing is watched and `check_change` says no wake will come; a new forge kind with checks implements `checks()`, sets `hasChecks`, and is watched with no change here.
   A project recorded as running no checks arms nothing for a reading where no check ran, and `check_change` says no wake will come ("A project with no checks").
-- **Durable**: the watch is a delivery fact on the task, `ciWatch { head, since, nextAt, tries, failureSeen }`, so it outlives a restart and ends with the task.
+- **Durable**: the watch is a delivery fact on the task, `ciWatch { head, since, nextAt, tries, failureSeen, stallNoticed }`, so it outlives a restart and ends with the task.
   A reading at the head already watched keeps its start.
   `failureSeen` means the early wake for that head already went, or the crewmate already read a red check, so that wake is not sent again.
-- **Read** on the shared 60 s tick (`CrewWatch.pollCheckWatches`, through `ChangeChecks.readWatched`): every minute, up to the ten-minute bound.
+  `stallNoticed` means the still-running wake for that head already went.
+- **Read** on the shared 60 s tick (`CrewWatch.pollCheckWatches`, through `ChangeChecks.readWatched`): every minute, up to the two-hour bound (`CHECK_WATCH_BOUND_MS`).
   Every successful reading updates the saved reading time, even when running checks keep the same status and head, so the reading time shown on rest stays current.
   A reading - the watch's, the quiet refresh's or `check_change`'s - records a `ci` event only when it changes the check state: the status, the head, or the repair ledger (a failure first seen there or a crew declaration).
   A reading that changes none of them adds no CI event; it advances the reading time and retains observation-forwarding bookkeeping (`changesCheckState`).
@@ -1698,19 +1699,20 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
 - **Never stuck on one read** (INF-7527 part B): a read of a task that has not settled after five minutes (`REQUEST_QUIET_MS`) is let go and counts as a failed read, so a later pass reads the task again; its GitHub fetches that join the request signal are aborted then, and its late end clears no newer read's mark.
 - **Bound to the head**: a new head where the project lives re-arms the watch for it, and only the head it last saw is woken about.
   A reading the crewmate takes itself that finds the checks finished ends the watch (it already knows); the merge card gate's does not, so the crewmate still hears.
-- **Two wakes at most** for one head, each a `checks-settled` steer on the crewmate's own lane, the supervisor's, through the ordinary steer path (it resumes an idle task).
+- **Three wakes at most** for one head, each a `checks-settled` steer on the crewmate's own lane, the supervisor's, through the ordinary steer path (it resumes an idle task).
   The first is `first-failure`, naming each red check, while others are still running.
+  `still-running` goes once when checks still run after `CHECK_WATCH_STALL_MS` (ten minutes), naming them; the watch keeps reading, so the crewmate ends its turn and hears the finish without re-reading `check_change`.
   A read that first sees a failure and also sees the checks finished sends only the end wake.
   At a version the captain's standing approval covers, a finish with every check passed sends no wake and runs the approval instead, and any other wake carries the approval's line (INF-4018, `docs/delivery-rigor.md` "No second card for an approved version").
   A `gone` wake after the pull request read merged outside the app carries no approval line, since nothing is left for the approval to merge or repair (INF-4161).
-  The end wake carries the finished check states without a passing verdict; `timed-out`, still running after `CHECK_WATCH_BOUND_MS` (ten minutes), or with no check started in that time (`noneStarted`), when it names the absence declaration instead; `gone` (no open change for the branch); `unreadable` (a sign-in, permission or other refusal; a transient failure reads again inside the bound).
+  The end wake carries the finished check states without a passing verdict; `timed-out`, still running after `CHECK_WATCH_BOUND_MS` (two hours), or with no check started after `CHECK_WATCH_STALL_MS` (`noneStarted`), when it names the absence declaration instead and the watch ends there, since nothing runs whose finish could wake the crewmate; `gone` (no open change for the branch); `unreadable` (a sign-in, permission or other refusal; a transient failure reads again inside the bound).
   A spent hourly allowance is not a refusal: the watch keeps standing, wakes nobody, and reads again at the reset GitHub named (`ForgeAllowanceSpent.resetAt`, INF-2149); the quiet refresh and the merge read wait the same.
-  Each wake is named by the watch and the event (`check-watch:<head>:<since>:failure` or `:end`), and the inbox records the name with the row it queues (`InboxStore.enqueueSteerOnce`), so a restart between the wake and the clear never sends it again.
+  Each wake is named by the watch and the event (`check-watch:<head>:<since>:failure`, `:stall` or `:end`), and the inbox records the name with the row it queues (`InboxStore.enqueueSteerOnce`), so a restart between the wake and the clear never sends it again.
   A wake recorded before the early wake existed, named `check-watch:<head>:<since>`, still counts as the end wake.
   The watch relays failure states without deciding readiness; the fact reader retains any explicit allowed-to-fail metadata.
   The early wake spends no repair round and does not change how a pull request goes green.
 - **The idle ladder** reads a standing watch as the task moving (`Witnesses.checksWatched`, `docs/report-sort.md`): the crewmate that ends its turn to wait is neither nudged nor reported stuck, and its report wakes nobody until the checks finish.
-  The early wake does not clear the watch, so the task still reads Waiting for checks.
+  The early wake and the still-running wake do not clear the watch, so the task still reads Waiting for checks.
 
 ## Comments on a pull request
 

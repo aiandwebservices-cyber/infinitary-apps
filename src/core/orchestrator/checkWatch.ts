@@ -25,16 +25,19 @@ import type { TypedWake, WakeFacts } from "./wakes";
  *   outlives a restart and ends with the task.
  * - Bound to the change's head: a new push the watch sees re-arms it for
  *   the new head, and only the head it last saw is ever woken about.
- * - A standing watch has two notices: the first red check while others still
- *   run, then the end - passed, failed with the red checks named, still
- *   running at the bound, the change gone, or the checks unreadable.
+ * - A standing watch has three notices: the first red check while others
+ *   still run, checks still running at `CHECK_WATCH_STALL_MS`, then the
+ *   end - passed, failed with the red checks named, still running at the
+ *   bound, the change gone, or the checks unreadable.
  *   Each is named by the watch (`once`), so the inbox never queues it
  *   twice, even across a restart between the wake and the clear. A read
  *   that first sees a failure and also sees the checks finished sends
  *   only the end wake.
- * - Bounded: it reads on the shared tick, every minute, and stops at
- *   `CHECK_WATCH_BOUND_MS`, ten minutes, so checks that stall wake the
- *   crewmate within minutes, not hours.
+ * - It reads on the shared tick, every minute. Checks still running at
+ *   `CHECK_WATCH_STALL_MS`, ten minutes, wake the crewmate within minutes,
+ *   not hours, and the watch keeps reading so their finish still wakes it
+ *   once, with no model turn spent on re-reading. It stops at
+ *   `CHECK_WATCH_BOUND_MS`, so a run that never ends cannot hold it.
  * - Finished checks on live pull requests refresh quietly every five minutes
  *   through the same reader, and on the first tick after the crewmate's
  *   turn ends, since that turn may have pushed a new version.
@@ -46,24 +49,20 @@ import type { TypedWake, WakeFacts } from "./wakes";
  * ladder reads the task as moving (`Witnesses.checksWatched`).
  */
 
-/** How long a watch reads one head before it wakes the crewmate that its checks are still running. */
-export const CHECK_WATCH_BOUND_MS = 10 * 60_000;
+/** How long checks run on one head before the watch tells the crewmate they are still running; it keeps reading. */
+export const CHECK_WATCH_STALL_MS = 10 * 60_000;
+
+/** How long a watch reads one head before it stops and wakes the crewmate a last time. */
+export const CHECK_WATCH_BOUND_MS = 2 * 60 * 60_000;
 
 /** How long finished checks on a live pull request stand before the quiet refresh reads them again. */
 export const CHECK_REFRESH_MS = 5 * 60_000;
 
-/** How many reads stay one minute apart before the watch slows to every two minutes. */
-export const CHECK_WATCH_FAST_READS = 10;
+/** The pause before each read of a watch, through the bound. */
+export const CHECK_WATCH_READ_MS = 60_000;
 
-/** The pause before each of the first `CHECK_WATCH_FAST_READS` reads. */
-export const CHECK_WATCH_FAST_MS = 60_000;
-
-/** The pause before each later read, through the bound. */
+/** The pause between reads of the default branch's checks (`mainCheckWake.ts`), which has no bound. */
 export const CHECK_WATCH_SLOW_MS = 2 * 60_000;
-
-export function checkWatchDelay(tries: number): number {
-  return tries < CHECK_WATCH_FAST_READS ? CHECK_WATCH_FAST_MS : CHECK_WATCH_SLOW_MS;
-}
 
 /**
  * The watch a reading of running checks at `head` leaves: the one already
@@ -72,11 +71,11 @@ export function checkWatchDelay(tries: number): number {
  */
 export function armWatch(existing: CiWatch | undefined, head: string, now: number): CiWatch {
   if (existing?.head === head) return existing;
-  return { head, since: now, nextAt: now + checkWatchDelay(0), tries: 0 };
+  return { head, since: now, nextAt: now + CHECK_WATCH_READ_MS, tries: 0 };
 }
 
 /** The name one watch event goes out under: the head, when it began there, and which wake. */
-export function checkWatchOnce(watch: CiWatch, event: "failure" | "end" = "end"): string {
+export function checkWatchOnce(watch: CiWatch, event: "failure" | "stall" | "end" = "end"): string {
   return `check-watch:${watch.head}:${watch.since}:${event}`;
 }
 
@@ -265,7 +264,7 @@ export class CheckWatcher {
       return (
         this.turnSince(record) ||
         (delivery?.runWatches ?? []).some((watch) => watch.since > lastRead) ||
-        (this.host.versionAwaited?.(record) === true && now >= lastRead + CHECK_WATCH_FAST_MS)
+        (this.host.versionAwaited?.(record) === true && now >= lastRead + CHECK_WATCH_READ_MS)
       );
     }
     // A named pull request stays monitored until the task closes. Only
@@ -556,9 +555,12 @@ export class CheckWatcher {
         ? { head: read.head, since: now, nextAt: now, tries: 0 }
         : watch;
     const inBound = now - current.since < CHECK_WATCH_BOUND_MS;
+    // With no check started, nothing runs whose finish could wake the
+    // crewmate, so that watch ends at the stall instead of the bound.
+    const stalled = now - current.since >= CHECK_WATCH_STALL_MS;
     switch (read.kind) {
       case "pending": {
-        if (!inBound) {
+        if (!inBound || (stalled && read.noneStarted)) {
           return this.end(
             taskId,
             current,
@@ -576,7 +578,9 @@ export class CheckWatcher {
         }
         const next = await this.noteFailure(taskId, watch, current, read);
         if (!next) return;
-        return this.readAgain(taskId, watch, next, now);
+        const noticed = stalled ? await this.noteStall(taskId, watch, next, read, now) : next;
+        if (!noticed) return;
+        return this.readAgain(taskId, watch, noticed, now);
       }
       case "finished":
         return this.end(
@@ -646,6 +650,44 @@ export class CheckWatcher {
   }
 
   /**
+   * Checks still running at `CHECK_WATCH_STALL_MS`: one steer, then the
+   * watch keeps reading to the finish. A turn that already replaced the
+   * watch keeps that replacement.
+   */
+  private async noteStall(
+    taskId: string,
+    started: CiWatch,
+    watch: CiWatch,
+    read: Extract<WatchedReading, { kind: "pending" }>,
+    now: number,
+  ): Promise<CiWatch | undefined> {
+    if (watch.stallNoticed) return watch;
+    const once = checkWatchOnce(watch, "stall");
+    if (!this.host.inbox.woken(taskId, once)) {
+      try {
+        const facts = this.withApproval(taskId, {
+          kind: "checks-settled",
+          outcome: "still-running",
+          change: read.change,
+          head: read.head,
+          checks: read.pending,
+          waitedMs: now - watch.since,
+          ...(read.batch ? { batch: read.batch } : {}),
+        });
+        if (facts) await this.host.steer(taskId, { facts, once });
+      } catch (caught) {
+        console.warn("[crew] check watch's still-running steer not delivered:", caught);
+      }
+    }
+    const standing = this.watchOf(taskId);
+    if (!standing) return undefined;
+    const same = (candidate: CiWatch) =>
+      candidate.head === standing.head && candidate.since === standing.since;
+    if (!same(started) && !same(watch)) return undefined;
+    return { ...watch, stallNoticed: true };
+  }
+
+  /**
    * Schedule the next read. `started` is the watch this poll began with;
    * a replacement that is neither that watch nor the one being written
    * keeps the replacement.
@@ -666,8 +708,11 @@ export class CheckWatcher {
       ciWatch: {
         ...watch,
         ...(watch.failureSeen || (sameHead && standing.failureSeen) ? { failureSeen: true } : {}),
+        ...(watch.stallNoticed || (sameHead && standing.stallNoticed)
+          ? { stallNoticed: true }
+          : {}),
         tries: watch.tries + 1,
-        nextAt: Math.max(now + checkWatchDelay(watch.tries + 1), notBefore),
+        nextAt: Math.max(now + CHECK_WATCH_READ_MS, notBefore),
       },
     });
   }

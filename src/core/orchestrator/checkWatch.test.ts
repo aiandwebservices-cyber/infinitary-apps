@@ -11,7 +11,7 @@ import {
   armWatch,
   CHECK_REFRESH_MS,
   CHECK_WATCH_BOUND_MS,
-  CHECK_WATCH_FAST_MS,
+  CHECK_WATCH_READ_MS,
   CheckWatcher,
   type CheckWatcherHost,
   checkWatchOnce,
@@ -250,21 +250,45 @@ describe("CheckWatcher", () => {
     expect(watch()).toMatchObject({ head: HEAD, tries: 9 });
   });
 
-  // Intent: the captain's ask to lower the stall watcher from two hours to ten minutes, so
-  // checks that never settle wake the crewmate within minutes.
-  it("wakes once when the checks are still running at ten minutes, naming them, and stops", async () => {
-    const { reads, steers, at, watch } = setup();
+  // Intent: the captain's ask to lower the stall watcher from two hours to ten minutes,
+  // and their review answer "Wake at 10 minutes, keep watching until checks finish".
+  it("wakes once when the checks are still running at ten minutes, keeps reading every minute, and wakes again at the finish", async () => {
+    const { reads, steers, at, watch, answer } = setup();
     for (let minute = 1; minute <= 10; minute++) await at(minutes(minute));
     expect(steers).toHaveLength(1);
-    expect(steers[0]?.once).toBe(`check-watch:${HEAD}:1000000:end`);
+    expect(steers[0]?.once).toBe(`check-watch:${HEAD}:1000000:stall`);
     expect(renderWake(steers[0] as TypedWake)).toBe(
-      "The checks on PR #7 at cafe000 are still running after 10m: linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
+      "The checks on PR #7 at cafe000 are still running after 10m: linux-checks (pending). The app keeps watching them and wakes you again when they finish; end your turn instead of calling check_change again.",
+    );
+    expect(watch()).toMatchObject({ head: HEAD, stallNoticed: true });
+    for (let minute = 11; minute <= 30; minute++) await at(minutes(minute));
+    expect(steers).toHaveLength(1);
+    expect(reads.slice(-20)).toEqual(Array.from({ length: 20 }, (_, index) => minutes(11 + index)));
+    answer({
+      kind: "finished",
+      head: HEAD,
+      change: "PR #7",
+      checks: [{ name: "linux-checks", state: "success" }],
+    });
+    await at(minutes(31));
+    expect(steers).toHaveLength(2);
+    expect(steers[1]?.once).toBe(`check-watch:${HEAD}:1000000:end`);
+    expect(steers[1]?.facts).toMatchObject({ kind: "checks-settled", outcome: "finished" });
+    expect(watch()).toBeUndefined();
+  });
+
+  it("stops at its two-hour bound with one more wake when the checks never finish", async () => {
+    const { reads, steers, at, watch } = setup();
+    for (let minute = 1; minute <= 130; minute++) await at(minutes(minute));
+    expect(steers.map((wake) => wake.once)).toEqual([
+      `check-watch:${HEAD}:1000000:stall`,
+      `check-watch:${HEAD}:1000000:end`,
+    ]);
+    expect(renderWake(steers[1] as TypedWake)).toBe(
+      "The checks on PR #7 at cafe000 are still running after 2h: linux-checks (pending). The app stopped watching them: read them with check_change, and report a blocker if they never finish.",
     );
     expect(watch()).toBeUndefined();
-    const readsAtEnd = reads.length;
-    await at(minutes(200));
-    expect(reads).toHaveLength(readsAtEnd);
-    expect(reads.at(-1)).toBeGreaterThanOrEqual(CHECK_WATCH_BOUND_MS);
+    expect(reads.at(-1)).toBe(CHECK_WATCH_BOUND_MS);
   });
 
   it("reads again after a host hiccup, and ends with one wake on a refusal", async () => {
@@ -432,9 +456,9 @@ describe("CheckWatcher on a branch-only change (INF-6241)", () => {
     await at.at(minutes(3));
     expect(at.reads).toHaveLength(1);
     at.flags.awaited = true;
-    await at.at(minutes(2) + 1_000 + CHECK_WATCH_FAST_MS);
-    await at.at(minutes(2) + 1_000 + CHECK_WATCH_FAST_MS + 1_000);
-    expect(at.reads).toEqual([minutes(2) + 1_000, minutes(2) + 1_000 + CHECK_WATCH_FAST_MS]);
+    await at.at(minutes(2) + 1_000 + CHECK_WATCH_READ_MS);
+    await at.at(minutes(2) + 1_000 + CHECK_WATCH_READ_MS + 1_000);
+    expect(at.reads).toEqual([minutes(2) + 1_000, minutes(2) + 1_000 + CHECK_WATCH_READ_MS]);
   });
 
   it("leaves a change the app does not read as a branch alone", async () => {

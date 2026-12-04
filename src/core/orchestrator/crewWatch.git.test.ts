@@ -593,7 +593,7 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     expect(sorts.at(-1)).toEqual({ taskId, verdict: "routine", rule: "still-moving" });
     const prompts = crewmate.promptCalls.length;
 
-    // Inside the watch's ten-minute bound (CHECK_WATCH_BOUND_MS).
+    // Before the watch's ten-minute still-running wake (CHECK_WATCH_STALL_MS).
     for (let minute = 1; minute <= 8; minute++) await at(minutes(minute));
     expect(crewmate.promptCalls).toHaveLength(prompts);
     expect(crewmate.steer).not.toHaveBeenCalled();
@@ -663,7 +663,7 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
         `t+${minute}m reads=${forge.checkReads} github=[${forge.states.join(",")}] ci=${d?.ci} ciAt=${rel(d?.ciAt)} age=${fact?.ageMinutes}m watch=${d?.ciWatch ? `since ${rel(d.ciWatch.since)} next ${rel(d.ciWatch.nextAt)}` : "none"} posture=${supervisor.postures.workPosture(record).reason} wakes=${crewmate.promptCalls.length - prompts}`,
       );
     };
-    // Inside the watch's ten-minute bound (CHECK_WATCH_BOUND_MS).
+    // Before the watch's ten-minute still-running wake (CHECK_WATCH_STALL_MS).
     for (let minute = 1; minute <= 2; minute++) {
       await at(minutes(minute));
       snap(minute);

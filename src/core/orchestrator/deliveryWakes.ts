@@ -207,13 +207,13 @@ export type DeliveryFacts =
       head?: string;
       /** passed: how many checks completed. */
       count?: number;
-      /** failed: the red checks; not-green: the ones that did not pass; timed-out: the ones still running. */
+      /** failed: the red checks; not-green: the ones that did not pass; still-running and timed-out: the ones still running. */
       checks?: { name: string; state: string; manual?: boolean }[];
-      /** timed-out: how long the host watched. */
+      /** still-running and timed-out: how long the host watched. */
       waitedMs?: number;
       /** timed-out with no check started: none reported, or every one skipped. */
       noneStarted?: boolean;
-      /** timed-out on a version waiting in the project's batch: what the app knows of that batch. */
+      /** still-running or timed-out on a version waiting in the project's batch: what the app knows of that batch. */
       batch?: string;
       /** failed at the CI cap: the rounds spent and the cap. */
       cap?: { rounds: number; cap: number };
@@ -390,6 +390,7 @@ export type CheckWatchOutcome =
   | "observed"
   | "finished"
   | "first-failure"
+  | "still-running"
   | "passed"
   | "failed"
   | "not-green"
@@ -659,6 +660,9 @@ function renderChecksSettled(facts: ChecksSettledFacts): string {
     }
     case "first-failure":
       return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}. Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.`;
+    case "still-running":
+      // i18n-exempt: served to the crew inside a wake, never shown to a person
+      return `The checks on ${change}${head} are still running after ${formatDurationShort(facts.waitedMs ?? 0)}${named ? `: ${named}` : ""}.${facts.batch ? ` ${facts.batch}` : ""} The app keeps watching them and wakes you again when they finish; end your turn instead of calling check_change again.`;
     case "passed":
     case "failed":
     case "not-green":
