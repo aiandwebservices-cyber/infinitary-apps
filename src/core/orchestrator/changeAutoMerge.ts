@@ -26,6 +26,12 @@ export type AutoMergeTarget = {
  */
 export class ChangeAutoMerge {
   private readonly lines = new Map<string, Promise<unknown>>();
+  /**
+   * The version each pull request was last asked at. A repeat for it is
+   * skipped: each ask reads the pull request and the project's merge ways over
+   * REST, and a card under autonomy asks twice (at open, then at the approval).
+   */
+  private readonly asked = new Map<string, string>();
 
   constructor(
     private readonly context: ChangeContext,
@@ -38,7 +44,8 @@ export class ChangeAutoMerge {
    * the same the app's own merge sends.
    */
   enable(taskId: string, target: AutoMergeTarget): Promise<void> {
-    return this.inOrder(taskId, target, async () => {
+    return this.inOrder(taskId, target, async (key) => {
+      if (target.head !== undefined && this.asked.get(key) === target.head) return;
       const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
       if (!forge?.autoMerge) return;
       const label = numberLabel(forge, target.prNumber);
@@ -49,13 +56,21 @@ export class ChangeAutoMerge {
         if (!change) return;
         // A project that allows no squash gets the app's own merge, which takes the way it allows.
         const ways = await forge.mergeWays?.();
-        if (!ways?.squash) return;
+        if (!ways?.squash) {
+          this.note(
+            taskId,
+            // i18n-exempt: a timeline note, English-only like the kept approval's other notes
+            `${place} allows no squash merge for ${label}, so no auto-merge was requested for it.`,
+          );
+          return;
+        }
         const story = await this.context.options.presentations?.assertPublished(
           taskId,
           change,
           forge,
         );
         const outcome = await forge.autoMerge(story ?? change, change.headSha);
+        this.asked.set(key, change.headSha);
         if (outcome === "enabled")
           this.note(
             taskId,
@@ -66,7 +81,7 @@ export class ChangeAutoMerge {
         this.note(
           taskId,
           // i18n-exempt: a timeline note, English-only like the kept approval's other notes
-          `${place} took no auto-merge request for ${label}: ${caught instanceof Error ? caught.message : String(caught)}. The app merges it itself once its checks pass.`,
+          `${place} took no auto-merge request for ${label}: ${caught instanceof Error ? caught.message : String(caught)}. The app's own merge, where one is approved, goes ahead as before.`,
         );
       }
     });
@@ -74,7 +89,8 @@ export class ChangeAutoMerge {
 
   /** Take the request back: the merge it asked for is no longer allowed or covers another version. */
   cancel(taskId: string, target: AutoMergeTarget): Promise<void> {
-    return this.inOrder(taskId, target, async () => {
+    return this.inOrder(taskId, target, async (key) => {
+      this.asked.delete(key);
       const forge = this.merges.pullForge(taskId, target.prNumber, target.place);
       if (!forge?.cancelAutoMerge) return;
       const label = numberLabel(forge, target.prNumber);
@@ -117,12 +133,17 @@ export class ChangeAutoMerge {
   private inOrder(
     taskId: string,
     target: AutoMergeTarget,
-    run: () => Promise<void>,
+    run: (key: string) => Promise<void>,
   ): Promise<void> {
     const key = `${taskId}:${target.place ? `${target.place.host}/${target.place.owner}/${target.place.name}` : ""}#${target.prNumber}`;
-    const done = (this.lines.get(key) ?? Promise.resolve()).then(run, run).finally(() => {
-      if (this.lines.get(key) === done) this.lines.delete(key);
-    });
+    const done = (this.lines.get(key) ?? Promise.resolve())
+      .then(
+        () => run(key),
+        () => run(key),
+      )
+      .finally(() => {
+        if (this.lines.get(key) === done) this.lines.delete(key);
+      });
     this.lines.set(key, done);
     return done;
   }

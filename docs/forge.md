@@ -1134,14 +1134,15 @@ Evidence: `providers/github/merge.test.ts` (each answer of the asynchronous merg
 
 A merge the app may make does not wait for a tick or a turn.
 GitHub's own auto-merge squash-merges a pull request the moment the checks its rules require pass, so the app asks for it as early as the merge is allowed (`ChangeAutoMerge`, `src/core/orchestrator/changeAutoMerge.ts`; `GitHubForge.autoMerge`).
-Auto-merge is a GraphQL call on GitHub, never REST: one reading of the pull request and the project's `autoMergeAllowed`, then `enablePullRequestAutoMerge`, so it spends none of the REST allowance.
+Auto-merge itself is a GraphQL call on GitHub, never REST: one reading of the pull request and the project's `autoMergeAllowed`, then `enablePullRequestAutoMerge`.
+Each ask first reads the pull request and the project's merge ways over REST (`changeFor`, `mergeWays`), so `ChangeAutoMerge` skips a repeat for the same pull request at the same version, which a card under autonomy would otherwise send twice (at open, then at the approval).
 The request names `SQUASH`, the checked title and the saved story's squash words, the same the app's own merge sends, and `expectedHeadOid`, the version checked.
 It is asked at two places:
 
 1. `show_merge_card`, once the pull request is open and its story published, when the app may merge from that card: autonomy on, no hold, and no `asks_first` on the card.
    The request goes out before the checks finish, so GitHub merges when they pass with nothing else to wait for.
 2. The kept merge approval, when it is kept (`KeptApproval.authorizeMerge`): the captain's click with autonomy off, or the app's own approval under autonomy.
-   It names the version approved and is repeated safely, since GitHub answers `already` for a request it holds.
+   It names the version approved and is repeated safely, since a repeat at the same version is skipped and GitHub answers `already` for a request it holds.
 
 It is taken back when the approval ends (`endAuthorization`, an approval dropped with it) and when the captain's guidance holds the merge (`holdForGuidance`, `strandGuidance`), because GitHub merges at whatever version it finds.
 A merge the app made itself is spent, not ended, and takes nothing back.
@@ -1149,7 +1150,7 @@ Calls on one pull request run in the order they were made, so a request taken ba
 
 Nothing here blocks a merge or a card.
 A project that allows no squash, a repository that disallows auto-merge, a draft, a story not published at the version, a branch that moved past the version approved, a contributor's fork and a GitHub that refuses for any other reason leave the request unasked, say why in a note on the task, and leave the kept merge to merge the change itself.
-That kept merge is unchanged and stays the fallback: it merges when its checks pass and its gates hold, reads a merge GitHub made as any merge outside the app, and a request GitHub already holds on a change that is already mergeable (`clean status`) is left to it.
+That kept merge is unchanged and stays the fallback where an approval stands: it merges when its checks pass and its gates hold, reads a merge GitHub made as any merge outside the app, and a request GitHub already holds on a change that is already mergeable (`clean status`) is left to it.
 The checks GitHub waits for are the ones the project's rules require; a check outside those rules does not hold auto-merge, so a project that wants every check to hold it requires each in its rule set.
 The story's words are read when the request is made, so a story edited after it merges with the words it had.
 

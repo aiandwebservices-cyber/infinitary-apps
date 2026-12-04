@@ -72,11 +72,44 @@ describe("ChangeAutoMerge", () => {
   });
 
   it("asks nothing of a project that allows no squash", async () => {
-    const { autoMerge, sent } = world({
+    const { autoMerge, sent, notes } = world({
       mergeWays: vi.fn(async () => ({ squash: false, rebase: true, merge: false })),
     });
     await autoMerge.enable("task", TARGET);
     expect(sent).toEqual([]);
+    expect(notes).toEqual([
+      "GitHub allows no squash merge for #7, so no auto-merge was requested for it.",
+    ]);
+  });
+
+  it("asks a pull request at one version once, reading it over REST once, and asks again after a take-back or at another version", async () => {
+    const { autoMerge, sent, forge } = world();
+    await autoMerge.enable("task", TARGET);
+    await autoMerge.enable("task", TARGET);
+    expect(sent).toEqual(["enable feedbeef Story words"]);
+    expect(forge.changeFor).toHaveBeenCalledTimes(1);
+    expect(forge.mergeWays).toHaveBeenCalledTimes(1);
+
+    await autoMerge.cancel("task", TARGET);
+    await autoMerge.enable("task", TARGET);
+    expect(sent).toEqual([
+      "enable feedbeef Story words",
+      "cancel 7",
+      "enable feedbeef Story words",
+    ]);
+  });
+
+  it("asks again when the first ask was refused", async () => {
+    const answers = [new Error("not yet"), "enabled"] as const;
+    const autoMergeCall = vi.fn(async () => {
+      const answer = answers[autoMergeCall.mock.calls.length - 1];
+      if (answer instanceof Error) throw answer;
+      return answer;
+    });
+    const { autoMerge } = world({ autoMerge: autoMergeCall } as never);
+    await autoMerge.enable("task", TARGET);
+    await autoMerge.enable("task", TARGET);
+    expect(autoMergeCall).toHaveBeenCalledTimes(2);
   });
 
   it("asks nothing when the story is not published at this version, and notes the host's own words on a refusal", async () => {
@@ -87,7 +120,9 @@ describe("ChangeAutoMerge", () => {
     await unpublished.autoMerge.enable("task", TARGET);
     expect(unpublished.sent).toEqual([]);
     expect(unpublished.notes[0]).toContain("The current story has not been published.");
-    expect(unpublished.notes[0]).toContain("The app merges it itself once its checks pass.");
+    expect(unpublished.notes[0]).toContain(
+      "The app's own merge, where one is approved, goes ahead as before.",
+    );
 
     const refused = world({
       autoMerge: vi.fn(async () => {

@@ -14,9 +14,9 @@ export function mergeEffectFor(request: MergeCardRequest): MergeEffect {
 /**
  * Ask the host's own auto-merge to take a merge the app is allowed to make from
  * a card, now that its pull request is open and before its checks finish, so the
- * merge waits on no tick and no turn. The card stays the approval: the app merges
- * when the host did not. A card that asks first, a hold or autonomy off asks
- * nothing yet; the captain's click does (`KeptApproval.authorizeMerge`).
+ * merge waits on no tick and no turn. A card that asks first, a hold or autonomy
+ * off asks nothing yet; the captain's click does (`KeptApproval.authorizeMerge`).
+ * Only an approval taken from this card takes the request back when it ends.
  */
 export function askAutoMergeAtOpen(
   autoMerge: SettleServiceHost["autoMerge"],

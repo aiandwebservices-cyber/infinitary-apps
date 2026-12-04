@@ -36,7 +36,7 @@ function world() {
       },
     ],
   });
-  return { calls, ...auto };
+  return { calls, origin, ...auto };
 }
 
 describe("the host's auto-merge under a kept merge approval", () => {
@@ -45,6 +45,50 @@ describe("the host's auto-merge under a kept merge approval", () => {
     expect(calls).toEqual([]);
     expect(approvals.authorizeMerge(TASK, OFFER, false)).toBe("standing");
     expect(calls).toEqual([`enable ${TASK} #${PR} fm/task-meter at ${HEAD}`]);
+  });
+
+  it("is asked for an approval that joins the one standing, for its own pull request and version", () => {
+    const { calls, approvals, tasks, origin } = world();
+    approvals.authorizeMerge(TASK, OFFER, false);
+    calls.length = 0;
+    const second = { cardId: "card-meter-2", offerId: "offer-meter-2", actionId: "merge" };
+    const head = "b".repeat(40);
+    // A second pull request the task opened, approved through its own review.
+    const review = {
+      id: "review-meter-2",
+      kind: "github" as const,
+      host: "github.com",
+      owner: "o",
+      name: "meter",
+      number: PR + 1,
+      headSha: head,
+      base: "main",
+      branch: "fm/task-meter-2",
+      method: "squash" as const,
+      title: "fix(meter): the second reading",
+      at: 2,
+    };
+    seedDelivery(tasks, TASK, {
+      completionOffers: [
+        {
+          ...OFFER,
+          headSha: HEAD,
+          prNumber: PR,
+          at: 1,
+          destination: { repoId: "project", origin, branch: "fm/task-meter" },
+        },
+        {
+          ...second,
+          headSha: head,
+          prNumber: PR + 1,
+          at: 2,
+          destination: { repoId: "project", origin, branch: "fm/task-meter-2" },
+        },
+      ],
+      mergeReviews: [review],
+    });
+    expect(approvals.authorizeMerge(TASK, second, false, review.id)).toBe("queued");
+    expect(calls).toEqual([`enable ${TASK} #${PR + 1} fm/task-meter-2 at ${head}`]);
   });
 
   it("is taken back when the approval ends, and an end with no approval takes back nothing", () => {
