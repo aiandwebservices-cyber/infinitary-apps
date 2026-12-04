@@ -33,6 +33,7 @@ export const PLACEMENT_FIELDS = [
   "away_copies",
   "start_at_approval",
   "needs_merge",
+  "planned_files",
   "side_effect",
   "side_effect_moment",
   "side_effect_tag",

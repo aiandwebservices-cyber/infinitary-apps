@@ -212,6 +212,12 @@ export function updateTaskFields(
       // i18n-exempt: a tool answer served to the first mate, not shown to a person
       throw new TaskGraphRefusal("needs_merge can only change on open work that has not started.");
     }
+    if (patch.plannedFiles !== undefined && !unstarted) {
+      // i18n-exempt: a tool answer served to the first mate, not shown to a person
+      throw new TaskGraphRefusal(
+        "planned_files can only change on open work that has not started.",
+      );
+    }
     if (patch.sideEffect !== undefined && !unstarted) {
       // i18n-exempt: served to the first mate's tool, never shown to a person
       throw new TaskGraphRefusal("side_effect can only change on open work that has not started.");
@@ -400,6 +406,18 @@ export function updateTaskFields(
       if (keys.join("\n") !== before.join("\n")) {
         update.shape = withShapeKey(current, "needs_merge", keys.length ? keys : undefined);
         changes.push(`needs_merge ${keys.length ? keys.join(", ") : "[]"}`);
+      }
+    }
+    if (patch.plannedFiles !== undefined) {
+      const files = patch.plannedFiles.map((file) => file.trim()).filter(Boolean);
+      const before = (update.shape ?? record.shape)?.planned_files ?? [];
+      if (files.join("\n") !== before.join("\n")) {
+        update.shape = withShapeKey(
+          update.shape ?? record.shape,
+          "planned_files",
+          files.length ? files : undefined,
+        );
+        changes.push(`planned_files ${files.length ? files.join(", ") : "[]"}`);
       }
     }
     const branch = patch.branch?.trim() || undefined;

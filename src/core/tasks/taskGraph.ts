@@ -1406,7 +1406,14 @@ export class TaskGraph {
     return run();
   }
 
-  unlink(fromId: string, toId: string, type: TaskLinkType, actor: TaskEventActor): boolean {
+  unlink(
+    fromId: string,
+    toId: string,
+    type: TaskLinkType,
+    actor: TaskEventActor,
+    /** Why the host removed the edge, written on the event (`releaseDisjointWaits`). */
+    why?: string,
+  ): boolean {
     const at = this.writer.now();
     const run = this.writer.write(() => {
       const edgeRemoved = this.writer.links.delete(fromId, toId, type);
@@ -1454,8 +1461,8 @@ export class TaskGraph {
           at,
           actor,
           kind: "unlinked",
-          text: `no longer ${LINK_WORDS[type]} "${from?.title ?? fromId}"`,
-          data: { fromId, type },
+          text: `no longer ${LINK_WORDS[type]} "${from?.title ?? fromId}"${why ? `: ${why}` : ""}`,
+          data: { fromId, type, ...(why ? { why } : {}) },
           ref: fromId,
           feed: false,
         });
