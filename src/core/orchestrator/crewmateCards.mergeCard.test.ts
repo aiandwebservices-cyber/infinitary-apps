@@ -1065,6 +1065,19 @@ describe("show_merge_card and the host's auto-merge", () => {
     expect(enable).not.toHaveBeenCalled();
   });
 
+  it("takes the request back at once when the captain turns autonomy off, with no pull request read first", async () => {
+    const { autoMerge } = asked();
+    const at = await ready("pending", true, { autonomy: true, autoMerge });
+    await at.call({ id: "merge-meter" }, OPENED);
+    // A policy change that leaves the app free to merge takes nothing back.
+    at.supervisor.policiesChanged(at.taskId, { delivery: "direct-pr" });
+    expect(autoMerge.cancelAll).not.toHaveBeenCalled();
+    vi.spyOn(at.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+    at.supervisor.policiesChanged(at.taskId, { autonomy: false });
+    expect(autoMerge.cancelAll).toHaveBeenCalledOnce();
+    expect(autoMerge.cancelAll).toHaveBeenCalledWith(at.taskId);
+  });
+
   it("judges a request no approval stands behind by the merge gate: allowed on autonomy, not once it is off or the task is closed", async () => {
     const { autoMerge } = asked();
     const at = await ready("pending", true, { autonomy: true, autoMerge });

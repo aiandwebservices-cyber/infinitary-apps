@@ -1150,7 +1150,7 @@ It is taken back when:
 - the approval ends (`endAuthorization`, an approval dropped with it) or the captain's guidance holds the merge (`holdForGuidance`, `strandGuidance`);
 - an interruption, a withdrawal, a new merge card or the captain's guidance meets a request with no approval behind it, as one made at `show_merge_card` is (`KeptApproval.cancelAllAutoMerge`);
 - the task closes any way but a merge (`TaskClosing.endApprovals`);
-- the app no longer merges the task on its own, read from the one merge gate (`SettleService.mergeRefusal`) the next time the app reads its pull request, while no approval stands (`ChangeAutoMerge.guard`);
+- the app no longer merges the task on its own, read from the one merge gate (`SettleService.mergeRefusal`) while no approval stands (`ChangeAutoMerge.guard`): at once when the captain turns autonomy off or changes delivery (`CrewSupervisor.policiesChanged`), and otherwise the next time the app reads its pull request;
 - a reading of the pull request, from the check watch or `check_change`, finds a version other than the one the request was made at (`ChangeAutoMerge.observe`), since GitHub holds a request to its version only against a push from someone without write access.
 
 A request made at another version than the one remembered is taken back before the new one is asked.

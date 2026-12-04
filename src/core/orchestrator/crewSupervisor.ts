@@ -563,18 +563,7 @@ export class CrewSupervisor {
     });
     // A request the host holds outlives no permission: one with no kept approval behind it is
     // judged by the same merge gate that lets the app merge from a card (`SettleService.mergeRefusal`).
-    options.autoMerge?.guard((taskId) => {
-      const record = options.tasks.get(taskId);
-      if (!record || TaskService.isClosed(record)) return false;
-      return (
-        standingAuthorization(record.delivery) !== undefined ||
-        this.settling.settle.mergeRefusal(
-          record,
-          this.cardActions.merges.mergeModeFor(taskId),
-          "app",
-        ) === undefined
-      );
-    });
+    options.autoMerge?.guard((taskId) => this.mayMergeUnaided(taskId));
     const machines = options.machines;
     this.repositoryMoves = new RepositoryMoves(
       {
@@ -1154,6 +1143,20 @@ export class CrewSupervisor {
     return this.hooks.notifyOp(wake, origin, taskId);
   }
 
+  /** Whether the app may merge the task by itself now: the one merge gate, or a standing approval. */
+  private mayMergeUnaided(taskId: string): boolean {
+    const record = this.options.tasks.get(taskId);
+    if (!record || TaskService.isClosed(record)) return false;
+    return (
+      standingAuthorization(record.delivery) !== undefined ||
+      this.settling.settle.mergeRefusal(
+        record,
+        this.cardActions.merges.mergeModeFor(taskId),
+        "app",
+      ) === undefined
+    );
+  }
+
   private bypassesSupervision(taskId: string): boolean {
     return this.options.tasks.get(taskId)?.shape?.kind === "review";
   }
@@ -1217,6 +1220,9 @@ export class CrewSupervisor {
       const ended = record.delivery?.mergeAuthorization;
       if (ended && ended.status !== "standing")
         this.settling.approvals.dropQueued(taskId, ended, "the task's policy changed");
+      // GitHub holds a request made at open with no approval behind it, and merges at
+      // required-green whether or not a read comes first; the gate says what still stands.
+      if (!this.mayMergeUnaided(taskId)) this.settling.approvals.cancelAllAutoMerge(taskId);
     }
     // A native running turn hears the change now. Other sessions keep it on
     // their durable lane until work next continues, including after a quit.
