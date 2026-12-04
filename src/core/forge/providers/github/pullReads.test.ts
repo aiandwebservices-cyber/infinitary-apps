@@ -458,7 +458,10 @@ describe("when the recorded read is not the answer", () => {
     twin.calls.length = 0;
     expect(await forge.recordedChange(pull.branch, "quiet")).toBeUndefined();
     expect(rejected).toEqual(["rejected"]);
-    expect(twin.count()).toMatchObject({ graphql: 0 });
+    // The twin logs a refused sign-in as a plain request, so the one POST to /graphql is the ask.
+    expect(
+      twin.calls.filter((call) => call.method === "POST" && call.route === "/graphql"),
+    ).toHaveLength(1);
     await expect(forge.checks(change(pull), undefined, "quiet")).rejects.toBeInstanceOf(ForgeError);
     expect(rejected.length).toBeGreaterThanOrEqual(2);
   });
