@@ -183,6 +183,18 @@ describe("a change of a project that gets batches of the person's own", () => {
     ).toBe(BATCH_OPEN_WORDS.around);
   });
 
+  // Intent: aerocrm 2026-12-04: a branch confirmed while the project batched has no pull request
+  // once the project delivers them; its kept approval opens its own from the confirmed story.
+  it("opens its own pull request from the confirmed story once the project stopped batching", async () => {
+    const at = home();
+    await at.confirmed();
+    expect(await at.service.publication.openKept(TASK)).toBeUndefined();
+    at.repos.configure(REPO, { delivery: "direct-pr" });
+    const number = await at.service.publication.openKept(TASK);
+    expect(number).toBeTypeOf("number");
+    expect(at.forge.calls.filter((call) => call.startsWith("openChange"))).toHaveLength(1);
+  });
+
   it("shows its merge card's story from the pushed branch, where no pull request of its own is open", async () => {
     const at = home();
     await at.confirmed();

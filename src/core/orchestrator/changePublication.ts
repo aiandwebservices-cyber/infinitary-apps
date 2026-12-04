@@ -9,7 +9,7 @@ import {
   type LocalPresentationDestination,
   type PresentationDestination,
 } from "@shared/presentationDestination";
-import { deliveryForRecord, opensPullRequest, type RepoView } from "@shared/repos";
+import { deliveryForRecord, opensPullRequest, ownsBatches, type RepoView } from "@shared/repos";
 import { effectiveTaskPolicies } from "@shared/taskPolicies";
 import {
   AttachmentUploadError,
@@ -72,6 +72,29 @@ export class ChangePublication {
     private readonly readiness: DraftReadiness,
   ) {
     this.options = context.options;
+  }
+
+  /**
+   * A kept approval of a pushed branch that has no pull request, once its
+   * project no longer batches (queue-pr changed to direct-pr): the branch
+   * opens its own pull request from the story confirmed for it, so the
+   * approval can merge it instead of idling on "no open pull request". The
+   * number of the pull request the branch has, opened here or already open;
+   * undefined where no story is confirmed or the project still batches.
+   */
+  async openKept(taskId: string): Promise<number | undefined> {
+    const record = this.options.tasks.get(taskId);
+    const repo = record?.repoId ? this.options.repos.get(record.repoId) : undefined;
+    if (!record || !repo || !record.branch) return undefined;
+    const delivery = deliveryForRecord(record, repo.delivery);
+    if (!opensPullRequest(delivery) || ownsBatches(delivery, repo)) return undefined;
+    const story = this.options.tasks.delivery
+      .changePresentation(taskId, record.branch)
+      ?.revisions.at(-1);
+    if (!story) return undefined;
+    await this.open(taskId, { title: story.title, presentation: story.revision });
+    const located = this.context.locate(taskId, "open", "own");
+    return "said" in located ? undefined : (await located.forge.changeFor(record.branch))?.number;
   }
 
   /**

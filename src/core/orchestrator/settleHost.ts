@@ -202,6 +202,11 @@ export type SettleServiceHost = {
     change?: string,
   ) => void;
   removeQueuedApproval?: (taskId: string, removal: QueueApprovalRemoval) => Promise<void>;
+  /**
+   * Opens the pull request of a pushed branch whose kept approval found none because its
+   * project stopped batching; the number it has, undefined where none can be opened.
+   */
+  openKeptChange?: (taskId: string) => Promise<number | undefined>;
   /** The active naming runbook's rule, which names the footers a story's squash carries. */
   namingRule?: () => NamingRule | null;
   closePullRequest?: (taskId: string) => Promise<PrOutcome>;

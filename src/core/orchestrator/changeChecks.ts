@@ -85,6 +85,11 @@ export type CheckRun = {
  */
 type Audience = "firstmate" | "crewmate" | "watch";
 
+/** What the watch's wake says when this task's change is the held batch's declared fix and no run moves it. */
+// i18n-exempt: served to the crewmate in the check watch's wake, never shown to a person
+const PARKED_FIX_WORDS =
+  "This change is the declared fix of the project's held batch, and the batch is still held. Read the batch with check_change, and if it is still held, find what blocks it: a declaration that was never recorded, or a fix that waits for its approval.";
+
 /**
  * The checks on a task's change where the project lives: read, recorded on
  * the task's delivery facts, and said to whoever asked.
@@ -226,6 +231,7 @@ export class ChangeChecks {
           taskId,
           change.headSha,
         );
+        const parked = this.parkedFix(batched ?? this.context.ownBatch(taskId), taskId);
         return {
           kind: "pending",
           observationId,
@@ -234,7 +240,7 @@ export class ChangeChecks {
           pending: named(checks.items.filter((check) => check.state === "pending")),
           ...(noneStarted(checks) ? { noneStarted: true } : {}),
           ...(failing.length > 0 ? { failing } : {}),
-          ...(batch ? { batch } : {}),
+          ...(parked ? { batch: PARKED_FIX_WORDS, parked: true as const } : batch ? { batch } : {}),
         };
       }
       return {
@@ -955,6 +961,15 @@ export class ChangeChecks {
     return status && status.kind !== "failed"
       ? `The change waits in this project's batch of approved changes (${status.words}). The app merges the batch once its checks pass, so nothing is needed from you.`
       : undefined;
+  }
+
+  /** Whether this task's change is the declared fix of its project's held batch. */
+  private parkedFix(batched: RepoView | undefined, taskId: string): boolean {
+    const record = batched ? this.context.batches?.record(batched.id) : undefined;
+    return (
+      !!record?.open?.hold &&
+      (record.fixes?.includes(taskId) === true || record.open.trial?.task === taskId)
+    );
   }
 
   private observeChecks(

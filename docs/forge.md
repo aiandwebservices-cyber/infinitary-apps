@@ -986,6 +986,8 @@ A merge card names one change, and the host writes on it whether its click close
 A continuing merge, on the task's own branch or any other, keeps the task and its working copy and wakes the crewmate once.
 A closing merge goes through the same gates and closes the task as merged.
 The captain's words on INF-2525: "if they both got raised, then we should make sure the merge card doesn't close the task directly".
+A kept approval made while the project merged in batches names no pull request.
+Once the project delivers pull requests, its run opens the branch's own from the story confirmed for it and carries the approval to that number, instead of waiting on "no open pull request was found" (`ChangePublication.openKept`, `KeptMerge.runFront`).
 So every merged close shares one rule: a task closes as merged once its finishing change merged and nothing else on it is open - an open question of its crewmate's or the first mate's (`keepsTaskOpen`, `src/shared/cards.ts`), another of its pull requests that is open or could not be read, or a kept approval of another of its pull requests that has not run yet (`SettleService.stillOpen`).
 A reviewed pull request's merge that declared it closes the task passes the task's own close rules too: its crewmate still working, a part it did not leave planned, or a task it waits on keeps it open (`SettleService.closeHeld`).
 With one open, the captain's Merge click, the first mate's merge and a kept approval merge without closing the task: the change is recorded as merged, the task, its working copy and its cards stay, and its crewmate hears the merge once with what is still open.
@@ -1471,11 +1473,13 @@ A member that left or was reworded, a hold that ended, a declared rerun that pas
 A dropped run whose commit is still on the batch's branch puts the held version back there, so the batch goes on held where it was; a reworded member then combines the batch again, as without a run.
 When the fix's task closes, the run is left as it is and the batch stays held.
 A pull request merged by hand at the run's commit settles the fix with the members.
+A batch's pull request merged by hand at any other version settles every member the same way (`Batches.follow`): the host's merge is final, and a member's receipt names its landed commit only where one is read.
 A batch held for its checks reads them before an approved fix joins: a version whose checks pass on a rerun merges as it is, and the fix waits in line for the next batch, still declared, with the version it was built on.
 Its checks failing again take the approved fix at once, without waking a repair again.
 A repair may also judge that a rerun already passed the held version, such as a step of the batch's own run that runs the failed tests again while the host still reads the first attempt's jobs failed, and declare it with `check_change`'s `batch.passed`, naming that version (`Batches.declarePassed`, `OpenBatch.passed`).
 At that version the failed checks the hold named read as passed, any other check still counts, one that fails later included, and the batch merges once the rest passed.
 A fix declared beside it, or approved meanwhile, goes to the next batch, so the flaky test stays on the default branch until then (the captain's pick in the daily velocity review: "Merge a held batch once its version passes, even on a rerun, and send a test-only fix declared meanwhile to the next batch").
+`batch` goes on its own: sent beside `pull` it is refused in words, never dropped behind the reading (`CheckChangeTool.checkForCrew`).
 The declaration is refused for another version, for a batch held for something other than its checks, and beside a send-back or while the batch waits for a fix after one, since its version still carries the changes sent back.
 A combine at a new version drops it.
 Each held batch says who has its next step, in one rule the Batches panel and Settings share (`batchHoldState`, `src/shared/batches.ts`; the panel keeps a copy, `holdState` in its `words.ts`, since a panel imports only its own files, and `src/shared/batches.test.ts` holds the two equal):
@@ -1602,7 +1606,7 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
 - **Durable**: the watch is a delivery fact on the task, `ciWatch { head, since, nextAt, tries, failureSeen }`, so it outlives a restart and ends with the task.
   A reading at the head already watched keeps its start.
   `failureSeen` means the early wake for that head already went, or the crewmate already read a red check, so that wake is not sent again.
-- **Read** on the shared 60 s tick (`CrewWatch.pollCheckWatches`, through `ChangeChecks.readWatched`): every minute for 10 minutes, then every 2, up to the two-hour bound.
+- **Read** on the shared 60 s tick (`CrewWatch.pollCheckWatches`, through `ChangeChecks.readWatched`): every minute for 10 minutes, then every 2, up to the two-hour bound (ten minutes for a declared fix whose batch is held, since nothing runs for it: `CHECK_WATCH_PARKED_BOUND_MS`).
   Every successful reading updates the saved reading time, even when running checks keep the same status and head, so the reading time shown on rest stays current.
   A reading - the watch's, the quiet refresh's or `check_change`'s - records a `ci` event only when it changes the check state: the status, the head, or the repair ledger (a failure first seen there or a crew declaration).
   A reading that changes none of them adds no CI event; it advances the reading time and retains observation-forwarding bookkeeping (`changesCheckState`).
@@ -1640,7 +1644,7 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
   A read that first sees a failure and also sees the checks finished sends only the end wake.
   At a version the captain's standing approval covers, a finish with every check passed sends no wake and runs the approval instead, and any other wake carries the approval's line (INF-4018, `docs/delivery-rigor.md` "No second card for an approved version").
   A `gone` wake after the pull request read merged outside the app carries no approval line, since nothing is left for the approval to merge or repair (INF-4161).
-  The end wake carries the finished check states without a passing verdict; `timed-out`, still running after `CHECK_WATCH_BOUND_MS` (two hours), or with no check started in that time (`noneStarted`), when it names the absence declaration instead; `gone` (no open change for the branch); `unreadable` (a sign-in, permission or other refusal; a transient failure reads again inside the bound).
+  The end wake carries the finished check states without a passing verdict; `timed-out`, still running after `CHECK_WATCH_BOUND_MS` (two hours; `CHECK_WATCH_PARKED_BOUND_MS`, ten minutes, for a declared fix whose batch is held), or with no check started in that time (`noneStarted`), when it names the absence declaration instead; `gone` (no open change for the branch); `unreadable` (a sign-in, permission or other refusal; a transient failure reads again inside the bound).
   A spent hourly allowance is not a refusal: the watch keeps standing, wakes nobody, and reads again at the reset GitHub named (`ForgeAllowanceSpent.resetAt`, INF-2149); the quiet refresh and the merge read wait the same.
   Each wake is named by the watch and the event (`check-watch:<head>:<since>:failure` or `:end`), and the inbox records the name with the row it queues (`InboxStore.enqueueSteerOnce`), so a restart between the wake and the clear never sends it again.
   A wake recorded before the early wake existed, named `check-watch:<head>:<since>`, still counts as the end wake.

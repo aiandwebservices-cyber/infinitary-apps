@@ -225,6 +225,21 @@ export class KeptMerge {
     // The task's own change merges as its current change: an approval that
     // waited while another pull request was selected selects its own now,
     // with its crewmate idle (INF-2746).
+    // An approval made where changes merged in a batch names no pull request. Once the project
+    // delivers pull requests, the branch opens its own and the approval carries to it.
+    if (authorization.target.prNumber === undefined) {
+      const number = await this.host.openKeptChange?.(taskId).catch((caught: unknown) => {
+        console.warn("[settle] a kept approval's pull request could not be opened:", caught);
+        return undefined;
+      });
+      if (number !== undefined) {
+        this.approvals.patchStanding(taskId, {
+          target: { ...authorization.target, prNumber: number },
+        });
+        authorization =
+          standingAuthorization(this.host.tasks.get(taskId)?.delivery) ?? authorization;
+      }
+    }
     this.approvals.selectCovered(taskId, authorization);
     let result: SettleOutcome;
     try {

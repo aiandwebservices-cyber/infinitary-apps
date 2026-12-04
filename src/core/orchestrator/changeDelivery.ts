@@ -19,7 +19,10 @@ export type ChangeDelivery = {
   checks: ChangeChecks;
   merges: ChangeMerge;
   reviews: MergeReviews;
-  settleHooks: Pick<SettleServiceHost, "mergePullRequest" | "removeQueuedApproval" | "mergeReview">;
+  settleHooks: Pick<
+    SettleServiceHost,
+    "mergePullRequest" | "removeQueuedApproval" | "mergeReview" | "openKeptChange"
+  >;
   checkTool: CheckChangeTool;
   publication: ChangePublication;
   /** show_merge_card's steps up to the card: the story, the push, the proof and the publication. */
@@ -50,6 +53,7 @@ export function createChangeDelivery(options: ChangeDeliveryOptions): ChangeDeli
       mergePullRequest: merges.merge.bind(merges),
       removeQueuedApproval: merges.removeQueuedApproval.bind(merges),
       mergeReview: reviews.mergeReview.bind(reviews),
+      openKeptChange: publication.openKept.bind(publication),
     },
     checkTool: new CheckChangeTool(context, checks, reviews),
     publication,
