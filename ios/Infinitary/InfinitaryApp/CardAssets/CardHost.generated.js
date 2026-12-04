@@ -157443,6 +157443,13 @@ ${startersHtml()}`;
      */
     built_on: object({ task: string(), branch: string(), head: string() }).optional(),
     /**
+     * The reviewed, pushed version of its blocker this task starts on before
+     * that blocker merges (docs/task-graph.md, "A wait that stacks"): the
+     * blocker, its pushed branch and the commit. Written by the host when the
+     * start is allowed; cleared once the task rebased onto the default branch.
+     */
+    stacked_on: object({ task: string(), branch: string(), head: string() }).optional(),
+    /**
      * The name the first mate wrote for this task's branch from the naming
      * runbook's words, before its code (docs/architecture.md, "A task's
      * branch"). The host checks git would take it when it is written, and

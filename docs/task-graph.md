@@ -21,7 +21,7 @@ P0 made a task a durable record, P1 made every captain ask land on one; P2 gives
   The app never judges where a change belongs: a crewmate reports a change that lives wholly in another repository before its first edit, and the first mate asks for the move; a change that spans two repositories is not such a move.
   A parent may carry a crewmate or be a pure container - a planned row that never dispatches on its own.
   **Discovery is not containment**: a follow-up a crewmate files is never a child of the task it was found on (see "Follow-ups are not children" below).
-- **Links** (`task_links`, primary key `(from, to, type)`): `blocks` - `to` is not ready until `from` closes successfully (`done`; dropped never clears), and does not close while `from` is still live work, whoever recorded the edge (INF-3167, the captain's choice A: every wait holds the start and the merge until the other task closes), except on batched pull requests, where `to` starts at `from`'s merge approval unless `to` needs it merged ("A part that starts at approval" below), and except a wait proven to share no file ("A wait that shares no file" below).
+- **Links** (`task_links`, primary key `(from, to, type)`): `blocks` - `to` is not ready until `from` closes successfully (`done`; dropped never clears), and does not close while `from` is still live work, whoever recorded the edge (INF-3167, the captain's choice A: every wait holds the start and the merge until the other task closes), except on batched pull requests, where `to` starts at `from`'s merge approval unless `to` needs it merged ("A part that starts at approval" below), except a wait proven to share no file ("A wait that shares no file" below), and except a wait that stacks ("A wait that stacks" below), which holds the merge and not the start.
   The `holds_merge` mark a must-merge-first filing or a required action's prerequisite still writes on that edge is history: no reader branches on it, and no second kind of wait exists.
   `related` is informational; `discovered-from` - `from` was found while doing `to`, provenance with no effect on readiness or closing; `replaced-by` - `to` does `from`'s work now (a drop, a takeover or a fresh task), with no effect on readiness or closing either.
   Each link reads on both ends, and the links decide which tasks read another's milestones (`docs/task-record.md`, "Whom an event concerns").
@@ -66,6 +66,49 @@ The ready sweep reads each unstarted task that has `planned_files`, and for each
 When none of those files is a planned path, the host removes the edge as the first mate's `link_tasks remove` does, and the waiter's timeline records `no longer blocked by "<blocker>": its branch changes none of this task's planned files`.
 Overlap that is not known keeps the wait: no `planned_files`, a blocker with no changed file yet, on another computer, in another repository or without a branch, a diff that cannot be read, a wait `needs_merge` names, a part built on its blocker (`branch_from`) and a side-effect task.
 The blocker's diff is read at each sweep and never again after the edge ends, so a blocker that later changes a planned file is caught by the checks and the merge line, not by the wait.
+
+## A wait that stacks
+
+The captain asked on 2026-12-04 for the most parallel work at all times.
+A blocker that passed review and waits only for the captain's merge word must not hold the tasks that wait on it.
+A blocked task starts on its blocker's reviewed version, so the work goes on while the blocker waits for its merge.
+
+**The start.**
+The ready sweep marks a task when its one wait is a blocker that meets all of these facts (`markStackedStarts`, `src/core/orchestrator/stackedStarts.ts`):
+
+- The blocker is started on this Mac, in the task's repository, with a branch.
+- The blocker's review passed at the version its pull request offers (`reviewCoversHead`).
+- That version is pushed: a pull request is open and the branch holds no unpushed commit.
+
+The task must also start on this Mac and must not be a side-effect task, a part built on a branch (`branch_from`) or a task that names the blocker in `needs_merge`.
+The mark is `shape.stacked_on`: the blocker, its branch and the reviewed commit.
+`TaskGraph.listReady` lists a marked task while its blocker is live work and its only wait.
+The task starts on that commit, fetched from the pushed branch (`WorkspaceService.approvedBaseAt`).
+The task's timeline records `starts stacked on <blocker>'s reviewed version <commit> of <branch>`, which names the base.
+Where the blocker has no reviewed and pushed version, the task waits as before.
+
+**The merge.**
+The `blocks` edge stays after the start.
+The task's merge and close follow the blocker, as for every wait, so the task's pull request never merges before its blocker.
+When the blocker closes, the task must rebase onto the default branch before it opens or updates its change.
+`open_change` refuses while the task's branch still carries the blocker's reviewed commit (`stackedRefusal`).
+Once the branch no longer carries that commit, the mark ends.
+The refusal does not apply to a task on another computer, or when git cannot say.
+
+**When the base moves.**
+The task's crewmate hears one steer for each of these facts (`stackedSteer`, the `stacked-base` wake):
+
+- The blocker merged: rebase onto the default branch.
+- The blocker was dropped, or closed with nothing merged: rebase without its work, or restart from the default branch.
+- The blocker's branch changed after review: rebase onto the new version, or restart from the default branch.
+
+The blocker's close is told by this steer, not by the wait's own carry-on steer.
+
+**The setting.**
+The flag `stacked-starts-off` in the home's settings turns stacking off (`SettingsStore.getFlag`).
+While it is set, the sweep marks no task, and a blocked task waits for its blocker as before.
+A task already marked keeps its mark.
+The flag has no screen: it is machinery, and a person never needs to meet it.
 
 ## A part that starts at approval
 

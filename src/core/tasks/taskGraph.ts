@@ -607,11 +607,31 @@ export class TaskGraph {
     );
   }
 
-  /** Work whose waits left are an approved prerequisite and what its base carries (`approvedBase`). */
+  /**
+   * Work whose waits left are an approved prerequisite and what its base
+   * carries (`approvedBase`), and work marked to start stacked on its one
+   * live wait (`stackedBlocker`).
+   */
   private approvedCandidates(): TaskRecord[] {
     return this.writer.store
       .listAwaitingApproval()
-      .filter((record) => this.approvedBase(record) !== undefined);
+      .filter(
+        (record) =>
+          this.approvedBase(record) !== undefined || this.stackedBlocker(record) !== undefined,
+      );
+  }
+
+  /**
+   * The blocker a task marked `stacked_on` starts on (docs/task-graph.md, "A
+   * wait that stacks"): live work, and the task's only unfinished wait. The
+   * edge stays, so the task's merge still follows it.
+   */
+  stackedBlocker(record: Pick<TaskRecord, "id" | "shape">): TaskRecord | undefined {
+    const mark = record.shape?.stacked_on;
+    const base = mark ? this.tasks.resolve(mark.task) : undefined;
+    if (!base || TaskService.isClosed(base)) return undefined;
+    const waits = this.waitingOn(record.id);
+    return waits.length === 1 && waits[0]?.id === base.id ? base : undefined;
   }
 
   /**

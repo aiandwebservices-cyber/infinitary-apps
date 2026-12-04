@@ -184,6 +184,7 @@ export type CrewmateForgeWakeKind = Extract<
   | "base-approval-ended"
   | "base-moved"
   | "base-closed-unmerged"
+  | "stacked-base"
   | "dependency-closed"
   | "wait-moved"
   | "contribution-updated"
