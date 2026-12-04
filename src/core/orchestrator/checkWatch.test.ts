@@ -311,6 +311,29 @@ describe("CheckWatcher", () => {
     expect(watch()).toEqual(newer);
   });
 
+  // A first failure wakes the crewmate, who pushes a fix; the watch must not
+  // read the old head again from a record that predates that push and end on it.
+  it("reads a standing watch no earlier than the end of the crewmate's turn, and not otherwise", async () => {
+    const asked: (number | undefined)[] = [];
+    const { tasks, answer, at, start } = setup({
+      read: async (_taskId, notBefore) => {
+        asked.push(notBefore);
+        return {
+          kind: "pending",
+          head: HEAD,
+          change: "PR #7",
+          pending: [{ name: "linux-checks", state: "pending" }],
+        };
+      },
+    });
+    answer({ kind: "pending", head: HEAD, change: "PR #7", pending: [] });
+    await at(minutes(1));
+    expect(asked).toEqual([undefined]);
+    tasks.turns.markIdle("t1", { at: start + minutes(1) + 20_000 });
+    await at(minutes(1) + 30_000);
+    expect(asked).toEqual([undefined, start + minutes(1) + 30_000]);
+  });
+
   it("never wakes a task that closed while its read was out", async () => {
     const { tasks, steers, answer, at } = setup();
     answer(() => {

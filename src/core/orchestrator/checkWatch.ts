@@ -373,7 +373,7 @@ export class CheckWatcher {
       await this.host.readComments?.(record.id).catch((caught: unknown) => {
         console.warn("[crew] could not read a pull request's comments:", caught);
       });
-    if (after.delivery?.ciWatch) await this.pollTask(record.id, now);
+    if (after.delivery?.ciWatch) await this.pollTask(record.id, now, afterTurn);
     else if (this.refreshesChecks(after)) await this.refreshTask(record.id, now, afterTurn);
     await this.host.readUnpushed?.(record.id).catch((caught: unknown) => {
       console.warn("[crew] could not read a task's unpushed commits:", caught);
@@ -530,7 +530,7 @@ export class CheckWatcher {
       .catch((caught: unknown) => console.warn("[crew] check observation not forwarded:", caught));
   }
 
-  private async pollTask(taskId: string, now: number): Promise<void> {
+  private async pollTask(taskId: string, now: number, afterTurn: boolean): Promise<void> {
     const watch = this.watchOf(taskId);
     if (!watch) return;
     // Its wake already went out - the app stopped between the wake and the
@@ -544,7 +544,8 @@ export class CheckWatcher {
     }
     let read: WatchedReading;
     try {
-      read = await this.host.read(taskId);
+      // A turn that just ended may have pushed past the watched head, so that read must not predate it.
+      read = await this.host.read(taskId, afterTurn ? now : undefined);
       this.readRecorded(taskId, read);
     } catch (caught) {
       const retryAt = allowanceResetOf(caught);
