@@ -663,18 +663,17 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
         `t+${minute}m reads=${forge.checkReads} github=[${forge.states.join(",")}] ci=${d?.ci} ciAt=${rel(d?.ciAt)} age=${fact?.ageMinutes}m watch=${d?.ciWatch ? `since ${rel(d.ciWatch.since)} next ${rel(d.ciWatch.nextAt)}` : "none"} posture=${supervisor.postures.workPosture(record).reason} wakes=${crewmate.promptCalls.length - prompts}`,
       );
     };
-    // Before the watch's ten-minute still-running wake (CHECK_WATCH_STALL_MS).
-    for (let minute = 1; minute <= 2; minute++) {
+    for (let minute = 1; minute <= 10; minute++) {
       await at(minutes(minute));
       snap(minute);
     }
     // Two Linux journey jobs fail; the full Mac lane keeps running.
     forge.states = ["failure", "failure", "pending"];
-    for (let minute = 3; minute <= 9; minute++) {
+    for (let minute = 11; minute <= 56; minute++) {
       await at(minutes(minute));
       snap(minute);
     }
-    const readsAtRed = Number(/reads=(\d+)/.exec(log[2] ?? "")?.[1]);
+    const readsAtRed = Number(/reads=(\d+)/.exec(log[10] ?? "")?.[1]);
     console.log(log.join("\n"));
     console.log(
       "ci events:",
@@ -685,10 +684,14 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     );
     const record = tasks.get(taskId) as TaskRecord;
     console.log("crew_status ci fact:", ciFactOf(record.delivery, hostNow));
-    // The first failed check woke the crewmate once while one check still runs.
+    // At ten minutes the still-running wake (CHECK_WATCH_STALL_MS) started a
+    // turn; the first failed check reached that turn once as a steer while
+    // one check still runs.
     expect(crewmate.promptCalls).toHaveLength(prompts + 1);
-    expect(crewmate.promptCalls.at(-1)).toContain("linux-checks (failure)");
-    expect(crewmate.promptCalls.at(-1)).toContain("lint (failure)");
+    expect(crewmate.promptCalls.at(-1)).toContain("are still running after 10m");
+    expect(crewmate.steer).toHaveBeenCalledTimes(1);
+    expect(crewmate.steer.mock.calls[0]?.[0]).toContain("linux-checks (failure)");
+    expect(crewmate.steer.mock.calls[0]?.[0]).toContain("lint (failure)");
     crewmate.emit({ type: "turn_end", taskId });
     crewmate.finishPrompt();
     await tick();
@@ -699,7 +702,7 @@ describe('the host\'s check watch (docs/forge.md, "The check watch")', () => {
     // The failing check: the recorded reading time should follow the last read.
     expect(ciFactOf(record.delivery, hostNow)?.ageMinutes).toBeLessThanOrEqual(5);
     // Both unchanged pending and unchanged red reads use the host's reading clock.
-    expect(readingTimes.length).toBeGreaterThan(5);
+    expect(readingTimes.length).toBeGreaterThan(10);
     for (const { saved, read } of readingTimes) expect(saved).toBe(read);
     expect(ciFactOf(record.delivery, hostNow)?.readAt).toBe(
       new Date(record.delivery?.ciAt as number).toISOString(),
