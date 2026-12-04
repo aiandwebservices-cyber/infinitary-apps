@@ -21,7 +21,7 @@ P0 made a task a durable record, P1 made every captain ask land on one; P2 gives
   The app never judges where a change belongs: a crewmate reports a change that lives wholly in another repository before its first edit, and the first mate asks for the move; a change that spans two repositories is not such a move.
   A parent may carry a crewmate or be a pure container - a planned row that never dispatches on its own.
   **Discovery is not containment**: a follow-up a crewmate files is never a child of the task it was found on (see "Follow-ups are not children" below).
-- **Links** (`task_links`, primary key `(from, to, type)`): `blocks` - `to` is not ready until `from` closes successfully (`done`; dropped never clears), and does not close while `from` is still live work, whoever recorded the edge (INF-3167, the captain's choice A: every wait holds the start and the merge until the other task closes), except on batched pull requests, where `to` starts at `from`'s merge approval unless `to` needs it merged ("A part that starts at approval" below).
+- **Links** (`task_links`, primary key `(from, to, type)`): `blocks` - `to` is not ready until `from` closes successfully (`done`; dropped never clears), and does not close while `from` is still live work, whoever recorded the edge (INF-3167, the captain's choice A: every wait holds the start and the merge until the other task closes), except on batched pull requests, where `to` starts at `from`'s merge approval unless `to` needs it merged ("A part that starts at approval" below), and except a wait proven to share no file ("A wait that shares no file" below).
   The `holds_merge` mark a must-merge-first filing or a required action's prerequisite still writes on that edge is history: no reader branches on it, and no second kind of wait exists.
   `related` is informational; `discovered-from` - `from` was found while doing `to`, provenance with no effect on readiness or closing; `replaced-by` - `to` does `from`'s work now (a drop, a takeover or a fresh task), with no effect on readiness or closing either.
   Each link reads on both ends, and the links decide which tasks read another's milestones (`docs/task-record.md`, "Whom an event concerns").
@@ -56,6 +56,16 @@ If it closes while its conversation opens, the start disposes the late session b
 The close stays recorded, with no start failure in Activity and no wake from either a sweep or a requested Start.
 On-request rows never appear in it; a captain-held row waits on its card.
 When completed blockers release a queued task, its Starting line in Activity names each finished task by its title and key.
+
+## A wait that shares no file
+
+The captain approved this on 2026-12-04, overriding INF-3167 choice A for one case: a `blocks` wait ends when its two tasks provably change different files.
+The first mate declares `planned_files` on `create_task`, or on `update_task` before the task starts: the repository paths it expects the task to change, a path ending in `/` naming a folder.
+The host never judges them; it only intersects them with typed facts (`releaseDisjointWaits`, `src/core/orchestrator/disjointWaits.ts`).
+The ready sweep reads each unstarted task that has `planned_files`, and for each live wait whose blocker is started on this computer, in the same repository, with a branch, it reads the blocker's branch-diff files (`WorkspaceService.reviewChangedFiles`).
+When none of those files is a planned path, the host removes the edge as the first mate's `link_tasks remove` does, and the waiter's timeline records `no longer blocked by "<blocker>": its branch changes none of this task's planned files`.
+Overlap that is not known keeps the wait: no `planned_files`, a blocker with no changed file yet, on another computer, in another repository or without a branch, a diff that cannot be read, a wait `needs_merge` names, a part built on its blocker (`branch_from`) and a side-effect task.
+The blocker's diff is read at each sweep and never again after the edge ends, so a blocker that later changes a planned file is caught by the checks and the merge line, not by the wait.
 
 ## A part that starts at approval
 

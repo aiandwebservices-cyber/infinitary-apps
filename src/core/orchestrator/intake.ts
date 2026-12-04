@@ -788,6 +788,7 @@ export class TaskIntake {
       ...handOff,
       ...(startAt ? { start_at_approval: startAt } : {}),
       ...(needsMerge.length ? { needs_merge: needsMerge } : {}),
+      ...(input.shape?.planned_files?.length ? { planned_files: input.shape.planned_files } : {}),
       ...(sideEffect ? { side_effect: true } : {}),
       ...(moment ? { side_effect_moment: moment } : {}),
       ...(momentTag ? { side_effect_tag: momentTag } : {}),

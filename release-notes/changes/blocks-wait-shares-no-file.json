@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "blocks-wait-shares-no-file",
+      "reason": "A new optional planned_files field on the first mate's create_task and update_task lets the host end a blocks wait when the blocker's branch changes none of the planned files. Nothing a person sees changes until the first mate fills the field; the change is to what the first mate is told and to the host's ready sweep."
+    }
+  ]
+}

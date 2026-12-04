@@ -157405,6 +157405,13 @@ ${startersHtml()}`;
      */
     needs_merge: array(string()).optional(),
     /**
+     * The repository paths the first mate expects this task to change
+     * (docs/task-graph.md, "A wait that shares no file"): the host only
+     * intersects them with a blocker's branch-diff files, never judges them.
+     * Absent means unknown, and every wait holds.
+     */
+    planned_files: array(string()).optional(),
+    /**
      * The first mate's mark on a task whose only job is an outside action
      * that waits on work, such as closing a work item (docs/task-graph.md,
      * "A side-effect task"): every one of its waits needs the merge, the ones
@@ -157588,6 +157595,7 @@ ${startersHtml()}`;
     branch_from: true,
     start_at_approval: true,
     needs_merge: true,
+    planned_files: true,
     side_effect: true,
     side_effect_moment: true,
     side_effect_tag: true,

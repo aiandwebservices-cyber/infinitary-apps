@@ -174,6 +174,8 @@ export type UpdateTaskPatch = {
   startAtApproval?: string;
   /** The blocked_by tasks whose merge it needs, before it starts; empty clears it. */
   needsMerge?: string[];
+  /** The paths it is expected to change (`shape.planned_files`), before it starts; empty clears it. */
+  plannedFiles?: string[];
   /**
    * Whether unstarted work is a side-effect task (`shape.side_effect`):
    * every wait needs the merge (docs/task-graph.md, "A side-effect task").

@@ -273,6 +273,7 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
               ? { startAtApproval: input.startAtApproval }
               : {}),
             ...(input.needsMerge !== undefined ? { needsMerge: input.needsMerge } : {}),
+            ...(input.plannedFiles !== undefined ? { plannedFiles: input.plannedFiles } : {}),
             ...(input.sideEffect !== undefined ? { sideEffect: input.sideEffect } : {}),
             ...(input.moment !== undefined ? { moment: input.moment } : {}),
             ...(input.momentTag !== undefined ? { momentTag: input.momentTag } : {}),

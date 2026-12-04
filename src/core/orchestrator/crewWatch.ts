@@ -21,6 +21,7 @@ import { recordUnpushed } from "./checkedOutHead";
 import { CheckWatcher } from "./checkWatch";
 import type { CrewCore } from "./crewCore";
 import { SUPERVISOR_STEER, type TaskRuntime } from "./crewRuntime";
+import { releaseDisjointWaits } from "./disjointWaits";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { retireLeftoverBranches } from "./leftoverBranches";
 import { MainCheckWatcher } from "./mainCheckWake";
@@ -963,6 +964,9 @@ export class CrewWatch {
         this.core.cards.refreshRequiredActionWaiters(record.id);
       }
     }
+    // Waits proven to share no file end first, so the ready query sees them gone.
+    const released = releaseDisjointWaits(this.core.options);
+    if (released) await released;
     await this.core.ladder.sweepGates(now);
   }
 
