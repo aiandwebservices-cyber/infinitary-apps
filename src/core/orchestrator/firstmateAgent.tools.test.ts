@@ -131,11 +131,13 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     const text = async (name: string, params: Record<string, unknown>) =>
       (await tool(name).execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     await text("create_task", {
+      start_policy: "on-request",
       title: "Fix the meter",
       goal: "The meter keeps its reading",
       user_words: "fix the meter",
     });
     await text("create_task", {
+      start_policy: "on-request",
       title: "Reproduce the meter reset",
       goal: "The reset is reproduced",
       user_words: "fix the meter",
@@ -143,6 +145,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       internal_step: true,
     });
     await text("create_task", {
+      start_policy: "on-request",
       title: "Reproduce it again",
       goal: "The reset is reproduced",
       user_words: "fix the meter",
@@ -163,11 +166,13 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
     await text("create_task", {
+      start_policy: "on-request",
       title: "Requested change",
       goal: "Requested change works",
       user_words: "Implement the handoff correction",
     });
     await text("create_task", {
+      start_policy: "on-request",
       title: "Read-only plan",
       goal: "A ready plan",
       user_words: "Implement the handoff correction",
@@ -182,6 +187,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       text: "Later evidence preserves the original accepted scope.",
     });
     await text("create_task", {
+      start_policy: "on-request",
       title: "Existing implementation",
       goal: "Implement the accepted specification",
       user_words: "Implement the handoff correction",
@@ -215,6 +221,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       }),
     );
     await text("create_task", {
+      start_policy: "on-request",
       title: "Welcome prerequisite",
       goal: "Welcome merges",
       user_words: "Hold until welcome merges",
@@ -294,14 +301,25 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       if (!tool) throw new Error(`missing ${name}`);
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
-    await text("create_task", { title: "Onboarding", goal: "Onboarding", user_words: "onboard" });
     await text("create_task", {
+      start_policy: "on-request",
+      title: "Onboarding",
+      goal: "Onboarding",
+      user_words: "onboard",
+    });
+    await text("create_task", {
+      start_policy: "on-request",
       title: "Teach working colors",
       goal: "First run teaches the working and idle colors",
       user_words: "teach the colors during first run",
       parent: "SCR-1",
     });
-    await text("create_task", { title: "Color audit", goal: "Audit", user_words: "audit" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Color audit",
+      goal: "Audit",
+      user_words: "audit",
+    });
     await text("link_tasks", { from: "SCR-3", to: "SCR-2", type: "related" });
     const filed = tasks.byKey("SCR-2");
     if (!filed) throw new Error("missing filed task");
@@ -404,7 +422,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     // Its tile reads Starting for as long as the start runs.
     expect(tasks.starts.startAttemptOf(audit?.id ?? "")?.phase).toBe("preparing");
 
-    await text("create_task", { title: "Color notes", goal: "Notes", user_words: "notes" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Color notes",
+      goal: "Notes",
+      user_words: "notes",
+    });
     const notes = tasks.list().find((task) => task.title === "Color notes");
     const nudged = await text("update_task", { task: notes?.id ?? "", start_now: true });
     expect(nudged).toContain('"Color notes" is starting.');
@@ -517,6 +540,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
     await text("create_task", {
+      start_policy: "on-request",
       title: "Open the first pull request",
       goal: "infinitary-labs/infinitary's first pull request passes every check",
       user_words: "open infinitary's first pull request",
@@ -566,6 +590,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
     await text("create_task", {
+      start_policy: "on-request",
       title: "Write the release checklist",
       goal: "The release checklist is written",
       user_words: "write the release checklist",
@@ -603,12 +628,14 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
     await text("create_task", {
+      start_policy: "on-request",
       title: "Plan the launch",
       goal: "The launch is planned",
       user_words: "plan the launch",
       repo_id: notes.repo.id,
     });
     await text("create_task", {
+      start_policy: "on-request",
       title: "Write the launch checklist",
       goal: "The launch checklist is written",
       user_words: "write its checklist",
@@ -637,6 +664,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       (await tool(name).execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
 
     const planned = await text("create_task", {
+      start_policy: "on-request",
       title: "Write the ADR",
       goal: "An ADR exists",
       user_words: "plan the ADR",
@@ -655,6 +683,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     // closes once its parts have, so a wait on the parent would be a loop
     // (INF-3167); on request, the part stays unstarted.
     await text("create_task", {
+      start_policy: "on-request",
       title: "Implement the ADR",
       goal: "The ADR is implemented",
       user_words: "then the implementation behind it",
@@ -769,6 +798,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       ).content[0]?.text ?? "";
     for (const title of ["Write the ADR", "Implement the ADR"])
       await text("create_task", {
+        start_policy: "on-request",
         title,
         goal: title,
         user_words: "file the ADR and its implementation",
@@ -856,7 +886,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
           .execute("c", params, undefined, undefined, {})
       ).content[0]?.text ?? "";
     for (const title of ["Part one", "Part two", "Something else"])
-      await text("create_task", { title, goal: title, user_words: "file the two parts" });
+      await text("create_task", {
+        start_policy: "on-request",
+        title,
+        goal: title,
+        user_words: "file the two parts",
+      });
     const first = tasks.byKey("SCR-1")!;
     const second = tasks.byKey("SCR-2")!;
     const other = tasks.byKey("SCR-3")!;
@@ -905,12 +940,18 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
           .execute("c", params, undefined, undefined, {})
       ).content[0]?.text ?? "";
     for (const title of ["Feature", "Docs"])
-      await text("create_task", { title, goal: title, user_words: "file the feature" });
+      await text("create_task", {
+        start_policy: "on-request",
+        title,
+        goal: title,
+        user_words: "file the feature",
+      });
     const feature = tasks.byKey("SCR-1")!;
     const docs = tasks.byKey("SCR-2")!;
 
     expect(
       await text("create_task", {
+        start_policy: "on-request",
         title: "Release",
         goal: "Release",
         user_words: "release it",
@@ -921,6 +962,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     expect(tasks.list().map((record) => record.title)).toEqual(["Feature", "Docs"]);
 
     await text("create_task", {
+      start_policy: "on-request",
       title: "Release",
       goal: "Release",
       user_words: "release it",
@@ -945,7 +987,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
 
     // The review's finding: a wait the release needs merged is added with its merge need in
     // one call, as the core guidance says, so no approval can start it between the two.
-    await text("create_task", { title: "Notes", goal: "Notes", user_words: "write the notes" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Notes",
+      goal: "Notes",
+      user_words: "write the notes",
+    });
     const notes = tasks.byKey("SCR-4")!;
     expect(
       await text("update_task", {
@@ -970,11 +1017,17 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
           .find((tool) => tool.name === name)!
           .execute("c", params, undefined, undefined, {})
       ).content[0]?.text ?? "";
-    await text("create_task", { title: "Fix", goal: "Fix", user_words: "fix it" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Fix",
+      goal: "Fix",
+      user_words: "fix it",
+    });
     const fix = tasks.byKey("SCR-1")!;
 
     expect(
       await text("create_task", {
+        start_policy: "on-request",
         title: "Close the work item",
         goal: "Close the work item",
         user_words: "close the work item once the fix merges",
@@ -986,6 +1039,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     expect(tasks.list().map((record) => record.title)).toEqual(["Fix"]);
 
     await text("create_task", {
+      start_policy: "on-request",
       title: "Close the work item",
       goal: "Close the work item",
       user_words: "close the work item once the fix merges",
@@ -1021,7 +1075,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
           .find((tool) => tool.name === name)!
           .execute("c", params, undefined, undefined, {})
       ).content[0]?.text ?? "";
-    await text("create_task", { title: "Fix", goal: "Fix", user_words: "fix it" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Fix",
+      goal: "Fix",
+      user_words: "fix it",
+    });
     const fix = tasks.byKey("SCR-1")!;
     const reply = {
       title: "Reply on the issue",
@@ -1029,12 +1088,17 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       user_words: "reply on the issue once the fix is in a release",
       blocked_by: [fix.key],
     };
-    expect(await text("create_task", { ...reply, moment: "tag" })).toBe(
+    expect(await text("create_task", { start_policy: "on-request", ...reply, moment: "tag" })).toBe(
       "Nothing was filed. moment applies only to a side-effect task: set side_effect too, or leave moment out.",
     );
     expect(tasks.list().map((record) => record.title)).toEqual(["Fix"]);
 
-    await text("create_task", { ...reply, side_effect: true, moment: "tag" });
+    await text("create_task", {
+      start_policy: "on-request",
+      ...reply,
+      side_effect: true,
+      moment: "tag",
+    });
     const filed = tasks.byKey("SCR-2")!;
     const read = async () => readTaskQueryText(await text("tasks", { key: filed.key }))[0];
     expect(await read()).toMatchObject({ side_effect: true, moment: "tag" });
@@ -1065,7 +1129,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
           .find((tool) => tool.name === name)!
           .execute("c", params, undefined, undefined, {})
       ).content[0]?.text ?? "";
-    await text("create_task", { title: "Fix", goal: "Fix", user_words: "fix it" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Fix",
+      goal: "Fix",
+      user_words: "fix it",
+    });
     const fix = tasks.byKey("SCR-1")!;
     const reply = {
       title: "Reply on the issue",
@@ -1074,15 +1143,32 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       blocked_by: [fix.key],
       side_effect: true,
     };
-    expect(await text("create_task", { ...reply, moment: "tag", moment_tag: "^v[0-9" })).toMatch(
-      /^Nothing was filed\. The tag expression "\^v\[0-9" is not a regular expression/,
-    );
-    expect(await text("create_task", { ...reply, moment: "merge", moment_tag: "^v[0-9]" })).toBe(
+    expect(
+      await text("create_task", {
+        start_policy: "on-request",
+        ...reply,
+        moment: "tag",
+        moment_tag: "^v[0-9",
+      }),
+    ).toMatch(/^Nothing was filed\. The tag expression "\^v\[0-9" is not a regular expression/);
+    expect(
+      await text("create_task", {
+        start_policy: "on-request",
+        ...reply,
+        moment: "merge",
+        moment_tag: "^v[0-9]",
+      }),
+    ).toBe(
       "Nothing was filed. moment_tag applies only to a side-effect task whose moment is tag: set moment tag too, or leave moment_tag out.",
     );
     expect(tasks.list().map((record) => record.title)).toEqual(["Fix"]);
 
-    await text("create_task", { ...reply, moment: "tag", moment_tag: "^v[0-9]" });
+    await text("create_task", {
+      start_policy: "on-request",
+      ...reply,
+      moment: "tag",
+      moment_tag: "^v[0-9]",
+    });
     const filed = tasks.byKey("SCR-2")!;
     const read = async () => readTaskQueryText(await text("tasks", { key: filed.key }))[0];
     expect(await read()).toMatchObject({ side_effect: true, moment: "tag", moment_tag: "^v[0-9]" });
@@ -1111,7 +1197,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
           .find((tool) => tool.name === name)!
           .execute("c", params, undefined, undefined, {})
       ).content[0]?.text ?? "";
-    await text("create_task", { title: "Fix", goal: "Fix", user_words: "fix it" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Fix",
+      goal: "Fix",
+      user_words: "fix it",
+    });
     const fix = tasks.byKey("SCR-1")!;
     const waiting = {
       title: "Tell the issue how the fix ended",
@@ -1127,6 +1218,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     const personal = repos.ensurePersonal(scratchDir("infinitary-personal-"));
     expect(
       await text("create_task", {
+        start_policy: "on-request",
         ...waiting,
         constraints: [{ kind: "read-only" }],
         repo_id: personal.id,
@@ -1136,7 +1228,11 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
     );
     expect(tasks.list().map((record) => record.title)).toEqual(["Fix"]);
 
-    await text("create_task", { ...waiting, constraints: [{ kind: "read-only" }] });
+    await text("create_task", {
+      start_policy: "on-request",
+      ...waiting,
+      constraints: [{ kind: "read-only" }],
+    });
     const filed = tasks.byKey("SCR-2")!;
     expect(filed.shape).toMatchObject({
       side_effect: true,
@@ -1223,7 +1319,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       if (!tool) throw new Error(`missing ${name}`);
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
-    await text("create_task", { title: "Color audit", goal: "Audit", user_words: "audit" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Color audit",
+      goal: "Audit",
+      user_words: "audit",
+    });
     expect(await text("update_task", { task: "SCR-1", start_now: true })).toContain(
       'SCR-1 "Color audit" is starting.',
     );
@@ -1265,7 +1366,12 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       if (!tool) throw new Error(`missing ${name}`);
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
-    await text("create_task", { title: "Color audit", goal: "Audit", user_words: "audit" });
+    await text("create_task", {
+      start_policy: "on-request",
+      title: "Color audit",
+      goal: "Audit",
+      user_words: "audit",
+    });
     await text("update_task", { task: "SCR-1", start_now: true });
     await startedBehind(tasks, tasks.byKey("SCR-1")?.id ?? "SCR-1");
     const started = tasks.byKey("SCR-1");
@@ -1326,6 +1432,7 @@ describe("the graph tools at the Firstmate boundary (task-system P2)", () => {
       return (await tool.execute("c", params, undefined, undefined, {})).content[0]?.text ?? "";
     };
     const filed = await text("create_task", {
+      start_policy: "on-request",
       title: "Color audit",
       goal: "Audit",
       user_words: "file it as its own task for later",

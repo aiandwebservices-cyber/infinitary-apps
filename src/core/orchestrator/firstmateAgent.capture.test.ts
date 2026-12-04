@@ -68,6 +68,7 @@ describe("FirstmateAgent capture", () => {
     const measurement = tasks.list().find((task) => task.title === "Measure visible-app latency");
     expect(measurement).toBeDefined();
     await tools.get("create_task")?.execute("prototype", {
+      start_policy: "on-request",
       title: 'Restyle the "You asked" line',
       goal: "Prototype several treatments for the captain to choose.",
       user_words: prototypeWords,
@@ -135,6 +136,7 @@ describe("FirstmateAgent capture", () => {
     await tick();
     const tools = toolsOf(specs);
     await tools.get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: "Check package versions",
       goal: "Every package is on its newest version.",
       user_words: "check every package for a newer version",
@@ -180,6 +182,7 @@ describe("FirstmateAgent capture", () => {
     await tick();
     await expect(
       tools.get("create_task")?.execute("unnamed", {
+        start_policy: "on-request",
         title: "Speed up the slow journeys",
         goal: "Both journeys run in their usual time.",
         user_words: "Two journeys are slow.",
@@ -188,6 +191,7 @@ describe("FirstmateAgent capture", () => {
     expect(tasks.list().some((task) => task.title === "Speed up the slow journeys")).toBe(false);
     await expect(
       tools.get("create_task")?.execute("unread", {
+        start_policy: "on-request",
         title: "Something else",
         goal: "Nothing.",
         user_words: "review the queue",
@@ -196,6 +200,7 @@ describe("FirstmateAgent capture", () => {
     ).rejects.toThrow(/origin must name/);
     const audit = tasks.get("audit");
     await tools.get("create_task")?.execute("named", {
+      start_policy: "on-request",
       title: "Read the slow journeys' logs",
       goal: "The cause of each slow journey is known.",
       user_words: "Two journeys are slow.",
@@ -241,6 +246,7 @@ describe("FirstmateAgent capture", () => {
       ).rejects.toThrow(/name the one this work answers with origin, one of r-audit/);
     expect(tasks.list()).toEqual([]);
     await tools.get("create_task")?.execute("named", {
+      start_policy: "on-request",
       title: "Audit the last day's sessions",
       goal: "Frictions from the past day are on one card.",
       user_words: "run the Nightly session audit",
@@ -323,7 +329,7 @@ describe("FirstmateAgent capture", () => {
     await drained(session, 1);
     await toolsOf(specs)
       .get("create_task")
-      ?.execute("named", { ...round, origin: "91e2cfe0#1277" });
+      ?.execute("named", { start_policy: "on-request", ...round, origin: "91e2cfe0#1277" });
     const filed = tasks.list().find((task) => task.title === round.title);
     expect(filed).toBeDefined();
     const caused = () =>
@@ -373,6 +379,7 @@ describe("FirstmateAgent capture", () => {
     agent.pokeInbox();
     await tick();
     await toolsOf(specs).get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: "Show when a card's pictures did not change",
       goal: "A revised card never pairs a fixed claim with an unchanged picture.",
       user_words: words,

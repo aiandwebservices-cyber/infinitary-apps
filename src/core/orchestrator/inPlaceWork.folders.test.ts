@@ -415,6 +415,7 @@ describe("a project folder that is missing or behind (INF-572, real git)", {
       constraints: [],
     };
     const queued = h.supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Tidy the shop folder",
       intent,
       repoId: h.repo.id,
@@ -900,6 +901,7 @@ describe("work the first mate declares in a project's folder (INF-567, real git)
   it("plans folder work with the same shape and brief, and refuses a Runs on beside it", async () => {
     const h = await runsOnTheMini();
     const planned = h.supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Bring the business folder up to date",
       intent: intent("Bring the business folder up to date with main."),
       repoId: h.repo.id,

@@ -488,6 +488,7 @@ describe("CrewSupervisor: the captain's pictures ride the crewmate's brief", () 
     const crewmate = fakeCrewmate();
     const { supervisor, tasks } = setup(crewmate);
     const build = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Read the notes",
       intent: intentOf("Read the notes"),
     });
@@ -541,8 +542,13 @@ describe("CrewSupervisor: the captain's pictures ride the crewmate's brief", () 
     vi.useRealTimers();
     const crewmate = fakeCrewmate();
     const { supervisor, tasks } = setup(crewmate);
-    const plan = supervisor.intake.plan({ title: "Plan the panel", intent: intentOf("plan it") });
+    const plan = supervisor.intake.plan({
+      startPolicy: "on-request",
+      title: "Plan the panel",
+      intent: intentOf("plan it"),
+    });
     const build = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Build the panel",
       intent: intentOf("build it"),
       shape: { basis: plan.key },
