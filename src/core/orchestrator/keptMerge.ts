@@ -174,19 +174,7 @@ export class KeptMerge {
       return false;
     }
     const title = record.title;
-    // An approval the app kept from the merge card passes the one merge gate
-    // again on every run (INF-2744): autonomy turned off, a crewmate's
-    // asks-first or a hold ends it, and the merge is the captain's.
-    if (authorization.issuer === "autonomy") {
-      const held = this.settle.mergeRefusal(record, "merge-pr", "app", undefined, {
-        review: authorization.review?.id,
-      });
-      if (held) {
-        this.approvals.endAuthorization(taskId, "revoked", "this task no longer merges on its own");
-        this.reportEnded(taskId, title);
-        return true;
-      }
-    }
+    if (this.endAppApprovalIfRefused(taskId)) return true;
     const checked = this.approvals.preflight(this.host.tasks.get(taskId) ?? record, authorization);
     if (checked && "ended" in checked) {
       this.reportEnded(taskId, title);
@@ -256,6 +244,32 @@ export class KeptMerge {
       return true;
     }
     if (kept.changed) this.noteWait(taskId, title, kept.head, result, kept.wait);
+    return true;
+  }
+
+  /**
+   * An approval the app kept from the merge card passes the one merge gate
+   * again each time it is asked (INF-2744): autonomy turned off, a crewmate's
+   * asks-first or a hold refuses it, and the merge is the captain's. The
+   * captain's own approval is never judged by it.
+   */
+  appApprovalRefused(taskId: string): boolean {
+    const record = this.host.tasks.get(taskId);
+    const authorization = standingAuthorization(record?.delivery);
+    if (!record || authorization?.issuer !== "autonomy") return false;
+    return (
+      this.settle.mergeRefusal(record, "merge-pr", "app", undefined, {
+        review: authorization.review?.id,
+      }) !== undefined
+    );
+  }
+
+  /** Ends the app's own approval once the gate refuses it, and tells the first mate why; whether it ended. */
+  endAppApprovalIfRefused(taskId: string): boolean {
+    if (!this.appApprovalRefused(taskId)) return false;
+    const title = this.host.tasks.get(taskId)?.title ?? taskId;
+    this.approvals.endAuthorization(taskId, "revoked", "this task no longer merges on its own");
+    this.reportEnded(taskId, title);
     return true;
   }
 

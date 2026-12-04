@@ -1143,23 +1143,18 @@ export class CrewSupervisor {
     return this.hooks.notifyOp(wake, origin, taskId);
   }
 
-  /**
-   * Whether the app may merge the task by itself now: the one merge gate, which
-   * the captain's own standing approval passes and an approval the app kept
-   * itself must pass again, as `KeptMerge.runFront` asks it.
-   */
+  /** Whether the app may merge the task by itself now: the one merge gate, or the captain's own approval. */
   private mayMergeUnaided(taskId: string): boolean {
     const record = this.options.tasks.get(taskId);
     if (!record || TaskService.isClosed(record)) return false;
     const standing = standingAuthorization(record.delivery);
-    if (standing && standing.issuer !== "autonomy") return true;
+    if (standing)
+      return standing.issuer !== "autonomy" || !this.settling.kept.appApprovalRefused(taskId);
     return (
       this.settling.settle.mergeRefusal(
         record,
-        standing ? "merge-pr" : this.cardActions.merges.mergeModeFor(taskId),
+        this.cardActions.merges.mergeModeFor(taskId),
         "app",
-        undefined,
-        standing ? { review: standing.review?.id } : undefined,
       ) === undefined
     );
   }
@@ -1230,12 +1225,7 @@ export class CrewSupervisor {
       // GitHub merges at required-green whether or not a read or the kept merge's next run
       // comes first, so what the gate no longer allows ends now, the app's own approval included.
       if (!this.mayMergeUnaided(taskId)) {
-        if (standingAuthorization(this.options.tasks.get(taskId)?.delivery)?.issuer === "autonomy")
-          this.settling.approvals.endAuthorization(
-            taskId,
-            "revoked",
-            "this task no longer merges on its own",
-          );
+        this.settling.kept.endAppApprovalIfRefused(taskId);
         this.settling.approvals.cancelAllAutoMerge(taskId);
       }
     }

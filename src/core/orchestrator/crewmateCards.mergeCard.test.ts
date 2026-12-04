@@ -1112,7 +1112,10 @@ describe("show_merge_card and the host's auto-merge", () => {
     const own = await ready("pending", true, { autonomy: true, autoMerge });
     standingAt(own, "autonomy");
     vi.spyOn(own.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+    const heard = own.ops.length;
     own.supervisor.policiesChanged(own.taskId, { autonomy: false });
+    // The way `KeptMerge.runFront` ends it: the first mate hears that a new card is the way to merge.
+    expect(own.ops.slice(heard).join("\n")).toContain("A new merge card is the way to merge it.");
     expect(own.tasks.get(own.taskId)?.delivery?.mergeAuthorization).toMatchObject({
       status: "revoked",
       issuer: "autonomy",
@@ -1123,7 +1126,9 @@ describe("show_merge_card and the host's auto-merge", () => {
     const theirs = await ready("pending", true, { autonomy: true, autoMerge: kept });
     standingAt(theirs, "captain");
     vi.spyOn(theirs.supervisor.facts, "taskAutonomy").mockReturnValue(false);
+    const told = theirs.ops.length;
     theirs.supervisor.policiesChanged(theirs.taskId, { autonomy: false });
+    expect(theirs.ops.slice(told).join("\n")).not.toContain("kept merge approval");
     expect(theirs.tasks.get(theirs.taskId)?.delivery?.mergeAuthorization).toMatchObject({
       status: "standing",
       issuer: "captain",
