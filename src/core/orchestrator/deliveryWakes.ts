@@ -107,6 +107,18 @@ export type DeliveryFacts =
       closed: "done" | "dropped";
     }
   | {
+      /**
+       * The blocker a task started stacked on (docs/task-graph.md, "A wait
+       * that stacks") merged, closed with nothing merged, or changed its
+       * branch after review: its one steer for each.
+       */
+      kind: "stacked-base";
+      state: "merged" | "dropped" | "changed";
+      base: { key: string; title: string; branch: string; head: string };
+      /** With `changed`: the version of the branch now. */
+      now?: string;
+    }
+  | {
       /** Work an active task waited on closed (FI3-250): its one steer. */
       kind: "dependency-closed";
       dependency: { key: string; title: string; pullRequest?: number; program?: boolean };
@@ -1170,6 +1182,20 @@ export const DELIVERY_WORDS: KindWords<DeliveryFacts> = {
   // i18n-exempt: served to the crewmate as its steer, stays English
   "base-closed-unmerged": (facts) =>
     `${facts.base.key} "${facts.base.title}" closed without merging (${facts.closed}), and your branch builds on its approved version ${facts.base.head}${facts.base.newer ? `, or on its newer approved version ${facts.base.newer} if you brought it onto that one` : ""}, so your branch carries work that will not merge and the batch leaves your change out while it does. Stop building on it and report to the first mate with needs_firstmate, naming ${facts.base.key}: it decides whether your task goes on rebuilt without that work, waits for the work that replaces ${facts.base.key}, or is dropped. Put up no merge card until it answers.`,
+  // i18n-exempt: served to the crewmate as its steer, stays English
+  "stacked-base": (facts) => {
+    const { key, title, branch, head } = facts.base;
+    // i18n-exempt: served to the crewmate as its steer, stays English
+    const rebase = `git fetch origin, then git rebase --onto origin/<default branch> ${head}`;
+    if (facts.state === "merged")
+      // i18n-exempt: served to the crewmate as its steer, stays English
+      return `${key} "${title}", whose reviewed version ${head} your working copy started on, merged. Rebase your own commits onto the default branch (${rebase}), check your change again and push before you open or update your change: open_change is refused while your branch still carries ${head}. Your merge never goes in before ${key}'s.`;
+    if (facts.state === "dropped")
+      // i18n-exempt: served to the crewmate as its steer, stays English
+      return `${key} "${title}", whose reviewed version ${head} your working copy started on, closed without merging, so your branch carries work that will not merge. Rebase your own commits onto the default branch without it (${rebase}), or restart from the default branch if your change cannot stand without that work. Do not open or update your change until then.`;
+    // i18n-exempt: served to the crewmate as its steer, stays English
+    return `${key} "${title}" changed its branch ${branch} after its review: it is at ${facts.now} now, and your working copy started on ${head}. Rebase your own commits onto the new version (git fetch origin ${branch}, then git rebase --onto ${facts.now} ${head}), or restart from the default branch if ${key}'s work no longer fits yours. Your merge never goes in before ${key}'s.`;
+  },
   "wait-moved": (facts) =>
     `${facts.replaced.key} "${facts.replaced.title}", which you heard was dropped, goes on in ${facts.dependency.key} "${facts.dependency.title}", so your task waits on ${facts.dependency.key} now and its close steers you. If you carried on without that work, check what your task still needs from it.`,
   "merge-line": (facts) =>

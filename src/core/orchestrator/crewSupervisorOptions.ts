@@ -299,6 +299,11 @@ export type CrewSupervisorOptions = {
   bind: (accountId: string | undefined, providerId?: string) => Promise<SessionBinding>;
   /** The home's opt-in; a computer that runs work reads the home's set it keeps. */
   personalResourcesEnabled?: () => boolean;
+  /**
+   * Whether the setting turned stacking off (`STACKING_OFF_FLAG`, docs/task-graph.md,
+   * "A wait that stacks"): a blocked task then waits for its blocker's merge. Absent, stacking is on.
+   */
+  stackingOff?: () => boolean;
   /** Where long conversations summarize (Settings → Intelligence), read as each prompt goes. */
   summaryPoint?: () => import("@shared/summaryPoint").SummaryPoint;
   /**

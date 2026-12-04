@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "blocked-tasks-start-on-reviewed-blocker",
+      "kind": "improvement",
+      "title": "A task that waits on a reviewed change starts without waiting for its merge",
+      "body": "When the work a task waits on has passed its review and is pushed, the task now starts on top of it, even while that work waits for your merge word. The task's own change still merges after the work it waits on, and it moves onto the latest main once that work merges.",
+      "area": "tasks",
+      "noPicture": "The change is a task that starts earlier, with no new view to photograph.",
+      "noDocsSite": "No docs site page covers how a waiting task starts.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

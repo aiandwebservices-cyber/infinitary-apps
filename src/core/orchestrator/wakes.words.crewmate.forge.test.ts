@@ -30,6 +30,60 @@ const CASES: WordsCases<CrewmateForgeWakeKind> = {
         'INF-4232 "Move each crewmate to its fleet computer", whose approved version 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7 your working copy started on, is no longer approved to merge. Your own merge waits: it joins a batch only once INF-4232 is approved again, right behind its change or after it merged. Keep working on your own change; if INF-4232 is approved again at another version, bring your branch onto that version before your merge card. Nothing else is needed from you for this.',
     },
   ],
+  "stacked-base": [
+    {
+      name: "the blocker a stacked task started on merged",
+      wake: {
+        facts: {
+          kind: "stacked-base",
+          state: "merged",
+          base: {
+            key: "INF-5187",
+            title: "Bitbucket 1: the forge",
+            branch: "inf/bitbucket-forge-5187",
+            head: "4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7",
+          },
+        },
+      },
+      words:
+        'INF-5187 "Bitbucket 1: the forge", whose reviewed version 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7 your working copy started on, merged. Rebase your own commits onto the default branch (git fetch origin, then git rebase --onto origin/<default branch> 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7), check your change again and push before you open or update your change: open_change is refused while your branch still carries 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7. Your merge never goes in before INF-5187\'s.',
+    },
+    {
+      name: "the blocker was dropped",
+      wake: {
+        facts: {
+          kind: "stacked-base",
+          state: "dropped",
+          base: {
+            key: "INF-5187",
+            title: "Bitbucket 1: the forge",
+            branch: "inf/bitbucket-forge-5187",
+            head: "4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7",
+          },
+        },
+      },
+      words:
+        'INF-5187 "Bitbucket 1: the forge", whose reviewed version 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7 your working copy started on, closed without merging, so your branch carries work that will not merge. Rebase your own commits onto the default branch without it (git fetch origin, then git rebase --onto origin/<default branch> 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7), or restart from the default branch if your change cannot stand without that work. Do not open or update your change until then.',
+    },
+    {
+      name: "the blocker changed its branch after review",
+      wake: {
+        facts: {
+          kind: "stacked-base",
+          state: "changed",
+          base: {
+            key: "INF-5187",
+            title: "Bitbucket 1: the forge",
+            branch: "inf/bitbucket-forge-5187",
+            head: "4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7",
+          },
+          now: "9d3a6e2b7c1f9d3a6e2b7c1f9d3a6e2b7c1f9d3a",
+        },
+      },
+      words:
+        "INF-5187 \"Bitbucket 1: the forge\" changed its branch inf/bitbucket-forge-5187 after its review: it is at 9d3a6e2b7c1f9d3a6e2b7c1f9d3a6e2b7c1f9d3a now, and your working copy started on 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7. Rebase your own commits onto the new version (git fetch origin inf/bitbucket-forge-5187, then git rebase --onto 9d3a6e2b7c1f9d3a6e2b7c1f9d3a6e2b7c1f9d3a 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7), or restart from the default branch if INF-5187's work no longer fits yours. Your merge never goes in before INF-5187's.",
+    },
+  ],
   "base-moved": [
     {
       name: "the part a part started on is approved at a newer version (INF-5269 part 3)",

@@ -345,6 +345,13 @@ export const workShapeSchema = z.object({
    */
   built_on: z.object({ task: z.string(), branch: z.string(), head: z.string() }).optional(),
   /**
+   * The reviewed, pushed version of its blocker this task starts on before
+   * that blocker merges (docs/task-graph.md, "A wait that stacks"): the
+   * blocker, its pushed branch and the commit. Written by the host when the
+   * start is allowed; cleared once the task rebased onto the default branch.
+   */
+  stacked_on: z.object({ task: z.string(), branch: z.string(), head: z.string() }).optional(),
+  /**
    * The name the first mate wrote for this task's branch from the naming
    * runbook's words, before its code (docs/architecture.md, "A task's
    * branch"). The host checks git would take it when it is written, and
@@ -565,6 +572,7 @@ export const HOST_KEPT_SHAPE_FIELDS = [
   "away_copies",
   "program_part",
   "built_on",
+  "stacked_on",
   "review_model",
   "issue",
 ] as const satisfies readonly (keyof WorkShape)[];

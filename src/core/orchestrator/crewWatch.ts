@@ -26,6 +26,7 @@ import { JOB_BOUND_MS } from "./idleLadder";
 import { retireLeftoverBranches } from "./leftoverBranches";
 import { MainCheckWatcher } from "./mainCheckWake";
 import { RunWatcher } from "./runWatch";
+import { markStackedStarts } from "./stackedStarts";
 import { TAG_LOOK_MS } from "./tagWaits";
 import { ModelWaitError, NotAcceptedError } from "./taskMoves";
 import type { Ticker } from "./ticker";
@@ -975,6 +976,12 @@ export class CrewWatch {
     // Waits proven to share no file end first, so the ready query sees them gone.
     const released = releaseDisjointWaits(this.core.options);
     if (released) await released;
+    // Then the waits left whose blocker passed review and pushed start on it.
+    markStackedStarts({
+      tasks: this.core.options.tasks,
+      enabled: () => !this.core.options.stackingOff?.(),
+      here: (record) => this.core.placement.startPlace(record) === null,
+    });
     await this.core.ladder.sweepGates(now);
   }
 

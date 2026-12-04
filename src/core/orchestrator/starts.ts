@@ -54,6 +54,7 @@ import { namedModelDiffers, namedModelOf } from "./namedModel";
 import { heldForPremium, PremiumUnasked, stopUnaskedPremium } from "./premiumHold";
 import { servedTaskTitle, withReaderDataReminder } from "./readerData";
 import { ReasoningHolds } from "./reasoningHolds";
+import { stackedStartBase } from "./stackedStarts";
 import { StartFailure, StartSettle, startFailureReason } from "./startSettle";
 import { computerLeftOutWake, namedModelWaitWake, systemWaitWake } from "./startWakes";
 import { withAttachmentsKept } from "./wakes";
@@ -253,6 +254,14 @@ export class CrewStarts {
       });
       return { base, fromSource: false };
     }
+    // A task marked to stack starts on its blocker's reviewed version (docs/task-graph.md, "A wait that stacks").
+    const stacked = await stackedStartBase(
+      this.core.options.tasks,
+      this.core.options.workspace,
+      record,
+      repo,
+    );
+    if (stacked) return { base: stacked, fromSource: false };
     const ref = record.shape?.branch_from;
     if (!ref) return { fromSource: false };
     const source = branchFromSource(this.core.options.tasks, ref, record.repoId, record.id);

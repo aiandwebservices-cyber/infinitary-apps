@@ -62,6 +62,7 @@ import type { GithubGatewayService } from "./githubGateway";
 import { runBatchFacts } from "./ownBatches";
 import { ReaderWebService } from "./readerWeb";
 import { reviewerChooser } from "./reviewerChoice";
+import { STACKING_OFF_FLAG } from "./stackedStarts";
 import type { Ticker } from "./ticker";
 import type { WorkflowEvidenceService } from "./workflowEvidence";
 
@@ -234,6 +235,7 @@ export function startHomeCrew({
     crewSpeed: (model) => slots.speed(model),
     modelName: (model) => slots.nameOf(model),
     personalResourcesEnabled: () => settings.getPersonalResourcesEnabled(),
+    stackingOff: () => settings.getFlag(STACKING_OFF_FLAG),
     summaryPoint: () => settings.getSummaryPoint(),
     personalVersion: async () => (await homePersonalSet.current()).version,
     runbooks,
