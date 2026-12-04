@@ -299,7 +299,7 @@ function filedText(filed: WakeFiled[]): string {
   const started = programs.map((entry) => `${entry.key} "${entry.title}"`).join(", ");
   return [
     ...(named
-      ? [` Filed this turn: ${named}. Each waits on request, discovered from this task.`]
+      ? [` Filed this turn: ${named}. Each starts when it has room, discovered from this task.`]
       : []),
     ...(started
       ? [

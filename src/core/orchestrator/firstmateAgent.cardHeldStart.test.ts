@@ -48,6 +48,7 @@ describe("FirstmateAgent start held by its own open card", () => {
     await f.agent.converse("what did the alpha cut review find?");
     const tools = toolsOf(f.specs);
     await tools.get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: followUp,
       goal: "The signing job removes the key it writes when the job ends.",
       user_words: "what did the alpha cut review find?",

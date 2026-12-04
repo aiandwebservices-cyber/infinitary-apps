@@ -45,6 +45,7 @@ describe("work an automation leads to is the crew's own", () => {
     await tick();
     const tools = toolsOf(specs);
     await tools.get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: "Send the round's replies",
       goal: "Every picked reply is posted.",
       user_words: "run outside intake",
@@ -77,6 +78,7 @@ describe("work an automation leads to is the crew's own", () => {
     const { agent, session, specs, tasks } = setup();
     await agent.converse("file a task to send the round's replies");
     await toolsOf(specs).get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: "Send the round's replies",
       goal: "Every picked reply is posted.",
       user_words: "file a task to send the round's replies",
@@ -112,6 +114,7 @@ describe("work an automation leads to is the crew's own", () => {
       agent.pokeInbox();
       await tick();
       await toolsOf(specs).get("create_task")?.execute(title, {
+        start_policy: "on-request",
         title,
         goal: "It is done.",
         user_words: title,
@@ -189,9 +192,12 @@ describe("work an automation leads to is the crew's own", () => {
       inbox.enqueueWake(FIRSTMATE_RECIPIENT, stall(run * 60_000), "agent", "round");
       agent.pokeInbox();
       await tick();
-      const filed = toolsOf(specs)
-        .get("create_task")
-        ?.execute(title, { title, goal: "It is done.", user_words: "run outside intake" });
+      const filed = toolsOf(specs).get("create_task")?.execute(title, {
+        start_policy: "on-request",
+        title,
+        goal: "It is done.",
+        user_words: "run outside intake",
+      });
       let outcome = await filed?.then(
         () => "filed",
         (refused: Error) => refused.message,
@@ -201,6 +207,7 @@ describe("work an automation leads to is the crew's own", () => {
         outcome = await toolsOf(specs)
           .get("create_task")
           ?.execute(title, {
+            start_policy: "on-request",
             title,
             goal: "It is done.",
             user_words: "run outside intake",
@@ -290,6 +297,7 @@ describe("work an automation leads to is the crew's own", () => {
         toolsOf(specs)
           .get("create_task")
           ?.execute(title, {
+            start_policy: "on-request",
             title,
             goal: "It is done.",
             user_words: "run outside intake",
@@ -424,6 +432,7 @@ describe("work an automation leads to is the crew's own", () => {
         toolsOf(specs)
           .get("create_task")
           ?.execute("send", {
+            start_policy: "on-request",
             title: "Send the drafted replies",
             goal: "Every picked reply is posted.",
             user_words: "Send the drafted replies",
@@ -473,9 +482,12 @@ describe("work an automation leads to is the crew's own", () => {
       inbox.enqueueWake(FIRSTMATE_RECIPIENT, wake, origin, "chosen");
       agent.pokeInbox();
       await tick();
-      await toolsOf(specs)
-        .get("create_task")
-        ?.execute(title, { title, goal: "It is done.", user_words: title });
+      await toolsOf(specs).get("create_task")?.execute(title, {
+        start_policy: "on-request",
+        title,
+        goal: "It is done.",
+        user_words: title,
+      });
       session.emitTurnEnd("Filed.");
       session.resolveNextPrompt();
       await tick();
@@ -564,6 +576,7 @@ describe("work an automation leads to is the crew's own", () => {
       toolsOf(specs)
         .get("create_task")
         ?.execute("file", {
+          start_policy: "on-request",
           title: "Finish last month's round",
           goal: "It is done.",
           user_words: "run outside intake",
@@ -608,6 +621,7 @@ describe("work an automation leads to is the crew's own", () => {
     await tick();
     const tools = toolsOf(specs);
     await tools.get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: "Send the drafted replies",
       goal: "Every picked reply is posted.",
       user_words: "Send the drafted replies",
@@ -687,6 +701,7 @@ describe("work an automation leads to is the crew's own", () => {
     agent.pokeInbox();
     await tick();
     await toolsOf(specs).get("create_task")?.execute("file", {
+      start_policy: "on-request",
       title: "Send the drafted replies",
       goal: "Every picked reply is posted.",
       user_words: "Send the drafted replies",

@@ -27,10 +27,10 @@ import { WEB_READ_TOOL } from "./webReadTool";
 /**
  * The crewmate's record-facing tools (task-system P2, design section 7):
  * `file_followup` records a defect or safety risk the crewmate found but
- * should not fix itself (FI3-868: optional ideas stay in its report) - an
- * on-request task of its own, discovered-from the crewmate's task
+ * should not fix itself (FI3-868: optional ideas stay in its report) - a
+ * task of its own that starts when it has room, discovered-from the crewmate's task
  * rather than filed under it, that the Firstmate hears about with the
- * report and decides on (cards/tasks/agents P0, WI-4) - and `note_progress`
+ * report (cards/tasks/agents P0, WI-4) - and `note_progress`
  * puts one line on the crewmate's own timeline without touching the feed.
  * The read-only `tasks` query (taskTools.ts) sits beside them so a crewmate
  * searches the backlog before filing. Each is one entry of the crewmate
@@ -117,7 +117,7 @@ export const FILE_FOLLOWUP_TOOL_DESCRIPTION = [
   "Not for an optional improvement (a refactor, extra assurance, a nicer wording): that is one line in your report, and the first mate decides whether the captain sees it.",
   "Not for work your own change needs to be finished, or documents it makes stale: those are yours.",
   "Search tasks first (text, project); if a match exists, file nothing and report its key.",
-  "A bug or checks follow-up (pass kind) starts by itself when there is room; anything else waits for the first mate to triage. Filing never holds up your work.",
+  "The follow-up starts by itself when there is room, unless an open task already holds the same work. Filing never holds up your work.",
   FOLLOWUP_AFTER_MERGE_RULE,
   "For a host-record takeover, file Take over: my branch in a fresh task, then needs_firstmate to start it now; no merge prerequisite, never to bypass consent or repeat an unknown effect.",
   "Set blocks_me only for a real dependency your task cannot merge without; it stops your task closing.",
@@ -156,11 +156,6 @@ export const FILE_FOLLOWUP_TOOL = crewmateTool({
         description: "The failing test's path.",
       }),
     ),
-    kind: Type.Optional(
-      stringEnum(["bug", "checks", "feature"], {
-        description: "bug or checks (a failing test or check) start by themselves; feature waits.",
-      }),
-    ),
     issue: Type.Optional(
       Type.Integer({
         description: "Unsafe data reader only: the open issue of your project it answers.",
@@ -185,7 +180,6 @@ export const FILE_FOLLOWUP_TOOL = crewmateTool({
             ...(params.blocks_me ? { blocksMe: true } : {}),
             ...(params.test_failure ? { testFailure: true } : {}),
             ...(params.test_path ? { testPath: params.test_path } : {}),
-            ...(params.kind ? { kind: params.kind } : {}),
             ...(params.issue !== undefined ? { issue: params.issue } : {}),
             ...(params.start_as ? { startAs: params.start_as } : {}),
           },

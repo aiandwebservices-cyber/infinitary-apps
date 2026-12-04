@@ -43,6 +43,7 @@ import { LoadLine } from "../placed/loadLine";
 import type { PlacedSessions } from "../placed/placedSessions";
 import { readProcesses } from "../placed/processResources";
 import { ResourceSampler } from "../placed/resourceSampler";
+import { startWhenRoomFrees } from "../placed/startOnRoom";
 import { WorkDevices } from "../placed/workDevices";
 import { hostPlatform, thisDeviceSystem } from "../platform";
 import {
@@ -163,6 +164,7 @@ export type DevicesCrew = {
     | "moves"
     | "observeRequiredActionDevice"
     | "holdRules"
+    | "watch"
   >;
   placed: Pick<PlacedSessions, "bringHome">;
   repos: RepoRegistry;
@@ -680,6 +682,12 @@ export async function startHomeDevices(options: {
       onDeviceSignIns = changed;
     },
     attachCrew: ({ supervisor, placed, repos, ticker }) => {
+      // Room freed: the next ready task starts on this reading, not the next tick (docs/task-graph.md, "The ready query").
+      startWhenRoomFrees({
+        onRead: (listener) => computerResourceFeed.onRead(listener),
+        waiting: () => tasks.graph.listReady().length > 0,
+        sweep: () => supervisor.watch.sweepGates(ticker.now()),
+      });
       // Your devices, and Remove for a computer that runs work (docs/devices.md).
       const list = new Computers({
         pairing: devices,

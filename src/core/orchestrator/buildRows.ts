@@ -439,6 +439,8 @@ export class BuildRows {
       why: readerDataAnswer(ask.why, at),
       prompt: buildRowBrief(ask, standing),
       shape: buildRowShape(ask, standing),
+      // The captain's click holds it; "Start now" below starts it by name.
+      startPolicy: "on-request",
       actor: "captain",
     });
     const key = record.key || record.id;

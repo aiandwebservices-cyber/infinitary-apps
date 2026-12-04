@@ -113,6 +113,7 @@ describe("task tools", () => {
         user_words: "teach me chess",
         ongoing,
         intelligence: "high",
+        blocked_by: [],
       });
       expect(delegate.plan).toHaveBeenCalledWith(
         expect.objectContaining({ shape: { ongoing, intelligence: "high" } }),
@@ -141,7 +142,9 @@ describe("task tools", () => {
     });
     expect(result?.content[0]?.text).toBe("Planned SCR-3");
     await expect(
-      byName.get("create_task")?.execute("c2", { title: "x", goal: " ", user_words: "y" }),
+      byName
+        .get("create_task")
+        ?.execute("c2", { title: "x", goal: " ", user_words: "y", blocked_by: [] }),
     ).rejects.toThrow(/goal is required/);
   });
 
@@ -163,6 +166,27 @@ describe("task tools", () => {
       expect.objectContaining({ startPolicy: "on-request" }),
     );
     expect(delegate.plan).toHaveBeenCalledTimes(2);
+  });
+
+  // Filing with no start_policy is when-ready now, so the same declaration rule holds for it.
+  it("treats an omitted start_policy as when-ready: blocked_by is declared, or on-request holds", async () => {
+    const { delegate, byName } = toolset();
+    const create = byName.get("create_task")!;
+    const bare = { title: "Fix it", goal: "It works", user_words: "fix it" };
+    const refused = await create.execute("bare", bare);
+    expect(refused).toHaveProperty("details.refusal.kind", "undeclared-prerequisites");
+    expect(delegate.plan).not.toHaveBeenCalled();
+    await create.execute("declared", { ...bare, blocked_by: [] });
+    expect(delegate.plan).toHaveBeenLastCalledWith(expect.objectContaining({ blockedBy: [] }));
+    await create.execute("held", { ...bare, start_policy: "on-request" });
+    expect(delegate.plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startPolicy: "on-request" }),
+    );
+    // The captain's own request to wait is an explicit hold.
+    await create.execute("asked", { ...bare, captain_stop: true });
+    expect(delegate.plan).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startPolicy: "on-request", captainStop: true }),
+    );
   });
 
   // INF-188 F2: an update must not turn an unfinished graph into automatic work.
@@ -206,6 +230,7 @@ describe("task tools", () => {
       user_words: "add a weekly meter",
       constraints: [{ kind: "free", text: line }, { kind: "tests-required" }],
       delivery_note: "stack on top of PR 41",
+      blocked_by: [],
     });
     const intent = vi.mocked(delegate.plan).mock.calls[0]?.[0].intent;
     if (!intent) throw new Error("create_task planned nothing");

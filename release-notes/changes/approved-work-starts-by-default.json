@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "approved-work-starts-by-default",
+      "kind": "improvement",
+      "title": "Approved work starts as soon as there is room",
+      "body": "Tasks the first mate files, the parts of an approved plan and the follow-ups a crewmate finds now start by themselves when nothing blocks them. Only work you hold, or that waits for your answer, stays put. When room frees on your computer, the next task starts at once.",
+      "area": "tasks",
+      "noPicture": "The change is when a task starts, with no new view to photograph.",
+      "noDocsSite": "No docs site page covers how filed tasks start.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

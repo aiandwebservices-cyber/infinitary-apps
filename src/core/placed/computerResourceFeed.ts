@@ -22,6 +22,7 @@ export class ComputerResourceFeed {
   private readonly refreshing = new Map<string | null, Promise<void>>();
   private readonly started = new Map<string | null, number>();
   private readonly sampling = new Set<() => void>();
+  private readonly reads = new Set<() => void>();
   private readonly stop: (() => void)[];
   private stopped = false;
   /** The computers and declared runs the last push carried, to tell a task change that moved them. */
@@ -114,6 +115,12 @@ export class ComputerResourceFeed {
     return () => this.sampling.delete(listener);
   }
 
+  /** Runs after each computer's fresh reading lands: room may have freed. */
+  onRead(listener: () => void): () => void {
+    this.reads.add(listener);
+    return () => this.reads.delete(listener);
+  }
+
   /** When a computer's fresh reading was asked for, on the receiver's clock; undefined unless fresh. */
   sampledAt(computerId: string | null): number | undefined {
     return this.options.resources.sampledAt(computerId);
@@ -137,6 +144,7 @@ export class ComputerResourceFeed {
     this.timer = undefined;
     this.started.clear();
     this.sampling.clear();
+    this.reads.clear();
     for (const stop of this.stop) stop();
   }
 
@@ -172,6 +180,7 @@ export class ComputerResourceFeed {
       ])
         .then(() => {
           if (this.demanded()) this.publish();
+          for (const listener of this.reads) listener();
         })
         .finally(() => this.refreshing.delete(computerId));
       this.refreshing.set(computerId, reading);

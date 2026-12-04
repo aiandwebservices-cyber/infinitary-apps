@@ -183,7 +183,7 @@ const START_POLICY_VALUES = ["when-ready", "on-request"] as const;
 
 const START_POLICY = stringEnum(START_POLICY_VALUES, {
   description:
-    "when-ready starts when blocks/holds clear. on-request (the default): no crewmate starts on it until update_task start_now. Leave a parent on request: its children do its work. For captain-requested waits (e.g. file for later), captain_stop true silences alarms until start.",
+    "when-ready (the default) starts when room frees and blocks/holds clear. on-request holds it: no crewmate starts on it until update_task start_now. Use on-request only for a hold the captain asked for. Leave a parent on request: its children do its work. For captain-requested waits (e.g. file for later), captain_stop true silences alarms until start.",
 });
 
 function undeclaredPrerequisites(verb: "filed" | "changed") {
@@ -205,8 +205,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
     name: "create_task",
     label: "Create task",
     description: [
-      "File, add, note or backlog without starting, including saved plans, waits and containers.",
-      "when-ready can start now; declare blocked_by. Basis checked at start.",
+      "File, add or note work, including saved plans, waits and containers. It starts when ready unless on-request holds it; declare blocked_by. Basis checked at start.",
       "When its close ends held work's wait, link_tasks blocks from it to that work this turn and lift the hold that named it; a hold's reason wakes nothing.",
     ].join(" "),
     parameters: Type.Object({
@@ -293,7 +292,10 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
     }),
     run: async (params) => {
       // Automatic creation must not turn an undeclared graph into independent work (INF-143).
-      if (params.start_policy === "when-ready" && params.blocked_by === undefined)
+      // Omitted start_policy is when-ready; the captain's own request to wait holds.
+      const startPolicy =
+        params.start_policy ?? (params.captain_stop ? "on-request" : "when-ready");
+      if (startPolicy === "when-ready" && params.blocked_by === undefined)
         return undeclaredPrerequisites("filed");
       const basis = params.basis?.trim();
       const shape = {
@@ -332,7 +334,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
         ...(params.repo_id ? { repoId: params.repo_id } : {}),
         ...(params.parent ? { parent: params.parent } : {}),
         ...(params.blocked_by ? { blockedBy: params.blocked_by } : {}),
-        ...(params.start_policy ? { startPolicy: params.start_policy } : {}),
+        ...(params.start_policy || params.captain_stop ? { startPolicy } : {}),
         ...(params.priority !== undefined ? { priority: params.priority } : {}),
         ...(Object.keys(shape).length > 0 ? { shape } : {}),
         ...(params.captain_stop ? { captainStop: true } : {}),

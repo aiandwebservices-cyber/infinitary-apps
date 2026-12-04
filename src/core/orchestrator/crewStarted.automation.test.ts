@@ -200,10 +200,13 @@ describe("work an automation leads to", () => {
       tasks.fileFollowup({
         id: `f-${originId}-${actor}`,
         originId,
-        title: "Thank issue #133's reporter",
+        // Another title per origin and actor: an open row of the same title is not filed twice.
+        title: `Thank issue #133's reporter (${originId} ${actor})`,
         goal: "The reporter hears how it ended.",
         why: "The fix shipped.",
         prompt: "Thank the reporter.",
+        // A Build row the captain chose is held until their Start.
+        ...(actor === "captain" ? { startPolicy: "on-request" as const } : {}),
         actor,
       }).record;
 

@@ -95,12 +95,11 @@ export class ReportIntake {
 
   /**
    * file_followup (design section 7): the crewmate found work it should not
-   * do itself. The record files it as an on-request task of its own,
-   * discovered-from the crewmate's task but never a child of it: a row, a
-   * link, and one feed line - never a card and never a wake of its own
+   * do itself. The record files it as a task of its own that starts when it
+   * has room, discovered-from the crewmate's task but never a child of it: a
+   * row, a link, and one feed line - never a card and never a wake of its own
    * (cards/tasks/agents P0, WI-4). The Firstmate hears about it with the
-   * report that ends this turn and triages it there, deciding whether the
-   * follow-up runs now, later, or not at all. Only `blocks_me` holds the
+   * report that ends this turn and may hold or drop it there. Only `blocks_me` holds the
    * origin up, and then the origin's settle says which task and why.
    */
   fileFollowup(task: TaskRuntime, input: FollowupInput): string {
@@ -147,7 +146,6 @@ export class ReportIntake {
       ...(input.blocksMe ? { blocksOrigin: true } : {}),
       ...(input.testFailure ? { testFailure: true } : {}),
       ...(input.testPath ? { testPath: input.testPath } : {}),
-      ...(input.kind ? { kind: input.kind } : {}),
     });
     if (filed.duplicate) {
       // i18n-exempt: words served to the crew, which stay English
@@ -165,12 +163,7 @@ export class ReportIntake {
       title: reader ? readerDataLine(title, at) : title,
       blocks: Boolean(input.blocksMe),
     });
-    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. ${
-      // i18n-exempt: words served to the crew, which stay English
-      filed.record.startPolicy === "when-ready"
-        ? "It starts by itself when there is room"
-        : "The first mate hears about it with your report and decides when it runs"
-    }; keep going on your own task.`;
+    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. It starts by itself when there is room; keep going on your own task.`;
   }
 
   verifyValidationEvidence(taskId: string): void {

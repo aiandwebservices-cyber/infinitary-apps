@@ -182,6 +182,7 @@ describe("a start that began no crewmate", () => {
     const { supervisor, tasks, repos, ops } = ctx;
     const { repo } = await repos.setup({ kind: "init", name: "notes" });
     const task = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Tidy",
       intent: intentOf("tidy the notes"),
       repoId: repo.id,
@@ -211,6 +212,7 @@ describe("a start that began no crewmate", () => {
     const { supervisor, tasks, repos } = ctx;
     const { repo } = await repos.setup({ kind: "init", name: "notes" });
     const task = supervisor.intake.plan({
+      startPolicy: "on-request",
       title: "Tidy",
       intent: intentOf("tidy the notes"),
       repoId: repo.id,

@@ -815,7 +815,7 @@ export class TaskIntake {
         ...(placement.parentId ? { parentId: placement.parentId } : {}),
         ...(placement.blockedBy.length > 0 ? { blockedBy: placement.blockedBy } : {}),
         ...(input.gate ? { gate: input.gate } : {}),
-        startPolicy: input.startPolicy ?? "on-request",
+        startPolicy: input.startPolicy ?? "when-ready",
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
         status: "open",
       });

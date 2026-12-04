@@ -46,6 +46,7 @@ describe("the first mate's tags on a task", () => {
       title: "Fix the sign-in",
       goal: "Signing in works after a restart.",
       tags: ["bug"],
+      blocked_by: [],
     });
     expect(delegate.tags).toHaveBeenCalledWith({ task: "ab12cd34", names: ["bug"] });
     expect(text).toBe("Planned SCR-3\nab12cd34's tags: bug.");
@@ -58,6 +59,7 @@ describe("the first mate's tags on a task", () => {
       title: "Fix the sign-in",
       goal: "Signing in works after a restart.",
       tags: ["bug"],
+      blocked_by: [],
     });
     expect(text).toBe(refusal);
     expect(delegate.tags).not.toHaveBeenCalled();
