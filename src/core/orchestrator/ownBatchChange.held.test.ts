@@ -199,6 +199,17 @@ describe("a repair's answer to its project's held batch", () => {
     expect(at.open()?.hold).toBeDefined();
   });
 
+  // Intent: the captain's bug report that check_change read pull before batch, so a fix
+  // declared beside pull was dropped in silence and the held batch sat parked for hours.
+  it("refuses a declaration sent beside pull, recording nothing, so the fix is never dropped in silence", async () => {
+    const at = await held();
+    expect(
+      await at.service.checkTool.checkForCrew(TASK, { pull: 7, batch: { fix: true, evidence } }),
+    ).toBe("Batch declaration refused: send batch on its own, not beside pull.");
+    expect(at.batches.record(REPO).fixes).toBeUndefined();
+    expect(at.open()?.hold).toMatchObject({ reason: "checks" });
+  });
+
   // Intent: the captain's approved plan to stop changes bouncing between batches, piece 3:
   // one declaration sends the change at fault back and declares the repair's own change the
   // fix, which the old route refused.

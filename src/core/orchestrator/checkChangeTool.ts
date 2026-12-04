@@ -118,6 +118,17 @@ export class CheckChangeTool {
    * signs in itself.
    */
   async checkForCrew(taskId: string, input: CheckChangeInput = {}): Promise<string> {
+    // An answer to the project's held batch is the repair's own declaration:
+    // it reads no change and rides beside nothing. It is refused here, before
+    // pull or a named change can answer instead, since a declared fix dropped
+    // in silence leaves the held batch waiting for a fix that never joins.
+    if (input.batch) {
+      const beside = (["pull", "skipRules", ...DECLARATIONS, "absentChecks"] as const).filter(
+        (field) => input[field] !== undefined,
+      );
+      if (beside.length)
+        return `Batch declaration refused: send batch on its own, not beside ${beside.join(", ")}.`;
+    }
     // The reading names the change it is of (INF-1873): one of this task's
     // own changes (INF-2490). Naming another pull request's change makes it
     // the current one, as naming its number does.
@@ -158,7 +169,9 @@ export class CheckChangeTool {
         // number, never swapped for the current one.
         if (named.handle?.number === undefined)
           return `check_change refused: change "${named.id}" names no pull request to read; pass pull with its number.`;
-        const beside = DECLARATIONS.filter((field) => input[field] !== undefined);
+        const beside = [...DECLARATIONS, "batch" as const].filter(
+          (field) => input[field] !== undefined,
+        );
         if (beside.length)
           return `check_change refused: change "${named.id}" is not the current change; read it first with change alone, then send ${beside.join(", ")}.`;
         if (input.absentChecks?.project) return PROJECT_ABSENCE_WORDS.withPull;
@@ -193,16 +206,7 @@ export class CheckChangeTool {
     if (input.skipRules) {
       return "Merge review refused: skipRules goes with pull, the pull request's number.";
     }
-    // An answer to the project's held batch is the repair's own declaration:
-    // it reads no change and rides beside nothing.
-    if (input.batch) {
-      const beside = [...DECLARATIONS, "absentChecks" as const].filter(
-        (field) => input[field] !== undefined,
-      );
-      if (beside.length)
-        return `Batch declaration refused: send batch on its own, not beside ${beside.join(", ")}.`;
-      return this.declareBatch(taskId, input.batch);
-    }
+    if (input.batch) return this.declareBatch(taskId, input.batch);
     // An absence declaration with no pull named is for this task's own pull
     // request (INF-1955): read against it, stored or refused in words,
     // never dropped.
