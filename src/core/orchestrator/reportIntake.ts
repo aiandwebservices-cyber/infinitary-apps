@@ -147,9 +147,11 @@ export class ReportIntake {
       ...(input.blocksMe ? { blocksOrigin: true } : {}),
       ...(input.testFailure ? { testFailure: true } : {}),
       ...(input.testPath ? { testPath: input.testPath } : {}),
+      ...(input.kind ? { kind: input.kind } : {}),
     });
     if (filed.duplicate) {
-      return `Already filed as ${filed.record.key} "${filed.record.title}" for ${input.testPath?.trim()}. Name that key in your report; do not file another.`;
+      // i18n-exempt: words served to the crew, which stay English
+      return `Already filed as ${filed.record.key} "${filed.record.title}"${input.testPath ? ` for ${input.testPath.trim()}` : ""}. Name that key in your report; do not file another.`;
     }
     const record = filed.record;
     this.options.broadcastEvent({
@@ -163,7 +165,12 @@ export class ReportIntake {
       title: reader ? readerDataLine(title, at) : title,
       blocks: Boolean(input.blocksMe),
     });
-    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. The first mate hears about it with your report and decides when it runs; keep going on your own task.`;
+    return `Filed follow-up ${record.key} "${title}", discovered from your task${input.blocksMe ? " and blocking it: your task cannot land until this one closes" : " and not holding it up"}. ${
+      // i18n-exempt: words served to the crew, which stay English
+      filed.record.startPolicy === "when-ready"
+        ? "It starts by itself when there is room"
+        : "The first mate hears about it with your report and decides when it runs"
+    }; keep going on your own task.`;
   }
 
   verifyValidationEvidence(taskId: string): void {

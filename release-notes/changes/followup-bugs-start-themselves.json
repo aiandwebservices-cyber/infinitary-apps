@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "followup-bugs-start-themselves",
+      "kind": "improvement",
+      "title": "Bugs and failing checks a crewmate finds start on their own",
+      "body": "When a crewmate finds a bug or a failing check while it works, the new task now starts as soon as there is room, with no wait for you or the first mate. A task for the same work that is already open is reused. Ideas and features still wait until you ask.",
+      "area": "tasks",
+      "noPicture": "The change is a task that starts by itself, with no new view to photograph.",
+      "noDocsSite": "No docs site page covers how a crewmate's follow-up tasks start.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

@@ -117,7 +117,7 @@ export const FILE_FOLLOWUP_TOOL_DESCRIPTION = [
   "Not for an optional improvement (a refactor, extra assurance, a nicer wording): that is one line in your report, and the first mate decides whether the captain sees it.",
   "Not for work your own change needs to be finished, or documents it makes stale: those are yours.",
   "Search tasks first (text, project); if a match exists, file nothing and report its key.",
-  "The planned task waits for the first mate to triage; filing starts nothing and does not hold up your work.",
+  "A bug or checks follow-up (pass kind) starts by itself when there is room; anything else waits for the first mate to triage. Filing never holds up your work.",
   FOLLOWUP_AFTER_MERGE_RULE,
   "For a host-record takeover, file Take over: my branch in a fresh task, then needs_firstmate to start it now; no merge prerequisite, never to bypass consent or repeat an unknown effect.",
   "Set blocks_me only for a real dependency your task cannot merge without; it stops your task closing.",
@@ -156,6 +156,11 @@ export const FILE_FOLLOWUP_TOOL = crewmateTool({
         description: "The failing test's path.",
       }),
     ),
+    kind: Type.Optional(
+      stringEnum(["bug", "checks", "feature"], {
+        description: "bug or checks (a failing test or check) start by themselves; feature waits.",
+      }),
+    ),
     issue: Type.Optional(
       Type.Integer({
         description: "Unsafe data reader only: the open issue of your project it answers.",
@@ -180,6 +185,7 @@ export const FILE_FOLLOWUP_TOOL = crewmateTool({
             ...(params.blocks_me ? { blocksMe: true } : {}),
             ...(params.test_failure ? { testFailure: true } : {}),
             ...(params.test_path ? { testPath: params.test_path } : {}),
+            ...(params.kind ? { kind: params.kind } : {}),
             ...(params.issue !== undefined ? { issue: params.issue } : {}),
             ...(params.start_as ? { startAs: params.start_as } : {}),
           },

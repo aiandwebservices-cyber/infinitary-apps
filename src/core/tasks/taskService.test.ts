@@ -443,6 +443,58 @@ describe("scope edits", () => {
   });
 });
 
+describe("crewmate follow-ups that start by themselves", () => {
+  function filed(kind: "bug" | "checks" | "feature" | undefined, title = "Fix") {
+    const { tasks } = setup();
+    const origin = tasks.create({ id: "origin", title: "Investigate", prompt: "p", repoId: "r1" });
+    const file = (id: string, fileTitle = title, extra = {}) =>
+      tasks.fileFollowup({
+        id,
+        originId: origin.id,
+        title: fileTitle,
+        goal: "g",
+        why: "w",
+        prompt: "p",
+        ...(kind ? { kind } : {}),
+        ...extra,
+      });
+    return { tasks, file };
+  }
+
+  it.each(["bug", "checks"] as const)("starts a %s follow-up when it has room", (kind) => {
+    const { file } = filed(kind);
+    expect(file("f1").record.startPolicy).toBe("when-ready");
+  });
+
+  it("starts a test-failure follow-up as a checks one", () => {
+    const { file } = filed(undefined);
+    expect(
+      file("f1", "Flaky", { testFailure: true, testPath: "a.test.ts" }).record.startPolicy,
+    ).toBe("when-ready");
+  });
+
+  it.each([undefined, "feature"] as const)("keeps a %s follow-up on request", (kind) => {
+    const { file } = filed(kind);
+    expect(file("f1").record.startPolicy).toBe("on-request");
+  });
+
+  it("files nothing when an open task already holds the same work", () => {
+    const { tasks, file } = filed("bug", "Fix the ’flaky’ login");
+    const first = file("f1");
+    expect(first.duplicate).toBe(false);
+    const again = file("f2", "fix the 'FLAKY' login");
+    expect(again).toMatchObject({ duplicate: true, record: { id: "f1" } });
+    expect(tasks.get("f2")).toBeUndefined();
+  });
+
+  it("files again once the same work is closed", () => {
+    const { tasks, file } = filed("bug");
+    file("f1");
+    tasks.close("f1", { status: "dropped", reason: "cancelled", actor: "captain" });
+    expect(file("f2").duplicate).toBe(false);
+  });
+});
+
 describe("close invariants (interaction P0, WI-7)", () => {
   function dispatched(tasks: TaskService, id: string) {
     tasks.create({ id, title: `Task ${id}`, prompt: "p", repoId: "r1", status: "active" });

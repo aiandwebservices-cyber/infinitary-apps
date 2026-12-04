@@ -313,6 +313,8 @@ export type FollowupInput = {
   testFailure?: boolean;
   /** The failing test's path. The host dedupes open rows on it. */
   testPath?: string;
+  /** What the work is: a `bug` or `checks` follow-up starts by itself, a `feature` waits on request. */
+  kind?: "bug" | "checks" | "feature";
   /** An unsafe data reader's Build row: the open issue of its own project it answers. */
   issue?: number;
   /** With `issue`: how the row's task starts, a bug's reproduce step or an idea's plan. */

@@ -306,13 +306,20 @@ export type FileFollowupInput = {
   testFailure?: boolean;
   /** The failing test's path. The host refuses a second open row for it. */
   testPath?: string;
+  /**
+   * What the work is. A `bug` or `checks` follow-up (a test failure is
+   * `checks`) starts by itself; a `feature`, or none, waits on request.
+   */
+  kind?: FollowupKind;
   /** The shape it is filed with, such as a reader's Build row's (docs/agents-reach.md, "A reader's Build rows"); absent, it is sorted when it starts. */
   shape?: WorkShape;
 };
 
+export type FollowupKind = "bug" | "checks" | "feature";
+
 export type FileFollowupResult = {
   record: TaskRecord;
-  /** An open row already named this test; nothing new was filed. */
+  /** An open row already holds this test or title; nothing new was filed. */
   duplicate: boolean;
 };
 
@@ -1351,8 +1358,9 @@ export class TaskService {
 
   /**
    * A follow-up the crewmate found (design section 7, `file_followup`): a
-   * task of its own, discovered-from its origin, open and on request - the
-   * Firstmate decides when it runs. It is deliberately NOT a child of the
+   * task of its own, discovered-from its origin. A bug or checks one starts
+   * when it has room, unless an open task holds the same title; any other is
+   * on request and the Firstmate decides when it runs. It is deliberately NOT a child of the
    * origin: discovery is provenance, and a parent edge would make every
    * filed follow-up a silent gate on the origin's close. `blocksOrigin`
    * records a real dependency, and only that gates the origin.
@@ -1370,6 +1378,12 @@ export class TaskService {
         if (existing) return { record: existing, duplicate: true };
       }
       const origin = this.writer.mustGet(input.originId);
+      const autoStart = input.testFailure || input.kind === "bug" || input.kind === "checks";
+      if (autoStart) {
+        // The same work already open: a second row would start it twice.
+        const same = this.writer.store.openByTitle(origin.projectId, input.title);
+        if (same) return { record: same, duplicate: true };
+      }
       // A follow-up a crewmate of an automation's work files carries that
       // automation forward, and is the crew's own (INF-7712 part 1); the
       // captain's own filing, such as a Build row they chose, stays theirs
@@ -1394,7 +1408,7 @@ export class TaskService {
         // No parentId: the discovered-from edge below is the whole
         // relationship. A child would gate the origin's close.
         projectId: origin.projectId,
-        startPolicy: "on-request",
+        startPolicy: autoStart ? "when-ready" : "on-request",
         actor,
         createdAt: at,
         ...(shape ? { shape } : {}),
