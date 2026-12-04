@@ -726,6 +726,8 @@ export class WorkspaceService {
     head: string,
     branch: string,
     remoteName = "origin",
+    /** `reviewed` for a blocker's version a stacked task starts on ("A wait that stacks"). */
+    word = "approved",
   ): Promise<DispatchBase> {
     if (!(await resolveCommit(repo, head)))
       await git(repo, ["fetch", "--quiet", "--no-tags", remoteName, `refs/heads/${branch}`], {
@@ -734,7 +736,7 @@ export class WorkspaceService {
       }).catch(() => {});
     if (!(await resolveCommit(repo, head)))
       throw new Error(
-        `The approved version ${head} of ${branch} is not in this project and could not be fetched, so there is nothing to start from.`,
+        `The ${word} version ${head} of ${branch} is not in this project and could not be fetched, so there is nothing to start from.`,
       );
     return { sha: head, ref: branch, fetch: "none" };
   }

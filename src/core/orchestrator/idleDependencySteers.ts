@@ -18,6 +18,7 @@ import {
   waitMovedWake,
 } from "./deliveryWakes";
 import { candidateHead, waitingInLine } from "./mergeAuthorization";
+import { stackedSteer } from "./stackedStarts";
 import type { TypedWake } from "./wakes";
 
 /** A typed wait a task stands on: how it was declared, and the work it names. */
@@ -134,6 +135,23 @@ export class DependencySteers {
         }),
       );
     return undefined;
+  }
+
+  /**
+   * A task that started stacked on its blocker's reviewed version
+   * (`stacked_on`, docs/task-graph.md, "A wait that stacks") hears once for
+   * each fact that moves its base: the blocker merged, closed with nothing
+   * merged, or changed its branch after review. Returns the blocker when its
+   * close was told here, so its wait's own close steer is not sent.
+   */
+  followStack(record: TaskRecord): string | undefined {
+    const wake = stackedSteer(this.host.tasks, record);
+    if (!wake) return undefined;
+    this.steerOnce(record.id, wake);
+    const mark = record.shape?.stacked_on;
+    return wake.facts.kind === "stacked-base" && wake.facts.state !== "changed" && mark
+      ? this.host.tasks.resolve(mark.task)?.id
+      : undefined;
   }
 
   /** One of `followBase`'s steers, sent once by its name. */

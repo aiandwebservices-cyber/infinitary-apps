@@ -301,6 +301,11 @@ export type CrewSupervisorOptions = {
   personalResourcesEnabled?: () => boolean;
   /** How long an active crewmate may sit idle before the idle watchdog acts, read each tick. */
   idleWatchdogMs?: () => number;
+  /**
+   * Whether the setting turned stacking off (`STACKING_OFF_FLAG`, docs/task-graph.md,
+   * "A wait that stacks"): a blocked task then waits for its blocker's merge. Absent, stacking is on.
+   */
+  stackingOff?: () => boolean;
   /** Where long conversations summarize (Settings → Intelligence), read as each prompt goes. */
   summaryPoint?: () => import("@shared/summaryPoint").SummaryPoint;
   /**

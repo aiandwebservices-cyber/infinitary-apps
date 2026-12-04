@@ -86,6 +86,8 @@ export type TaskToolsDelegate = {
     startAtApproval?: string;
     /** The blocked_by tasks whose merge it needs, before it starts; empty clears it. */
     needsMerge?: string[];
+    /** The paths it is expected to change, before it starts; empty clears it. */
+    plannedFiles?: string[];
     /** Whether it is a side-effect task, every wait needing the merge, before it starts. */
     sideEffect?: boolean;
     /** A side-effect task's moment, tag or merge, before it starts. */
@@ -267,6 +269,12 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
             "The blocked_by tasks it needs merged, not only approved, such as for a release.",
         }),
       ),
+      planned_files: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "The repository paths you expect it to change. A blocked_by task whose branch changes none of them stops holding its start; leave it out when unsure and every wait holds.",
+        }),
+      ),
       side_effect: Type.Optional(
         Type.Boolean({
           description:
@@ -314,6 +322,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
           ? { start_at_approval: params.start_at_approval.trim() }
           : {}),
         ...(params.needs_merge?.length ? { needs_merge: params.needs_merge } : {}),
+        ...(params.planned_files?.length ? { planned_files: params.planned_files } : {}),
         ...(params.side_effect ? { side_effect: true } : {}),
         ...(params.moment ? { side_effect_moment: params.moment } : {}),
         ...(params.moment_tag?.trim() ? { side_effect_tag: params.moment_tag.trim() } : {}),
@@ -417,6 +426,12 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
         Type.Array(Type.String(), {
           description:
             "As create_task's needs_merge, before start; replaces the list, empty clears.",
+        }),
+      ),
+      planned_files: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "As create_task's planned_files, before start; replaces the list, empty clears.",
         }),
       ),
       side_effect: Type.Optional(
@@ -800,6 +815,7 @@ export function createTaskTools(delegate: TaskToolsDelegate) {
           ? { startAtApproval: params.start_at_approval }
           : {}),
         ...(params.needs_merge !== undefined ? { needsMerge: params.needs_merge } : {}),
+        ...(params.planned_files !== undefined ? { plannedFiles: params.planned_files } : {}),
         ...(params.side_effect !== undefined ? { sideEffect: params.side_effect } : {}),
         ...(params.moment !== undefined ? { moment: params.moment } : {}),
         ...(params.moment_tag !== undefined ? { momentTag: params.moment_tag } : {}),

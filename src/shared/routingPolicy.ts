@@ -307,6 +307,13 @@ export const workShapeSchema = z.object({
    */
   needs_merge: z.array(z.string()).optional(),
   /**
+   * The repository paths the first mate expects this task to change
+   * (docs/task-graph.md, "A wait that shares no file"): the host only
+   * intersects them with a blocker's branch-diff files, never judges them.
+   * Absent means unknown, and every wait holds.
+   */
+  planned_files: z.array(z.string()).optional(),
+  /**
    * The first mate's mark on a task whose only job is an outside action
    * that waits on work, such as closing a work item (docs/task-graph.md,
    * "A side-effect task"): every one of its waits needs the merge, the ones
@@ -337,6 +344,13 @@ export const workShapeSchema = z.object({
    * difference against it.
    */
   built_on: z.object({ task: z.string(), branch: z.string(), head: z.string() }).optional(),
+  /**
+   * The reviewed, pushed version of its blocker this task starts on before
+   * that blocker merges (docs/task-graph.md, "A wait that stacks"): the
+   * blocker, its pushed branch and the commit. Written by the host when the
+   * start is allowed; cleared once the task rebased onto the default branch.
+   */
+  stacked_on: z.object({ task: z.string(), branch: z.string(), head: z.string() }).optional(),
   /**
    * The name the first mate wrote for this task's branch from the naming
    * runbook's words, before its code (docs/architecture.md, "A task's
@@ -524,6 +538,7 @@ export const CAPTAIN_OWNED_SHAPE_FIELDS = [
   "branch_from",
   "start_at_approval",
   "needs_merge",
+  "planned_files",
   "side_effect",
   "side_effect_moment",
   "side_effect_tag",
@@ -557,6 +572,7 @@ export const HOST_KEPT_SHAPE_FIELDS = [
   "away_copies",
   "program_part",
   "built_on",
+  "stacked_on",
   "review_model",
   "issue",
 ] as const satisfies readonly (keyof WorkShape)[];
@@ -615,6 +631,7 @@ export const workShapeAskSchema = workShapeSchema
     branch_from: true,
     start_at_approval: true,
     needs_merge: true,
+    planned_files: true,
     side_effect: true,
     side_effect_moment: true,
     side_effect_tag: true,

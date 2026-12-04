@@ -323,6 +323,25 @@ export class TaskPlacement {
     run();
   }
 
+  /**
+   * The reviewed version of its blocker a task starts on before that
+   * blocker merges (`shape.stacked_on`, docs/task-graph.md, "A wait that
+   * stacks"); null ends the stack once the task rebased onto the default
+   * branch. Quiet, like `setBuiltOn`.
+   */
+  setStackedOn(id: string, stackedOn: NonNullable<WorkShape["stacked_on"]> | null): void {
+    const run = this.writer.write(() => {
+      const record = this.writer.store.get(id);
+      if (!record) return;
+      const { stacked_on: _ended, ...shape } = record.shape ?? { kind: "unclear" as const };
+      this.writer.patch(id, {
+        shape: stackedOn ? { ...shape, stacked_on: stackedOn } : shape,
+        updatedAt: this.writer.now(),
+      });
+    });
+    run();
+  }
+
   /** Re-binding at a resume attachment point updates the account column. */
   setAccountId(id: string, accountId: string | null): void {
     const run = this.writer.write(() =>

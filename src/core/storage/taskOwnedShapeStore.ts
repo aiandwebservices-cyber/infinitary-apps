@@ -20,6 +20,7 @@ export const WORKSPACE_FIELDS = [
   "in_place",
   "branch",
   "built_on",
+  "stacked_on",
 ] as const satisfies readonly (keyof WorkShape)[];
 export const PLACEMENT_FIELDS = [
   "runs_on_ask",
@@ -33,6 +34,7 @@ export const PLACEMENT_FIELDS = [
   "away_copies",
   "start_at_approval",
   "needs_merge",
+  "planned_files",
   "side_effect",
   "side_effect_moment",
   "side_effect_tag",

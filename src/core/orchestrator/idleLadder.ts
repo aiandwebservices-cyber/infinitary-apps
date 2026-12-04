@@ -1709,8 +1709,10 @@ export class IdleLadder {
       }
       // The part under a part built on it says more than its wait's close does.
       const told = this.steers.followBase(record);
+      const toldStack = this.steers.followStack(record);
       for (const ended of this.endedWaits(record))
-        if (ended.task.id !== told) this.steers.endDependencyWait(record.id, ended);
+        if (ended.task.id !== told && ended.task.id !== toldStack)
+          this.steers.endDependencyWait(record.id, ended);
       for (const moved of this.steers.movedWaits(record))
         this.steers.tellMovedWait(record.id, moved);
     }

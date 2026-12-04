@@ -45,6 +45,7 @@ import type { DraftReadiness } from "./draftReadiness";
 import { mergedAheadWords, mergedStory } from "./mergedStory";
 import { publicationRepo } from "./publicationRepo";
 import { carryPassedReview } from "./reviewCarry";
+import { stackedRefusal } from "./stackedStarts";
 
 /**
  * A task's change offered where the project lives: its saved change story
@@ -516,6 +517,10 @@ export class ChangePublication {
       if ("said" in named) return named.said;
       if (!named.own) return this.openElsewhere(record, named.repo, input);
     }
+    // A stacked task rebases onto the default branch once its blocker closed,
+    // before it opens or updates its change (docs/task-graph.md, "A wait that stacks").
+    const stacked = await stackedRefusal(this.options.tasks, record);
+    if (stacked) return stacked;
     // INF-2184: an existing branch the crewmate names opens as it is, at
     // its own head. Named none, it is the branch the working copy has
     // checked out, whose change prepare_change saved the story for and the
