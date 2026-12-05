@@ -279,4 +279,18 @@ describe("the same test failing twice on one change", () => {
     expect(next?.stopped).toBeUndefined();
     expect(next?.mainBreak?.tests).toEqual([VOICE, RATE]);
   });
+
+  it("does not count a failure that main broke as the first of a change's two", async () => {
+    const t = setup();
+    const one = t.change("c1", 1411, A);
+    const two = t.change("c2", 1413, B);
+    await t.router.route(one, A, [HERMETIC]);
+    await t.router.route(two, B, [{ ...HERMETIC, run: 102 }]);
+    // The other change moved on and main is green, so only this change fails the test now: the version it failed on while main was broken does not make this its second.
+    t.push(two, C);
+    t.push(one, "d".repeat(40));
+    const next = await t.router.route(one, "d".repeat(40), [{ ...HERMETIC, run: 103 }]);
+    expect(next?.mainBreak).toBeUndefined();
+    expect(next?.stopped).toBeUndefined();
+  });
 });
