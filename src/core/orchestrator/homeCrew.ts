@@ -64,6 +64,7 @@ import { ReaderWebService } from "./readerWeb";
 import { reviewerChooser } from "./reviewerChoice";
 import { STACKING_OFF_FLAG } from "./stackedStarts";
 import type { Ticker } from "./ticker";
+import { dropUnsharedWaits, UNSHARED_WAITS_DROPPED_FLAG } from "./unsharedWaits";
 import type { WorkflowEvidenceService } from "./workflowEvidence";
 
 /**
@@ -221,6 +222,9 @@ export function startHomeCrew({
     network: webReadNetwork(host.app.packaged),
     now: ticker.now,
   });
+  // The setting is read on each wait, so turning it off needs no restart.
+  const blocksNeedSharedFile = (repoId: string) =>
+    settings.getSharedFileLinkRepos().includes(repos.get(repoId)?.name.toLowerCase() ?? "");
   const supervisor: CrewSupervisor = new CrewSupervisor({
     captainPlaces,
     commitName: resolveCommitName,
@@ -236,6 +240,7 @@ export function startHomeCrew({
     modelName: (model) => slots.nameOf(model),
     personalResourcesEnabled: () => settings.getPersonalResourcesEnabled(),
     stackingOff: () => settings.getFlag(STACKING_OFF_FLAG),
+    blocksNeedSharedFile,
     summaryPoint: () => settings.getSummaryPoint(),
     idleWatchdogMs: () => settings.getIdleWatchdogMinutes() * 60_000,
     personalVersion: async () => (await homePersonalSet.current()).version,
@@ -443,5 +448,10 @@ export function startHomeCrew({
     (taskId, ask) => supervisor.integrationAsks.askForge(taskId, ask),
     (taskId, askId) => supervisor.integrationAsks.waitsOnCard(taskId, askId),
   );
+  // Once: open waits made before the rule that share no planned file end now.
+  if (!settings.getFlag(UNSHARED_WAITS_DROPPED_FLAG)) {
+    dropUnsharedWaits(tasks, blocksNeedSharedFile);
+    settings.setFlag(UNSHARED_WAITS_DROPPED_FLAG, true);
+  }
   return supervisor;
 }
