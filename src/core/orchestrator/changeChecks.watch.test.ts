@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { FakeForge, insertDirectPrTask, setup } from "../../../tests/helpers/prCiHarness";
-import { ForgeAllowanceSpent, type ForgeChange, ForgeError } from "../forge";
+import { type Forge, ForgeAllowanceSpent, type ForgeChange, ForgeError } from "../forge";
 import { InboxStore } from "../storage/inboxStore";
 import { git } from "../workspace/git";
 import { CheckWatcher } from "./checkWatch";
@@ -65,6 +67,80 @@ describe('the check watch\'s side of a reading (docs/forge.md, "The check watch"
     expect(wake).toContain("check_change absentChecks");
     expect(wake).toContain("project true");
     expect(wake).not.toContain("still running");
+  });
+
+  // SCR-461: a red check's own log, read through the run the host names for it.
+  it("names a red check's run and reads its job log, and reads main's newest log once for every change", async () => {
+    const log = readFileSync(
+      join(__dirname, "../../../tests/fixtures/ci-logs/jest-color.log"),
+      "utf8",
+    );
+    const logReads: number[] = [];
+    const forge = new FakeForge();
+    forge.names = ["hermetic-jest", "money-pg"];
+    forge.states = ["failure", "success"];
+    forge.runs = [101, 101];
+    forge.workflows = {
+      jobs: async (run: number) => ({
+        jobs: [
+          {
+            id: run * 10,
+            name: "hermetic-jest",
+            status: "completed",
+            conclusion: "failure",
+            failedAt: null,
+          },
+          {
+            id: run * 10 + 1,
+            name: "money-pg",
+            status: "completed",
+            conclusion: "success",
+            failedAt: null,
+          },
+        ],
+        total: 2,
+        complete: true,
+      }),
+      jobLog: async (run: number) => {
+        logReads.push(run);
+        return { job: {} as never, text: log };
+      },
+    } as unknown as Forge["workflows"];
+    forge.branchChecks = async () => ({
+      sha: "f".repeat(40),
+      checks: { items: [{ name: "hermetic-jest", state: "failure", run: 900 }] },
+    });
+    const { tasks, repos, service } = setup({ forge });
+    await insertDirectPrTask(tasks, repos);
+
+    const read = await service.checks.readWatched("ab12cd34");
+    expect(read).toMatchObject({
+      kind: "finished",
+      checks: [
+        { name: "hermetic-jest", state: "failure", run: 101 },
+        { name: "money-pg", state: "success" },
+      ],
+    });
+    // A passed check carries no run: only a red one is read through its log.
+    const checks = (read as { checks: { name: string; run?: number }[] }).checks;
+    expect(checks[1]?.run).toBeUndefined();
+
+    const own = await service.checks.readFailure("ab12cd34", {
+      name: "hermetic-jest",
+      state: "failure",
+      run: 101,
+    });
+    expect(own?.tests).toEqual([
+      "tests/eval-harness/voice-eval.test.js",
+      "tests/money/rate.test.js",
+    ]);
+    const main = await service.checks.readMainFailure("ab12cd34", "hermetic-jest");
+    expect(main).toMatchObject({ sha: "f".repeat(40), run: 900, failure: { tests: own?.tests } });
+    await service.checks.readMainFailure("ab12cd34", "hermetic-jest");
+    expect(logReads).toEqual([101, 900]);
+    // A check main passes is no main break, and costs no log.
+    expect(await service.checks.readMainFailure("ab12cd34", "money-pg")).toBeUndefined();
+    expect(logReads).toEqual([101, 900]);
   });
 
   it("arms on checks still running, keeps its start on the same head, and restarts on a new one", async () => {

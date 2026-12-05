@@ -382,6 +382,15 @@ export const LIMITS: Record<string, Record<string, LimitEntry>> = {
   "src/core/orchestrator/changePresentations.ts": {
     GITHUB_STORY_BODY_LIMIT: outside("refused in words naming the limit; shorten the story or its text"),
   },
+  "src/core/orchestrator/ciFailure.ts": {
+    FAILURE_TESTS_MAX: physical("the wake names the first test files; the crewmate reads the whole job log with read_workflow"),
+    FAILURE_LINES_MAX: physical("the wake carries the first error lines; the crewmate reads the rest of the job log with read_workflow"),
+    LINE_CHARS_MAX: physical("a long line is clipped with an ellipsis; the job log keeps it whole"),
+    AFTER_FIRST_MAX: physical("error text stops at the first lines; the job log keeps the rest"),
+  },
+  "src/core/orchestrator/failureLog.ts": {
+    FAILURE_READ_LIMIT_MS: physical("the wake goes without the failure and the crewmate reads the job log itself with read_workflow"),
+  },
   "src/core/orchestrator/firstmateContext.ts": {
     RESOLVED_CONTEXT_LIMIT: record("the rest are counted; each task's record holds them (tasks by key)"),
     THREAD_CONTEXT_LIMIT: physical("older threads drop out uncounted; each card's thread stays on record"),

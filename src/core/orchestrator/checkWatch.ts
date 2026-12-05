@@ -4,6 +4,7 @@ import { REQUEST_QUIET_MS, underSignal } from "../session/requestLimit";
 import type { InboxStore } from "../storage/inboxStore";
 import type { CiWatch, TaskRecord } from "../storage/taskRecords";
 import { TaskService } from "../tasks/taskService";
+import type { FailureRoute } from "./failureRouter";
 import {
   type CoveredFailure,
   coveredNextStep,
@@ -84,8 +85,12 @@ function legacyEndOnce(watch: CiWatch): string {
   return `check-watch:${watch.head}:${watch.since}`;
 }
 
-/** A check a wake names; `manual` waits for a person to start it and holds. */
-export type WatchedCheck = { name: string; state: string; manual?: boolean };
+/**
+ * A check a wake names; `manual` waits for a person to start it and holds.
+ * `run` is the workflow run it belongs to, where the host names one: what a
+ * red check's log is read through (`FailureRouter`).
+ */
+export type WatchedCheck = { name: string; state: string; manual?: boolean; run?: number };
 
 /**
  * What one read of a watched change found (`ChangeChecks.readWatched`).
@@ -181,6 +186,17 @@ export type CheckWatcherHost = {
    * after that work ends is owed again. Absent = never working.
    */
   working?(record: TaskRecord): boolean;
+  /**
+   * Read the red checks' job logs once and judge their failures
+   * (`FailureRouter`): the wake that names a red check then carries the
+   * failing test files and first error lines. Absent = the wake names the
+   * check alone, as before.
+   */
+  routeFailures?(
+    taskId: string,
+    head: string,
+    checks: readonly WatchedCheck[],
+  ): Promise<FailureRoute | undefined>;
   /**
    * Record the commits the task's working copy holds past the version just
    * read (INF-7438, `TaskDelivery.unpushed`): read inside the read after a
@@ -521,13 +537,54 @@ export class CheckWatcher {
       this.forwardedObservation(taskId, id);
       return;
     }
-    void this.host
-      .steer(taskId, wake)
-      .then(() => {
-        if (wake.once && this.host.inbox.woken(taskId, wake.once))
-          this.forwardedObservation(taskId, id);
-      })
-      .catch((caught: unknown) => console.warn("[crew] check observation not forwarded:", caught));
+    void (async () => {
+      const sent = await this.withFailures(taskId, wake);
+      // A change already told to stop on this failure hears nothing more of it.
+      if (!sent) {
+        this.forwardedObservation(taskId, id);
+        return;
+      }
+      await this.host.steer(taskId, sent);
+      if (sent.once && this.host.inbox.woken(taskId, sent.once))
+        this.forwardedObservation(taskId, id);
+    })().catch((caught: unknown) =>
+      console.warn("[crew] check observation not forwarded:", caught),
+    );
+  }
+
+  /**
+   * The wake with its red checks' failures (`routeFailures`), or none when
+   * the change's fix loop already stopped on them. A failed reading of the
+   * logs sends the wake as it stood: the failure never holds a wake back.
+   */
+  private async withFailures(taskId: string, wake: TypedWake): Promise<TypedWake | undefined> {
+    const facts = wake.facts;
+    if (
+      !this.host.routeFailures ||
+      facts?.kind !== "checks-settled" ||
+      !facts.head ||
+      !facts.checks ||
+      (facts.outcome !== "finished" && facts.outcome !== "first-failure")
+    )
+      return wake;
+    let route: FailureRoute | undefined;
+    try {
+      route = await this.host.routeFailures(taskId, facts.head, facts.checks);
+    } catch (caught) {
+      console.warn("[crew] could not read a failed check's log:", caught);
+      return wake;
+    }
+    if (!route) return wake;
+    if (route.quiet) return undefined;
+    return {
+      ...wake,
+      facts: {
+        ...facts,
+        failures: route.failures,
+        ...(route.mainBreak ? { mainBreak: route.mainBreak } : {}),
+        ...(route.stopped ? { stopped: route.stopped } : {}),
+      },
+    };
   }
 
   private async pollTask(taskId: string, now: number, afterTurn: boolean): Promise<void> {
@@ -643,7 +700,10 @@ export class CheckWatcher {
           head: read.head,
           checks: failing,
         });
-        if (facts) await this.host.steer(taskId, { facts, once });
+        if (facts) {
+          const sent = await this.withFailures(taskId, { facts, once });
+          if (sent) await this.host.steer(taskId, sent);
+        }
       } catch (caught) {
         console.warn("[crew] check watch's early steer not delivered:", caught);
       }

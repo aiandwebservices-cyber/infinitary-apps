@@ -1,0 +1,31 @@
+2026-12-04T05:54:12.0000000Z ##[group]Run pnpm playwright test
+2026-12-04T05:54:12.0007919Z pnpm playwright test
+2026-12-04T05:54:12.0015838Z env:
+2026-12-04T05:54:12.0023757Z   CI: true
+2026-12-04T05:54:12.0031676Z ##[endgroup]
+2026-12-04T05:54:12.0039595Z 
+2026-12-04T05:54:12.0047514Z Running 1 test using 1 worker
+2026-12-04T05:54:12.0055433Z 
+2026-12-04T05:54:12.0063352Z   ✘  1 lead.spec.ts:3:7 › lead intake › shows the dealer name (8ms)
+2026-12-04T05:54:12.0071271Z 
+2026-12-04T05:54:12.0079190Z 
+2026-12-04T05:54:12.0087109Z   1) lead.spec.ts:3:7 › lead intake › shows the dealer name ────────────────────────────────────────
+2026-12-04T05:54:12.0095028Z 
+2026-12-04T05:54:12.0102947Z     Error: expect(received).toBe(expected) // Object.is equality
+2026-12-04T05:54:12.0110866Z 
+2026-12-04T05:54:12.0118785Z     Expected: "Acme Motors"
+2026-12-04T05:54:12.0126704Z     Received: "Acme"
+2026-12-04T05:54:12.0134623Z 
+2026-12-04T05:54:12.0142542Z       1 | import { expect, test } from "@playwright/test";
+2026-12-04T05:54:12.0150461Z       2 | test.describe("lead intake", () => {
+2026-12-04T05:54:12.0158380Z     > 3 |   test("shows the dealer name", async () => { expect("Acme").toBe("Acme Motors"); });
+2026-12-04T05:54:12.0166299Z         |                                                              ^
+2026-12-04T05:54:12.0174218Z       4 | });
+2026-12-04T05:54:12.0182137Z       5 |
+2026-12-04T05:54:12.0190056Z         at /home/runner/work/app/app/lead.spec.ts:3:62
+2026-12-04T05:54:12.0197975Z 
+2026-12-04T05:54:12.0205894Z     Error Context: test-results/lead-lead-intake-shows-the-dealer-name/error-context.md
+2026-12-04T05:54:12.0213813Z 
+2026-12-04T05:54:13.0221732Z   1 failed
+2026-12-04T05:54:13.0229651Z     lead.spec.ts:3:7 › lead intake › shows the dealer name ─────────────────────────────────────────
+2026-12-04T05:54:13.0237570Z ##[error]Process completed with exit code 1.

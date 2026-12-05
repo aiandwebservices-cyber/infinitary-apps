@@ -56,7 +56,8 @@ import type { RepoRegistry } from "../workspace/repoRegistry";
 import type { WorkspaceService } from "../workspace/workspaceService";
 import type { PrCiOverall } from "./changeChecks";
 import type { MergeGuard, PrOutcome } from "./changeMerge";
-import type { WatchedReading } from "./checkWatch";
+import type { WatchedCheck, WatchedReading } from "./checkWatch";
+import type { CheckFailure } from "./ciFailure";
 import type { CrewmateSpec } from "./crewSession";
 import type { RunBatchFacts } from "./deliveryWakes";
 import type { WriteAskSent } from "./githubGateway";
@@ -627,6 +628,18 @@ export type CrewSupervisorOptions = {
    * main failure still resumes only when the named task closes.
    */
   readMainChecks?: (repoId: string) => Promise<MainBranchReading>;
+  /**
+   * A red check's failed-job log, read once and cut to its failing test files
+   * and first error lines (`ChangeChecks.readFailure`, docs/forge.md "A failed
+   * check's own log"). Absent means a check watch's wake names the red check
+   * alone.
+   */
+  readCheckFailure?: (taskId: string, check: WatchedCheck) => Promise<CheckFailure | undefined>;
+  /** The default branch's newest run of a check when it is red, with what its log named (`ChangeChecks.readMainFailure`). */
+  readMainFailure?: (
+    taskId: string,
+    check: string,
+  ) => Promise<{ sha: string; failure?: CheckFailure } | undefined>;
   readRunWatch?: (taskId: string, runId: number) => Promise<RunReading>;
   /**
    * The batch of the captain's approved changes a watched run checks, read

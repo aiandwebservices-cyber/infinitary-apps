@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "failed-check-to-its-crewmate",
+      "kind": "improvement",
+      "title": "A failed check goes straight to the crewmate that owns it, with the failing test",
+      "body": "When a check fails on a pull request, Infinitary reads the failed job's log once and tells that change's crewmate which test files failed and the first error lines, instead of leaving it to find them. A test that fails on two of your open pull requests, or on the main branch, is treated as a break of main: your first mate hears it once to start one fix, and the pull requests it hit are not blamed. If the same test fails twice on one pull request, that crewmate stops retrying and puts one note to you.",
+      "area": "crewmates",
+      "noPicture": "The result is what a crewmate is told and does after a failed check, which no single view shows.",
+      "noDocsSite": "No docs site page describes how a crewmate is told about a failed check.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

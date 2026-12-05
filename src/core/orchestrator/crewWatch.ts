@@ -19,9 +19,10 @@ import type { TaskRecord } from "../storage/taskRecords";
 import { carryOnWords } from "../tasks/recordActivity";
 import { TaskService } from "../tasks/taskService";
 import { recordUnpushed } from "./checkedOutHead";
-import { CheckWatcher } from "./checkWatch";
+import { CheckWatcher, type WatchedCheck } from "./checkWatch";
 import type { CrewCore } from "./crewCore";
 import { SUPERVISOR_STEER, type TaskRuntime } from "./crewRuntime";
+import { FailureRouter } from "./failureRouter";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { retireLeftoverBranches } from "./leftoverBranches";
 import { MainCheckWatcher } from "./mainCheckWake";
@@ -99,6 +100,25 @@ export class CrewWatch {
           ...(options.readRunBatch ? { batchOf: options.readRunBatch } : {}),
         })
       : undefined;
+    const readCheckFailure = options.readCheckFailure;
+    const readMainFailure = options.readMainFailure;
+    const failures =
+      readCheckFailure && readMainFailure
+        ? new FailureRouter({
+            tasks: options.tasks,
+            readFailure: readCheckFailure,
+            readMainFailure,
+            woken: (taskId, once) => options.inbox.woken(taskId, once),
+            steer: async (taskId, wake) => {
+              this.core.options.tasks.turns.endIdle(taskId);
+              await this.core.steer.steerInternal(taskId, wake, SUPERVISOR_STEER);
+            },
+            notifyFirstmate: (wake) => {
+              this.core.hooks().notifyOp(wake, "agent");
+            },
+            now: () => this.core.now(),
+          })
+        : undefined;
     const readCheckWatch = options.readCheckWatch;
     this.checkWatch = readCheckWatch
       ? new CheckWatcher({
@@ -131,6 +151,12 @@ export class CrewWatch {
             this.core.starts.clientJobStart(record.id) !== undefined,
           readUnpushed: (taskId) =>
             recordUnpushed(this.core.options.tasks, taskId, this.core.options.machines),
+          ...(failures
+            ? {
+                routeFailures: (taskId: string, head: string, checks: readonly WatchedCheck[]) =>
+                  failures.route(taskId, head, checks),
+              }
+            : {}),
         })
       : undefined;
     const readMainChecks = options.readMainChecks;

@@ -45,6 +45,41 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
         "An independent assessment of your repair at 4be7c1d90a2f did not finish, so the captain's kept merge approval ended and they decide again. Drive the checks green on the change as it is now and put up a new merge card; do not declare the repair again.",
     },
   ],
+  "main-break": [
+    {
+      name: "the first mate starts one task",
+      wake: {
+        facts: {
+          kind: "main-break",
+          lane: "firstmate",
+          tests: ["tests/eval-harness/voice-eval.test.js"],
+          checks: ["hermetic-jest"],
+          main: true,
+          changes: [
+            { key: "AERO-491", title: "Fix the call prompt", change: "PR #1411" },
+            { key: "AERO-492", title: "Add a dealer filter", change: "PR #1413" },
+          ],
+        },
+      },
+      words:
+        '[fm-op] A main break: tests/eval-harness/voice-eval.test.js fails in hermetic-jest on the default branch\'s newest run, AERO-491 "Fix the call prompt" (PR #1411), AERO-492 "Add a dealer filter" (PR #1413). No change caused it, so the app counts it against none of them and told each crewmate not to fix it on its branch. Start one task to fix it on the default branch; search the tasks first, because one may already be open. Then tell each crewmate above the task\'s key so it waits for it, and never start a second task for the same tests.',
+    },
+    {
+      name: "a crewmate whose change fails the same tests as another change, with main green",
+      wake: {
+        facts: {
+          kind: "main-break",
+          lane: "crewmate",
+          tests: ["tests/money/rate.test.js"],
+          checks: ["money-pg"],
+          main: false,
+          changes: [{ key: "AERO-491", title: "Fix the call prompt", change: "PR #1411" }],
+        },
+      },
+      words:
+        "tests/money/rate.test.js fails in money-pg on AERO-491 (PR #1411) and on your change, so it is a break of the default branch, no fault of your change. The app told the first mate, who starts one task to fix it, and it counts against none of those changes. Do not fix it on your branch and do not count it as a failed attempt. Once main is fixed, bring your change up to date and read the checks again; if your change cannot merge before then, declare a baseline-blocked diagnosis with check_change naming that task as its dependencyTask once the first mate names it.",
+    },
+  ],
   "main-check-observed": [
     {
       name: "its checks",
@@ -125,6 +160,70 @@ const CASES: WordsCases<CrewmateChecksWakeKind> = {
       },
       words:
         "The first failed check on PR #1061 was seen while others are still running: critical-path (failure). Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.",
+    },
+    {
+      name: "the first failure with its log read",
+      wake: {
+        facts: {
+          kind: "checks-settled",
+          outcome: "first-failure",
+          change: "PR #1411",
+          head: "4be7c1d90a2f",
+          checks: [{ name: "hermetic-jest", state: "failure" }],
+          failures: [
+            {
+              check: "hermetic-jest",
+              tests: ["tests/eval-harness/voice-eval.test.js"],
+              lines: [
+                "FAIL  tests/eval-harness/voice-eval.test.js",
+                "Unfilled placeholders in voice prompt: opening_language",
+              ],
+            },
+          ],
+        },
+      },
+      words:
+        "The first failed check on PR #1411 was seen while others are still running at 4be7c1d: hermetic-jest (failure). Its log is read below; diagnose it from that, and read the log yourself only for more. The app wakes you again when the checks finish; end your turn instead of calling check_change again.\n\nFrom the failed job logs:\nhermetic-jest fails in tests/eval-harness/voice-eval.test.js:\n  FAIL  tests/eval-harness/voice-eval.test.js\n  Unfilled placeholders in voice prompt: opening_language",
+    },
+    {
+      name: "finished with a failure that is a main break",
+      wake: {
+        facts: {
+          kind: "checks-settled",
+          outcome: "finished",
+          change: "PR #1413",
+          head: "4be7c1d90a2f",
+          checks: [{ name: "hermetic-jest", state: "failure" }],
+          failures: [
+            { check: "hermetic-jest", tests: ["tests/eval-harness/voice-eval.test.js"], lines: [] },
+          ],
+          mainBreak: {
+            tests: ["tests/eval-harness/voice-eval.test.js"],
+            main: true,
+            changes: ["PR #1411"],
+          },
+        },
+      },
+      words:
+        "The checks on PR #1413 finished at 4be7c1d: hermetic-jest (failure). Judge the work from these facts and your delivery guidance; offer its merge when ready.\n\nFrom the failed job logs:\nhermetic-jest fails in tests/eval-harness/voice-eval.test.js.\n\nNot your change's failure: tests/eval-harness/voice-eval.test.js also fails on the default branch's newest run, PR #1411. The app told the first mate, who starts one task to fix it, and it counts against none of those changes. Do not fix it on this branch and do not count it as a failed attempt of yours. Fix any other failure above as usual; for this one, bring your change up to date once main is fixed and read the checks again. If your change cannot merge before then, declare a baseline-blocked diagnosis with check_change, naming that task as its dependencyTask once the first mate names it.",
+    },
+    {
+      name: "the first failure of a test that failed on an earlier version",
+      wake: {
+        facts: {
+          kind: "checks-settled",
+          outcome: "first-failure",
+          change: "PR #1409",
+          head: "9e3a7c2d41b8",
+          checks: [{ name: "money-pg", state: "failure" }],
+          failures: [
+            { check: "money-pg", tests: ["tests/money/rate.test.js"], lines: ["Expected 1235"] },
+          ],
+          stopped: { tests: ["tests/money/rate.test.js"] },
+        },
+      },
+      words:
+        "The first failed check on PR #1409 was seen while others are still running at 9e3a7c2: money-pg (failure). Its log is read below; diagnose it from that, and read the log yourself only for more. The app wakes you again when the checks finish; end your turn instead of calling check_change again.\n\nFrom the failed job logs:\nmoney-pg fails in tests/money/rate.test.js:\n  Expected 1235\n\nThe same test failed on a second version of your change: tests/money/rate.test.js. The app stops this fix loop here: push no further fix for it and read no more of its checks. Put one note card to the captain naming the test, both versions and what you tried, then report with waiting_on_captain.",
     },
     {
       name: "the first failure, unnamed",

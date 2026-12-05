@@ -1710,6 +1710,34 @@ The design follows the firstmate repo's PR poll: a watcher that is not a model, 
 - **The idle ladder** reads a standing watch as the task moving (`Witnesses.checksWatched`, `docs/report-sort.md`): the crewmate that ends its turn to wait is neither nudged nor reported stuck, and its report wakes nobody until the checks finish.
   The early wake does not clear the watch, so the task still reads Waiting for checks.
 
+### A failed check's own log
+
+The wake that names a red check carries what the check's log says, so the change's own crewmate starts from the failure and not from a log to find (`FailureRouter`, `src/core/orchestrator/failureRouter.ts`; the reading is `ciFailure.ts` and `failureLog.ts`).
+
+- **Read once, on the tick that saw it.**
+  The first red check of a version is read through its workflow run: the run's job list, then the failed job's log, two REST calls inside `FAILURE_READ_LIMIT_MS` (20 s).
+  The check's run comes from the recorded read (`ForgeCheck.run`), so finding the failure costs nothing more.
+  A host with no workflow reads, a check with no run, a job that cannot be told from the others and a log that is late give no failure: the wake goes as it did, and the crewmate reads the log itself.
+- **What is taken.**
+  `readFailureLog` reads the runners' own output (jest, vitest, Playwright, `go test`, pytest; the fixtures are real runs under `tests/fixtures/ci-logs`): the failing test files, up to `FAILURE_TESTS_MAX`, and the first error lines after the first failure, up to `FAILURE_LINES_MAX`.
+  A log in a format it does not know gives only the runner's `##[error]` lines and no test file.
+  It reads tool output, never what a person meant; a check with no test file is never matched against another change.
+- **Kept per change.**
+  The failures sit on the task's delivery record as `ciFailures` (newest `12`), each with its head and check, so the end-of-checks wake for the same version reads the record and not the log again.
+- **A main break.**
+  A test file red on two or more open changes of the project, each at the version it stands at now, or on the default branch's newest run of the same check (`ChangeChecks.readMainFailure`, one more log read per run, kept for a few minutes), is a break of main and no change's fault.
+  The host flags those entries, so a repeat of it never counts against a change.
+  It sends the first mate one `main-break` wake, named by the project, the tests and the set of changes, to start one task that fixes it, and each other affected crewmate one wake of its own, once.
+  The crewmate's own wake says to leave it off its branch and, when it cannot merge before main is fixed, to declare a baseline-blocked diagnosis (`docs/delivery-rigor.md`) naming that task as its `dependencyTask`.
+  The host starts no task and names none: the first mate does, after searching the tasks.
+- **A repeat.**
+  The same test file red on a second version of one change, with no break behind it, stops that change's loop.
+  The wake says so: push no further fix for it, put one note card to the captain, report with `waiting_on_captain`.
+  The host then sends no further failure wake for that change on those tests (`quiet`).
+  The note is the crewmate's, written from the wake; the host does not put it up, since the host holds no words about what was tried.
+
+Evidence: `ciFailure.test.ts` (each runner's real log, a very long run, an unknown format), `failureLog.test.ts` (the job of a check, the time limit, a refused read), `failureRouter.test.ts` (a first red check, a break on two changes and on main, a third change joining, a change that moved on, a repeat and a break that is no repeat), `checkWatch.test.ts` ("a red check's failure": the first-failure and end wakes carrying it, a quiet change, an unreadable log) and `changeChecks.watch.test.ts` (the run on a red check, the job log and main's read once for several changes).
+
 ## Recorded reads
 
 One GraphQL query a minute per repository reads every open pull request and keeps the answer, so the app reads a head's checks from that record and spends no REST call on them (`PullReads` in `src/core/forge/providers/github/pullReads.ts`, the query and its parser in `pullSnapshot.ts`).

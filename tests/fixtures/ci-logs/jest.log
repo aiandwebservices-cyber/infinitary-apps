@@ -1,0 +1,77 @@
+2026-12-04T05:54:12.0000000Z ##[group]Run pnpm jest -c jest.hermetic.config.cjs --ci
+2026-12-04T05:54:12.0007919Z pnpm jest -c jest.hermetic.config.cjs --ci
+2026-12-04T05:54:12.0015838Z env:
+2026-12-04T05:54:12.0023757Z   CI: true
+2026-12-04T05:54:12.0031676Z ##[endgroup]
+2026-12-04T05:54:12.0039595Z FAIL tests/money/broken-suite.test.js
+2026-12-04T05:54:12.0047514Z   ● Test suite failed to run
+2026-12-04T05:54:12.0055433Z 
+2026-12-04T05:54:12.0063352Z     Jest encountered an unexpected token
+2026-12-04T05:54:12.0071271Z 
+2026-12-04T05:54:12.0079190Z     Jest failed to parse a file. This happens e.g. when your code or its dependencies use non-standard JavaScript syntax, or when Jest is not configured to support such syntax.
+2026-12-04T05:54:12.0087109Z 
+2026-12-04T05:54:12.0095028Z     Out of the box Jest supports Babel, which will be used to transform your files into valid JS based on your Babel configuration.
+2026-12-04T05:54:12.0102947Z 
+2026-12-04T05:54:12.0110866Z     By default "node_modules" folder is ignored by transformers.
+2026-12-04T05:54:12.0118785Z 
+2026-12-04T05:54:12.0126704Z     Here's what you can do:
+2026-12-04T05:54:12.0134623Z      • If you are trying to use ECMAScript Modules, see https://jestjs.io/docs/ecmascript-modules for how to enable it.
+2026-12-04T05:54:12.0142542Z      • If you are trying to use TypeScript, see https://jestjs.io/docs/getting-started#using-typescript
+2026-12-04T05:54:12.0150461Z      • To have some of your "node_modules" files transformed, you can specify a custom "transformIgnorePatterns" in your config.
+2026-12-04T05:54:12.0158380Z      • If you need a custom transformation specify a "transform" option in your config.
+2026-12-04T05:54:12.0166299Z      • If you simply want to mock your non-JS modules (e.g. binary assets) you can stub them out with the "moduleNameMapper" config option.
+2026-12-04T05:54:12.0174218Z 
+2026-12-04T05:54:12.0182137Z     You'll find more details and examples of these config options in the docs:
+2026-12-04T05:54:12.0190056Z     https://jestjs.io/docs/configuration
+2026-12-04T05:54:12.0197975Z     For information about custom transformations, see:
+2026-12-04T05:54:12.0205894Z     https://jestjs.io/docs/code-transformation
+2026-12-04T05:54:12.0213813Z 
+2026-12-04T05:54:13.0221732Z     Details:
+2026-12-04T05:54:13.0229651Z 
+2026-12-04T05:54:13.0237570Z     /home/runner/work/app/app/tests/money/broken-suite.test.js:1
+2026-12-04T05:54:13.0245489Z     ({"Object.<anonymous>":function(module,exports,require,__dirname,__filename,jest){import { nothing } from "./does-not-exist";
+2026-12-04T05:54:13.0253408Z                                                                                       ^^^^^^
+2026-12-04T05:54:13.0261327Z 
+2026-12-04T05:54:13.0269246Z     SyntaxError: Cannot use import statement outside a module
+2026-12-04T05:54:13.0277165Z 
+2026-12-04T05:54:13.0285084Z       at Runtime.createScriptFromCode (node_modules/jest-runtime/build/index.js:1505:14)
+2026-12-04T05:54:13.0293003Z 
+2026-12-04T05:54:13.0300922Z FAIL tests/money/rate.test.js
+2026-12-04T05:54:13.0308841Z   ● monthly payment rounds to cents
+2026-12-04T05:54:13.0316760Z 
+2026-12-04T05:54:13.0324679Z     expect(received).toBe(expected) // Object.is equality
+2026-12-04T05:54:13.0332598Z 
+2026-12-04T05:54:13.0340517Z     Expected: 1234.58
+2026-12-04T05:54:13.0348436Z     Received: 1234.57
+2026-12-04T05:54:13.0356355Z 
+2026-12-04T05:54:13.0364274Z       1 | test("monthly payment rounds to cents", () => {
+2026-12-04T05:54:13.0372193Z     > 2 |   expect(Math.round(1234.5678 * 100) / 100).toBe(1234.58);
+2026-12-04T05:54:13.0380112Z         |                                             ^
+2026-12-04T05:54:13.0388031Z       3 |   expect(0.1 + 0.2).toBe(0.3);
+2026-12-04T05:54:13.0395950Z       4 | });
+2026-12-04T05:54:13.0403869Z       5 | test("apr is positive", () => { expect(1).toBeGreaterThan(0); });
+2026-12-04T05:54:13.0411788Z 
+2026-12-04T05:54:13.0419707Z       at Object.toBe (tests/money/rate.test.js:2:45)
+2026-12-04T05:54:13.0427626Z 
+2026-12-04T05:54:14.0435545Z FAIL tests/eval-harness/voice-eval.test.js
+2026-12-04T05:54:14.0443464Z   ● voice eval fixture › fills every placeholder in the voice prompt
+2026-12-04T05:54:14.0451383Z 
+2026-12-04T05:54:14.0459302Z     Unfilled placeholders in voice prompt: opening_language
+2026-12-04T05:54:14.0467221Z 
+2026-12-04T05:54:14.0475140Z       3 | function fill(t, vars) {
+2026-12-04T05:54:14.0483059Z       4 |   const missing = [...t.matchAll(/{{(\w+)}}/g)].map((m) => m[1]).filter((k) => !(k in vars));
+2026-12-04T05:54:14.0490978Z     > 5 |   if (missing.length) throw new Error(`Unfilled placeholders in voice prompt: ${missing.join(", ")}`);
+2026-12-04T05:54:14.0498897Z         |                             ^
+2026-12-04T05:54:14.0506816Z       6 |   return t.replace(/{{(\w+)}}/g, (_, k) => vars[k]);
+2026-12-04T05:54:14.0514735Z       7 | }
+2026-12-04T05:54:14.0522654Z       8 | describe("voice eval fixture", () => {
+2026-12-04T05:54:14.0530573Z 
+2026-12-04T05:54:14.0538492Z       at fill (tests/eval-harness/voice-eval.test.js:5:29)
+2026-12-04T05:54:14.0546411Z       at Object.fill (tests/eval-harness/voice-eval.test.js:10:12)
+2026-12-04T05:54:14.0554330Z 
+2026-12-04T05:54:14.0562249Z Test Suites: 3 failed, 3 total
+2026-12-04T05:54:14.0570168Z Tests:       2 failed, 2 passed, 4 total
+2026-12-04T05:54:14.0578087Z Snapshots:   0 total
+2026-12-04T05:54:14.0586006Z Time:        0.537 s
+2026-12-04T05:54:14.0593925Z Ran all test suites.
+2026-12-04T05:54:14.0601844Z ##[error]Process completed with exit code 1.

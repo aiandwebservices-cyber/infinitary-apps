@@ -702,6 +702,95 @@ describe("CheckWatcher at a version the captain's approval covers (INF-4018)", (
     expect(renderWake(steers[0]!)).toContain("offer its merge when ready");
   });
 
+  // SCR-461: the first red check's log reaches the change's own crewmate on the tick that saw it.
+  describe("a red check's failure", () => {
+    const RED = { name: "hermetic-jest", state: "failure", run: 101 };
+    const failure = {
+      check: "hermetic-jest",
+      tests: ["tests/eval-harness/voice-eval.test.js"],
+      lines: ["Unfilled placeholders in voice prompt: opening_language"],
+    };
+    const firstFailure = (): WatchedReading => ({
+      kind: "pending",
+      head: HEAD,
+      change: "PR #7",
+      pending: [{ name: "money-pg", state: "pending" }],
+      failing: [RED],
+    });
+
+    it("goes in the first-failure wake, read once for the head and the checks it names", async () => {
+      const asked: unknown[] = [];
+      const { answer, at, steers } = setup({
+        routeFailures: async (_task, head, checks) => {
+          asked.push({ head, checks });
+          return { failures: [failure] };
+        },
+      });
+      answer(firstFailure());
+      await at(minutes(1));
+      expect(asked).toEqual([{ head: HEAD, checks: [RED] }]);
+      expect(steers).toHaveLength(1);
+      expect(steers[0]?.facts).toMatchObject({
+        kind: "checks-settled",
+        outcome: "first-failure",
+        failures: [failure],
+      });
+      expect(renderWake(steers[0] as TypedWake)).toContain(
+        "hermetic-jest fails in tests/eval-harness/voice-eval.test.js:\n  Unfilled placeholders",
+      );
+    });
+
+    it("carries a main break and a stopped loop into the finished wake", async () => {
+      const route = {
+        failures: [failure],
+        mainBreak: { tests: failure.tests, main: true, changes: [] },
+        stopped: { tests: failure.tests },
+      };
+      const { answer, at, steers } = setup({ routeFailures: async () => route });
+      answer({ kind: "finished", head: HEAD, change: "PR #7", checks: [RED] });
+      await at(minutes(1));
+      expect(steers).toHaveLength(1);
+      expect(steers[0]?.facts).toMatchObject({
+        outcome: "finished",
+        mainBreak: route.mainBreak,
+        stopped: route.stopped,
+      });
+    });
+
+    it("sends no wake for a version its crewmate was already told to stop on", async () => {
+      const { answer, at, steers, watch } = setup({
+        routeFailures: async () => ({ failures: [failure], quiet: true }),
+      });
+      answer({ kind: "finished", head: HEAD, change: "PR #7", checks: [RED] });
+      await at(minutes(1));
+      expect(steers).toEqual([]);
+      expect(watch()).toBeUndefined();
+    });
+
+    it("sends the wake as it was when the log cannot be read, and never holds it back", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const { answer, at, steers } = setup({
+          routeFailures: async () => {
+            throw new Error("the job log would not download");
+          },
+        });
+        answer(firstFailure());
+        await at(minutes(1));
+        expect(steers).toHaveLength(1);
+        expect(steers[0]?.facts).toEqual({
+          kind: "checks-settled",
+          outcome: "first-failure",
+          change: "PR #7",
+          head: HEAD,
+          checks: [RED],
+        });
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
   // INF-7527 part B: the watch's read of main's checks never finished, and
   // the task was not read again until the app restarted twelve hours later.
   it("lets go of a read that never answers and reads the task again on a later pass", async () => {

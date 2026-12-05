@@ -54,6 +54,10 @@ export class FakeForge implements Forge {
   names?: string[];
   /** Each check's start and finish as the host gives them, by position. */
   times?: { startedAt?: number; finishedAt?: number }[];
+  /** The workflow run each check belongs to, by position. */
+  runs?: number[];
+  /** The host's job and log reads, where a test gives the host them. */
+  workflows?: Forge["workflows"];
   fail: Partial<
     Record<
       "changeFor" | "checks" | "putIn" | "close" | "openChange" | "updateChangeBody",
@@ -159,6 +163,7 @@ export class FakeForge implements Forge {
         name: this.names?.[index] ?? (index === 0 ? "linux-checks" : `check-${index}`),
         state,
         ...this.times?.[index],
+        ...(this.runs?.[index] !== undefined ? { run: this.runs[index] } : {}),
       }));
     return { items };
   }

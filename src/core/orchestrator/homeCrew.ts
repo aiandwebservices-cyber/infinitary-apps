@@ -400,6 +400,8 @@ export function startHomeCrew({
     readCheckWatch: (taskId, notBefore) =>
       changeDelivery.checks.readWatched(taskId, notBefore ?? "quiet"),
     readComments: (taskId) => changeDelivery.comments.readTask(taskId),
+    readCheckFailure: (taskId, check) => changeDelivery.checks.readFailure(taskId, check),
+    readMainFailure: (taskId, check) => changeDelivery.checks.readMainFailure(taskId, check),
     readMainChecks: (repoId) => changeDelivery.checks.readDefaultBranchChecks(repoId),
     readRunWatch: (taskId, runId) => workflowEvidence.readWatched(taskId, runId),
     readRunBatch: (taskId, run) => runBatchFacts({ tasks, repos, batches, forgeFor }, taskId, run),

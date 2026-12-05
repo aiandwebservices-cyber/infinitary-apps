@@ -49,8 +49,10 @@ import {
 } from "./changeContext";
 import { observeCheckRepair } from "./checkRepair";
 import { armWatch, type WatchedCheck, type WatchedReading } from "./checkWatch";
+import type { CheckFailure } from "./ciFailure";
 import { manualHoldWords } from "./deliveryWakes";
 import type { DraftReadiness } from "./draftReadiness";
+import { readCheckFailure } from "./failureLog";
 import type { MainBranchReading } from "./mainCheckWake";
 import { approvalClosesOn } from "./mergeAuthorization";
 import { type MergedStory, mergedStoryOf } from "./mergedStory";
@@ -104,8 +106,13 @@ export function hostChecks<T extends { items: ForgeCheck[] }>(reading: T): T {
   return { ...reading, items: reading.items.filter((check) => !left(check)) };
 }
 
+/** Main's failed logs kept at once; a break is read by a few changes, within a few minutes. */
+const MAIN_FAILURES_KEPT = 20;
+
 export class ChangeChecks {
   private readonly options: ChangeDeliveryOptions;
+  /** Main's failed logs by project, run and check: each change that fails on a break reads it once. */
+  private readonly mainFailures = new Map<string, CheckFailure>();
 
   constructor(
     private readonly context: ChangeContext,
@@ -313,6 +320,56 @@ export class ChangeChecks {
       console.warn("[crew] could not read the default branch's run of a failed check:", caught);
       return undefined;
     }
+  }
+
+  /**
+   * What a red check's own log named (`./failureLog.ts`), read through the
+   * task's forge. Nothing where the task has no forge to ask.
+   */
+  async readFailure(taskId: string, check: WatchedCheck): Promise<CheckFailure | undefined> {
+    const located = this.context.locate(taskId);
+    if ("said" in located) return undefined;
+    return readCheckFailure(located.forge, check);
+  }
+
+  /**
+   * The default branch's newest run of `check` when it is red, with what its
+   * log named and the commit it ran on; nothing when that run did not fail.
+   * The branch's checks come from the recorded read, so only the log costs.
+   */
+  async readMainFailure(
+    taskId: string,
+    check: string,
+  ): Promise<{ sha: string; run?: number; failure?: CheckFailure } | undefined> {
+    const located = this.context.locate(taskId);
+    if ("said" in located || !located.forge.branchChecks) return undefined;
+    const main = await located.forge.branchChecks("quiet");
+    const red = main.checks.items.find(
+      (item) => item.name === check && isRedCheckState(item.state),
+    );
+    if (!red) return undefined;
+    // Every change that fails on the same break asks for main's log: one read per run and check.
+    const cacheKey =
+      red.run !== undefined
+        ? `${this.context.options.tasks.get(taskId)?.repoId ?? ""}:${red.run}:${check}`
+        : undefined;
+    let failure = cacheKey !== undefined ? this.mainFailures.get(cacheKey) : undefined;
+    if (!failure) {
+      failure = await readCheckFailure(located.forge, {
+        name: check,
+        ...(red.run !== undefined ? { run: red.run } : {}),
+      });
+      if (failure && cacheKey !== undefined) {
+        this.mainFailures.set(cacheKey, failure);
+        for (const old of [...this.mainFailures.keys()].slice(0, -MAIN_FAILURES_KEPT))
+          this.mainFailures.delete(old);
+      }
+    }
+    return {
+      sha: main.sha,
+      ...(red.run !== undefined ? { run: red.run } : {}),
+      ...(failure ? { failure } : {}),
+    };
   }
 
   /**
@@ -1053,14 +1110,24 @@ function running(items: { state: ForgeCheckState }[]): boolean {
  * and so does one that failed where its project allows it.
  */
 function named(
-  items: { name: string; state: ForgeCheckState; manual?: boolean; failureAllowed?: boolean }[],
+  items: {
+    name: string;
+    state: ForgeCheckState;
+    manual?: boolean;
+    failureAllowed?: boolean;
+    run?: number;
+  }[],
 ): WatchedCheck[] {
   return items.map((item) =>
     item.manual
       ? { name: item.name, state: CHECK_WAITING_TO_START_WORDS, manual: true }
       : item.failureAllowed
         ? { name: item.name, state: CHECK_FAILURE_ALLOWED_WORDS }
-        : { name: item.name, state: item.state },
+        : {
+            name: item.name,
+            state: item.state,
+            ...(isRedCheckState(item.state) && item.run !== undefined ? { run: item.run } : {}),
+          },
   );
 }
 

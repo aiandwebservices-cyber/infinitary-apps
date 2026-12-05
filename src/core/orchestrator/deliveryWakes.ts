@@ -227,6 +227,32 @@ export type DeliveryFacts =
        * merge card refusal says them.
        */
       approval?: string;
+      /**
+       * first-failure and finished with red checks: what each red check's
+       * job log named, the test files and the first error lines
+       * (`FailureRouter`, docs/forge.md "A failed check's own log").
+       */
+      failures?: { check: string; tests: string[]; lines: string[] }[];
+      /** Tests that also fail on the default branch or on other open changes, so no fault of this change. */
+      mainBreak?: { tests: string[]; main: boolean; changes: string[] };
+      /** Tests that failed on a second version of this change: its fix loop stops. */
+      stopped?: { tests: string[] };
+    }
+  | {
+      /**
+       * A test failing on the default branch or on two or more open changes
+       * (`FailureRouter`): the first mate starts one task to fix it, and each
+       * other open change's crewmate hears it is no fault of its change.
+       * Once per set of tests.
+       */
+      kind: "main-break";
+      lane: "crewmate" | "firstmate";
+      tests: string[];
+      checks: string[];
+      /** The default branch's own newest run fails the tests too. */
+      main: boolean;
+      /** The open changes that fail them, as their tasks name them. */
+      changes: { key: string; title: string; change: string }[];
     }
   | {
       /**
@@ -655,10 +681,11 @@ function renderChecksSettled(facts: ChecksSettledFacts): string {
         .map((check) => check.name);
       if (waiting.length > 0)
         return `The checks on ${change} stopped${head}: ${named}. ${manualHoldWords(waiting)}`;
-      return `The checks on ${change} finished${head}: ${named || "no checks reported"}. Judge the work from these facts and your delivery guidance${facts.approval ? "." : "; offer its merge when ready."}`;
+      return `The checks on ${change} finished${head}: ${named || "no checks reported"}. Judge the work from these facts and your delivery guidance${facts.approval ? "." : "; offer its merge when ready."}${failureBlock(facts)}`;
     }
     case "first-failure":
-      return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}. Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.`;
+      // i18n-exempt: served to the crew inside a wake, never shown to a person
+      return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}. ${facts.failures?.length ? "Its log is read below; diagnose it from that, and read the log yourself only for more." : "Read its log and diagnose it."} The app wakes you again when the checks finish; end your turn instead of calling check_change again.${failureBlock(facts)}`;
     case "passed":
     case "failed":
     case "not-green":
@@ -676,6 +703,60 @@ function renderChecksSettled(facts: ChecksSettledFacts): string {
           : " Read them with check_change; if that fails too, report it as a blocker."
       }`;
   }
+}
+
+/** What each red check's log named, in the crewmate's words: the test files, then the first error lines. */
+function failureLines(failures: NonNullable<ChecksSettledFacts["failures"]>): string {
+  return failures
+    .map((failure) => {
+      // i18n-exempt: served to the crew inside a wake, never shown to a person
+      const tests = failure.tests.length > 0 ? ` fails in ${failure.tests.join(", ")}` : " failed";
+      const lines = failure.lines.map((line) => `  ${line}`).join("\n");
+      return `${failure.check}${tests}${lines ? `:\n${lines}` : "."}`;
+    })
+    .join("\n");
+}
+
+/** The check's log reading, and what the app judged about it, after the wake's first sentences. */
+function failureBlock(facts: ChecksSettledFacts): string {
+  if (!facts.failures || facts.failures.length === 0) return "";
+  // i18n-exempt: served to the crew inside a wake, never shown to a person
+  const parts = [`From the failed job logs:\n${failureLines(facts.failures)}`];
+  if (facts.mainBreak) {
+    const where = breakPlaces(facts.mainBreak.main, facts.mainBreak.changes);
+    parts.push(
+      `Not your change's failure: ${facts.mainBreak.tests.join(", ")} also fails on ${where}. The app told the first mate, who starts one task to fix it, and it counts against none of those changes. Do not fix it on this branch and do not count it as a failed attempt of yours. Fix any other failure above as usual; for this one, bring your change up to date once main is fixed and read the checks again. If your change cannot merge before then, declare a baseline-blocked diagnosis with check_change, naming that task as its dependencyTask once the first mate names it.`,
+    );
+  }
+  if (facts.stopped)
+    // i18n-exempt: served to the crew inside a wake, never shown to a person
+    parts.push(
+      `The same test failed on a second version of your change: ${facts.stopped.tests.join(", ")}. The app stops this fix loop here: push no further fix for it and read no more of its checks. Put one note card to the captain naming the test, both versions and what you tried, then report with waiting_on_captain.`,
+    );
+  return `\n\n${parts.join("\n\n")}`;
+}
+
+/** Where a test fails besides the change that heard of it: the default branch's newest run, and each open change. */
+function breakPlaces(main: boolean, changes: readonly string[]): string {
+  // i18n-exempt: served to the crew inside a wake, never shown to a person
+  return [main ? "the default branch's newest run" : "", ...changes].filter(Boolean).join(", ");
+}
+
+/** The main break's one wake, in the words of the lane it goes to. */
+function renderMainBreak(facts: Extract<WakeFacts, { kind: "main-break" }>): string {
+  const tests = facts.tests.join(", ");
+  const checks = facts.checks.join(", ");
+  if (facts.lane === "firstmate") {
+    const changes = facts.changes.map((c) => `${c.key} "${c.title}" (${c.change})`);
+    // i18n-exempt: served to the first mate inside a wake, never shown to a person
+    return `[fm-op] A main break: ${tests} fails in ${checks} on ${breakPlaces(facts.main, changes)}. No change caused it, so the app counts it against none of them and told each crewmate not to fix it on its branch. Start one task to fix it on the default branch; search the tasks first, because one may already be open. Then tell each crewmate above the task's key so it waits for it, and never start a second task for the same tests.`;
+  }
+  const places = breakPlaces(
+    facts.main,
+    facts.changes.map((c) => `${c.key} (${c.change})`),
+  );
+  // i18n-exempt: served to the crewmate inside a wake, never shown to a person
+  return `${tests} fails in ${checks} on ${places} and on your change, so it is a break of the default branch, no fault of your change. The app told the first mate, who starts one task to fix it, and it counts against none of those changes. Do not fix it on your branch and do not count it as a failed attempt. Once main is fixed, bring your change up to date and read the checks again; if your change cannot merge before then, declare a baseline-blocked diagnosis with check_change naming that task as its dependencyTask once the first mate names it.`;
 }
 
 export const REPAIR_ASSESSED_OPENING = "An independent assessment of your repair";
@@ -1157,6 +1238,7 @@ export const DELIVERY_WORDS: KindWords<DeliveryFacts> = {
   "main-check-observed": (facts) =>
     `The default branch reports ${facts.check ?? "finished checks"} at ${facts.sha}: ${JSON.stringify(facts.checks)}. Judge whether this clears your declared wait; these facts do not declare your change ready.`,
   "main-check-passed": (facts) => renderMainCheckPassed(facts),
+  "main-break": (facts) => renderMainBreak(facts),
   "dependency-closed": (facts) => renderDependencyClosed(facts),
   "base-approval-ended": (facts) =>
     `${facts.base.key} "${facts.base.title}", whose approved version ${facts.base.head} your working copy started on, is no longer approved to merge. Your own merge waits: it joins a batch only once ${facts.base.key} is approved again, right behind its change or after it merged. Keep working on your own change; if ${facts.base.key} is approved again at another version, bring your branch onto that version before your merge card. Nothing else is needed from you for this.`,

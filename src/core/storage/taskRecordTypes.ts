@@ -619,6 +619,13 @@ export type TaskDelivery = {
    * them for the crewmate, absent otherwise.
    */
   ciWatch?: CiWatch;
+  /**
+   * What each red check's own log named, per version of the change (docs/forge.md,
+   * "A failed check's own log"): the host reads a failed job's log once, and
+   * the newest few are kept, so a test that fails again, or on another open
+   * change, is known without another read.
+   */
+  ciFailures?: CiFailureRecord[];
   /** The Batch check cell's reading; the name is the one saved records carry. */
   queueStatus?: import("@shared/batches").BatchCheckFact;
   /**
@@ -738,6 +745,22 @@ export type CardRefusal = {
   title: string;
   reason: CardRefusalReason;
   why: string;
+};
+
+/**
+ * One red check's failure at one version of a change: the test files and error
+ * lines its job log named. `main` marks a failure that is a break of the
+ * default branch, not counted against the change; `stopped` marks the one
+ * that ended the change's fix loop.
+ */
+export type CiFailureRecord = {
+  head: string;
+  check: string;
+  tests: string[];
+  lines: string[];
+  at: number;
+  main?: true;
+  stopped?: true;
 };
 
 /** One named run, its current attempt, bound and next read, and whether its early failure is known. */

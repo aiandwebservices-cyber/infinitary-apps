@@ -1,0 +1,41 @@
+2026-12-04T05:54:12.0000000Z ##[group]Run pnpm jest -c jest.hermetic.config.cjs --ci
+2026-12-04T05:54:12.0006151Z ##[endgroup]
+2026-12-04T05:54:12.0012302Z [0m[7m[1m[31m FAIL [39m[22m[27m[0m [2mtests/eval-harness/[22m[1mvoice-eval.test.js[22m
+2026-12-04T05:54:12.0018453Z [1m[31m  [1m● [22m[1mvoice eval fixture › fills every placeholder in the voice prompt[39m[22m
+2026-12-04T05:54:12.0024604Z 
+2026-12-04T05:54:12.0030755Z     Unfilled placeholders in voice prompt: opening_language
+2026-12-04T05:54:12.0036906Z [2m[22m
+2026-12-04T05:54:12.0043057Z [2m    [0m [90m 3 |[39m [36mfunction[39m fill(t[33m,[39m vars) {[22m
+2026-12-04T05:54:12.0049208Z [2m     [90m 4 |[39m   [36mconst[39m missing [33m=[39m [[33m...[39mt[33m.[39mmatchAll([35m/{{(\w+)}}/g[39m)][33m.[39mmap((m) [33m=>[39m m[[35m1[39m])[33m.[39mfilter((k) [33m=>[39m [33m![39m(k [36min[39m vars))[33m;[39m[22m
+2026-12-04T05:54:12.0055359Z [2m    [31m[1m>[22m[2m[39m[90m 5 |[39m   [36mif[39m (missing[33m.[39mlength) [36mthrow[39m [36mnew[39m [33mError[39m([32m`Unfilled placeholders in voice prompt: ${missing.join(", ")}`[39m)[33m;[39m[22m
+2026-12-04T05:54:12.0061510Z [2m     [90m   |[39m                             [31m[1m^[22m[2m[39m[22m
+2026-12-04T05:54:12.0067661Z [2m     [90m 6 |[39m   [36mreturn[39m t[33m.[39mreplace([35m/{{(\w+)}}/g[39m[33m,[39m (_[33m,[39m k) [33m=>[39m vars[k])[33m;[39m[22m
+2026-12-04T05:54:12.0073812Z [2m     [90m 7 |[39m }[22m
+2026-12-04T05:54:12.0079963Z [2m     [90m 8 |[39m describe([32m"voice eval fixture"[39m[33m,[39m () [33m=>[39m {[0m[22m
+2026-12-04T05:54:12.0086114Z [2m[22m
+2026-12-04T05:54:12.0092265Z [2m      [2mat fill ([22m[2m[0m[36mtests/eval-harness/voice-eval.test.js[39m[0m[2m:5:29)[22m[2m[22m
+2026-12-04T05:54:12.0098416Z [2m      [2mat Object.fill ([22m[2m[0m[36mtests/eval-harness/voice-eval.test.js[39m[0m[2m:10:12)[22m[2m[22m
+2026-12-04T05:54:12.0104567Z 
+2026-12-04T05:54:12.0110718Z [0m[7m[1m[31m FAIL [39m[22m[27m[0m [2mtests/money/[22m[1mrate.test.js[22m
+2026-12-04T05:54:12.0116869Z [1m[31m  [1m● [22m[1mmonthly payment rounds to cents[39m[22m
+2026-12-04T05:54:12.0123020Z 
+2026-12-04T05:54:12.0129171Z     [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+2026-12-04T05:54:12.0135322Z 
+2026-12-04T05:54:12.0141473Z     Expected: [32m1234.58[39m
+2026-12-04T05:54:12.0147624Z     Received: [31m1234.57[39m
+2026-12-04T05:54:13.0153775Z [2m[22m
+2026-12-04T05:54:13.0159926Z [2m    [0m [90m 1 |[39m test([32m"monthly payment rounds to cents"[39m[33m,[39m () [33m=>[39m {[22m
+2026-12-04T05:54:13.0166077Z [2m    [31m[1m>[22m[2m[39m[90m 2 |[39m   expect([33mMath[39m[33m.[39mround([35m1234.5678[39m [33m*[39m [35m100[39m) [33m/[39m [35m100[39m)[33m.[39mtoBe([35m1234.58[39m)[33m;[39m[22m
+2026-12-04T05:54:13.0172228Z [2m     [90m   |[39m                                             [31m[1m^[22m[2m[39m[22m
+2026-12-04T05:54:13.0178379Z [2m     [90m 3 |[39m   expect([35m0.1[39m [33m+[39m [35m0.2[39m)[33m.[39mtoBe([35m0.3[39m)[33m;[39m[22m
+2026-12-04T05:54:13.0184530Z [2m     [90m 4 |[39m })[33m;[39m[22m
+2026-12-04T05:54:13.0190681Z [2m     [90m 5 |[39m test([32m"apr is positive"[39m[33m,[39m () [33m=>[39m { expect([35m1[39m)[33m.[39mtoBeGreaterThan([35m0[39m)[33m;[39m })[33m;[39m[0m[22m
+2026-12-04T05:54:13.0196832Z [2m[22m
+2026-12-04T05:54:13.0202983Z [2m      [2mat Object.toBe ([22m[2m[0m[36mtests/money/rate.test.js[39m[0m[2m:2:45)[22m[2m[22m
+2026-12-04T05:54:13.0209134Z 
+2026-12-04T05:54:13.0215285Z [1mTest Suites: [22m[1m[31m2 failed[39m[22m, 2 total
+2026-12-04T05:54:13.0221436Z [1mTests:       [22m[1m[31m2 failed[39m[22m, [1m[32m2 passed[39m[22m, 4 total
+2026-12-04T05:54:13.0227587Z [1mSnapshots:   [22m0 total
+2026-12-04T05:54:13.0233738Z [1mTime:[22m        0.219 s, estimated 1 s
+2026-12-04T05:54:13.0239889Z [2mRan all test suites[22m[2m matching [22m/tests\/eval-harness|tests\/money\/rate.test.js/i[2m.[22m
+2026-12-04T05:54:13.0246040Z ##[error]Process completed with exit code 1.
