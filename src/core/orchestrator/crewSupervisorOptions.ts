@@ -667,6 +667,11 @@ export type CrewSupervisorOptions = {
   probeMedia?: MediaProbe;
   /** The host's loader for crewmates' project fonts (`HostCapabilities.typefaceProbe`). */
   probeTypeface?: TypefaceProbe;
+  /**
+   * A project's one local check by its name (`localCheckOnly`): its crewmates get it in
+   * place of the declared-run line and command. Absent or undefined, the line serves.
+   */
+  localCheck?: (projectName: string) => string | undefined;
   /** The computer's declared-run owner and its advertised command capability. */
   load?: {
     forTask: (taskId: string) => import("../placed/loadLine").TaskLoad;

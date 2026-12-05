@@ -321,6 +321,7 @@ export class CrewToolHooks {
     | "secretsCatalog"
     | "secretUses"
     | "stops"
+    | "localCheck"
   > {
     const {
       browsers,
@@ -332,14 +333,22 @@ export class CrewToolHooks {
       secrets,
       stops,
       feedback,
+      repos,
+      localCheck: localCheckOf,
     } = this.core.options;
-    const hasLoad = load?.available(machine) === true;
+    // A project with one local check runs it directly: no line, no load command (docs/heavy-runs.md).
+    const repoId = this.core.options.tasks.get(task.id)?.repoId;
+    const name = repoId ? repos.get(repoId)?.name : undefined;
+    const localCheck = name ? localCheckOf?.(name) : undefined;
+    const check = localCheck ? { localCheck } : {};
+    const hasLoad = !localCheck && load?.available(machine) === true;
     if (machine !== LOCAL_MACHINE_ID) {
       const command =
         secrets && machines?.takesSecrets?.(machine) ? secrets.forTask(task.id) : undefined;
       // Its shell there is granted the commands; this Mac reads its browser
       // for the captain and answers its integrations' calls and its files'.
       return {
+        ...check,
         ...(hasLoad ? { load: true } : {}),
         // Its stops are kept and run there, beside its shell (docs/leftover-programs.md).
         ...(machines?.takesStops?.(machine) ? { stops: true } : {}),
@@ -357,7 +366,7 @@ export class CrewToolHooks {
           : {}),
       };
     }
-    if (!taskCommands) return {};
+    if (!taskCommands) return check;
     const browser = browsers?.forTask(task.id);
     // Every crewmate here reaches the integrations (docs/integrations.md)
     // and the files on the captain's other computers (docs/files.md).
@@ -377,8 +386,9 @@ export class CrewToolHooks {
       !taskStops &&
       !taskFeedback
     )
-      return {};
+      return check;
     return {
+      ...check,
       ...(hasLoad ? { load: true } : {}),
       ...(taskStops ? { stops: true } : {}),
       ...(browser ? { browser } : {}),
