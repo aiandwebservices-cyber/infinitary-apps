@@ -29,6 +29,7 @@ import type { RepoRegistry } from "../workspace/repoRegistry";
 import type { ChangePresentations } from "./changePresentations";
 import type { LineageFacts, LineageQuestion } from "./mergeAuthorization";
 import { publicationRepo, requestAtRepo, savedRequestAtRepo } from "./publicationRepo";
+import type { RedMain } from "./redMain";
 import { reviewCoversHead, sameFilesOf } from "./reviewCarry";
 import type { TypedWake } from "./wakes";
 import { mergesInOwnBatch } from "./workShape";
@@ -60,6 +61,8 @@ export type ChangeDeliveryOptions = {
   batches?: () => Batches | undefined;
   /** The forge for a task's repository (`createForgeResolver` in `src/core/forge/`). */
   forgeFor: (repo: ForgeRepo | undefined, fallbackDir?: string) => Forge;
+  /** The red-main rule's hold on open_change (docs/forge.md, "A red main"); absent, nothing is held. */
+  redMain?: Pick<RedMain, "refusal">;
   now?: () => number;
   /**
    * One feed line (a host refusing a change the app cannot fix itself),

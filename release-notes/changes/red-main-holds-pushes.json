@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "red-main-holds-pushes",
+      "kind": "improvement",
+      "title": "A red main branch holds task pushes until it is green",
+      "body": "For a project that publishes its main branch's state in an issue, crewmates now stop pushing while main is red and do not try to fix main inside their own changes. One fix task is filed for each failing test, and never a second one for the same test. When main is green again, held tasks update five at a time, so the project's checks are not flooded.",
+      "area": "tasks",
+      "noPicture": "The change is how crewmates hold and release their pushes, with no new view to photograph.",
+      "noDocsSite": "No docs site page covers how task pushes wait for the main branch.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

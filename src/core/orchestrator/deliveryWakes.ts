@@ -119,6 +119,17 @@ export type DeliveryFacts =
       now?: string;
     }
   | {
+      /**
+       * The project's main branch turned red, so the task's pushes are held
+       * (`held`), or main is green again and its turn to update came
+       * (`released`): docs/forge.md, "A red main".
+       */
+      kind: "red-main";
+      state: "held" | "released";
+      /** With `held`: the test files the main state names as failing. */
+      failing: string[];
+    }
+  | {
       /** Work an active task waited on closed (FI3-250): its one steer. */
       kind: "dependency-closed";
       dependency: { key: string; title: string; pullRequest?: number; program?: boolean };
@@ -1196,6 +1207,11 @@ export const DELIVERY_WORDS: KindWords<DeliveryFacts> = {
     // i18n-exempt: served to the crewmate as its steer, stays English
     return `${key} "${title}" changed its branch ${branch} after its review: it is at ${facts.now} now, and your working copy started on ${head}. Rebase your own commits onto the new version (git fetch origin ${branch}, then git rebase --onto ${facts.now} ${head}), or restart from the default branch if ${key}'s work no longer fits yours. Your merge never goes in before ${key}'s.`;
   },
+  // i18n-exempt: served to the crewmate as its steer, stays English
+  "red-main": (facts) =>
+    facts.state === "held"
+      ? `This project's main branch is red${facts.failing.length ? ` (failing on main: ${facts.failing.join(", ")})` : ""}, so no task branch pushes now. Do not push your branch and do not open or update your change: open_change is refused until the host tells you it is your turn. Do not fix main's failure in your branch: one fix task per failing test owns it, and a check of yours that fails only on those tests fails because of main, not your change. Keep working on your own change locally.`
+      : "This project's main branch is green again, and it is your turn to update: held branches go a few at a time. Bring your branch onto the default branch now (git fetch origin, then rebase onto origin/<default branch>), check your change again, push, and call open_change.",
   "wait-moved": (facts) =>
     `${facts.replaced.key} "${facts.replaced.title}", which you heard was dropped, goes on in ${facts.dependency.key} "${facts.dependency.title}", so your task waits on ${facts.dependency.key} now and its close steers you. If you carried on without that work, check what your task still needs from it.`,
   "merge-line": (facts) =>
