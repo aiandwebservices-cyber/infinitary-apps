@@ -928,6 +928,42 @@ describe("reservations that nothing uses", () => {
       ]);
     });
 
+    it("lets a run of 5 GiB or less pass a young blocked front when room fits, but not one waiting 10 minutes", async () => {
+      const rows = [...leader(4302), ...leader(4403), ...leader(4503), ...leader(4603)];
+      const clock = { now: 0 };
+      const f = line(
+        () => rows,
+        undefined,
+        () => clock.now,
+      );
+      f.line.observe(busy, rows);
+      // About 13.6 GiB is free: A takes 2 and the 19 GiB front B does not fit.
+      await f.line.forTask("A").claim({ pid: 4302, demand: { cpu: 1, memoryBytes: 2 * gib } });
+      await f.line.forTask("B").claim({ pid: 4403, demand: { cpu: 1, memoryBytes: 19 * gib } });
+      clock.now = 9 * minute;
+      f.line.observe(busy, rows);
+      expect(
+        await f.line.forTask("C").claim({ pid: 4503, demand: { cpu: 1, memoryBytes: 5 * gib } }),
+      ).toMatchObject({ state: "running" });
+      clock.now = 10 * minute;
+      f.line.observe(busy, rows);
+      expect(
+        await f.line.forTask("D").claim({ pid: 4603, demand: { cpu: 1, memoryBytes: 5 * gib } }),
+      ).toMatchObject({ state: "waiting", reason: "line" });
+    });
+
+    it("does not let a run of 5 GiB or less pass a young blocked front when room does not fit", async () => {
+      const rows = [...leader(4302), ...leader(4403), ...leader(4503)];
+      const f = line(() => rows);
+      f.line.observe(busy, rows);
+      // A's 10 GiB leaves about 3.6 GiB: the 19 GiB front waits and 5 GiB does not fit.
+      await f.line.forTask("A").claim({ pid: 4302, demand: { cpu: 1, memoryBytes: 10 * gib } });
+      await f.line.forTask("B").claim({ pid: 4403, demand: { cpu: 1, memoryBytes: 19 * gib } });
+      expect(
+        await f.line.forTask("D").claim({ pid: 4503, demand: { cpu: 1, memoryBytes: 5 * gib } }),
+      ).toMatchObject({ state: "waiting", reason: "line" });
+    });
+
     it("starts the first in line under a stream of small runs once its window and the passed runs end", async () => {
       // The plan's model: A (4 processors) runs 5 minutes, B (6) waits, and a
       // 1-processor run that lasts 3 minutes arrives every minute.
