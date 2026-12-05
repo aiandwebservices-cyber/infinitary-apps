@@ -336,6 +336,8 @@ export type SetupExtras = {
   readCheckWatch?: CrewSupervisorOptions["readCheckWatch"];
   /** How long a crewmate may sit idle before the idle watchdog acts. */
   idleWatchdogMs?: CrewSupervisorOptions["idleWatchdogMs"];
+  /** Whether a task's crewmate sleeps through a wait for checks or a card. */
+  waitSleeps?: CrewSupervisorOptions["waitSleeps"];
   readMainChecks?: CrewSupervisorOptions["readMainChecks"];
   knowledge?: (repos: RepoRegistry) => KnowledgeService;
   /** The kind classifier (S3); absent keeps S2's every-shape-unclear behaviour. */
@@ -663,6 +665,7 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.downloadArtifact ? { downloadArtifact: extras.downloadArtifact } : {}),
     ...(extras.readCheckWatch ? { readCheckWatch: extras.readCheckWatch } : {}),
     ...(extras.idleWatchdogMs ? { idleWatchdogMs: extras.idleWatchdogMs } : {}),
+    ...(extras.waitSleeps ? { waitSleeps: extras.waitSleeps } : {}),
     ...(extras.readMainChecks ? { readMainChecks: extras.readMainChecks } : {}),
     ...(extras.classifier ? { classifier: extras.classifier } : {}),
     ...(extras.browsers ? { browsers: extras.browsers } : {}),

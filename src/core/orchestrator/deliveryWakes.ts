@@ -219,7 +219,9 @@ export type DeliveryFacts =
       /** passed: how many checks completed. */
       count?: number;
       /** failed: the red checks; not-green: the ones that did not pass; timed-out: the ones still running. */
-      checks?: { name: string; state: string; manual?: boolean; excerpt?: string }[];
+      checks?: { name: string; state: string; manual?: boolean; excerpt?: string; log?: string }[];
+      /** first-failure: the one wake for this version (`waitSleep.ts`); no finish wake follows. */
+      last?: true;
       /** timed-out: how long the host watched. */
       waitedMs?: number;
       /** timed-out with no check started: none reported, or every one skipped. */
@@ -653,11 +655,14 @@ export function manualHoldWords(names: readonly string[]): string {
 /** The check watch's steer, in the crewmate's words (docs/forge.md, "The check watch"). */
 export const CHECK_OBSERVATIONS_LEAD = "New check observations for";
 
-/** The red jobs' log excerpts the early wake read, one block per job. */
+/** The red jobs' log excerpts the early wake read, one block per job, with the run page when known. */
 function excerpts(facts: ChecksSettledFacts): string {
   return (facts.checks ?? [])
-    .filter((check) => check.excerpt)
-    .map((check) => `\n\n${check.name}:\n${check.excerpt}\n`)
+    .filter((check) => check.excerpt || check.log)
+    .map(
+      (check) =>
+        `\n\n${check.name}${check.log ? ` (log: ${check.log})` : ""}:${check.excerpt ? `\n${check.excerpt}\n` : ""}`,
+    )
     .join("");
 }
 
@@ -674,9 +679,12 @@ function renderChecksSettled(facts: ChecksSettledFacts): string {
         .map((check) => check.name);
       if (waiting.length > 0)
         return `The checks on ${change} stopped${head}: ${named}. ${manualHoldWords(waiting)}`;
-      return `The checks on ${change} finished${head}: ${named || "no checks reported"}. Judge the work from these facts and your delivery guidance${facts.approval ? "." : "; offer its merge when ready."}`;
+      return `The checks on ${change} finished${head}: ${named || "no checks reported"}.${excerpts(facts)} Judge the work from these facts and your delivery guidance${facts.approval ? "." : "; offer its merge when ready."}`;
     }
     case "first-failure":
+      if (facts.last)
+        // i18n-exempt: served to the crewmate as its steer, stays English
+        return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}.${excerpts(facts)} Read its log and diagnose it. This is the one wake for this version: no wake follows when the rest finish. Push a fix and the app watches the new version; if you wait on other work instead, end your turn and say so.`;
       return `The first failed check on ${change} was seen while others are still running${head}: ${named || "a check failed"}.${excerpts(facts)} Read its log and diagnose it. The app wakes you again when the checks finish; end your turn instead of calling check_change again.`;
     case "passed":
     case "failed":

@@ -64,6 +64,7 @@ import { ReaderWebService } from "./readerWeb";
 import { reviewerChooser } from "./reviewerChoice";
 import { STACKING_OFF_FLAG } from "./stackedStarts";
 import type { Ticker } from "./ticker";
+import { WAIT_SLEEP_OFF_FLAG, waitSleeps } from "./waitSleep";
 import type { WorkflowEvidenceService } from "./workflowEvidence";
 
 /**
@@ -238,6 +239,11 @@ export function startHomeCrew({
     stackingOff: () => settings.getFlag(STACKING_OFF_FLAG),
     summaryPoint: () => settings.getSummaryPoint(),
     idleWatchdogMs: () => settings.getIdleWatchdogMinutes() * 60_000,
+    waitSleeps: (taskId) => {
+      const repoId = tasks.get(taskId)?.repoId;
+      const name = repoId ? repos.get(repoId)?.name : undefined;
+      return waitSleeps(name, settings.getFlag(WAIT_SLEEP_OFF_FLAG));
+    },
     personalVersion: async () => (await homePersonalSet.current()).version,
     runbooks,
     build: host.app.version,

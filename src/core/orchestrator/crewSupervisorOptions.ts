@@ -302,6 +302,11 @@ export type CrewSupervisorOptions = {
   /** How long an active crewmate may sit idle before the idle watchdog acts, read each tick. */
   idleWatchdogMs?: () => number;
   /**
+   * Whether the task's crewmate sleeps through a wait for checks or a card
+   * (`waitSleep.ts`), read each tick. Absent = never.
+   */
+  waitSleeps?: (taskId: string) => boolean;
+  /**
    * Whether the setting turned stacking off (`STACKING_OFF_FLAG`, docs/task-graph.md,
    * "A wait that stacks"): a blocked task then waits for its blocker's merge. Absent, stacking is on.
    */

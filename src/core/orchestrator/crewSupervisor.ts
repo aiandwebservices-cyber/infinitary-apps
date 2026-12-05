@@ -776,6 +776,7 @@ export class CrewSupervisor {
       deliverLane: (taskId) => this.watch.deliverLane(taskId),
       exitCrew: (taskId) => this.sessions.stopRuntime(taskId),
       ...(options.idleWatchdogMs ? { idleWatchdogMs: options.idleWatchdogMs } : {}),
+      ...(options.waitSleeps ? { waitSleeps: options.waitSleeps } : {}),
       accountBack: (taskId) => this.cards.hostCards.clearAuthDecisionCard(crewSignInCardId(taskId)),
       ...(options.quotaGateCleared ? { quotaGateCleared: options.quotaGateCleared } : {}),
       heldOnItsLevel: (record) => this.starts.reasoning.heldOnItsLevel(record),
