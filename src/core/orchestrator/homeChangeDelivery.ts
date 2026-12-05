@@ -25,7 +25,9 @@ import type { CrewSupervisor } from "./crewSupervisor";
 import type { FirstmateAgent } from "./firstmateAgent";
 import { GithubGatewayService } from "./githubGateway";
 import { createOwnBatches } from "./ownBatches";
-import type { Ticker } from "./ticker";
+import { RedMain } from "./redMain";
+import { TICK_PERIOD_MS, type Ticker } from "./ticker";
+import type { TypedWake } from "./wakes";
 import { WorkflowEvidenceService } from "./workflowEvidence";
 
 /**
@@ -47,6 +49,7 @@ export function startHomeChangeDelivery({
   inbox,
   broadcastEvent,
   beforeAct,
+  redMainOff,
   later,
   step,
 }: {
@@ -66,6 +69,8 @@ export function startHomeChangeDelivery({
   step: StepRunner;
   broadcastEvent: (event: FmEvent) => void;
   beforeAct: () => Promise<void>;
+  /** The red-main rule's off setting (`RED_MAIN_OFF_FLAG`, docs/forge.md, "A red main"). */
+  redMainOff: () => boolean;
   /** Owners built after this one, read when a callback runs. */
   later: {
     supervisor: () => Pick<CrewSupervisor, "settling" | "reportIntake">;
@@ -123,6 +128,14 @@ export function startHomeChangeDelivery({
       },
     },
   });
+  const steer = (taskId: string, wake: TypedWake) => {
+    if (wake.once === undefined) inbox.enqueue(taskId, wake);
+    else if (!inbox.woken(taskId, wake.once))
+      inbox.enqueueSteerOnce(taskId, { ...wake, once: wake.once });
+  };
+  // A red main holds the project's task branches (docs/forge.md, "A red main").
+  const redMain = new RedMain({ tasks, repos, forgeFor, off: redMainOff, steer, now: ticker.now });
+  ticker.register("red-main", TICK_PERIOD_MS, () => redMain.sweep());
   const changeDelivery: ChangeDelivery = createChangeDelivery({
     step,
     namingRule,
@@ -136,11 +149,8 @@ export function startHomeChangeDelivery({
     forgeFor,
     batches: () => batches,
     onNote: (text, taskId) => broadcastEvent({ type: "firstmate_note", text, taskId }),
-    steer: (taskId, wake) => {
-      if (wake.once === undefined) inbox.enqueue(taskId, wake);
-      else if (!inbox.woken(taskId, wake.once))
-        inbox.enqueueSteerOnce(taskId, { ...wake, once: wake.once });
-    },
+    steer,
+    redMain,
     commentsWatched: () => runbooks.wakes().has(PULL_REQUEST_COMMENTS_WAKE),
     bringBranchHome: (taskId, strict, branch) => placed.bringBranchHome(taskId, strict, branch),
     checkedOut: (taskId) => placed.checkedOut(taskId),

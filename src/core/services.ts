@@ -75,6 +75,7 @@ import { startHomeChangeDelivery } from "./orchestrator/homeChangeDelivery";
 import { startHomeCrew } from "./orchestrator/homeCrew";
 import { startHomeFirstmate } from "./orchestrator/homeFirstmate";
 import { LocalOrchestratorService } from "./orchestrator/localOrchestrator";
+import { RED_MAIN_OFF_FLAG } from "./orchestrator/redMain";
 import { TICK_PERIOD_MS, Ticker, tickPeriodFor } from "./orchestrator/ticker";
 import type { TypedWake } from "./orchestrator/wakes";
 import { initOverflowDir } from "./overflow";
@@ -804,6 +805,7 @@ export async function createServices(
     inbox,
     broadcastEvent,
     beforeAct,
+    redMainOff: () => settings.getFlag(RED_MAIN_OFF_FLAG),
     later: {
       supervisor: () => supervisor,
       firstmate: () => firstmateForSeat,

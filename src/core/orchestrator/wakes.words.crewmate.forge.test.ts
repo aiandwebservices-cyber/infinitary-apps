@@ -84,6 +84,26 @@ const CASES: WordsCases<CrewmateForgeWakeKind> = {
         "INF-5187 \"Bitbucket 1: the forge\" changed its branch inf/bitbucket-forge-5187 after its review: it is at 9d3a6e2b7c1f9d3a6e2b7c1f9d3a6e2b7c1f9d3a now, and your working copy started on 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7. Rebase your own commits onto the new version (git fetch origin inf/bitbucket-forge-5187, then git rebase --onto 9d3a6e2b7c1f9d3a6e2b7c1f9d3a6e2b7c1f9d3a 4be7c1d90a2f4be7c1d90a2f4be7c1d90a2f4be7), or restart from the default branch if INF-5187's work no longer fits yours. Your merge never goes in before INF-5187's.",
     },
   ],
+  "red-main": [
+    {
+      name: "main turned red and the task's pushes are held",
+      wake: {
+        facts: {
+          kind: "red-main",
+          state: "held",
+          failing: ["__tests__/print/print-packet.test.ts"],
+        },
+      },
+      words:
+        "This project's main branch is red (failing on main: __tests__/print/print-packet.test.ts), so no task branch pushes now. Do not push your branch and do not open or update your change: open_change is refused until the host tells you it is your turn. Do not fix main's failure in your branch: one fix task per failing test owns it, and a check of yours that fails only on those tests fails because of main, not your change. Keep working on your own change locally.",
+    },
+    {
+      name: "main is green and the held task's turn came",
+      wake: { facts: { kind: "red-main", state: "released", failing: [] } },
+      words:
+        "This project's main branch is green again, and it is your turn to update: held branches go a few at a time. Bring your branch onto the default branch now (git fetch origin, then rebase onto origin/<default branch>), check your change again, push, and call open_change.",
+    },
+  ],
   "base-moved": [
     {
       name: "the part a part started on is approved at a newer version (INF-5269 part 3)",
