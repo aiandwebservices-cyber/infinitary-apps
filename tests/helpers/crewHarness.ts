@@ -352,6 +352,10 @@ export type SetupExtras = {
   browsers?: CrewSupervisorOptions["browsers"];
   /** The task channel; a stand-in that grants a key path when the app has browsers. */
   taskCommands?: CrewSupervisorOptions["taskCommands"];
+  /** The declared-run owner, granted through `taskCommands`. */
+  load?: CrewSupervisorOptions["load"];
+  /** A project's one local check by its name (`localCheckOnly`). */
+  localCheck?: CrewSupervisorOptions["localCheck"];
   /** The host's one clock (the ticker's), for the task record, the inbox and the supervisor. */
   now?: () => number;
   /** An account's binding; absent, every account binds to a Pi runtime. */
@@ -666,7 +670,9 @@ export function setup(crewmate: FakeCrewmate, extras: SetupExtras = {}) {
     ...(extras.readMainChecks ? { readMainChecks: extras.readMainChecks } : {}),
     ...(extras.classifier ? { classifier: extras.classifier } : {}),
     ...(extras.browsers ? { browsers: extras.browsers } : {}),
-    ...(extras.browsers
+    ...(extras.load ? { load: extras.load } : {}),
+    ...(extras.localCheck ? { localCheck: extras.localCheck } : {}),
+    ...(extras.browsers || extras.taskCommands
       ? {
           taskCommands: extras.taskCommands ?? {
             grant: (taskId: string) => ({

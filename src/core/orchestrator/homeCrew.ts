@@ -59,6 +59,7 @@ import type { WorkspaceService } from "../workspace/workspaceService";
 import type { ChangeDelivery } from "./changeDelivery";
 import { CrewSupervisor } from "./crewSupervisor";
 import type { GithubGatewayService } from "./githubGateway";
+import { localCheckOnly } from "./localCheckOnly";
 import { runBatchFacts } from "./ownBatches";
 import { ReaderWebService } from "./readerWeb";
 import { reviewerChooser } from "./reviewerChoice";
@@ -236,6 +237,7 @@ export function startHomeCrew({
     modelName: (model) => slots.nameOf(model),
     personalResourcesEnabled: () => settings.getPersonalResourcesEnabled(),
     stackingOff: () => settings.getFlag(STACKING_OFF_FLAG),
+    localCheck: localCheckOnly(settings),
     summaryPoint: () => settings.getSummaryPoint(),
     idleWatchdogMs: () => settings.getIdleWatchdogMinutes() * 60_000,
     personalVersion: async () => (await homePersonalSet.current()).version,

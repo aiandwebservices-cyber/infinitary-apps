@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "aerocrm-local-check-only",
+      "reason": "Only the owner's AeroCRM project changes: its crewmates run one local check directly instead of joining the heavy-run line. No other project or screen changes."
+    }
+  ]
+}

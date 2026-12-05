@@ -8,6 +8,7 @@ import {
   type CrewmateComputers,
   type CrewmateLanguage,
   type CrewmateProcedureFacts,
+  crewmateLocalCheckLine,
   crewmateProcedureFor,
   toolFingerprints,
   toolsFingerprint,
@@ -100,6 +101,8 @@ export type CrewmateSpec = CrewmateToolDelegate & {
   shell?: TaskShell;
   /** This computer supports the declared heavy-run command. */
   load?: boolean;
+  /** Its project's one local check, served in place of the heavy-run line (`localCheckOnly`). */
+  localCheck?: string;
   /** Its shell has `infinitary-stops-axi`, here or on the computer it runs on (docs/leftover-programs.md). */
   stops?: boolean;
   /** A local protected owner granted the closed Secrets command; not secret authority. */
@@ -311,6 +314,7 @@ export function crewmateSessionSpec(
       // The captain's language as this Mac's app speaks it when the session opens.
       crewmateLanguage(),
     ) +
+    (spec.localCheck ? `\n\n${crewmateLocalCheckLine(spec.localCheck)}` : "") +
     (spec.machineId === LOCAL_MACHINE_ID
       ? `\n${sourceContext(spec.source, spec.source && sourceIdentity(spec.source))}`
       : "\nThe executing computer supplies its own Infinitary source facts separately. If absent, its source is unknown; never reuse a path from another computer.");

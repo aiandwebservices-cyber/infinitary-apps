@@ -387,6 +387,15 @@ export const CREWMATE_LOAD_LINE =
   "For a heavy run, such as a build or check that starts many processes at once, use `infinitary-load-axi run --processors <number> --memory-mib <number> -- <program> [arguments]`. Declare the whole run's processor and memory needs yourself, including work it starts outside its process tree; the app does not guess. The command waits in this computer's line and its task shows that wait. When your shell stops a command after a time limit, give a heavy run the longest limit it allows, because its wait in this computer's line counts against that limit. After verified launch and a complete later processor reading, further starts use measured processor load instead of that processor reservation. Memory growth stays reserved until the group exits; the app never kills, pauses or slows running work for load. Keep any external work inside the wrapped run's lifetime. A run that never asked remains visible, not contained. The bare command reads this task's declared runs.";
 
 /**
+ * A project whose only local check is one command (`localCheckOnly`): it replaces the
+ * declared-run line, and the pull request's checks stay the merge gate.
+ */
+export function crewmateLocalCheckLine(command: string): string {
+  // i18n-exempt: served to a crewmate model, not shown to a person
+  return `This project's only local check is \`${command}\`: run it directly before you push, not in a heavy-run line, and never run a full typecheck or a whole test suite here. Its pull request's required checks are the merge gate, so read them after you push and fix what they find.`;
+}
+
+/**
  * The served words on what a task leaves running (docs/leftover-programs.md,
  * INF-3447's approved plan): register a stop in the same command that
  * starts anything that outlives it, keep its files in the temporary folder
