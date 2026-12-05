@@ -1698,6 +1698,25 @@ A host without `branchChecks` — a plain Git host, and GitLab until it can read
 A failed read waits out the check watch's slow pause and wakes nobody; on a spent hourly allowance it waits until the reset GitHub named, when that is later.
 The same branch reading answers a crewmate's own failed check at once: a reading of the task's pull request that finds a check red records the default branch's newest run of it as evidence ("Check facts and crew judgment", INF-1915 fix 1), so the diagnosis a `baseline-blocked` classification needs starts from a typed fact rather than a second read.
 
+## A red main
+
+A project whose own CI publishes its main branch's state in one issue, titled `MAIN_STATE=red` or `MAIN_STATE=green`, gets the red-main rule (`src/core/orchestrator/redMain.ts`).
+The watched projects and their issue numbers are `MAIN_STATE_ISSUES`; the setting `flag:red-main-off` (`RED_MAIN_OFF_FLAG`) turns the rule off at its next read, with no new build.
+The host reads the issue through the project's forge API at most once a minute per project (`MAIN_STATE_READ_MS`), and a failed read is `unknown`, which holds nothing.
+The issue body's `- failing: <test file>` lines name the failing tests.
+
+- **Red.**
+  On the tick, each active task of the project hears one `red-main` steer (`held`): no push, no `open_change`, and no fix of main inside its own branch.
+  `open_change` refuses a held task.
+  For each failing test the host files one fix task through `fileFollowup`, which finds an open task with the same test path first and files nothing then.
+  A fix task whose test path is a failing test is never held.
+- **Green.**
+  Held tasks are released oldest first, at most `RELEASE_WAVE` (5) at a time, each with a `red-main` steer (`released`) to update its branch, push and call `open_change`.
+  A released task's `open_change` spends its turn, and a turn unused for `RELEASE_TURN_MS` (10 minutes) frees its place.
+  A held task that has not had its turn is refused until it does.
+
+Holds live in memory: a restart lets held tasks push again.
+
 ## The checks cell's time
 
 Wherever the app shows a task's checks - the fact strip on the crew summary and the task record, and the merge card's Checks state - it says how long they have been running, or how long they took, counted by the host's own times (INF-587).

@@ -224,6 +224,16 @@ Windows keeps a program's parent number after the parent ends and may give that 
 The leader is started by an exec that Git Bash makes a new Windows program, so it reads as having no parent; the wrapper names its caller instead, the outer wrapper's Windows number from `/proc/$PPID/winpid`, as `claim --caller`.
 The app takes a named caller only for a leader with no parent it can read, records it with its birth stamp, and takes the waiting run out of the line when that program ends, as it does on Mac and Linux.
 
+## A project with one local check
+
+A project can have one local check in place of the line (`src/core/orchestrator/localCheckOnly.ts`).
+Its crewmates get no `infinitary-load-axi` command and no line words, on this computer or on a computer that runs work.
+They read one line instead: run that command directly before a push, never a full typecheck or a whole test suite, and treat the pull request's required checks as the merge gate.
+So a task of that project never joins a line, and the journal has no hold for it.
+AeroCRM has it, with `node scripts/local-check.mjs`, and it is on by default for that project alone.
+The flag `local-check-only-off` turns it off for crewmate sessions that start after it is set, with no new build: `sqlite3 ~/.config/infinitary/firstmate.db "INSERT OR REPLACE INTO settings (key, value) VALUES ('flag:local-check-only-off', 'true')"`.
+`src/core/orchestrator/localCheckOnly.test.ts` checks both states and another project.
+
 ## The journal
 
 Beside its saved holds the line appends one JSON line per event to `load/journal.jsonl`, with the wall-clock time, task id, hold and declaration.

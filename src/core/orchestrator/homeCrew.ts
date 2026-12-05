@@ -59,11 +59,13 @@ import type { WorkspaceService } from "../workspace/workspaceService";
 import type { ChangeDelivery } from "./changeDelivery";
 import { CrewSupervisor } from "./crewSupervisor";
 import type { GithubGatewayService } from "./githubGateway";
+import { localCheckOnly } from "./localCheckOnly";
 import { runBatchFacts } from "./ownBatches";
 import { ReaderWebService } from "./readerWeb";
 import { reviewerChooser } from "./reviewerChoice";
 import { STACKING_OFF_FLAG } from "./stackedStarts";
 import type { Ticker } from "./ticker";
+import { WAIT_SLEEP_OFF_FLAG, waitSleeps } from "./waitSleep";
 import { dropUnsharedWaits, UNSHARED_WAITS_DROPPED_FLAG } from "./unsharedWaits";
 import type { WorkflowEvidenceService } from "./workflowEvidence";
 
@@ -240,9 +242,15 @@ export function startHomeCrew({
     modelName: (model) => slots.nameOf(model),
     personalResourcesEnabled: () => settings.getPersonalResourcesEnabled(),
     stackingOff: () => settings.getFlag(STACKING_OFF_FLAG),
+    localCheck: localCheckOnly(settings),
     blocksNeedSharedFile,
     summaryPoint: () => settings.getSummaryPoint(),
     idleWatchdogMs: () => settings.getIdleWatchdogMinutes() * 60_000,
+    waitSleeps: (taskId) => {
+      const repoId = tasks.get(taskId)?.repoId;
+      const name = repoId ? repos.get(repoId)?.name : undefined;
+      return waitSleeps(name, settings.getFlag(WAIT_SLEEP_OFF_FLAG));
+    },
     personalVersion: async () => (await homePersonalSet.current()).version,
     runbooks,
     build: host.app.version,

@@ -28,6 +28,8 @@ export type IdleWatchdogHost = {
   exitCrew?: (taskId: string) => Promise<void> | undefined;
   /** How long an active crewmate may sit idle before the watchdog acts; absent = ten minutes. */
   idleWatchdogMs?: () => number;
+  /** Whether the task's crewmate sleeps through a wait for checks or a card (`waitSleep.ts`). */
+  waitSleeps?: (taskId: string) => boolean;
 };
 
 /**
@@ -85,6 +87,10 @@ export function idleWatchdog(
   now: number,
 ): boolean {
   const idleSince = record.idleSince;
+  if (parks(host, record, runtime, witnesses)) {
+    park(host, record);
+    return true;
+  }
   if (idleSince == null || now - idleSince < (host.idleWatchdogMs?.() ?? IDLE_WATCHDOG_MS)) {
     return false;
   }
@@ -99,6 +105,37 @@ export function idleWatchdog(
   if (!runtime || !done) return false;
   exit(host, record);
   return true;
+}
+
+/**
+ * A turn that ended into a wait the host watches (`waitSleep.ts`): checks it
+ * reads, or a card of the task before the captain. Its crewmate exits at
+ * once, and the result, steered on its lane, starts it again.
+ */
+function parks(
+  host: IdleLadderHost,
+  record: TaskRecord,
+  runtime: { crewmate: string } | undefined,
+  witnesses: Witnesses,
+): boolean {
+  if (!runtime || record.idleSince == null || inFlight(witnesses)) return false;
+  const watched =
+    witnesses.checksWatched || (witnesses.decisionCardOpen && !witnesses.browserWithCaptain);
+  return watched && host.waitSleeps?.(record.id) === true;
+}
+
+function park(host: IdleLadderHost, record: TaskRecord): void {
+  host.recordSort(
+    record.id,
+    record.title,
+    // i18n-exempt: a ledger line the first mate reads, never shown to a person
+    "its crewmate exited into a wait the host watches; the result starts it again.",
+    "routine",
+    // i18n-exempt: a ledger reason the first mate reads, never shown to a person
+    "its turn ended while the host watches its checks or its card waits on the captain; the crewmate exited.",
+    "idle-watchdog",
+    () => void host.exitCrew?.(record.id),
+  );
 }
 
 /** A real blocker: its end, not this watchdog, moves the task. */

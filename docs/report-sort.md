@@ -445,6 +445,18 @@ It acts on a task idle for `idleWatchdogMs` (the `idle-watchdog-minutes` setting
 The watchdog adds no GitHub polling: it reads the check watch's own record.
 Tests: `idleWatchdog.test.ts`.
 
+## No live session during a wait
+
+`waitSleep.ts` changes two waits for the projects it names (AeroCRM today).
+The flag `wait-sleep-off` in the home's settings turns it off with no new build (`SettingsStore.getFlag`).
+
+- A turn that ends while the host watches the task's checks, or while a decision card of the task waits on the captain, parks its crewmate at once: the idle watchdog exits it without the ten-minute wait.
+- The check watch wakes the crewmate once per version.
+  The first red check is that wake, with each red check's log excerpt and its run page.
+  The finish of the other checks then sends nothing.
+  Checks that finish green, or finish red with no earlier red seen, send the one finish wake, with the same logs.
+- The card's answer reaches the crewmate's lane and starts it again, as any steer does.
+
 ## The next-move check
 
 INF-3846, the captain's ask to find why a workstream paused half way and broke continuity, and to avoid it by design.

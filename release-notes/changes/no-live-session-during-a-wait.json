@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "no-live-session-during-a-wait",
+      "kind": "improvement",
+      "title": "Crewmates rest while checks run or a card waits for you",
+      "body": "In AeroCRM, a crewmate whose change waits on its checks, or whose card waits for your answer, now stops at once instead of staying open. The app watches the checks or the card and wakes it one time with the result: the checks passed, which check failed with a link to its log, or your answer.",
+      "area": "tasks",
+      "noPicture": "The change is how crewmates wait, with no new view to photograph.",
+      "noDocsSite": "No docs site page covers how crewmates wait for checks or cards.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

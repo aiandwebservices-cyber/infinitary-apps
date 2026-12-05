@@ -123,6 +123,7 @@ export class CrewWatch {
             });
           },
           readsBranch: (record) => readsOwnBranch(record, this.core),
+          ...(options.waitSleeps ? { waitSleeps: options.waitSleeps } : {}),
           versionAwaited: (record) => this.core.cards.awaitsVersion(record.id),
           working: (record) =>
             record.activity === "running" ||

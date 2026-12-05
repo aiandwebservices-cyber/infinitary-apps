@@ -100,6 +100,8 @@ export type WatchedCheck = {
   run?: number;
   /** A red check's failing test file and first error lines, read once for the early wake. */
   excerpt?: string;
+  /** A red check's run page, named in a sleeping task's one wake (`waitSleep.ts`). */
+  log?: string;
 };
 
 /** How many red checks the early wake reads a log for. */
@@ -209,6 +211,12 @@ export type CheckWatcherHost = {
    * the check alone.
    */
   readFailure?(taskId: string, check: WatchedCheck): Promise<string | undefined>;
+  /**
+   * The task's crewmate sleeps through the wait (`waitSleep.ts`): one wake
+   * per head, the first red check or the finish, carrying the red checks'
+   * logs. Absent = never.
+   */
+  waitSleeps?(taskId: string): boolean;
 };
 
 type SettledWakeFacts = Extract<WakeFacts, { kind: "checks-settled" }>;
@@ -605,7 +613,25 @@ export class CheckWatcher {
         if (!next) return;
         return this.readAgain(taskId, watch, next, now);
       }
-      case "finished":
+      case "finished": {
+        if (this.host.waitSleeps?.(taskId) === true) {
+          const red = read.checks.filter(redCheck);
+          // Its one wake already named the first red check: the finish adds no turn.
+          if (current.failureSeen && red.length > 0) {
+            this.forwardedObservation(taskId, read.observationId);
+            return this.clear(taskId);
+          }
+          if (red.length > 0) {
+            const told = await this.withExcerpts(taskId, red, read.change);
+            const checks = read.checks.map((check) => told[red.indexOf(check)] ?? check);
+            return this.end(
+              taskId,
+              current,
+              { outcome: "finished", change: read.change, head: read.head, checks },
+              read.observationId,
+            );
+          }
+        }
         return this.end(
           taskId,
           current,
@@ -617,6 +643,7 @@ export class CheckWatcher {
           },
           read.observationId,
         );
+      }
       case "gone":
         return this.end(taskId, current, { outcome: "gone" });
       case "failed":
@@ -652,12 +679,14 @@ export class CheckWatcher {
     const once = checkWatchOnce(watch, "failure");
     if (!this.host.inbox.woken(taskId, once)) {
       try {
+        const sleeps = this.host.waitSleeps?.(taskId) === true;
         const facts = this.withApproval(taskId, {
           kind: "checks-settled",
           outcome: "first-failure",
           change: read.change,
           head: read.head,
-          checks: await this.withExcerpts(taskId, failing),
+          checks: await this.withExcerpts(taskId, failing, sleeps ? read.change : undefined),
+          ...(sleeps ? { last: true as const } : {}),
         });
         if (facts) await this.host.steer(taskId, { facts, once });
       } catch (caught) {
@@ -672,8 +701,17 @@ export class CheckWatcher {
     return { ...watch, failureSeen: true };
   }
 
-  /** The red checks, the first few with their job's log excerpt; a log that cannot be read leaves the check as named. */
-  private async withExcerpts(taskId: string, failing: WatchedCheck[]): Promise<WatchedCheck[]> {
+  /**
+   * The red checks, the first few with their job's log excerpt; a log that
+   * cannot be read leaves the check as named. Given the change, each one
+   * with a run also names its run page.
+   */
+  private async withExcerpts(
+    taskId: string,
+    red: WatchedCheck[],
+    change?: string,
+  ): Promise<WatchedCheck[]> {
+    const failing = change === undefined ? red : red.map((check) => withLog(check, change));
     const readFailure = this.host.readFailure;
     if (!readFailure) return failing;
     return Promise.all(
@@ -756,6 +794,21 @@ export class CheckWatcher {
   private watchOf(taskId: string): CiWatch | undefined {
     return this.host.tasks.get(taskId)?.delivery?.ciWatch;
   }
+}
+
+function redCheck(check: WatchedCheck): boolean {
+  return isRedCheckState(check.state as Parameters<typeof isRedCheckState>[0]);
+}
+
+/**
+ * The check with its run page, read from the change's pull request link.
+ * shortcut: GitHub's `/pull/<n>` link only; another host's check keeps its name alone until its run page is read too.
+ */
+function withLog(check: WatchedCheck, change: string): WatchedCheck {
+  const repo = /(https:\/\/\S+?)\/pull\/\d+/.exec(change)?.[1];
+  return repo && check.run !== undefined
+    ? { ...check, log: `${repo}/actions/runs/${check.run}` }
+    : check;
 }
 
 /** A check the reading saw running or queued, not one waiting for a person to start it. */
