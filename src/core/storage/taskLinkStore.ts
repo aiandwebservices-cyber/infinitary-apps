@@ -29,6 +29,11 @@ export type TaskLink = {
    * blocks edge holds the waiter's close. False on every other type.
    */
   holdsMerge: boolean;
+  /**
+   * The planned file both ends of a `blocks` edge name (docs/task-graph.md,
+   * "A wait names a shared file"); absent when they share none or before it was kept.
+   */
+  sharedFile?: string;
 };
 
 type Row = {
@@ -38,6 +43,7 @@ type Row = {
   actor: TaskEventActor;
   created_at: number;
   holds_merge: number;
+  shared_file: string | null;
 };
 
 function fromRow(row: Row): TaskLink {
@@ -48,6 +54,7 @@ function fromRow(row: Row): TaskLink {
     actor: row.actor,
     createdAt: row.created_at,
     holdsMerge: row.holds_merge === 1,
+    ...(row.shared_file ? { sharedFile: row.shared_file } : {}),
   };
 }
 
@@ -60,11 +67,27 @@ export class TaskLinkStore {
    * the edge was new.
    */
   insert(link: TaskLink): boolean {
-    const result = this.db
-      .prepare(
-        "INSERT OR IGNORE INTO task_links (from_id, to_id, type, actor, created_at, holds_merge) VALUES (?, ?, ?, ?, ?, ?)",
-      )
-      .run(link.fromId, link.toId, link.type, link.actor, link.createdAt, link.holdsMerge ? 1 : 0);
+    const row = [
+      link.fromId,
+      link.toId,
+      link.type,
+      link.actor,
+      link.createdAt,
+      link.holdsMerge ? 1 : 0,
+    ] as const;
+    // The column is named only when set, so a store over a profile from before it still writes.
+    const result = link.sharedFile
+      ? this.db
+          .prepare(
+            // i18n-exempt: SQL, never shown to a person
+            "INSERT OR IGNORE INTO task_links (from_id, to_id, type, actor, created_at, holds_merge, shared_file) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          )
+          .run(...row, link.sharedFile)
+      : this.db
+          .prepare(
+            "INSERT OR IGNORE INTO task_links (from_id, to_id, type, actor, created_at, holds_merge) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .run(...row);
     if (result.changes === 0 && link.holdsMerge) {
       this.db
         .prepare(

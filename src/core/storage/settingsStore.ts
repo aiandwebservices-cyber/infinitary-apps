@@ -72,6 +72,9 @@ const personalSeenSchema = z.object({ version: z.string(), since: z.number() });
 
 const dockSchema = z.object({ showInDock: z.boolean() });
 
+/** The setting `getSharedFileLinkRepos` reads: a JSON list of project names. */
+export const SHARED_FILE_LINK_REPOS = "shared-file-link-repos";
+
 const projectsFolderSchema = z.object({ path: z.string().min(1) });
 
 const firstmateMovedFromSchema = z.object({
@@ -780,6 +783,20 @@ export class SettingsStore {
 
   setShowInDock(showInDock: boolean): void {
     this.set("dock", { showInDock });
+  }
+
+  /**
+   * The projects, by name, where a `blocks` wait needs a shared planned file
+   * (docs/task-graph.md, "A wait names a shared file"): AeroCRM until set,
+   * and an empty list turns the rule off. No screen shows it.
+   */
+  getSharedFileLinkRepos(): string[] {
+    const parsed = z.array(z.string()).safeParse(this.get(SHARED_FILE_LINK_REPOS));
+    return parsed.success ? parsed.data.map((name) => name.toLowerCase()) : ["aerocrm"];
+  }
+
+  setSharedFileLinkRepos(names: string[]): void {
+    this.set(SHARED_FILE_LINK_REPOS, names);
   }
 
   getFlag(key: string): boolean {

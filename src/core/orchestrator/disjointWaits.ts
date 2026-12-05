@@ -1,3 +1,4 @@
+import { touches } from "../tasks/sharedFiles";
 import type { TaskService } from "../tasks/taskService";
 import type { WorkspaceService } from "../workspace/workspaceService";
 
@@ -5,10 +6,6 @@ export type DisjointWaitsHost = {
   tasks: Pick<TaskService, "listOpen" | "graph">;
   workspace: Pick<WorkspaceService, "branchHead" | "reviewChangedFiles">;
 };
-
-/** A planned path names a file, or a folder when it ends in a slash. */
-const touches = (planned: string, file: string) =>
-  planned.endsWith("/") ? file.startsWith(planned) : file === planned;
 
 /**
  * Ends a `blocks` wait that is proven to share no file (docs/task-graph.md,

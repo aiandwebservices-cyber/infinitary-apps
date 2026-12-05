@@ -311,6 +311,12 @@ export type CrewSupervisorOptions = {
    * "A wait that stacks"): a blocked task then waits for its blocker's merge. Absent, stacking is on.
    */
   stackingOff?: () => boolean;
+  /**
+   * Whether a `blocks` wait the first mate records in this project needs a
+   * shared planned file (docs/task-graph.md, "A wait names a shared file").
+   * Absent, no project needs one.
+   */
+  blocksNeedSharedFile?: (repoId: string) => boolean;
   /** Where long conversations summarize (Settings → Intelligence), read as each prompt goes. */
   summaryPoint?: () => import("@shared/summaryPoint").SummaryPoint;
   /**

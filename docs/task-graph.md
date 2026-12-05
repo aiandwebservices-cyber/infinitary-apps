@@ -116,6 +116,16 @@ While it is set, the sweep marks no task, and a blocked task waits for its block
 A task already marked keeps its mark.
 The flag has no screen: it is machinery, and a person never needs to meet it.
 
+## A wait names a shared file
+
+In a project the setting `shared-file-link-repos` names, a `blocks` wait the first mate records must name a planned file both tasks share.
+The setting is a JSON list of project names, read on each wait; it holds `["aerocrm"]` until set, and `[]` turns the rule off with no restart.
+The rule reads `planned_files` on both tasks (`unsharedWaitRefusal`, `src/core/tasks/sharedFiles.ts`): a path both name, or a file inside a folder the other names, is shared.
+`link_tasks`, `create_task`'s and `spawn_crewmate`'s `blocked_by` and `update_task`'s `blocked_by` refuse a wait with no shared file in words, and nothing is filed or linked, so both tasks start when nothing else holds them.
+The rule leaves out a waiter that is not work, a blocker in another project, a side-effect task, a part built on its blocker (`branch_from`) and a wait `needs_merge` names, as "A wait that shares no file" does; the host's own waits and a crewmate's `blocks_me` are not the first mate's, and stay as they are.
+Every `blocks` link whose two tasks share a planned file keeps that file in `task_links.shared_file`, and the waiter's `linked` line ends with ` on <file>`.
+Once, at the first start after this rule, the host ends each live wait on unstarted work that the rule would refuse now, as `link_tasks remove` does; the waiter's timeline records `no longer blocked by "<blocker>": the two tasks name no shared planned file, so both start at once`, and the setting `flag:unshared-waits-dropped` marks it done.
+
 ## A part that starts at approval
 
 On batched pull requests a part that waits on another part starts when that part is approved to merge, instead of when it merges.

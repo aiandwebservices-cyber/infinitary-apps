@@ -8,6 +8,7 @@ import type { MergeAuthorization, TaskRecord, TaskStatus } from "../storage/task
 import type { TaskReference, TaskReferenceKind } from "../storage/taskReferenceStore";
 import { baselineStands } from "./dependencyWaits";
 import { holdingWaits } from "./holdingWaits";
+import { sharedPlannedFile } from "./sharedFiles";
 import { TaskService } from "./taskService";
 import { keyOrId, type TaskWriter, withShapeKey } from "./taskWriter";
 import { liveWaitCycle, waitCycleWords } from "./waitCycles";
@@ -1662,6 +1663,11 @@ export class TaskGraph {
       const cycle = liveWaitCycle(this.tasks, toId, fromId, TaskService.blockerHoldsClose);
       if (cycle) throw new TaskGraphRefusal(`Refused: ${waitCycleWords(this.tasks, cycle)}`);
     }
+    // The file both plans name, kept on the edge (docs/task-graph.md, "A wait names a shared file").
+    const sharedFile =
+      type === "blocks"
+        ? sharedPlannedFile(to.shape?.planned_files, from.shape?.planned_files)
+        : undefined;
     const created = this.writer.links.insert({
       fromId,
       toId,
@@ -1669,6 +1675,7 @@ export class TaskGraph {
       actor,
       createdAt,
       holdsMerge: type === "blocks" && holdsMerge,
+      ...(sharedFile ? { sharedFile } : {}),
     });
     if (created && type === "replaced-by") this.moveWaits(fromId, toId, actor, at);
     if (created) {
@@ -1681,13 +1688,13 @@ export class TaskGraph {
         kind: "linked",
         text:
           type === "blocks"
-            ? `waits for "${from.title}" (${keyOrId(from)})`
+            ? `waits for "${from.title}" (${keyOrId(from)})${sharedFile ? ` on ${sharedFile}` : ""}`
             : type === "related"
               ? `related to "${from.title}" (${keyOrId(from)})`
               : type === "replaced-by"
                 ? `replaces "${from.title}" (${keyOrId(from)})`
                 : `follow-up filed: "${from.title}" (${keyOrId(from)})`,
-        data: { fromId, type, ...saved },
+        data: { fromId, type, ...saved, ...(sharedFile ? { sharedFile } : {}) },
         ref: fromId,
         feed: false,
       });

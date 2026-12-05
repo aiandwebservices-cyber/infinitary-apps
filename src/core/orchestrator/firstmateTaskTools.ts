@@ -312,10 +312,15 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
                 const linked = new Set(tasks.graph.blockers(record.id).map((row) => row.id));
                 for (const blockerId of declared) {
                   if (linked.has(blockerId)) continue;
+                  // Read after the field edits above, so planned_files set in this call count.
+                  const waiter = tasks.get(record.id);
+                  const blocker = tasks.get(blockerId);
+                  const unshared =
+                    waiter && blocker && supervisor.intake.unsharedWait(waiter, blocker);
+                  if (unshared) throw new TaskGraphRefusal(unshared);
                   // A cycle throws inside this transaction, so the field edits
                   // above and below roll back with the link.
                   if (!tasks.graph.link(blockerId, record.id, "blocks", "firstmate")) continue;
-                  const blocker = tasks.get(blockerId);
                   added.push(`waits for ${blocker?.key || blockerId}`);
                 }
               }

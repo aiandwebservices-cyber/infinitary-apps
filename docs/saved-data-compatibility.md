@@ -777,3 +777,9 @@ To undo before any later writes, restore each rule's `event_name` to `task_relea
 The backfill does not reverse a dropped check: its status, close reason, timestamps, status line and resolved cards stay, and the check stays dropped.
 An older build refuses the upgraded profile until that database migration is undone ("Before services start").
 `releaseWaitMigration.test.ts` covers the moved rules, hold and moment, the paused delivered and queued watches with their history through a scheduler tick, a resumed delivered watch staying quiet on its tag, the retargeted, screened, recalled and orphaned watches left waiting, a key saved in lower case, the dropped check and its resolved card, the unchanged first release and the backfill rows; `holdRules.test.ts` ends a migrated hold once, on the tag, in the held task's conversation.
+
+## A blocks link's shared file
+
+A migration adds the nullable `task_links.shared_file` column, empty on every link, which reads as a link kept before the file was recorded (`docs/task-graph.md`, "A wait names a shared file").
+An older build refuses the profile, because its migration history names a migration it does not know ("Before services start").
+Dropping the column and removing the migration's history row undoes it.

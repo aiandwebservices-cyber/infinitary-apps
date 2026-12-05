@@ -1663,6 +1663,11 @@ export const MIGRATIONS: readonly Migration[] = [
   // added `receipt` keys reverses it.
   addCardMessageFiles,
   computerCleanupStaysOn,
+  // The planned file both ends of a `blocks` link share (docs/task-graph.md,
+  // "A wait names a shared file"): null on every existing link.
+  // `TaskGraph.insertLink` is the only writer; no published view reads it.
+  // Dropping the column reverses it.
+  (db) => addColumn(db, "task_links", "shared_file", "TEXT"),
 ];
 
 /**

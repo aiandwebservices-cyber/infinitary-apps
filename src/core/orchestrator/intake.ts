@@ -21,6 +21,7 @@ import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskLinkType } from "../storage/taskLinkStore";
 import type { TaskGate, TaskRecord, TaskStartPolicy } from "../storage/taskRecords";
 import { eventStartWait } from "../tasks/queueWait";
+import { unsharedWaitRefusal, type Waiter } from "../tasks/sharedFiles";
 import {
   MOMENT_TAG_WITHOUT_TAG,
   MOMENT_WITHOUT_SIDE_EFFECT,
@@ -395,6 +396,8 @@ export class TaskIntake {
       },
       intent,
     );
+    const unshared = this.unsharedWaitRefusal(placement, shape);
+    if (unshared) throw new Error(`${NOTHING_SPAWNED} ${unshared}`);
     const graph = {
       ...(placement.parentId ? { parentId: placement.parentId } : {}),
       ...(input.priority !== undefined ? { priority: input.priority } : {}),
@@ -794,6 +797,9 @@ export class TaskIntake {
       ...(momentTag ? { side_effect_tag: momentTag } : {}),
       ...(program ? { program } : {}),
     };
+    const unshared = this.unsharedWaitRefusal(placement, planned);
+    // i18n-exempt: served to the first mate's tool, never shown to a person
+    if (unshared) throw new TaskGraphRefusal(`Nothing was filed. ${unshared}`);
     let shape: WorkShape;
     try {
       shape = withDeliverable(planned, input.intent);
@@ -835,6 +841,28 @@ export class TaskIntake {
     // A when-ready plan with nothing in its way starts on this very sweep.
     void this.host.sweepGates(this.host.now());
     return record;
+  }
+
+  /**
+   * Why a `blocks` wait the new work declares is refused: it names no shared
+   * planned file (docs/task-graph.md, "A wait names a shared file").
+   */
+  private unsharedWaitRefusal(
+    placement: { repoId: string | null; blockedBy: readonly string[] },
+    shape: Waiter["shape"],
+  ): string | undefined {
+    const waiter = { kind: "work" as const, repoId: placement.repoId, shape };
+    for (const blockerId of placement.blockedBy) {
+      const blocker = this.options.tasks.get(blockerId);
+      const refused = blocker && this.unsharedWait(waiter, blocker);
+      if (refused) return refused;
+    }
+    return undefined;
+  }
+
+  /** Why the first mate may not record this `blocks` wait under the project's setting; none when it may. */
+  unsharedWait(waiter: Waiter, blocker: TaskRecord): string | undefined {
+    return unsharedWaitRefusal(waiter, blocker, this.options.blocksNeedSharedFile);
   }
 
   /** The feed line for each row plan() filed, and the crew counts once. */
@@ -1338,6 +1366,10 @@ export class TaskIntake {
   linkTasks(fromRef: string, toRef: string, type: TaskLinkType): string {
     const from = this.resolveTaskRef(fromRef, "from");
     const to = this.resolveTaskRef(toRef, "to");
+    if (type === "blocks") {
+      const refused = this.unsharedWait(to, from);
+      if (refused) return refused;
+    }
     let created: boolean;
     try {
       created = this.options.tasks.graph.link(from.id, to.id, type, "firstmate");
