@@ -56,6 +56,49 @@ export function stopLoadGroup(
 }
 
 /**
+ * The living programs a run started that are no longer in its group: every
+ * program below one of the group's, or below one of `known`, those an earlier
+ * reading found, as long as the table still lists it with the same birth.
+ * `others` are the groups other tasks' runs lead: such a run and everything
+ * below it is that task's. On Windows every program a run starts stays in its job.
+ */
+export function startedOutside(
+  group: number,
+  rows: readonly ProcessReading[],
+  others: ReadonlySet<number>,
+  known: readonly ProcessReading[] = [],
+): ProcessReading[] {
+  if (hostPlatform() === "win32") return [];
+  const below = new Map<number, ProcessReading[]>();
+  for (const row of rows) {
+    const children = below.get(row.parent);
+    if (children) children.push(row);
+    else below.set(row.parent, [row]);
+  }
+  const births = new Map(known.map((row) => [row.pid, row.started]));
+  const found = rows.filter((row) => row.group === group || births.get(row.pid) === row.started);
+  const seen = new Set(found.map((row) => row.pid));
+  // The list grows while it is walked, so each found program's own children are walked too.
+  for (const row of found)
+    for (const child of below.get(row.pid) ?? []) {
+      if (seen.has(child.pid) || others.has(child.group)) continue;
+      seen.add(child.pid);
+      found.push(child);
+    }
+  return found.filter((row) => row.group !== group && row.exited !== true);
+}
+
+/** A cancel's signal to one program outside the run's group; one that ended or refuses it is told by the next reading. */
+export function stopOutside(pid: number, signal: "SIGTERM" | "SIGKILL"): void {
+  try {
+    process.kill(pid, signal);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== "ESRCH" && code !== "EPERM") throw error;
+  }
+}
+
+/**
  * A waiter only: the recorded caller ended, or the wrapper now has another
  * parent. A leader with no parent the system can name (Windows) keeps the
  * caller its wrapper named, and leaves when that program ends.
