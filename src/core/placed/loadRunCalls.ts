@@ -2,6 +2,7 @@ import type { LoadDemand, LoadEnding } from "@shared/load";
 import { loadDemandSchema } from "@shared/load";
 import { z } from "zod";
 import { hostPlatform } from "../platform";
+import { startedOutside } from "./loadGroup";
 import type { ProcessReading } from "./processResources";
 import { readReceiptProcess } from "./processResources";
 
@@ -73,7 +74,7 @@ export function tableLaunch(
 }
 /**
  * What a cancel did: the run's state when it was stopped, and the last signal
- * its group took, or none when its group had already ended.
+ * the run's programs took, or none when its group had already ended.
  */
 export type LoadCancel = {
   id: string;
@@ -120,6 +121,7 @@ export type LoadRunHost = {
   rowsFor: (pid: number) => Promise<ProcessReading[] | null>;
   groupExists: (group: number) => boolean;
   stopGroup: () => (group: number, signal: "SIGTERM" | "SIGKILL") => void;
+  stopOutside: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
   /** Holds their task is cancelling, each with whether its program still ran when the cancel read the table. */
   cancelling: Map<string, boolean>;
   left: Map<string, string>;
@@ -136,8 +138,9 @@ export class LoadRunCalls {
   constructor(private readonly host: LoadRunHost) {}
 
   /**
-   * Stops one of the task's own runs, waiting or running: its whole group takes
-   * a termination signal, then a kill if it is still there after
+   * Stops one of the task's own runs, waiting or running: its whole group, and
+   * each program it started that left the group (`startedOutside`), takes a
+   * termination signal, then a kill if it is still there after
    * `CANCEL_GRACE_MS`, and it leaves the line keeping no place. A hold of
    * another task reads exactly as one that does not exist, so a task learns
    * nothing about other tasks' runs and can never stop one.
@@ -179,22 +182,40 @@ export class LoadRunCalls {
     // signal and would join the line again, as a caller-ended group's would;
     // on Windows a waiting wrapper outlives the termination and reads this refusal.
     this.host.left.set(`${held.pid}:${held.started}`, CANCELLED_GONE[state]);
+    let survivors: ProcessReading[] = [];
     try {
       if (same) {
         const stop = this.host.stopGroup();
-        if (await this.sent(stop, held.pid, "SIGTERM")) {
-          signal = "TERM";
-          if (
-            !(await this.ended(held.pid, CANCEL_GRACE_MS)) &&
-            (await this.sent(stop, held.pid, "SIGKILL"))
-          ) {
-            signal = "KILL";
-            if (!(await this.ended(held.pid, CANCEL_KILL_MS)))
-              // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
-              throw new Error(
-                `The run ${hold} took a kill signal and its group has not ended yet; run infinitary-load-axi again to see whether it left the line.`,
-              );
-          }
+        const others = new Set(
+          this.host
+            .held()
+            .filter((each) => each.taskId !== taskId)
+            .map((each) => each.pid),
+        );
+        // Found before the group's signal: once the group ends, nothing ties them to the run.
+        const outside = startedOutside(held.pid, rows, others);
+        const took = await this.sent(stop, held.pid, "SIGTERM");
+        if (took || outside.length) signal = "TERM";
+        const [groupEnded, slow] = await Promise.all([
+          took ? this.ended(held.pid, CANCEL_GRACE_MS) : true,
+          this.endOutside(held.pid, outside, rows, others, "SIGTERM"),
+        ]);
+        if (!groupEnded || slow.length) {
+          // Read again: no program takes a kill on a birth read before the grace.
+          const now = await this.host.processes();
+          const left = now ? startedOutside(held.pid, now, others, slow) : slow;
+          const killed = !groupEnded && (await this.sent(stop, held.pid, "SIGKILL"));
+          if (killed || left.length) signal = "KILL";
+          const [gone, living] = await Promise.all([
+            killed ? this.ended(held.pid, CANCEL_KILL_MS) : true,
+            this.endOutside(held.pid, left, now, others, "SIGKILL"),
+          ]);
+          if (!gone)
+            // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+            throw new Error(
+              `The run ${hold} took a kill signal and its group has not ended yet; run infinitary-load-axi again to see whether it left the line.`,
+            );
+          survivors = living;
         }
       }
       if (find())
@@ -206,7 +227,46 @@ export class LoadRunCalls {
     } finally {
       this.host.cancelling.delete(hold);
     }
+    if (survivors.length)
+      // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+      throw new Error(
+        `The run ${hold} left the line, but programs it started outside its group did not end: process ${survivors.map((row) => row.pid).join(", ")}.`,
+      );
     return { id: hold, state, signal };
+  }
+
+  /**
+   * Sends each program outside the group `signal` once and waits for all of them to
+   * end, up to the signal's own time; answers those still living. Each reading may
+   * add a program one of them, or the group, started since, which takes the signal
+   * too. With no readable table nothing is signalled, and those known count as living.
+   */
+  private async endOutside(
+    group: number,
+    known: ProcessReading[],
+    table: ProcessReading[] | null,
+    others: ReadonlySet<number>,
+    signal: "SIGTERM" | "SIGKILL",
+  ): Promise<ProcessReading[]> {
+    const until = Date.now() + (signal === "SIGTERM" ? CANCEL_GRACE_MS : CANCEL_KILL_MS);
+    const took = new Set<string>();
+    let living = known;
+    let rows = table;
+    while (living.length) {
+      if (rows) {
+        living = startedOutside(group, rows, others, living);
+        for (const row of living) {
+          const program = `${row.pid}:${row.started}`;
+          if (took.has(program)) continue;
+          took.add(program);
+          this.host.stopOutside(row.pid, signal);
+        }
+      }
+      if (Date.now() >= until) break;
+      await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
+      rows = await this.host.processes();
+    }
+    return living;
   }
 
   /**

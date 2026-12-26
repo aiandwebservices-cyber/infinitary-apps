@@ -5,6 +5,9 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -19,6 +22,12 @@ static void forward(int sig) {
 int main(int argc, char **argv) {
   /* supervisor RECEIPT_SCRIPT HOLD PROGRAM [ARG...] */
   if (argc < 4) return 2;
+#ifdef __linux__
+  /* A server that leaves its starter, as pg_ctl's does, would become a child of
+   * the system and lose its only tie to this run; a cancel finds the run's
+   * programs by their parents. A refusal only loses that tie. */
+  prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
+#endif
   int signals[] = { SIGINT, SIGTERM, SIGHUP, SIGQUIT };
   sigset_t blocked, old;
   sigemptyset(&blocked);
@@ -35,6 +44,10 @@ int main(int argc, char **argv) {
     _exit(failed == ENOENT ? 127 : 126);
   }
   payload = child;
+#ifdef __linux__
+  /* Ignored by the caller, no child's end could be collected one at a time. */
+  signal(SIGCHLD, SIG_DFL);
+#endif
   struct sigaction action = {0};
   action.sa_handler = forward;
   sigemptyset(&action.sa_mask);
@@ -62,10 +75,23 @@ int main(int argc, char **argv) {
   /* Keep the payload's PID unreusable until receipt pursuit has stopped. A
    * zombie is explicitly refused by the host's live-process receipt check. */
   siginfo_t ended = {0};
+#ifdef __linux__
+  /* Programs handed to this one are collected as they end. */
+  for (;;) {
+    ended.si_pid = 0;
+    if (waitid(P_ALL, 0, &ended, WEXITED | WNOWAIT) < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (ended.si_pid == child) break;
+    if (waitpid(ended.si_pid, NULL, 0) == reporter) reporter = -1;
+  }
+#else
   while (waitid(P_PID, (id_t)child, &ended, WEXITED | WNOWAIT) < 0) {
     if (errno == EINTR) continue;
     break;
   }
+#endif
   payload = 0;
   if (reporter > 0) {
     kill(reporter, SIGTERM);

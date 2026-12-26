@@ -40,10 +40,10 @@ function cancelled(data: LoadCancel): string {
   // i18n-exempt: a command answer served to a model in English
   const how =
     data.signal === "none"
-      ? "Its group had already ended"
+      ? "Its programs had already ended"
       : data.signal === "KILL"
-        ? "Its group ignored the termination signal for 5 seconds and was killed"
-        : "Its group ended on a termination signal";
+        ? "What was left of its programs 5 seconds after the termination signal was killed"
+        : "Its programs ended on a termination signal";
   // i18n-exempt: a command answer served to a model in English
   const was = data.state === "running" ? "its program had started" : "it was waiting in line";
   // i18n-exempt: a command answer served to a model in English
