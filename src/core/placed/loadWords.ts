@@ -24,6 +24,12 @@ export function loadLargeWords(hold: string, demand: LoadDemand, large: LoadLarg
   return `This run asks for ${asks} this computer gives one run with nothing else running. That is more than half, so it starts only when the line is nearly empty, and once it has been first in line for ${PASSING_WINDOW_MS / 60_000} minutes no run behind it starts. If the program can do its work with less, cancel it with infinitary-load-axi cancel ${hold} and run it again asking for less; it joins the end of the line.`;
 }
 
+/** What a waiting wrapper prints for a run whose one-at-a-time name another run is going under. */
+export function loadNameWords(name: string): string {
+  // i18n-exempt: a command answer served to a model in English
+  return `Another run named ${name} is going on this computer, and runs of one name go one at a time, whichever task each is of. This run keeps its place, reserves nothing and holds back no other run while it waits; it starts in its usual order once that run ends.`;
+}
+
 /** What a waiting wrapper prints for a run its line holds while its disk reads under the floor. */
 export function loadDiskWords(): string {
   // i18n-exempt: a command answer served to a model in English

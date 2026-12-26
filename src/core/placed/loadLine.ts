@@ -33,6 +33,7 @@ import {
   stopLoadGroup,
 } from "./loadGroup";
 import { appendJournal, JOURNAL_FILE } from "./loadJournal";
+import { loadNameSchema } from "./loadName";
 import { addReading, compareInLine, type InLine, round, shown, taskHoldings } from "./loadOrder";
 import { RESTART_PLACES_FILE, RestartPlaces, rejoinBehind } from "./loadRestartPlaces";
 import {
@@ -125,6 +126,8 @@ export type LoadJournalEntry = {
   taskId: string;
   hold?: string;
   demand?: LoadDemand;
+  /** The name a joining run shares with the runs it goes one at a time with. */
+  oneAtATime?: string;
   /** What the line had left to give when it compared, or null without a fresh normal reading. */
   capacity?: LoadDemand | null;
   /** installed: judged against installed memory with nothing running; override: a recorded override passed it. */
@@ -155,14 +158,21 @@ export type LoadJournalEntry = {
  * started the leader: on Windows the leader's parent reads as none, so the
  * wrapper names the outer program it was started by (docs/heavy-runs.md, "On Windows").
  */
-export type LoadClaim = { pid: number; demand: LoadDemand; parent?: string; caller?: number };
+export type LoadClaim = {
+  pid: number;
+  demand: LoadDemand;
+  parent?: string;
+  caller?: number;
+  oneAtATime?: string;
+};
 /**
- * A claim's answer: its run, or, when the process table could not be read
- * and the caller holds no verified place, a wait with no hold that the
- * wrapper answers by asking again (INF-3192). It grants nothing.
+ * A claim's answer: its run, with its one-at-a-time name while a run of that
+ * name is going, or, when the process table could not be read and the caller
+ * holds no verified place, a wait with no hold that the wrapper answers by
+ * asking again (INF-3192). It grants nothing.
  */
 export type LoadClaimAnswer =
-  | (LoadRun & { large?: LoadLarge })
+  | (LoadRun & { large?: LoadLarge; oneAtATime?: string })
   | { id?: undefined; state: "waiting"; ahead: number; reason: "unavailable" };
 /**
  * A waiting run whose ask is more than half of what this computer gives one
@@ -446,7 +456,7 @@ export class LoadLine {
     const running = (taskId: string) =>
       this.held.some((run) => run.taskId === taskId && run.state === "running");
     this.restored = this.held
-      .filter((held) => held.state === "waiting")
+      .filter((held) => held.state === "waiting" && !this.heldByName(held))
       .map((held) => ({ id: held.id, taskId: held.taskId, idle: !running(held.taskId) }));
     this.spendRestoredWindows();
     this.watch();
@@ -698,6 +708,7 @@ export class LoadLine {
     const holdings = this.holdings();
     const order = this.ordered(priorities, holdings);
     const place = new Map(order.map((held, index) => [held.id, index]));
+    const going = this.namesGoing();
     const level = (held: Held) => {
       const priority = priorities.get(held.taskId) ?? NORMAL_PRIORITY;
       return priority === NORMAL_PRIORITY ? {} : { priority };
@@ -731,13 +742,16 @@ export class LoadLine {
             taskId: held.taskId,
             demand: held.demand,
             state: held.state,
-            ahead: order.filter((other) => this.ranksBefore(other, held, priorities, holdings))
-              .length,
+            ahead: this.aheadOf(
+              held,
+              order.filter((other) => this.ranksBefore(other, held, priorities, holdings)),
+              going,
+            ),
             ...level(held),
             reason: "unavailable",
             ...age(held),
           };
-        const ahead = place.get(held.id) ?? 0;
+        const ahead = this.aheadOf(held, order.slice(0, place.get(held.id) ?? 0), going);
         const reason =
           memory && pressureBlocksAdmission(memory)
             ? "pressure"
@@ -873,6 +887,7 @@ export class LoadLine {
     this.check();
     const asked = this.now();
     const demand = loadDemandSchema.parse(input.demand);
+    const oneAtATime = loadNameSchema.optional().parse(input.oneAtATime);
     if (!Number.isSafeInteger(input.pid) || input.pid <= 0)
       throw new Error("The run has no process identity.");
     // Before the table read, so an unreadable table cannot keep the wrapper waiting.
@@ -925,6 +940,11 @@ export class LoadLine {
           `The outer run declared less than this run needs: it declared ${declared(parent.demand.cpu, parent.demand.memoryBytes)}, and this run declares ${declared(demand.cpu, demand.memoryBytes)}. Declare at least ${declared(Math.max(demand.cpu, parent.demand.cpu), Math.max(demand.memoryBytes, parent.demand.memoryBytes))} on the outer infinitary-load-axi run, the whole run's needs; nothing started.`,
         );
       }
+      if (oneAtATime !== undefined && oneAtATime !== parent.oneAtATime)
+        // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+        throw new Error(
+          `This run is inside another run, which holds its place without the name ${oneAtATime}, so the line cannot keep it one at a time. Give --one-at-a-time ${oneAtATime} to the outer infinitary-load-axi run instead; nothing started.`,
+        );
       return { answer: this.runOf(parent.id), verified: true };
     }
     // Again with the group's birth stamp: the move may have been asked during the read.
@@ -958,7 +978,8 @@ export class LoadLine {
       if (
         existing.taskId !== taskId ||
         existing.demand.cpu !== demand.cpu ||
-        existing.demand.memoryBytes !== demand.memoryBytes
+        existing.demand.memoryBytes !== demand.memoryBytes ||
+        existing.oneAtATime !== oneAtATime
       )
         throw new Error("This process group already declared a different hold.");
       if (callerGone(existing, byPid)) {
@@ -984,6 +1005,7 @@ export class LoadLine {
         id: randomUUID(),
         taskId,
         demand,
+        ...(oneAtATime === undefined ? {} : { oneAtATime }),
         pid: row.pid,
         started: row.started,
         state: "waiting",
@@ -1010,13 +1032,17 @@ export class LoadLine {
         taskId,
         hold: held.id,
         demand,
+        ...(oneAtATime === undefined ? {} : { oneAtATime }),
         ...(priority === NORMAL_PRIORITY ? {} : { priority }),
-        ahead: this.held.filter(
-          (other) =>
-            other.state === "waiting" &&
-            !this.uncollected.has(other.id) &&
-            this.ranksBefore(other, held),
-        ).length,
+        ahead: this.aheadOf(
+          held,
+          this.held.filter(
+            (other) =>
+              other.state === "waiting" &&
+              !this.uncollected.has(other.id) &&
+              this.ranksBefore(other, held),
+          ),
+        ),
         // i18n-exempt: a journal line for reading later, never shown in the window
         ...(place ? { why: "it took back the place its earlier wait kept" } : {}),
       });
@@ -1218,10 +1244,19 @@ export class LoadLine {
       : undefined;
   }
 
-  /** A waiting run's answer, with the empty computer's room when its ask is over half of it. */
-  private told(answer: LoadClaimAnswer): LoadClaimAnswer {
+  /**
+   * A waiting run's answer, with its name while a run of that name is going, and
+   * the empty computer's room when its ask is over half of it.
+   */
+  private told(run: LoadClaimAnswer): LoadClaimAnswer {
+    if (!run.id || run.state !== "waiting") return run;
+    const held = this.held.find((held) => held.id === run.id);
+    const answer =
+      held?.oneAtATime !== undefined && this.heldByName(held)
+        ? { ...run, oneAtATime: held.oneAtATime }
+        : run;
     const empty = this.empty();
-    if (!answer.id || answer.state !== "waiting" || !empty) return answer;
+    if (!empty) return answer;
     const large: LoadLarge = {
       ...(answer.demand.cpu > empty.cpu / 2 ? { cpu: round(empty.cpu) } : {}),
       ...(answer.demand.memoryBytes > empty.memoryBytes / 2
@@ -1350,6 +1385,9 @@ export class LoadLine {
     const started = new Map<string, number>();
     const diskHeld = new Map<string, number>();
     const disk = this.disk.pass(this.now(), this.held);
+    const going = this.namesGoing();
+    /** Names of the runs this pass left waiting for room. */
+    const blockedNames = new Set<string>();
     // Most urgent first, then least held, then in the order they joined; a running run is never in this order.
     for (const held of order) {
       const priority = priorities.get(held.taskId) ?? NORMAL_PRIORITY;
@@ -1362,6 +1400,12 @@ export class LoadLine {
           entries.push({ event: "blocked", taskId: held.taskId, hold: held.id, diskFreeBytes });
         continue;
       }
+      // A run of a name already going keeps its place and holds back no other run, and no
+      // smaller run passes an earlier one of its name, which would then wait for all of it.
+      // An override passes a wait for room, never a run going under the same name.
+      const name = held.oneAtATime;
+      if (name !== undefined && (going.has(name) || (blockedNames.has(name) && !overridden)))
+        continue;
       const measured =
         remaining !== null &&
         running > 0 &&
@@ -1389,6 +1433,7 @@ export class LoadLine {
         running,
       };
       if (!overridden && !fits) {
+        if (name !== undefined) blockedNames.add(name);
         if (front === undefined) {
           front = held.id;
           frontPriority = priority;
@@ -1433,6 +1478,7 @@ export class LoadLine {
       holdings.set(held.taskId, (holdings.get(held.taskId) ?? 0) + held.demand.memoryBytes);
       running++;
       disk.start(held.taskId);
+      if (name !== undefined) going.add(name);
       started.set(held.id, this.wallNow());
     }
     this.commit(
@@ -1502,12 +1548,14 @@ export class LoadLine {
    * A run that became first in line starts its passing window now, less any
    * window time it used before a more urgent run put it back; a first run put
    * back keeps the time it used until it is first again, starts or leaves.
+   * A run its name holds is not first: it could not start, so it uses no window.
    */
   private markFront(): void {
     const order = this.ordered();
     const waiting = new Set(order.map((held) => held.id));
     for (const id of this.used.keys()) if (!waiting.has(id)) this.used.delete(id);
-    const first = order[0];
+    const going = this.namesGoing();
+    const first = order.find((held) => !this.heldByName(held, going));
     if (first?.id === this.front?.id) return;
     const now = this.now();
     if (this.front && waiting.has(this.front.id))
@@ -1518,6 +1566,35 @@ export class LoadLine {
     }
     this.front = { id: first.id, since: now - (this.used.get(first.id) ?? 0) };
     this.used.delete(first.id);
+  }
+
+  /**
+   * The one-at-a-time names a run is going under. A run whose program has exited no
+   * longer counts, as it reserves nothing: what it left running could live for days.
+   */
+  private namesGoing(): Set<string> {
+    return new Set(
+      this.held.flatMap((held) =>
+        held.state === "running" && held.oneAtATime !== undefined && !this.exited.has(held.id)
+          ? [held.oneAtATime]
+          : [],
+      ),
+    );
+  }
+
+  private heldByName(held: Held, going = this.namesGoing()): boolean {
+    return held.oneAtATime !== undefined && going.has(held.oneAtATime);
+  }
+
+  /**
+   * How many runs `held` waits behind, of the waiting runs ranking `before` it: a run its
+   * name holds keeps back only runs of that name, which also wait behind the one going.
+   */
+  private aheadOf(held: Held, before: readonly Held[], going = this.namesGoing()): number {
+    const waiting = before.filter(
+      (other) => other.oneAtATime === held.oneAtATime || !this.heldByName(other, going),
+    ).length;
+    return waiting + (this.heldByName(held, going) ? 1 : 0);
   }
 
   /** What each task's running runs hold (`taskHoldings`). */

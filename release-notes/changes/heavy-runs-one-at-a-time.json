@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "heavy-runs-one-at-a-time",
+      "reason": "Internal: a crew command can give its heavy run a name, and runs of one name go one at a time on a computer while the waiting ones reserve nothing; the task record shows a waiting run as before, and nothing a person sees or sets changes."
+    }
+  ]
+}

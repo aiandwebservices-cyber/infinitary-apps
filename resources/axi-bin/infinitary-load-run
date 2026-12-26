@@ -140,8 +140,9 @@ invalid() {
   exit 2
 }
 usage() {
-  printf 'infinitary-load-axi run --processors <number> --memory-mib <number> -- <program> [arguments]\n'
+  printf 'infinitary-load-axi run --processors <number> --memory-mib <number> [--one-at-a-time <name>] -- <program> [arguments]\n'
   printf 'Declare the whole run’s needs. It waits in this computer’s line, then runs unchanged.\n'
+  printf 'Runs of one --one-at-a-time name go one at a time on this computer; a waiting one keeps its place and reserves nothing.\n'
 }
 
 group=
@@ -200,6 +201,7 @@ started_signal() {
 shift
 cpu=
 memory=
+name=()
 separator=
 while [ "$#" -gt 0 ]; do
   case $1 in
@@ -210,6 +212,10 @@ while [ "$#" -gt 0 ]; do
     --memory-mib)
       [ "$#" -ge 2 ] && [ -z "$memory" ] || invalid 'Name memory once, in MiB.'
       memory=$2; shift 2 ;;
+    --one-at-a-time)
+      # An empty value, such as a caller's unset variable, must not start unnamed.
+      [ "$#" -ge 2 ] && [ -n "$2" ] && [ "${#name[@]}" -eq 0 ] || invalid 'Give --one-at-a-time once, with a name.'
+      name=(--one-at-a-time "$2"); shift 2 ;;
     --) separator=1; shift; break ;;
     *) invalid 'Name processors and memory, then -- and the program.' ;;
   esac
@@ -234,6 +240,7 @@ if [ -z "$group" ]; then
       [ "${!at}" = "$word" ] || continue 2
     done
     printf 'state: started at once with no hold, since its project lists "%s" as taking its own place in this computer'"'"'s line\n' "$line" >&2
+    [ "${#name[@]}" -eq 0 ] || printf 'note: --one-at-a-time does not apply to it, since the name belongs to a hold; give the name where that command asks for its own place\n' >&2
     exec -- "$@"
   done <<< "$listed"
 fi
@@ -269,7 +276,7 @@ if [ -z "$group" ] && [ -z "${INFINITARY_LOAD_HOLD:-}" ]; then
     eval "exec $spare>&2 2>/dev/null"
   fi
   set -m
-  "$BASH" "$0" _group "$$" "$spare" run --processors "$cpu" --memory-mib "$memory" -- "$@" <&0 &
+  "$BASH" "$0" _group "$$" "$spare" run --processors "$cpu" --memory-mib "$memory" "${name[@]}" -- "$@" <&0 &
   child=$!
   set +m
   [ -z "$spare" ] || eval "exec 2>&$spare $spare>&-"
@@ -353,7 +360,7 @@ while :; do
   # /bin/sh starts the launcher rather than its path: macOS 26 keeps a 1 KB
   # kernel buffer each time a script starts another script by path.
   answer=$(INFINITARY_SHELL_CAP_MS= FM3000_SHELL_CAP_MS= INFINITARY_SHELL_ID= \
-    /bin/sh "$launcher" claim --pid "$self" --processors "$cpu" --memory-mib "$memory" "${parent[@]}" "${caller[@]}" 2>&1)
+    /bin/sh "$launcher" claim --pid "$self" --processors "$cpu" --memory-mib "$memory" "${name[@]}" "${parent[@]}" "${caller[@]}" 2>&1)
   code=$?
   state=
   hold=
