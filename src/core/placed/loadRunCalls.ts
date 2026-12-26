@@ -3,6 +3,7 @@ import { loadDemandSchema } from "@shared/load";
 import { z } from "zod";
 import { hostPlatform } from "../platform";
 import { appGroupsOf, type GroupOwners, NOT_SIGNALLED, neverATasks } from "./groupOwners";
+import { loadNameSchema } from "./loadName";
 import type { ProcessReading } from "./processResources";
 import { readReceiptProcess } from "./processResources";
 import { isWindowsBirth } from "./windowsProcesses";
@@ -11,6 +12,8 @@ export const heldSchema = z.object({
   id: z.string().uuid(),
   taskId: z.string().min(1),
   demand: loadDemandSchema,
+  /** Runs of one name go one at a time on this computer, whichever task each is of. */
+  oneAtATime: loadNameSchema.optional(),
   pid: z.number().int().positive(),
   started: z.string().min(1),
   state: z.enum(["waiting", "running"]),

@@ -4,6 +4,7 @@ import { encode } from "@toon-format/toon";
 import { AxiError } from "axi-sdk-js";
 import type { JobStop } from "../jobs/jobManager";
 import type { LoadCancel, LoadClaim, LoadGroup, LoadPeak, LoadReceipt } from "../placed/loadLine";
+import { loadNameSchema } from "../placed/loadName";
 import type { TaskAxiCli } from "./cli";
 import type { ChannelReply, IntegrationChannelAnswer } from "./protocol";
 
@@ -170,7 +171,7 @@ export function loadAxi(
         await connection.call("load", "load.read", {}),
       ) as Partial<LoadSnapshot>;
       // i18n-exempt: command help served to a model in English
-      return `${encode(read)}\n${encode({ help: [...(read.runs ?? []).flatMap(programEnded), ...(read.scheduler === "off" ? [SCHEDULER_OFF_HELP] : []), `Use ${LOAD_COMMAND} run --processors <number> --memory-mib <number> -- <program> [arguments]`, "The caller declares the whole run's needs, including processes it starts outside its tree.", `Use ${LOAD_COMMAND} cancel <id> to stop one of this task's runs, waiting or running, or one of its background jobs whose start named this command, by that id; never stop a run by its command text or a process number.`] })}\n`;
+      return `${encode(read)}\n${encode({ help: [...(read.runs ?? []).flatMap(programEnded), ...(read.scheduler === "off" ? [SCHEDULER_OFF_HELP] : []), `Use ${LOAD_COMMAND} run --processors <number> --memory-mib <number> -- <program> [arguments]`, "The caller declares the whole run's needs, including processes it starts outside its tree.", "Runs that must not overlap share a name, `--one-at-a-time <name>` before --: one of that name goes at a time on this computer, whichever task each is of, and the others keep their place and reserve nothing.", `Use ${LOAD_COMMAND} cancel <id> to stop one of this task's runs, waiting or running, or one of its background jobs whose start named this command, by that id; never stop a run by its command text or a process number.`] })}\n`;
     },
     commands: {
       // i18n-exempt: command help served to a model in English
@@ -277,10 +278,11 @@ export function loadAxi(
         },
       },
       run: {
-        usage: "run --processors <number> --memory-mib <number> -- <program> [arguments]",
+        usage:
+          "run --processors <number> --memory-mib <number> [--one-at-a-time <name>] -- <program> [arguments]",
         description:
-          "Wait in this computer's line, which this task shows, then run the program with its original input, output, environment and exit status. Processors stay reserved until a complete reading covers verified launch, then measured load counts instead; memory growth stays reserved until the group exits. When the program ends, the wrapper's last line on standard error names the run's peak memory as the line measured it beside the declaration; a later declaration of the same work may use it.",
-        flags: { "--processors": "value", "--memory-mib": "value" },
+          "Wait in this computer's line, which this task shows, then run the program with its original input, output, environment and exit status. Processors stay reserved until a complete reading covers verified launch, then measured load counts instead; memory growth stays reserved until the group exits. Runs given the same --one-at-a-time name, by any task, go one at a time on this computer: a waiting one keeps its place, reserves nothing and holds back no run without that name. When the program ends, the wrapper's last line on standard error names the run's peak memory as the line measured it beside the declaration; a later declaration of the same work may use it.",
+        flags: { "--processors": "value", "--memory-mib": "value", "--one-at-a-time": "value" },
         run: async () => {
           throw new AxiError(
             "Run this through the supplied infinitary-load-axi launcher.",
@@ -290,13 +292,14 @@ export function loadAxi(
       },
       claim: {
         usage:
-          "claim --pid <group> --processors <number> --memory-mib <number> [--parent <hold>] [--caller <pid>]",
+          "claim --pid <group> --processors <number> --memory-mib <number> [--one-at-a-time <name>] [--parent <hold>] [--caller <pid>]",
         description:
           "The run wrapper's admission request. It registers only its live process group; it cannot release a running hold.",
         flags: {
           "--pid": "value",
           "--processors": "value",
           "--memory-mib": "value",
+          "--one-at-a-time": "value",
           "--parent": "value",
           "--caller": "value",
         },
@@ -311,6 +314,13 @@ export function loadAxi(
               "Name a positive processor count and memory amount in MiB for this run.",
               "VALIDATION_ERROR",
             );
+          const name = loadNameSchema.optional().safeParse(args.flags["--one-at-a-time"]);
+          if (!name.success)
+            // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+            throw new AxiError(
+              "Name what goes one at a time with 1 to 64 letters, digits, dots, hyphens or underscores, starting with a letter or digit; nothing started.",
+              "VALIDATION_ERROR",
+            );
           const parent = args.flags["--parent"];
           const caller =
             args.flags["--caller"] === undefined ? undefined : Number(args.flags["--caller"]);
@@ -322,6 +332,7 @@ export function loadAxi(
           const reply = await connection.call(`claim:${pid}:${parent ?? ""}`, "load.claim", {
             pid,
             demand: parsed.data,
+            ...(name.data === undefined ? {} : { oneAtATime: name.data }),
             ...(typeof parent === "string" ? { parent } : {}),
             ...(caller !== undefined ? { caller } : {}),
           });

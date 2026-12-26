@@ -9,6 +9,7 @@ import {
 import { NOT_THE_TASKS, neverATasks, taskOfProgram } from "./groupOwners";
 import { callerGone, type LoadJobs } from "./loadGroup";
 import type { LoadJournalEntry, LoadLine } from "./loadLine";
+import { loadNameSchema } from "./loadName";
 import { type LineLevel, levelFacts, round, shown } from "./loadOrder";
 import type { Held } from "./loadRunCalls";
 import { LoadStoreFailure } from "./loadStopped";
@@ -56,14 +57,16 @@ export type LoadClaim = {
   caller?: number;
   /** The group only holds room for the task's open container, and runs no command. */
   container?: true;
+  oneAtATime?: string;
 };
 /**
- * A claim's answer: its run, or, when the process table could not be read
- * and the caller holds no verified place, a wait with no hold that the
- * wrapper answers by asking again (INF-3192). It grants nothing.
+ * A claim's answer: its run, with its one-at-a-time name while a run of that
+ * name is going, or, when the process table could not be read and the caller
+ * holds no verified place, a wait with no hold that the wrapper answers by
+ * asking again (INF-3192). It grants nothing.
  */
 export type LoadClaimAnswer =
-  | (LoadRun & { large?: LoadLarge })
+  | (LoadRun & { large?: LoadLarge; oneAtATime?: string })
   | { id?: undefined; state: "waiting"; ahead: number; reason: "unavailable" };
 /**
  * A waiting run whose ask is more than half of what this computer gives one
@@ -126,6 +129,7 @@ export type LoadClaimHost = {
   forget: (id: string) => void;
   /** How many waiting runs in line start ahead of `run`. */
   aheadOf: (run: Held) => number;
+  heldByName: (held: Held) => boolean;
   listeners: Set<LoadListener>;
   left: Map<string, string>;
   used: Map<string, number>;
@@ -229,6 +233,7 @@ export class LoadClaims {
     this.host.check();
     const asked = this.host.now();
     const demand = loadDemandSchema.parse(input.demand);
+    const oneAtATime = loadNameSchema.optional().parse(input.oneAtATime);
     if (!Number.isSafeInteger(input.pid) || input.pid <= 0)
       throw new Error("The run has no process identity.");
     // Before the table read, so an unreadable table cannot keep the wrapper waiting.
@@ -253,7 +258,8 @@ export class LoadClaims {
                   held.taskId === taskId &&
                   held.pid === input.pid &&
                   held.demand.cpu === demand.cpu &&
-                  held.demand.memoryBytes === demand.memoryBytes,
+                  held.demand.memoryBytes === demand.memoryBytes &&
+                  held.oneAtATime === oneAtATime,
               )
           : undefined;
       if (held)
@@ -282,6 +288,16 @@ export class LoadClaims {
           `${cpu} processors and ${Math.ceil(bytes / MIB)} MiB`;
         throw new Error(
           `The outer run declared less than this run needs: it declared ${declared(parent.demand.cpu, parent.demand.memoryBytes)}, and this run declares ${declared(demand.cpu, demand.memoryBytes)}. Declare at least ${declared(Math.max(demand.cpu, parent.demand.cpu), Math.max(demand.memoryBytes, parent.demand.memoryBytes))} on the outer infinitary-load-axi run, the whole run's needs; nothing started.`,
+        );
+      }
+      if (oneAtATime !== undefined && oneAtATime !== parent.oneAtATime) {
+        const outer =
+          parent.oneAtATime === undefined
+            ? `without the name ${oneAtATime}`
+            : `under ${parent.oneAtATime}, not ${oneAtATime}`;
+        // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+        throw new Error(
+          `This run is inside another run, which holds its place ${outer}, so the line cannot keep it one at a time. Give --one-at-a-time ${oneAtATime} to the outer infinitary-load-axi run instead; nothing started.`,
         );
       }
       return { answer: this.host.runOf(parent.id), verified: true };
@@ -326,7 +342,8 @@ export class LoadClaims {
       if (
         existing.taskId !== taskId ||
         existing.demand.cpu !== demand.cpu ||
-        existing.demand.memoryBytes !== demand.memoryBytes
+        existing.demand.memoryBytes !== demand.memoryBytes ||
+        existing.oneAtATime !== oneAtATime
       )
         throw new Error("This process group already declared a different hold.");
       if (callerGone(existing, byPid)) {
@@ -352,6 +369,7 @@ export class LoadClaims {
         id: randomUUID(),
         taskId,
         demand,
+        ...(oneAtATime === undefined ? {} : { oneAtATime }),
         pid: row.pid,
         started: row.started,
         state: "waiting",
@@ -380,6 +398,7 @@ export class LoadClaims {
         taskId,
         hold: held.id,
         demand,
+        ...(oneAtATime === undefined ? {} : { oneAtATime }),
         ...levelFacts(this.host.levelOf(taskId)),
         ahead: this.host.aheadOf(held),
         // i18n-exempt: a journal line for reading later, never shown in the window
@@ -473,10 +492,19 @@ export class LoadClaims {
       );
   }
 
-  /** A waiting run's answer, with the empty computer's room when its ask is over half of it. */
-  private told(answer: LoadClaimAnswer): LoadClaimAnswer {
+  /**
+   * A waiting run's answer, with its name while a run of that name is going, and
+   * the empty computer's room when its ask is over half of it.
+   */
+  private told(run: LoadClaimAnswer): LoadClaimAnswer {
+    if (!run.id || run.state !== "waiting") return run;
+    const held = this.host.held().find((held) => held.id === run.id);
+    const answer =
+      held?.oneAtATime !== undefined && this.host.heldByName(held)
+        ? { ...run, oneAtATime: held.oneAtATime }
+        : run;
     const empty = this.host.scheduled() ? this.host.empty() : undefined;
-    if (!answer.id || answer.state !== "waiting" || !empty) return answer;
+    if (!empty) return answer;
     const large: LoadLarge = {
       ...(answer.demand.cpu > empty.cpu / 2 ? { cpu: round(empty.cpu) } : {}),
       ...(answer.demand.memoryBytes > empty.memoryBytes / 2

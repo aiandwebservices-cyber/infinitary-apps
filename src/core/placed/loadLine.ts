@@ -114,6 +114,8 @@ export type LoadJournalEntry = {
   taskId: string;
   hold?: string;
   demand?: LoadDemand;
+  /** The name a joining run shares with the runs it goes one at a time with. */
+  oneAtATime?: string;
   /** What the line had left to give when it compared, or null without a fresh normal reading. */
   capacity?: LoadDemand | null;
   /**
@@ -436,6 +438,8 @@ export class LoadLine {
       levelOf: (taskId) => this.levelOf(taskId),
       levels: () => this.levels(),
       ordered: (levels) => this.ordered(levels),
+      namesGoing: () => this.namesGoing(),
+      heldByName: (held, going) => this.heldByName(held, going),
     });
     this.runCalls = new LoadRunCalls({
       check: () => this.check(),
@@ -474,6 +478,7 @@ export class LoadLine {
       keptPlace: (taskId, demand) => this.keptPlace(taskId, demand),
       levelOf: (taskId) => this.levelOf(taskId),
       aheadOf: (run) => this.aheadOf(run),
+      heldByName: (held) => this.heldByName(held),
       landed: () => this.saves.landed(),
       savedRunning: (id) => this.saves.savedRunning(id),
       forget: (id) => this.forget(id),
@@ -795,6 +800,7 @@ export class LoadLine {
     const place = new Map(order.map((held, index) => [held.id, index]));
     const level = (held: Held) => levelFacts(levels.get(held.taskId) ?? NORMAL_LEVEL);
     const container = (held: Held) => (held.container ? { container: true as const } : {});
+    const going = this.namesGoing();
     const diskOf = (held: Held) => {
       const free = this.diskHeld.get(held.id);
       return free === undefined ? {} : { diskFreeBytes: free };
@@ -827,14 +833,15 @@ export class LoadLine {
             demand: held.demand,
             ...container(held),
             state: held.state,
-            ahead: this.aheadOf(held, levels, holdings),
+            ahead: this.aheadOf(held, levels, holdings, going),
             ...level(held),
             reason: "unavailable",
             ...age(held),
           };
-        const ahead = place.get(held.id) ?? 0;
-        const reason =
-          memory && pressureBlocksAdmission(memory)
+        const ahead = this.aheadOfBefore(held, order.slice(0, place.get(held.id) ?? 0), going);
+        const reason = !this.scheduled()
+          ? "line"
+          : memory && pressureBlocksAdmission(memory)
             ? "pressure"
             : unavailable === null
               ? "unavailable"
@@ -1132,11 +1139,17 @@ export class LoadLine {
         (held) => held.state === "running" && !this.exited.has(held.id),
       ).length;
     const disk = off ? undefined : this.disk.pass(this.now(), this.held);
+    const going = this.namesGoing();
+    /** Names of the runs this pass left waiting for room. */
+    const blockedNames = new Set<string>();
     // Lowest rank first, then least held, then in the order they joined; a running run is never in this order.
     for (const held of order) {
       const level = levels.get(held.taskId) ?? NORMAL_LEVEL;
-      // No disk pass ran because the scheduler is off: each waiting run starts in this order.
+      const name = held.oneAtATime;
+      // No disk pass ran because the scheduler is off: each waiting run starts in this order,
+      // except one whose one-at-a-time name is already going.
       if (!disk) {
+        if (name !== undefined && going.has(name)) continue;
         entries.push({
           event: "admit",
           taskId: held.taskId,
@@ -1147,6 +1160,7 @@ export class LoadLine {
           basis: "scheduler-off",
         });
         running++;
+        if (name !== undefined) going.add(name);
         started.set(held.id, this.wallNow());
         continue;
       }
@@ -1159,6 +1173,11 @@ export class LoadLine {
           entries.push({ event: "blocked", taskId: held.taskId, hold: held.id, diskFreeBytes });
         continue;
       }
+      // A run of a name already going keeps its place and holds back no other run, and no
+      // smaller run passes an earlier one of its name, which would then wait for all of it.
+      // An override passes a wait for room, never a run going under the same name.
+      if (name !== undefined && (going.has(name) || (blockedNames.has(name) && !overrides)))
+        continue;
       const measured =
         remaining !== null &&
         running > 0 &&
@@ -1186,6 +1205,7 @@ export class LoadLine {
         running,
       };
       if (!overrides && !fits) {
+        if (name !== undefined) blockedNames.add(name);
         if (front === undefined) {
           front = held.id;
           frontRank = level.rank;
@@ -1227,6 +1247,7 @@ export class LoadLine {
       holdings.set(held.taskId, (holdings.get(held.taskId) ?? 0) + held.demand.memoryBytes);
       running++;
       disk.start(held.taskId);
+      if (name !== undefined) going.add(name);
       started.set(held.id, this.wallNow());
     }
     this.commit(
@@ -1292,6 +1313,39 @@ export class LoadLine {
     }
   }
 
+  /**
+   * The one-at-a-time names a run is going under. A run whose program has exited no
+   * longer counts, as it reserves nothing: what it left running could live for days.
+   */
+  private namesGoing(): Set<string> {
+    return new Set(
+      this.held.flatMap((held) =>
+        held.state === "running" && held.oneAtATime !== undefined && !this.exited.has(held.id)
+          ? [held.oneAtATime]
+          : [],
+      ),
+    );
+  }
+
+  private heldByName(held: Held, going: ReadonlySet<string> = this.namesGoing()): boolean {
+    return held.oneAtATime !== undefined && going.has(held.oneAtATime);
+  }
+
+  /**
+   * How many runs `held` waits behind, of the waiting runs ranking `before` it: a run its
+   * name holds keeps back only runs of that name, which also wait behind the one going.
+   */
+  private aheadOfBefore(
+    held: Held,
+    before: readonly Held[],
+    going: ReadonlySet<string> = this.namesGoing(),
+  ): number {
+    const waiting = before.filter(
+      (other) => other.oneAtATime === held.oneAtATime || !this.heldByName(other, going),
+    ).length;
+    return waiting + (this.heldByName(held, going) ? 1 : 0);
+  }
+
   /** What each task's running runs hold (`taskHoldings`). */
   private holdings(): Map<string, number> {
     return taskHoldings(this.held, this.exited, this.peaks);
@@ -1326,8 +1380,13 @@ export class LoadLine {
       .map(({ held }) => held);
   }
 
-  /** How many waiting runs in line start ahead of `run` in `ordered`'s order. */
-  private aheadOf(run: Held, levels = this.levels(), holdings = this.holdings()): number {
+  /** How many runs `run` waits behind in `ordered`'s order, counting one-at-a-time holds. */
+  private aheadOf(
+    run: Held,
+    levels = this.levels(),
+    holdings = this.holdings(),
+    going: ReadonlySet<string> = this.namesGoing(),
+  ): number {
     const index = new Map(this.held.map((held, at) => [held, at]));
     const ranked = (held: Held): InLine => ({
       rank: (levels.get(held.taskId) ?? this.levelOf(held.taskId)).rank,
@@ -1335,12 +1394,13 @@ export class LoadLine {
       index: index.get(held) ?? -1,
     });
     const own = ranked(run);
-    return this.held.filter(
+    const before = this.held.filter(
       (other) =>
         other.state === "waiting" &&
         !this.uncollected.has(other.id) &&
         compareInLine(ranked(other), own) < 0,
-    ).length;
+    );
+    return this.aheadOfBefore(run, before, going);
   }
 
   /**

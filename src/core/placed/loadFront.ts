@@ -21,6 +21,8 @@ type FrontLine = {
   levelOf: (taskId: string) => LineLevel;
   levels: () => Map<string, LineLevel>;
   ordered: (levels: Map<string, LineLevel>) => Held[];
+  namesGoing: () => ReadonlySet<string>;
+  heldByName: (held: Held, going: ReadonlySet<string>) => boolean;
 };
 
 /** The run first in line and its passing window, for the one `LoadLine` that builds it. */
@@ -40,9 +42,10 @@ export class LoadFront {
   restore(): void {
     const running = (taskId: string) =>
       this.line.held().some((run) => run.taskId === taskId && run.state === "running");
+    const going = this.line.namesGoing();
     this.restored = this.line
       .held()
-      .filter((held) => held.state === "waiting")
+      .filter((held) => held.state === "waiting" && !this.line.heldByName(held, going))
       .map((held) => ({ id: held.id, taskId: held.taskId, idle: !running(held.taskId) }));
     this.spendRestoredWindows();
   }
@@ -111,12 +114,14 @@ export class LoadFront {
    * A run that became first in line starts its passing window now, less any
    * window time it used before a more urgent run put it back; a first run put
    * back keeps the time it used until it is first again, starts or leaves.
+   * A run its name holds is not first: it could not start, so it uses no window.
    */
   mark(levels = this.line.levels()): void {
     const order = this.line.ordered(levels);
     const waiting = new Set(order.map((held) => held.id));
     for (const id of this.line.used.keys()) if (!waiting.has(id)) this.line.used.delete(id);
-    const first = order[0];
+    const going = this.line.namesGoing();
+    const first = order.find((held) => !this.line.heldByName(held, going));
     if (first?.id === this.first?.id) return;
     const now = this.line.now();
     if (this.first && waiting.has(this.first.id))
