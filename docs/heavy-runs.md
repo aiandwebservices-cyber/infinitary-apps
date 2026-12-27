@@ -22,6 +22,8 @@ The caller's program and arguments stay in that shell, never crossing the task c
 The wrapper cannot run inside a protected run with a secret (`docs/secrets.md`, "The crew's pre-check"): such a run starts outside the task's shell, so the wrapper finds no channel, and the crew's check refuses it as `task-command`; a heavy run that needs a secret runs without the wrapper.
 After fresh admission the group leader becomes a small native supervisor, which creates the payload once in the same group with inherited input, output, error, environment, arguments and working directory.
 The supervisor forwards termination and interrupt signals, waits for the payload and returns its exit status; it never stops a payload for load or a missing receipt.
+On Linux it also takes in every program below it whose starter ends (`PR_SET_CHILD_SUBREAPER`) and collects each as it ends,
+so a server that left its starter still reads as below the run while the run's program runs ("Cancelling a run").
 It exports the inherited hold before payload creation; verified nesting execs in that same group without creating another supervisor or changing its startup charge.
 A shell asynchronous payload would inherit ignored interrupt handling, so `scripts/load-supervisor.c` owns fork, signal forwarding and waiting instead.
 The build compiles this helper for both Mac chips or the current Linux architecture, following the existing native git-launcher pattern, and ships it outside the archive in `load-bin`; Windows builds none ("On Windows").
@@ -682,7 +684,10 @@ Restored verified launches retain their startup charge until a current-lifetime 
 Older code ignores the additive launch field and restores the full declaration conservatively.
 Disposal ends observation, not running work, and leaves the saved reservations for restart reconciliation.
 
-Processes that escape the group, including work a system service starts, cannot be contained or attributed by a process-group reservation.
+Processes that escape the group,
+including work a system service starts,
+cannot be contained or attributed by a process-group reservation;
+a cancel still ends those the run itself started ("Cancelling a run").
 The caller includes that work's needs in its declaration and keeps the wrapped run alive until it finishes.
 This project's local virtual Macs borrow a virtual place through `borrow-virtual-mac` instead (`docs/testing.md`, "A virtual Mac as a runner").
 Their phone and journey gates reuse `BORROWED_PLACE` and do not ask this load line; the virtual Mac appears here only as measured load.
@@ -699,6 +704,38 @@ A run whose group was never shown to be the task's is refused, with no signal se
 It reads the process table first and never signals a group whose leader carries another birth stamp than the saved one, a reused process number; a group whose leader has ended but whose other processes live on still takes the signals, since its number cannot have been reused while the group exists, and a group that already ended just leaves the line.
 A group the table lists with exited processes alone has already ended and takes no signal (#1139).
 The whole group takes a termination signal, and a kill if a process in it still lives after `CANCEL_GRACE_MS` (5 seconds).
+So does every program the run started that left the group,
+such as a command under `timeout`,
+which leads a group of its own,
+or a database server in a session of its own:
+left running,
+they would keep what they inherited from the run,
+a lock file's descriptor among them,
+and hold up every later run that waits for it.
+The table shows them by their parents:
+every living program below one of the group's,
+and below each one found,
+whatever its group (`startedOutside`).
+A run another task declared,
+the app's own groups,
+and everything below them take no signal,
+and a program gets its kill only while its number still carries the birth found with it.
+A long-lived helper the run started,
+such as a build tool's daemon,
+ends with it too,
+even when another run has begun to use it.
+The answer comes once all of them have ended;
+the cancel refuses,
+naming each by its number,
+when one outlives the kill or the table can no longer be read.
+Three kinds stay out of reach:
+on a Mac,
+a program whose starter ended,
+since the system takes it over and no reading ties it to the run;
+on Linux,
+the same once the run's own program has ended;
+and work a system service started for the run,
+such as a container.
 Signals cannot tell a group of zombies alone from a living one: a Mac refuses any signal to it with EPERM, as it does for a group holding another user's process, and Linux answers signal zero for it as for a living group.
 So a cancel whose signal is refused, or whose group still answers when a wait ends, reads the process table again, and a group with no living process there has ended.
 Windows has no signals: the termination ends every program in the run's job with status 143 except its leader, the wrapper, and the kill ends the whole job.
@@ -1014,10 +1051,38 @@ and that no such hold sends a quiet-run notice or credits its task with another 
 `src/core/placed/schedulerSwitches.test.ts` covers the switches the home keeps: off on a fresh install, the update rule for the home and for each work computer by its first answer, a click kept across a restart, the load command granted on an older computer only while its switch is on, and an unreadable file keeping every line on and turning nothing.
 `src/core/placed/computerLoads.test.ts` covers the priorities the home sends a computer, those of its placed tasks not at normal, the order sent again when one changes, a low task's first run there never passing a normal first in line, no new window after a restart once the home's order arrives, a priority written to the task record reordering the home's own line at once, and a work computer's line ranking by them while an order without them keeps arrival order, and the scheduler switch the order carries, absent until the computer's first answer decides it, starting a claim there at once.
 `src/core/placed/uncollectedAdmissions.test.ts` covers an admission no claim collected: it lapses at two minutes and the run behind it starts, and it rejoins in its place on its wrapper's verified claim; it checks every order of five events (a reading, a timer pass, a verified claim, a claim on an unreadable table, two minutes passing and a restart) on the real line against three rules: a run its wrapper may have been told to start stays running, an uncollected admission stops counting at a pass two minutes after it, and a lapsed run waits until its wrapper's verified claim.
-`src/core/placed/loadCancel.test.ts` checks on the real line that only a run's own task can cancel or list it, every asking task against every hold, and that a cancelled waiting run keeps no place and its wrapper cannot join again, in every order of the sampler's pass and a held claim; it also covers the kill after the grace, a group that outlives the kill, a run that ends while its cancel reads the table, a reused process number, which is never signalled, and a bounded check that a cancel signals a group only while a process in it lives and the run leaves, in every leader and group state up to two other processes, with Mac and Linux signal answers, and a Mac refusal over another user's living process still refusing.
+`src/core/placed/loadCancel.test.ts` checks on the real line that only a run's own task can cancel or list it,
+every asking task against every hold,
+and that a cancelled waiting run keeps no place and its wrapper cannot join again,
+in every order of the sampler's pass and a held claim;
+it also covers the kill after the grace,
+a group that outlives the kill,
+a run that ends while its cancel reads the table,
+a reused process number,
+which is never signalled,
+and a bounded check that a cancel signals a group only while a process in it lives and the run leaves,
+in every leader and group state up to two other processes,
+with Mac and Linux signal answers,
+a Mac refusal over another user's living process still refusing,
+and a bounded check that a cancel finds exactly the programs a run started outside its group,
+in every tree of four programs,
+with the signals they take,
+one another task's run or an app group below them never does,
+and a reused number among them never does.
 `src/core/placed/loadOwnPlace.integration.test.ts` runs the real wrapper through the task channel in a working copy whose settings file lists one of its scripts, and checks that the listed script starts at once from a folder inside it with no hold or journal entry, keeping its output and exit status, while an unlisted program and a project listing none still take a hold.
 `src/core/placed/loadPeak.test.ts` checks on the real line that the peak a wrapper reads is the one its release entry writes, in every order of readings, the program's end, the request and the group's end, that a run no reading measured says so, that a cancelled run's release keeps the cancel as its reason when the request sees its group end first, and a bounded check that the answer says the task cancelled the run exactly when the cancel found its program running, for a program running or already ended at the cancel and every order of the group's end, the request, a sampler's pass and a second passing; `src/core/placed/loadPeak.integration.test.ts` runs real native wrappers through the task channel with real process readings and checks the end line after the program's output and its release entry.
-`src/core/placed/loadCancel.integration.test.ts` runs real native wrappers through the task channel: each task's listing shows only its own runs with their commands and folders, another task's cancel is refused, its own cancel stops a waiting and a running run with the ended line each, and a real `pkill -f` prints the ended line; with a real keeper outside a run's group that never collects the processes it moves there, a run whose group holds only zombies when its program ends leaves the line with its peak, and a run whose program left a living process says so in its end line and listing and its cancel ends it.
+`src/core/placed/loadCancel.integration.test.ts` runs real native wrappers through the task channel:
+each task's listing shows only its own runs with their commands and folders,
+another task's cancel is refused,
+its own cancel stops a waiting and a running run with the ended line each,
+and a real `pkill -f` prints the ended line;
+with a real keeper outside a run's group that never collects the processes it moves there,
+a run whose group holds only zombies when its program ends leaves the line with its peak,
+and a run whose program left a living process says so in its end line and listing and its cancel ends it,
+and a cancel ends a program in a group of its own and,
+on Linux,
+a server in a session of its own whose starter ended,
+frees the lock file they held and leaves a program outside the run alone.
 `tests/windows/powershellAxiCheck.ts`, from the installed Windows check, reads each PowerShell's running payload through the command door's caller check as the crew's from its run's own job, and cancels a run in each PowerShell after listing it and expects exit status 143 with the ended line, then the line saying the peak was not measured beside its declaration, since the check feeds the line readings without a process table.
 `src/core/placed/overAsk.bounded.test.ts` checks the rule of "A run past its ask" over every order of six stretches of memory readings and of seven processor readings,
 a missing reading and a restart among them,

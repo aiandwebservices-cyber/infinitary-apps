@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { realpathSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ResourceObservation } from "@shared/resources";
@@ -373,5 +373,126 @@ print "moved\n"; sleep 600;`;
     expect(stopped.stdout).toContain(`cancelled: ${id}\nwas: running\nsignal: TERM`);
     expect(stopped.code).toBe(0);
     expect(f.line.snapshot().runs).toEqual([]);
+  });
+});
+
+/**
+ * #2982: a cancelled heavy run left commands under `timeout` and a throwaway Postgres server
+ * running, and they kept the lock file they had inherited, so every later run waited on it.
+ * Both had left the run's process group: `timeout` leads a group of its own, and pg_ctl starts
+ * its server in a session of its own and ends, so the server loses its parent too.
+ * A cancel ends every program the run started, wherever it moved to, and nothing else.
+ * Fixture: the real native wrapper and supervisor, task channel, command process and process
+ * table; a perl program holding a real flock that starts one program in a group of its own and,
+ * as pg_ctl does, one in a session of its own whose starter ends; a second program outside the run.
+ * Failure: the lock still held after the cancel answers, or the program outside the run ended.
+ * The supervisor that keeps such a server tied to its run still answers its program's own exit
+ * status as soon as that program ends, whether what it started has ended or lives on
+ * (docs/heavy-runs.md, "Asking and running").
+ */
+describe("programs a cancelled run started outside its group (#2982)", () => {
+  const PROGRAM = `use Fcntl ':flock'; use POSIX (); $^F = 100; $| = 1;
+open(my $lock, '>', $ARGV[0]) or die "open: $!"; flock($lock, LOCK_EX) or die "flock: $!";
+my $own = fork() // die "fork: $!";
+if ($own == 0) { setpgrp(0, 0) or die "setpgrp: $!"; sleep 600; exit 0 }
+my $server = 0;
+if ($ARGV[1] eq 'server') {
+  pipe(my $from, my $to) or die "pipe: $!";
+  my $starter = fork() // die "fork: $!";
+  if ($starter == 0) {
+    my $pid = fork() // die "fork: $!";
+    if ($pid) { print $to "$pid\\n"; close $to; POSIX::_exit(0) }
+    POSIX::setsid(); sleep 600; exit 0;
+  }
+  close $to; $server = <$from> + 0; waitpid($starter, 0);
+}
+print "started $own $server\\n"; sleep 600;`;
+  const TRY_LOCK = `use Fcntl ':flock'; open(my $lock, '>', $ARGV[0]) or die "open: $!";
+print flock($lock, LOCK_EX | LOCK_NB) ? "free" : "held";`;
+
+  const LEFT = `use POSIX (); $| = 1;
+for my $seconds (0, 600) {
+  pipe(my $from, my $to); my $starter = fork() // die "fork: $!";
+  if ($starter == 0) {
+    my $pid = fork() // die "fork: $!";
+    if ($pid) { print $to $pid; close $to; POSIX::_exit(0) }
+    POSIX::setsid(); close $to; close STDOUT; close STDERR; sleep $seconds; exit 0;
+  }
+  close $to; print <$from>, "\\n"; waitpid($starter, 0);
+}
+sleep 1; exit 7;`;
+
+  const living = async (pids: number[]) =>
+    ((await readProcesses()) ?? []).filter((row) => pids.includes(row.pid) && !row.exited);
+
+  // A Mac hands a program whose starter ended to launchd at once, and no reading of its
+  // process table can tie that program to the run any more (docs/heavy-runs.md, "Cancelling a run").
+  const starts = process.platform === "linux" ? ["group", "server"] : ["group"];
+  it.each(starts)("ends them and frees the lock they held: %s", async (kind) => {
+    const dir = scratchDir("infinitary-load-outside-");
+    const lock = join(dir, "check.lock");
+    const line = new LoadLine({
+      stateFile: join(dir, "load.json"),
+      now: stillClock,
+      wallClock: stillClock,
+    });
+    lines.push(line);
+    line.observe(busy, null);
+    const channel = await AxiChannel.open({
+      spawner: forkChildProcess(entry),
+      binDir: bin,
+      version: "9.9.9-test",
+      keysDir: join(dir, "keys"),
+    });
+    channels.push(channel);
+    const shell = channel.grant("INF-2982", { load: line.forTask("INF-2982") });
+    const bystander = spawn("perl", ["-e", "sleep 600"], { stdio: "ignore", detached: true });
+    const program = run(shell, dir, ["perl", "-e", PROGRAM, lock, kind]);
+    let outside: number[] = [];
+    try {
+      await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^started \d+ \d+\n$/);
+      outside = program.output().trim().split(" ").slice(1).map(Number).filter(Boolean);
+      const [held] = line.forTask("INF-2982").groups();
+      if (!held?.id) throw new Error("the run holds a place");
+      const before = await living(outside);
+      expect(before.map((row) => row.group === held.pid)).toEqual(outside.map(() => false));
+
+      const stopped = await command(shell, dir, ["cancel", held.id]);
+      expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: TERM`);
+      expect((await exec("perl", ["-e", TRY_LOCK, lock])).stdout).toBe("free");
+      expect(await living(outside)).toEqual([]);
+      expect(await living([bystander.pid ?? 0])).toHaveLength(1);
+      expect(line.snapshot().runs).toEqual([]);
+    } finally {
+      for (const row of await living(outside)) process.kill(row.pid, "SIGKILL");
+      bystander.kill("SIGKILL");
+      program.child.stdin.end();
+      channel.close();
+      await program.ended;
+    }
+  });
+
+  it("answers a program's own status while a server it started lives on", async () => {
+    const dir = scratchDir("infinitary-load-server-left-");
+    const supervisor = resolve(bin, "../../vendor/load-bin/infinitary-load-supervisor");
+    // No receipt reaches a line here, so its script is one that ends at once.
+    const receipt = join(dir, "receipt");
+    writeFileSync(receipt, "exit 0\n");
+    const child = spawn(supervisor, [receipt, "hold", "perl", "-e", LEFT], {
+      env: hostEnv(),
+      stdio: ["ignore", "pipe", "inherit"],
+      timeout: 15_000,
+      killSignal: "SIGKILL",
+    });
+    let printed = "";
+    child.stdout.on("data", (chunk) => {
+      printed += chunk.toString();
+    });
+    const [code] = await once(child, "close");
+    const [, server] = printed.trim().split("\n").map(Number);
+    const left = await living([server ?? 0]);
+    for (const row of left) process.kill(row.pid, "SIGKILL");
+    expect(left).toHaveLength(1);
+    expect(code).toBe(7);
   });
 });

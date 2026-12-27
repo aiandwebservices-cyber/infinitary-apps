@@ -1,0 +1,9 @@
+{
+  "entries": [],
+  "exclusions": [
+    {
+      "id": "cancelled-run-ends-every-program",
+      "reason": "Internal: cancelling a crew command's heavy run now also ends the programs it started outside its process group, such as a command under a time limit or a throwaway database server, so they no longer keep a lock file the run held; nothing a person sees or sets changes."
+    }
+  ]
+}

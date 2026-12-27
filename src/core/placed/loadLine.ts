@@ -46,6 +46,7 @@ import {
   loadGroupExists,
   programExited,
   stopLoadGroup,
+  stopOutside,
 } from "./loadGroup";
 import { JOURNAL_FILE, LoadJournal } from "./loadJournal";
 import { addReading, compareInLine, type InLine, round, taskHoldings } from "./loadOrder";
@@ -355,6 +356,8 @@ export class LoadLine {
       step?: StepRunner;
       /** Sends a cancelled run's whole group a signal (`stopLoadGroup`). */
       stopGroup?: (group: number, signal: "SIGTERM" | "SIGKILL") => void;
+      /** Sends one program a cancelled run started outside its group a signal (`stopOutside`). */
+      stopOutside?: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
       /**
        * Where task programs run under the crew's memory ceiling, in groups on
        * Linux or the crew job on Windows, that ceiling (`startCrewWatch`): the
@@ -412,6 +415,7 @@ export class LoadLine {
       groupLives: (held) => this.groupLives(held),
       owners: options.owners,
       stopGroup: () => options.stopGroup ?? stopLoadGroup(this.jobs()),
+      stopOutside: options.stopOutside ?? stopOutside,
       cancelling: this.cancelling,
       left: this.left,
       peaks: this.peaks,

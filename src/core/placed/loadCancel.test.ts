@@ -3,6 +3,7 @@ import type { ResourceObservation } from "@shared/resources";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { startedOutside, stopOutside } from "./loadGroup";
 import { LoadLine } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
 
@@ -419,5 +420,213 @@ describe("a group left holding only exited processes (#1139)", () => {
     if (!mine.id) throw new Error("the run holds a place");
     await expect(line.forTask("A").cancel(mine.id)).rejects.toThrow("kill EPERM");
     expect(line.snapshot().runs.map((each) => each.id)).toEqual([mine.id]);
+  });
+});
+
+/**
+ * #2982: cancelling a heavy run left commands started under `timeout` and a throwaway Postgres
+ * server started by `pg_ctl` running, because both left the run's process group, and they kept
+ * inherited lock file descriptors open. Rule: a cancel ends every living program the run started,
+ * directly or through programs it started, whatever group it moved to, and no other program;
+ * a run another task declared, an app process group, and what they started take no signal.
+ * Fixture: ps rows in the shape the recorded ones above have, for the tree the failure left:
+ * `timeout` leading a group with a worker in it, and a server whose workers each lead their own.
+ * Failure: a started program missed, or a program of another task, the app, or none signalled.
+ */
+describe("programs a cancelled run started outside its group (#2982)", () => {
+  const born = "Tue Nov  3 21:25:10 2026";
+  const later = "Tue Nov  3 21:31:44 2026";
+  const program = (pid: number, parent: number, group: number, started = born): ProcessReading => {
+    const [row] = processesFromPs(`  ${pid}  ${parent}  ${group} 0:00.03  3100 ${started}\n`) ?? [];
+    if (!row) throw new Error("the row reads as ps writes it");
+    return row;
+  };
+
+  it("finds exactly the ones it started, in every tree of four programs", () => {
+    // Bounded check: each of four programs under the system, the run's leader or an earlier one,
+    // in the run's group, a group of its own or as another task's run, 9,720 trees, each listed
+    // from both ends since the system lists numbers in no order of birth.
+    const run = 4302;
+    const pids = [5001, 5002, 5003, 5004];
+    const kinds = ["run's group", "own group", "another task's run"] as const;
+    type Placed = { pid: number; parent: number; kind: (typeof kinds)[number] };
+    const trees = pids.reduce<Placed[][]>(
+      (trees, pid, at) =>
+        trees.flatMap((tree) =>
+          [1, run, ...pids.slice(0, at)].flatMap((parent) =>
+            kinds.map((kind) => [...tree, { pid, parent, kind }]),
+          ),
+        ),
+      [[]],
+    );
+    expect(trees).toHaveLength(9_720);
+    const row = new Map(
+      [1, run, ...pids].flatMap((parent) =>
+        pids.flatMap((pid) =>
+          [run, pid].map((group) => [`${pid} ${parent} ${group}`, program(pid, parent, group)]),
+        ),
+      ) as [string, ProcessReading][],
+    );
+    const top = program(run, 4301, run);
+    const wrong: string[] = [];
+    for (const tree of trees) {
+      const at = new Map(tree.map((each) => [each.pid, each]));
+      const started = (each: Placed): boolean => {
+        if (each.kind === "another task's run") return false;
+        const parent = at.get(each.parent);
+        if (!parent) return each.parent === run;
+        return parent.kind === "run's group" || started(parent);
+      };
+      const expected = tree.filter((each) => each.kind !== "run's group" && started(each));
+      const rows = tree.map(({ pid, parent, kind }) => {
+        const found = row.get(`${pid} ${parent} ${kind === "run's group" ? run : pid}`);
+        if (!found) throw new Error("each placed program has its row");
+        return found;
+      });
+      const others = new Set(tree.flatMap((e) => (e.kind === "another task's run" ? [e.pid] : [])));
+      for (const listed of [[top, ...rows], [...rows].reverse().concat(top)]) {
+        const found = startedOutside(run, listed, others).map((each) => each.pid);
+        if (String(found.sort()) !== String(expected.map((each) => each.pid)))
+          wrong.push(JSON.stringify({ tree, found }));
+      }
+    }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
+  /** A line over `rows`, where each signal ends the program it reaches unless `survives` says not. */
+  async function cancelling(
+    rows: ProcessReading[],
+    survives: (pid: number, signal: Signal) => boolean = () => false,
+    owners?: ConstructorParameters<typeof LoadLine>[0]["owners"],
+  ) {
+    vi.useFakeTimers();
+    const table = { rows: rows as ProcessReading[] | null };
+    const signals: [number, Signal][] = [];
+    const end = (gone: (row: ProcessReading) => boolean) => {
+      table.rows = table.rows?.filter((row) => !gone(row)) ?? null;
+    };
+    let grouped = true;
+    const line = new LoadLine({
+      stateFile: join(scratchDir("load-cancel-"), "holds.json"),
+      now: () => 0,
+      wallClock: () => 0,
+      owners,
+      processes: async () => table.rows,
+      groupExists: (group) => group !== 4302 || grouped,
+      stopGroup: (group) => {
+        grouped = false;
+        end((row) => row.group === group);
+      },
+      stopOutside: (pid, signal) => {
+        signals.push([pid, signal]);
+        if (!survives(pid, signal)) end((row) => row.pid === pid);
+      },
+    });
+    lines.push(line);
+    line.observe(reading, table.rows);
+    const run = await line.forTask("A").claim({ pid: 4302, demand: small });
+    if (!run.id) throw new Error("the run holds a place");
+    return { line, id: run.id, signals, table };
+  }
+
+  it("asks each living one to end and leaves another task's run below it alone", async () => {
+    const f = await cancelling([
+      ...leader(4302),
+      program(5001, 4302, 5001),
+      program(5002, 5001, 5001),
+      // Ended, and not collected yet by its own parent.
+      program(5003, 5001, 5003, `${born} Z`),
+      program(5101, 4302, 5101),
+      program(5102, 5101, 5102),
+      program(4403, 5001, 4403),
+      program(4404, 4403, 4404),
+      program(6001, 1, 6001),
+    ]);
+    await f.line.forTask("B").claim({ pid: 4403, demand: large });
+    const answer = f.line.forTask("A").cancel(f.id);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await answer).toEqual({ id: f.id, state: "running", signal: "TERM" });
+    expect(f.signals.sort()).toEqual([
+      [5001, "SIGTERM"],
+      [5002, "SIGTERM"],
+      [5101, "SIGTERM"],
+      [5102, "SIGTERM"],
+    ]);
+    expect(f.line.snapshot().runs.map((run) => run.taskId)).toEqual(["B"]);
+  });
+
+  it("leaves the app's own process groups alone and refuses process 1 and below", async () => {
+    const app = program(7001, 1, 7001);
+    const inAppGroup = program(7002, 4302, 7001);
+    const belowAppGroup = program(7003, 7002, 7003);
+    const f = await cancelling(
+      [
+        program(4210, 1, 4210),
+        ...leader(4302),
+        program(5001, 4302, 5001),
+        app,
+        inAppGroup,
+        belowAppGroup,
+      ],
+      () => false,
+      {
+        app: 7001,
+        shells: (group) => (group === 4210 ? { group: 4210, owner: "A", alive: true } : undefined),
+      },
+    );
+    const answer = f.line.forTask("A").cancel(f.id);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await answer).toEqual({ id: f.id, state: "running", signal: "TERM" });
+    expect(f.signals).toEqual([[5001, "SIGTERM"]]);
+    expect(() => stopOutside(1, "SIGTERM", () => undefined)).toThrow(
+      "Process 1 is no run's, so it takes no signal.",
+    );
+    expect(() => stopOutside(0, "SIGTERM", () => undefined)).toThrow(
+      "Process 0 is no run's, so it takes no signal.",
+    );
+  });
+
+  it("kills what is left after the grace, a program started meanwhile included", async () => {
+    const f = await cancelling(
+      [...leader(4302), program(5001, 4302, 5001)],
+      (_pid, signal) => signal === "SIGTERM",
+    );
+    const answer = f.line.forTask("A").cancel(f.id);
+    await vi.advanceTimersByTimeAsync(1_000);
+    f.table.rows?.push(program(5103, 5001, 5103));
+    await vi.advanceTimersByTimeAsync(3_900);
+    expect(f.signals).toEqual([
+      [5001, "SIGTERM"],
+      [5103, "SIGTERM"],
+    ]);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await answer).toEqual({ id: f.id, state: "running", signal: "KILL" });
+    expect(f.signals.slice(2)).toEqual([
+      [5001, "SIGKILL"],
+      [5103, "SIGKILL"],
+    ]);
+  });
+
+  it("never signals a program that took the number of one it found", async () => {
+    const f = await cancelling([...leader(4302), program(5001, 4302, 5001)], () => true);
+    const answer = f.line.forTask("A").cancel(f.id);
+    await vi.advanceTimersByTimeAsync(1_000);
+    f.table.rows = [program(5001, 1, 5001, later)];
+    await vi.advanceTimersByTimeAsync(6_500);
+    expect(await answer).toEqual({ id: f.id, state: "running", signal: "TERM" });
+    expect(f.signals).toEqual([[5001, "SIGTERM"]]);
+  });
+
+  it("names the ones it could not see end, and kills none it cannot check", async () => {
+    const f = await cancelling([...leader(4302), program(5001, 4302, 5001)], () => true);
+    const answer = f.line.forTask("A").cancel(f.id);
+    const refused = expect(answer).rejects.toThrow(
+      `The run ${f.id} left the line, but programs it started outside its group did not end: process 5001.`,
+    );
+    f.table.rows = null;
+    await vi.advanceTimersByTimeAsync(7_500);
+    await refused;
+    expect(f.signals).toEqual([[5001, "SIGTERM"]]);
+    expect(f.line.snapshot().runs).toEqual([]);
   });
 });
