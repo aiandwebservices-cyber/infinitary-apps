@@ -571,7 +571,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       () => false,
       {
         app: 7001,
-        shells: (group) => (group === 4210 ? { group: 4210, owner: "A", alive: true } : undefined),
+        shells: (group) => (group === 4210 ? { owner: "A", shellEnded: false } : undefined),
       },
     );
     const answer = f.line.forTask("A").cancel(f.id);
