@@ -411,6 +411,7 @@ print "started $own $server\\n"; sleep 600;`;
 print flock($lock, LOCK_EX | LOCK_NB) ? "free" : "held";`;
 
   const LEFT = `use POSIX (); $| = 1;
+my @pids;
 for my $seconds (0, 600) {
   pipe(my $from, my $to); my $starter = fork() // die "fork: $!";
   if ($starter == 0) {
@@ -418,9 +419,13 @@ for my $seconds (0, 600) {
     if ($pid) { print $to $pid; close $to; POSIX::_exit(0) }
     POSIX::setsid(); close $to; close STDOUT; close STDERR; sleep $seconds; exit 0;
   }
-  close $to; print <$from>, "\\n"; waitpid($starter, 0);
+  close $to; my $pid = <$from> + 0; waitpid($starter, 0);
+  push @pids, $pid; print "$pid\\n";
 }
-sleep 1; exit 7;`;
+my $until = time + 5;
+select(undef, undef, undef, 0.05) while kill(0, $pids[0]) && time < $until;
+die "orphan $pids[0] was not collected" if kill(0, $pids[0]);
+exit 7;`;
 
   const living = async (pids: number[]) =>
     ((await readProcesses()) ?? []).filter((row) => pids.includes(row.pid) && !row.exited);
