@@ -415,7 +415,14 @@ export class LoadLine {
       groupLives: (held) => this.groupLives(held),
       owners: options.owners,
       stopGroup: () => options.stopGroup ?? stopLoadGroup(this.jobs()),
-      stopOutside: options.stopOutside ?? stopOutside,
+      stopOutside:
+        options.stopOutside ??
+        (options.stopGroup
+          ? () => {
+              // Prevent a unit test with a stand-in process table from signalling real host PIDs.
+              throw new Error("LoadLine with a stand-in stopGroup must also supply stopOutside.");
+            }
+          : stopOutside),
       cancelling: this.cancelling,
       left: this.left,
       peaks: this.peaks,

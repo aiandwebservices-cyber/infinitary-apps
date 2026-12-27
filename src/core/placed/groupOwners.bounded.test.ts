@@ -110,6 +110,7 @@ function open(saved: Held[] = [], rows = table(), jobs?: LoadJobs) {
   const stateFile = join(dir, "holds.json");
   if (saved.length) writeFileSync(stateFile, JSON.stringify(saved));
   const signals: [number, string][] = [];
+  const outsideSignals: [number, string][] = [];
   /** The groups the line asked the system about, whether each still exists. */
   const asked = new Set<number>();
   const clock = { now: 0 };
@@ -130,12 +131,17 @@ function open(saved: Held[] = [], rows = table(), jobs?: LoadJobs) {
       signals.push([group, signal]);
       living.delete(group);
     },
+    stopOutside: (pid, signal) => {
+      outsideSignals.push([pid, signal]);
+      living.delete(pid);
+    },
   });
   cleanups.push(() => line.dispose());
   return {
     line,
     clock,
     signals,
+    outsideSignals,
     asked,
     living,
     rows,
@@ -184,7 +190,7 @@ describe("whose process group a run is", () => {
       for (const asking of ["task-a", "task-b", "task-c"])
         for (const sampled of [true, false]) {
           cases++;
-          const { line, holds, signals, rows } = open();
+          const { line, holds, signals, outsideSignals, rows } = open();
           if (sampled) line.observe(reading, rows);
           const named = `${asking} naming ${what}`;
           const claim = line.forTask(asking).claim({ pid, demand });
@@ -192,6 +198,7 @@ describe("whose process group a run is", () => {
             await expect(claim, named).rejects.toThrow(NOT_THE_TASKS);
             expect(holds(), named).toEqual([]);
             expect(signals, named).toEqual([]);
+            expect(outsideSignals, named).toEqual([]);
           } else {
             const { id } = await claim;
             expect(holds(), named).toEqual([pid]);
@@ -281,7 +288,7 @@ describe("whose process group a run is", () => {
           cases++;
           const named = `${what}, ${state}, cancelled ${cancelled}`;
           const id = "3e0b7a52-93f1-4d08-8f5c-6a1d20c4be97";
-          const { line, holds, signals, rows } = open([
+          const { line, holds, signals, outsideSignals, rows } = open([
             {
               id,
               taskId: "task-a",
@@ -310,6 +317,7 @@ describe("whose process group a run is", () => {
               listed ? NOT_SIGNALLED : `This task has no run ${id}`,
             );
             expect(signals, named).toEqual([]);
+            expect(outsideSignals, named).toEqual([]);
           }
           for (const cleanup of cleanups.splice(0).reverse()) cleanup();
         }
