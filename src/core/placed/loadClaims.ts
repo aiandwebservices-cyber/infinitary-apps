@@ -291,10 +291,13 @@ export class LoadClaims {
         );
       }
       if (oneAtATime !== undefined && oneAtATime !== parent.oneAtATime) {
+        // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
         const outer =
           parent.oneAtATime === undefined
-            ? `without the name ${oneAtATime}`
-            : `under ${parent.oneAtATime}, not ${oneAtATime}`;
+            ? // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+              `without the name ${oneAtATime}`
+            : // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+              `under ${parent.oneAtATime}, not ${oneAtATime}`;
         // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
         throw new Error(
           `This run is inside another run, which holds its place ${outer}, so the line cannot keep it one at a time. Give --one-at-a-time ${oneAtATime} to the outer infinitary-load-axi run instead; nothing started.`,
