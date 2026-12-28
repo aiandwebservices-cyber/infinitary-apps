@@ -121,7 +121,7 @@ export type LoadJournalEntry = {
   /**
    * installed: judged against installed memory with nothing running; override: a recorded
    * override passed it; scheduler-off: the computer's System resource scheduler is off, so
-   * the line compared nothing and admitted it at its claim.
+   * the line compared no capacity, pressure or disk and admitted it once any same-named run ended.
    */
   basis?: "capacity" | "installed" | "override" | "scheduler-off";
   /** Blocked front's passing rule: window while smaller runs may pass (PASSING_WINDOW_MS), closed after it. */
@@ -336,7 +336,8 @@ export class LoadLine {
       /**
        * Whether this computer's System resource scheduler is on, read on every
        * pass (docs/heavy-runs.md, "When the scheduler is off"). Off, every
-       * waiting run is admitted at once with nothing compared; absent reads on.
+       * waiting run is admitted at once with no resource check, except one waiting
+       * for a `--one-at-a-time` name already going; absent reads on.
        */
       scheduler?: () => boolean;
       /**

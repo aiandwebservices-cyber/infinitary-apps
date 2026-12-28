@@ -159,7 +159,10 @@ describe("infinitary-load-axi run --one-at-a-time", () => {
     const f = await setup();
     const once = "Give --one-at-a-time once, with a name.";
     const refused = [
+      [["--one-at-a-time"], once],
       [["--one-at-a-time", ""], once],
+      [["--one-at-a-time", "--help"], once],
+      [["--one-at-a-time", "-bad"], once],
       [["--one-at-a-time", "a", "--one-at-a-time", "b"], once],
       [["--one-at-a-time", "two words"], "Name what goes one at a time with 1 to 64 letters"],
     ] as const;

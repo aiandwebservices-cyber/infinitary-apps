@@ -150,7 +150,7 @@ export function peakLine(peak: LoadPeak): string {
  */
 // i18n-exempt: command help served to a model in English
 export const SCHEDULER_OFF_HELP =
-  "This computer's System resource scheduler is off, so a run started here begins at once without waiting its turn, and keeps its id, cancel and peak line.";
+  "This computer's System resource scheduler is off, so a run started here begins at once without waiting for room (unless it waits on a --one-at-a-time name already going), and keeps its id, cancel and peak line.";
 
 export function loadAxi(
   version: string,

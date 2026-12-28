@@ -252,8 +252,9 @@ while [ "$#" -gt 0 ]; do
       [ "$#" -ge 2 ] && [ -z "$memory" ] || invalid 'Name memory once, in MiB.'
       memory=$2; shift 2 ;;
     --one-at-a-time)
-      # An empty value, such as a caller's unset variable, must not start unnamed.
-      [ "$#" -ge 2 ] && [ -n "$2" ] && [ "${#name[@]}" -eq 0 ] || invalid 'Give --one-at-a-time once, with a name.'
+      # An empty value, such as a caller's unset variable, or a dash-prefixed value such as -- or --help,
+      # must not start unnamed, swallow the separator, or forward a flag to claim.
+      [ "$#" -ge 2 ] && [ -n "$2" ] && [ "${2#-}" = "$2" ] && [ "${#name[@]}" -eq 0 ] || invalid 'Give --one-at-a-time once, with a name.'
       name=(--one-at-a-time "$2"); shift 2 ;;
     --) separator=1; shift; break ;;
     *) invalid 'Name processors and memory, then -- and the program.' ;;
