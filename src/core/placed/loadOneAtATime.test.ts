@@ -418,7 +418,8 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
         moves: {
           readMoveOptions: async () => ({
             ok: true,
-            destinations: [{ id: "spare", label: "Spare box", unavailable: false }],
+            from: "this-mac",
+            destinations: [{ id: "spare", name: "Spare box" }],
           }),
           eligibility: { moveWouldWaitFor: () => [] },
         },
