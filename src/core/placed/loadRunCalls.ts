@@ -170,6 +170,8 @@ export type LoadRunHost = {
   taskFolders?: (taskId: string) => readonly string[];
   /** Optional open-write check for a candidate runtime (tests); production reads `/proc` or `lsof`. */
   runtimeWrites?: (pid: number) => Promise<Writes>;
+  /** Whether the line independently observed this hold's program end (`markProgramEnds`). */
+  isProgramOver?: (id: string) => boolean;
   rowsFor: (pid: number) => Promise<ProcessReading[] | null>;
   /** Whether the hold's group still exists, as far as the line may ask (`LoadLine.groupLives`). */
   groupLives: (held: Held) => boolean;
@@ -189,6 +191,9 @@ export type LoadRunHost = {
 };
 
 export class LoadRunCalls {
+  /** Holds currently inside a cancel attempt, preventing concurrent rollback/signal races. */
+  private readonly inFlight = new Set<string>();
+
   constructor(private readonly host: LoadRunHost) {}
 
   /**
@@ -246,22 +251,25 @@ export class LoadRunCalls {
     // for the program, so a living leader means the cancel ends a running program.
     const running =
       state === "running" && leader?.started === held.started && leader.exited !== true;
-    const alreadyCancelling = this.host.cancelling.has(hold);
-    const hadOver = held.over === true;
+    if (this.inFlight.has(hold))
+      // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+      throw new Error(`The run ${hold} is already being cancelled.`);
+    this.inFlight.add(hold);
+    const hadOver = current.over === true;
     const leftKey = `${held.pid}:${held.started}`;
-    const hadLeft = this.host.left.has(leftKey);
-    const prevLeft = this.host.left.get(leftKey);
-    if (!alreadyCancelling) this.host.cancelling.set(hold, running);
-    // A held claim from the ended wrapper may wake on a table read before the
-    // signal and would join the line again, as a caller-ended group's would;
-    // on Windows a waiting wrapper outlives the termination and reads this refusal.
-    if (!alreadyCancelling) this.host.left.set(leftKey, CANCELLED_GONE[state]);
+    let confirmed = false;
+    // Set terminal cancellation markers only once pre-signal safety checks pass, so a
+    // pre-signal refusal never rejects a waiting wrapper in loadClaims or discards its place.
+    const confirmCancel = (): void => {
+      if (confirmed) return;
+      confirmed = true;
+      this.host.cancelling.set(hold, running);
+      this.host.left.set(leftKey, CANCELLED_GONE[state]);
+    };
     const restoreBeforeSignal = async (): Promise<void> => {
-      if (alreadyCancelling) return;
-      if (hadLeft && prevLeft !== undefined) this.host.left.set(leftKey, prevLeft);
-      else if (this.host.left.get(leftKey) === CANCELLED_GONE[state])
-        this.host.left.delete(leftKey);
-      if (!hadOver && find()?.over) {
+      if (confirmed) return;
+      // Preserve an independent program-end update recorded by LoadLine.markProgramEnds.
+      if (!hadOver && !this.host.isProgramOver?.(hold) && find()?.over) {
         try {
           this.host.commit(
             this.host.held().map((each) => {
@@ -306,6 +314,7 @@ export class LoadRunCalls {
           throw new Error(NOT_SIGNALLED);
         }
         if (sameGroup(afterSave.rows).alive) {
+          const isWindows = hostPlatform() === "win32";
           const stop = this.host.stopGroup();
           const groupState = { ended: false };
           const shared = new Map<string, { pid: number; started: string; name: string }>();
@@ -317,12 +326,38 @@ export class LoadRunCalls {
             return prefixes;
           };
           // `scripts/load-supervisor.c` forwards signals directly to its payload PID even if
-          // that payload left the group; when no launch receipt exists, any direct child of the
-          // group leader could be that payload.
+          // that payload left the group. A Mac launch receipt stores UTC birth time while ps
+          // lists local time, so matching direct-child PID under the living supervisor covers
+          // both Linux and Mac receipts; without a receipt any direct child could be the payload.
           const isDirectPayload = (row: ProcessReading): boolean =>
             held.launch
-              ? row.pid === held.launch.pid && row.started === held.launch.started
+              ? row.pid === held.launch.pid &&
+                (row.parent === held.pid || row.started === held.launch.started)
               : row.parent === held.pid;
+          const mergeKnown = (
+            prev: readonly ProcessReading[],
+            extra: readonly ProcessReading[],
+          ): ProcessReading[] => {
+            const byKey = new Map<string, ProcessReading>();
+            for (const row of prev) byKey.set(`${row.pid}:${row.started}`, row);
+            for (const row of extra) byKey.set(`${row.pid}:${row.started}`, row);
+            return [...byKey.values()];
+          };
+          const findSharedSelfOrAncestor = (
+            byPid: ReadonlyMap<number, ProcessReading>,
+            pid: number,
+          ): { pid: number; started: string; name: string } | undefined => {
+            const seen = new Set<number>([pid]);
+            let cur = byPid.get(pid);
+            while (cur) {
+              const hit = shared.get(`${cur.pid}:${cur.started}`);
+              if (hit) return hit;
+              if (seen.has(cur.parent)) break;
+              seen.add(cur.parent);
+              cur = byPid.get(cur.parent);
+            }
+            return undefined;
+          };
           type Classified = {
             targets: ProcessReading[];
             signalable: ProcessReading[];
@@ -332,155 +367,213 @@ export class LoadRunCalls {
             unsafeGroupShared: SharedLeftRunning[];
           };
           const classify = async (
-            pass: { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> },
+            initialPass: { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> },
             known: readonly ProcessReading[],
           ): Promise<Classified> => {
-            if (!pass.rows)
-              return {
-                targets: [...known],
-                signalable: [],
-                readable: false,
-                groupSafe: false,
-                groupReadable: false,
-                unsafeGroupShared: [],
-              };
-            lastRows = pass.rows;
-            if (!groupState.ended && !this.groupStillLives(held, pass.rows))
-              groupState.ended = true;
-            const opts = () => ({
-              started: held.started,
-              groupLives: !groupState.ended,
-              skip: sharedPids,
-            });
-            const others = this.protectedGroups(pass.rows, taskId);
-            const candidates = startedOutside(held.pid, pass.rows, others, known, opts());
-            const inGroup = groupState.ended
-              ? []
-              : pass.rows.filter(
-                  (row) =>
-                    row.group === held.pid && row.exited !== true && !sharedPids.has(row.pid),
-                );
-            const inspectByPid = new Map<number, ProcessReading>();
-            for (const row of inGroup) inspectByPid.set(row.pid, row);
-            for (const row of candidates)
-              if (!inspectByPid.has(row.pid)) inspectByPid.set(row.pid, row);
-            const toInspect = [...inspectByPid.values()];
-            let waited = false;
-            let names: ReadonlyMap<number, string> | null | undefined = pass.names;
-            if (names === undefined && this.host.processNames && toInspect.length) {
-              waited = true;
-              names = await this.host.processNames(toInspect.map((row) => row.pid));
-            }
-            if (names === null)
-              return {
-                targets: candidates,
-                signalable: [],
-                readable: false,
-                groupSafe: false,
-                groupReadable: false,
-                unsafeGroupShared: [],
-              };
-            const unnamedPids = new Set<number>();
-            const unsafeGroupShared = new Map<number, SharedLeftRunning>();
-            const belowShared = new Set<number>();
-            for (const row of toInspect) {
-              if (sharedPids.has(row.parent) || belowShared.has(row.parent)) {
-                belowShared.add(row.pid);
-                continue;
-              }
-              if (names === undefined) continue;
-              const name = names.get(row.pid);
-              if (!name) {
-                unnamedPids.add(row.pid);
-                continue;
-              }
-              if (!isRuntime(name)) continue;
-              waited = true;
-              const writes = await this.writesOf(row.pid, folderPrefixes);
-              if (mayBeShared(name, writes)) {
-                const key = `${row.pid}:${row.started}`;
-                shared.set(key, { pid: row.pid, started: row.started, name });
-                sharedPids.add(row.pid);
-                if (row.group === held.pid || isDirectPayload(row))
-                  unsafeGroupShared.set(row.pid, { pid: row.pid, name });
-              }
-            }
-            const verifiedByKey = new Set(
-              toInspect
-                .filter((row) => !unnamedPids.has(row.pid) && !sharedPids.has(row.pid))
-                .map((row) => `${row.pid}:${row.started}`),
-            );
-            let finalRows = pass.rows;
-            if (waited) {
-              // Re-read after slow ps/file awaits so replaced PIDs or groups take no signal.
-              const fresh = await readTable();
-              if (fresh.rows === null)
+            let pass = initialPass;
+            let activeKnown = [...known];
+            const maxReverify = 3;
+            for (let attempt = 0; attempt < maxReverify; attempt++) {
+              if (!pass.rows)
                 return {
-                  targets: [...known],
+                  targets: activeKnown,
                   signalable: [],
                   readable: false,
                   groupSafe: false,
                   groupReadable: false,
                   unsafeGroupShared: [],
                 };
-              finalRows = fresh.rows;
-              lastRows = fresh.rows;
-              if (!groupState.ended && !this.groupStillLives(held, fresh.rows))
+              lastRows = pass.rows;
+              if (!groupState.ended && !this.groupStillLives(held, pass.rows))
                 groupState.ended = true;
-            }
-            // Any already-known shared runtime currently in the group or as direct payload
-            // still makes a group broadcast unsafe on later polls or after awaits.
-            if (!groupState.ended) {
-              for (const row of finalRows) {
-                if (row.exited === true) continue;
-                const entry = shared.get(`${row.pid}:${row.started}`);
-                if (entry && (row.group === held.pid || isDirectPayload(row)))
-                  unsafeGroupShared.set(row.pid, { pid: row.pid, name: entry.name });
+              const opts = () => ({
+                started: held.started,
+                groupLives: !groupState.ended,
+                skip: sharedPids,
+              });
+              const others = this.protectedGroups(pass.rows, taskId);
+              const candidates = startedOutside(held.pid, pass.rows, others, activeKnown, opts());
+              // Carry newly discovered outside identities through revalidation and unreadable retries.
+              activeKnown = mergeKnown(activeKnown, candidates);
+              const recipients = groupState.ended
+                ? []
+                : pass.rows.filter(
+                    (row) =>
+                      row.exited !== true &&
+                      (row.group === held.pid || isDirectPayload(row)) &&
+                      !sharedPids.has(row.pid),
+                  );
+              const inspectByPid = new Map<number, ProcessReading>();
+              for (const row of recipients) inspectByPid.set(row.pid, row);
+              for (const row of candidates)
+                if (!inspectByPid.has(row.pid)) inspectByPid.set(row.pid, row);
+              const toInspect = [...inspectByPid.values()];
+              const inspectRuntimes =
+                !isWindows && (pass.names !== undefined || this.host.processNames !== undefined);
+              let waited = false;
+              let names: ReadonlyMap<number, string> | null | undefined = inspectRuntimes
+                ? pass.names
+                : undefined;
+              if (
+                inspectRuntimes &&
+                names === undefined &&
+                this.host.processNames &&
+                toInspect.length
+              ) {
+                waited = true;
+                names = await this.host.processNames(toInspect.map((row) => row.pid));
               }
-            }
-            const finalOthers = this.protectedGroups(finalRows, taskId);
-            const finalTargets = startedOutside(held.pid, finalRows, finalOthers, known, opts());
-            const finalByPid = unnamedPids.size
-              ? new Map(finalRows.map((row) => [row.pid, row]))
-              : undefined;
-            const hasUnnamedAncestor = (pid: number): boolean => {
-              if (!finalByPid) return false;
-              const seen = new Set<number>([pid]);
-              let cur = finalByPid.get(pid);
-              while (cur) {
-                if (unnamedPids.has(cur.pid)) return true;
-                if (seen.has(cur.parent)) break;
-                seen.add(cur.parent);
-                cur = finalByPid.get(cur.parent);
+              if (inspectRuntimes && names === null)
+                return {
+                  targets: activeKnown,
+                  signalable: [],
+                  readable: false,
+                  groupSafe: false,
+                  groupReadable: false,
+                  unsafeGroupShared: [],
+                };
+              const unnamedPids = new Set<number>();
+              const verifiedName = new Map<string, string>();
+              const passByPid = new Map(pass.rows.map((row) => [row.pid, row]));
+              if (inspectRuntimes) {
+                for (const row of toInspect) {
+                  if (findSharedSelfOrAncestor(passByPid, row.pid)) continue;
+                  const name = names?.get(row.pid);
+                  if (!name) {
+                    unnamedPids.add(row.pid);
+                    continue;
+                  }
+                  if (isRuntime(name)) {
+                    waited = true;
+                    const writes = await this.writesOf(row.pid, folderPrefixes);
+                    if (mayBeShared(name, writes)) {
+                      shared.set(`${row.pid}:${row.started}`, {
+                        pid: row.pid,
+                        started: row.started,
+                        name,
+                      });
+                      sharedPids.add(row.pid);
+                      continue;
+                    }
+                  }
+                  verifiedName.set(`${row.pid}:${row.started}`, name);
+                }
               }
-              return false;
-            };
-            const signalable = finalTargets.filter(
-              (row) =>
-                !hasUnnamedAncestor(row.pid) && verifiedByKey.has(`${row.pid}:${row.started}`),
-            );
-            const inGroupUnnamed =
-              !groupState.ended &&
-              finalRows.some(
-                (row) =>
-                  row.exited !== true &&
-                  (row.group === held.pid || isDirectPayload(row)) &&
-                  unnamedPids.has(row.pid),
+              let finalPass = pass;
+              if (waited) {
+                // Re-read after slow ps/file awaits so replaced, new, or exec'd programs are checked.
+                const fresh = await readTable();
+                if (fresh.rows === null)
+                  return {
+                    targets: activeKnown,
+                    signalable: [],
+                    readable: false,
+                    groupSafe: false,
+                    groupReadable: false,
+                    unsafeGroupShared: [],
+                  };
+                finalPass = fresh;
+                lastRows = fresh.rows;
+                if (!groupState.ended && !this.groupStillLives(held, fresh.rows))
+                  groupState.ended = true;
+              }
+              const finalRows = finalPass.rows!;
+              const finalByPid = new Map(finalRows.map((row) => [row.pid, row]));
+              const hasUnnamedAncestor = (pid: number): boolean => {
+                if (!unnamedPids.size) return false;
+                const seen = new Set<number>([pid]);
+                let cur = finalByPid.get(pid);
+                while (cur) {
+                  if (unnamedPids.has(cur.pid)) return true;
+                  if (seen.has(cur.parent)) break;
+                  seen.add(cur.parent);
+                  cur = finalByPid.get(cur.parent);
+                }
+                return false;
+              };
+              // Check every living broadcast/forwarded recipient and its ancestry for shared runtimes.
+              const unsafeGroupShared = new Map<number, SharedLeftRunning>();
+              const liveRecipients = groupState.ended
+                ? []
+                : finalRows.filter(
+                    (row) =>
+                      row.exited !== true && (row.group === held.pid || isDirectPayload(row)),
+                  );
+              for (const row of liveRecipients) {
+                const hit = findSharedSelfOrAncestor(finalByPid, row.pid);
+                if (hit) unsafeGroupShared.set(hit.pid, { pid: hit.pid, name: hit.name });
+              }
+              let inGroupUnverified = false;
+              let needsReclassify = false;
+              if (inspectRuntimes && unsafeGroupShared.size === 0) {
+                for (const row of liveRecipients) {
+                  const key = `${row.pid}:${row.started}`;
+                  const checkedName = verifiedName.get(key);
+                  const freshName = finalPass.names?.get(row.pid);
+                  const changedOrNew =
+                    checkedName === undefined ||
+                    (finalPass.names !== undefined && freshName !== checkedName);
+                  if (changedOrNew || hasUnnamedAncestor(row.pid)) {
+                    if (
+                      waited &&
+                      changedOrNew &&
+                      !unnamedPids.has(row.pid) &&
+                      attempt + 1 < maxReverify
+                    ) {
+                      needsReclassify = true;
+                      break;
+                    }
+                    inGroupUnverified = true;
+                  }
+                }
+              }
+              if (needsReclassify) {
+                pass = finalPass;
+                continue;
+              }
+              const finalOthers = this.protectedGroups(finalRows, taskId);
+              const finalTargets = startedOutside(
+                held.pid,
+                finalRows,
+                finalOthers,
+                activeKnown,
+                opts(),
               );
-            const unsafeList = [...unsafeGroupShared.values()].sort((a, b) => a.pid - b.pid);
-            const groupSafe =
-              !groupState.ended &&
-              !neverATasks(held.pid, appGroupsOf(finalRows, this.host.owners)) &&
-              sameGroup(finalRows).alive &&
-              unsafeList.length === 0 &&
-              !inGroupUnnamed;
+              const signalable = inspectRuntimes
+                ? finalTargets.filter((row) => {
+                    const key = `${row.pid}:${row.started}`;
+                    const checkedName = verifiedName.get(key);
+                    return (
+                      checkedName !== undefined &&
+                      (finalPass.names === undefined ||
+                        finalPass.names.get(row.pid) === checkedName) &&
+                      !hasUnnamedAncestor(row.pid)
+                    );
+                  })
+                : finalTargets;
+              const unsafeList = [...unsafeGroupShared.values()].sort((a, b) => a.pid - b.pid);
+              const groupSafe =
+                !groupState.ended &&
+                !neverATasks(held.pid, appGroupsOf(finalRows, this.host.owners)) &&
+                sameGroup(finalRows).alive &&
+                unsafeList.length === 0 &&
+                !inGroupUnverified;
+              return {
+                targets: finalTargets,
+                signalable,
+                readable: true,
+                groupSafe,
+                groupReadable: !inGroupUnverified,
+                unsafeGroupShared: unsafeList,
+              };
+            }
             return {
-              targets: finalTargets,
-              signalable,
-              readable: true,
-              groupSafe,
-              groupReadable: !inGroupUnnamed,
-              unsafeGroupShared: unsafeList,
+              targets: activeKnown,
+              signalable: [],
+              readable: false,
+              groupSafe: false,
+              groupReadable: false,
+              unsafeGroupShared: [],
             };
           };
           const initial = await classify(afterSave, []);
@@ -501,6 +594,7 @@ export class LoadRunCalls {
               "This computer's process list could not be read, so the run's group could not be checked; nothing was stopped. Try again.",
             );
           }
+          confirmCancel();
           const took = initial.groupSafe ? await this.sent(stop, held.pid, "SIGTERM") : false;
           if (!took) groupState.ended = true;
           if (took || initial.signalable.length) signal = "TERM";
@@ -581,6 +675,7 @@ export class LoadRunCalls {
           }
         }
       }
+      confirmCancel();
       if (find())
         this.host.commit(
           this.host.held().filter((each) => each.id !== hold),
@@ -589,7 +684,8 @@ export class LoadRunCalls {
         );
       await this.host.landed();
     } finally {
-      if (!alreadyCancelling) this.host.cancelling.delete(hold);
+      this.inFlight.delete(hold);
+      if (confirmed) this.host.cancelling.delete(hold);
     }
     if (survivors.length) {
       const sharedWords = leftShared.length

@@ -105,33 +105,52 @@ export function startedOutside(
   }
   // Exclude entire protected/skipped subtrees before seeding so a descendant already
   // carried in `known` cannot be re-seeded independently, in any row order.
-  // PID <= 1 is blocked individually below so init never blocks the whole table,
-  // and a reused run group is blocked individually rather than walking into an
-  // already-known older child whose parent field matches the number.
-  const blocked = new Set<number>();
-  const blockQueue: number[] = [];
+  // Shared runtimes (`skip`) protect their whole subtree across group boundaries,
+  // including a child still in the run's original group. `others` skips active
+  // run-group members so a parent group outside the run does not block the run
+  // itself, and a reused run group is blocked individually rather than walking
+  // into an already-known older child whose parent field matches the number.
+  const skipBlocked = new Set<number>();
+  const skipQueue: number[] = [];
+  const otherBlocked = new Set<number>();
+  const otherQueue: number[] = [];
+  const reusedGroupBlocked = new Set<number>();
   for (const row of rows) {
-    if (skip?.has(row.pid) || others.has(row.group)) {
-      if (!blocked.has(row.pid)) {
-        blocked.add(row.pid);
-        blockQueue.push(row.pid);
+    if (skip?.has(row.pid)) {
+      if (!skipBlocked.has(row.pid)) {
+        skipBlocked.add(row.pid);
+        skipQueue.push(row.pid);
+      }
+    } else if (others.has(row.group)) {
+      if (!otherBlocked.has(row.pid)) {
+        otherBlocked.add(row.pid);
+        otherQueue.push(row.pid);
       }
     } else if (!followGroup && row.group === group) {
-      blocked.add(row.pid);
+      reusedGroupBlocked.add(row.pid);
     }
   }
-  for (const pid of blockQueue) {
+  for (const pid of skipQueue) {
     for (const child of below.get(pid) ?? []) {
-      if (blocked.has(child.pid)) continue;
-      if (followGroup && child.group === group && !skip?.has(child.pid)) continue;
-      blocked.add(child.pid);
-      blockQueue.push(child.pid);
+      if (skipBlocked.has(child.pid)) continue;
+      skipBlocked.add(child.pid);
+      skipQueue.push(child.pid);
     }
   }
+  for (const pid of otherQueue) {
+    for (const child of below.get(pid) ?? []) {
+      if (otherBlocked.has(child.pid)) continue;
+      if (followGroup && child.group === group && !skipBlocked.has(child.pid)) continue;
+      otherBlocked.add(child.pid);
+      otherQueue.push(child.pid);
+    }
+  }
+  const isBlocked = (pid: number): boolean =>
+    skipBlocked.has(pid) || otherBlocked.has(pid) || reusedGroupBlocked.has(pid);
   const births = new Map(known.map((row) => [row.pid, row.started]));
   const found = rows.filter(
     (row) =>
-      !blocked.has(row.pid) &&
+      !isBlocked(row.pid) &&
       ((followGroup && row.group === group) ||
         (!neverATasks(row.pid) &&
           !neverATasks(row.group, others) &&
@@ -143,7 +162,7 @@ export function startedOutside(
     for (const child of below.get(row.pid) ?? []) {
       if (
         seen.has(child.pid) ||
-        blocked.has(child.pid) ||
+        isBlocked(child.pid) ||
         neverATasks(child.pid) ||
         neverATasks(child.group, others)
       )

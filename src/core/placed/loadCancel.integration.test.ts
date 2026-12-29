@@ -543,26 +543,49 @@ sleep 600;
     const sharedDisk = join(outsideDir, "shared.img");
     const ownDisk = join(taskDir, "own.img");
     const launcherScript = join(dir, "start-runtimes.mjs");
+    const pidsFile = join(dir, "spawned-pids");
     writeFileSync(
       launcherScript,
       `import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const sharedMarker = process.argv[5];
 const ownMarker = process.argv[6];
+const pidsPath = process.argv[8];
 const shared = spawn(process.argv[2], [process.argv[4], "child", sharedMarker], { detached: true, stdio: "ignore" });
 const own = spawn(process.argv[3], [process.argv[7], "", ownMarker], { detached: true, stdio: "ignore" });
-const waitFile = (path) => new Promise((resolve) => {
+writeFileSync(pidsPath, [shared.pid ?? 0, own.pid ?? 0].filter(Boolean).join(" "));
+const cleanup = (extraPid = 0) => {
+  for (const pid of [shared.pid, own.pid, extraPid]) {
+    if (pid) try { process.kill(pid, "SIGKILL"); } catch {}
+  }
+};
+const waitFile = (path, timeoutMs = 10_000) => new Promise((resolve, reject) => {
+  const deadline = Date.now() + timeoutMs;
   const timer = setInterval(() => {
     if (existsSync(path)) {
       const text = readFileSync(path, "utf8").trim();
-      if (text) { clearInterval(timer); resolve(text); }
+      if (text) { clearInterval(timer); resolve(text); return; }
+    }
+    if (Date.now() >= deadline) {
+      clearInterval(timer);
+      reject(new Error("timed out waiting for " + path));
     }
   }, 50);
 });
-const sub = await waitFile(sharedMarker);
-await waitFile(ownMarker);
+let sub = "";
+try {
+  sub = await waitFile(sharedMarker);
+  await waitFile(ownMarker);
+} catch (error) {
+  cleanup(Number(sub) || 0);
+  console.error(String(error));
+  process.exit(1);
+}
 console.log("ready", shared.pid, sub, own.pid);
-setInterval(() => {}, 60_000);
+process.stdin.resume();
+process.stdin.on("end", () => process.exit(0));
+const guard = setTimeout(() => process.exit(0), 60_000);
+guard.unref();
 `,
     );
     const line = new LoadLine({
@@ -592,12 +615,17 @@ setInterval(() => {}, 60_000);
       sharedMarker,
       ownMarker,
       ownDisk,
+      pidsFile,
     ]);
-    let spawned: number[] = [];
+    const launched = new Map<number, string>();
     try {
       await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^ready \d+ \d+ \d+\n$/);
       const [sharedPid, childPid, ownPid] = program.output().trim().split(" ").slice(1).map(Number);
-      spawned = [sharedPid ?? 0, childPid ?? 0, ownPid ?? 0].filter(Boolean);
+      for (const row of await living(
+        [sharedPid ?? 0, childPid ?? 0, ownPid ?? 0].filter(Boolean),
+      )) {
+        launched.set(row.pid, row.started);
+      }
       const [held] = line.forTask("INF-2982").groups();
       if (!held?.id) throw new Error("the run holds a place");
 
@@ -610,9 +638,39 @@ setInterval(() => {}, 60_000);
       expect(await living([ownPid ?? 0])).toEqual([]);
       expect(line.snapshot().runs).toEqual([]);
     } finally {
-      for (const row of await living(spawned)) process.kill(row.pid, "SIGKILL");
+      if (launched.size > 0) {
+        for (const row of await living([...launched.keys()])) {
+          if (launched.get(row.pid) === row.started) process.kill(row.pid, "SIGKILL");
+        }
+      } else {
+        const fallbackPids = new Set<number>();
+        for (const path of [pidsFile, sharedMarker]) {
+          try {
+            for (const token of readFileSync(path, "utf8").trim().split(/\s+/)) {
+              const n = Number(token);
+              if (Number.isSafeInteger(n) && n > 1) fallbackPids.add(n);
+            }
+          } catch {
+            // Startup failed before writing this file.
+          }
+        }
+        for (const row of await living([...fallbackPids])) process.kill(row.pid, "SIGKILL");
+      }
       program.child.stdin.end();
       channel.close();
+      await Promise.race([
+        program.ended,
+        new Promise<void>((resolve) =>
+          setTimeout(() => {
+            try {
+              program.child.kill("SIGKILL");
+            } catch {
+              // Already exited.
+            }
+            resolve();
+          }, 5_000),
+        ),
+      ]);
       await program.ended;
     }
   });

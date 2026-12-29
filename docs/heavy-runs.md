@@ -819,9 +819,15 @@ a shared virtual machine or container runtime (`mayBeShared`, `src/core/placed/s
 and everything below them take no signal,
 and a program gets its kill only while its number still carries the birth found with it.
 Linux reads each program's name in the same process pass;
-a Mac reads the names of the outside programs found through `ps`,
+a Mac reads the names of the checked group,
+direct-payload,
+and outside programs through `ps`,
 and a matched runtime's open write files come from `/proc` or `lsof` against the task's working copy and temp folder.
-A shared runtime left running is named in the cancel answer.
+A shared runtime outside the group is left running and named in the cancel answer;
+if a shared runtime or its child is in the run's group or is its direct payload (so signalling the group would hit it),
+cancel refuses without sending a signal,
+names the runtime,
+and leaves the run's place in the line intact.
 A long-lived helper the run started,
 such as a build tool's daemon,
 ends with it too,

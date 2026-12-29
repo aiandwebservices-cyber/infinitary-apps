@@ -63,43 +63,12 @@ export async function procOpenFiles(pid: number): Promise<string[]> {
   return targets.filter((target) => target !== "");
 }
 
-/**
- * The files and disks a program on Linux has open for writing. One with no
- * name left, such as the shared memory of a virtual machine, is left out: it
- * is no file anyone keeps.
- */
-export async function procWrittenFiles(pid: number): Promise<string[]> {
-  const fds = await readdir(`/proc/${pid}/fd`).catch(() => [] as string[]);
-  const written = await Promise.all(
-    fds.map(async (fd) => {
-      try {
-        const info = await readFile(`/proc/${pid}/fdinfo/${fd}`, "utf8");
-        const flags = Number.parseInt(/^flags:\s*([0-7]+)/m.exec(info)?.[1] ?? "0", 8);
-        if ((flags & (constants.O_WRONLY | constants.O_RDWR)) === 0) return "";
-        const file = await readlink(`/proc/${pid}/fd/${fd}`);
-        if (!file.startsWith("/") || file.startsWith("/memfd:") || file.endsWith(" (deleted)"))
-          return "";
-        const kind = await stat(`/proc/${pid}/fd/${fd}`);
-        return kind.isFile() || kind.isBlockDevice() ? file : "";
-      } catch {
-        return "";
-      }
-    }),
-  );
-  return written.filter((file) => file !== "");
-}
-
-/**
- * Like `procWrittenFiles`, but returns null if `/proc/<pid>/fd` or any still-open
- * descriptor cannot be inspected, so an incomplete reading never misclassifies a
- * shared runtime as the task's own.
- */
-export async function procWrittenFilesComplete(pid: number): Promise<string[] | null> {
+async function readProcWrittenFiles(pid: number, strict: boolean): Promise<string[] | null> {
   let fds: string[];
   try {
     fds = await readdir(`/proc/${pid}/fd`);
   } catch {
-    return null;
+    return strict ? null : [];
   }
   const written: string[] = [];
   for (const fd of fds) {
@@ -113,11 +82,28 @@ export async function procWrittenFilesComplete(pid: number): Promise<string[] | 
       const kind = await stat(`/proc/${pid}/fd/${fd}`);
       if (kind.isFile() || kind.isBlockDevice()) written.push(file);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
-      return null;
+      if (strict && (error as NodeJS.ErrnoException).code !== "ENOENT") return null;
     }
   }
   return written;
+}
+
+/**
+ * The files and disks a program on Linux has open for writing. One with no
+ * name left, such as the shared memory of a virtual machine, is left out: it
+ * is no file anyone keeps.
+ */
+export async function procWrittenFiles(pid: number): Promise<string[]> {
+  return (await readProcWrittenFiles(pid, false)) ?? [];
+}
+
+/**
+ * Like `procWrittenFiles`, but returns null if `/proc/<pid>/fd` or any still-open
+ * descriptor cannot be inspected, so an incomplete reading never misclassifies a
+ * shared runtime as the task's own.
+ */
+export async function procWrittenFilesComplete(pid: number): Promise<string[] | null> {
+  return readProcWrittenFiles(pid, true);
 }
 
 /** Process numbers to base names from Mac `ps -ww -p ... -o pid=,comm=`. */

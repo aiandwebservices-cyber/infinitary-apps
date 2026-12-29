@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ResourceObservation } from "@shared/resources";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,9 +6,11 @@ import { deferred } from "../../../tests/helpers/deferred";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { answerTaskAxiCommand, commandHelpAnswer } from "../axi/cli";
 import { loadAxi } from "../axi/loadCommands";
+import * as platform from "../platform";
 import { startedOutside, stopOutside } from "./loadGroup";
 import { LoadLine } from "./loadLine";
 import { parseMacProcessNames, writtenFilesFromLsof } from "./openFiles";
+import * as processResources from "./processResources";
 import { type ProcessReading, processesFromPs } from "./processResources";
 import type { Writes } from "./sharedRuntimes";
 
@@ -46,6 +48,7 @@ const large = { cpu: 6, memoryBytes: 4 * gib };
 const lines: LoadLine[] = [];
 afterEach(() => {
   for (const line of lines.splice(0)) line.dispose();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -706,7 +709,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     expect(f2.signals).toEqual([]);
   });
 
-  it("restores the prior hold on a pre-signal post-save refusal so nothing is left cancelled", async () => {
+  it("restores the prior hold on a pre-signal post-save refusal and keeps cancel exclusive", async () => {
     const overOnDisk = (file: string) => {
       try {
         return readFileSync(file, "utf8").includes('"over":true');
@@ -733,6 +736,25 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     f.table.rows = [...leader(4302)];
     const recheck = await f.line.forTask("A").claim({ pid: 4302, demand: small });
     expect(recheck.id).toBe(f.id);
+
+    // During a delayed pre-signal check, a concurrent cancel is refused and a wrapper claim does not see CANCELLED_GONE.
+    const gate = deferred<ReadonlyMap<number, string> | null>();
+    const f2 = await cancelling([...leader(4302)], () => false, {
+      processNames: async () => gate.promise,
+    });
+    const first = f2.line.forTask("A").cancel(f2.id);
+    const firstRefused = expect(first).rejects.toThrow(
+      "This computer's process list could not be read",
+    );
+    await overSaved(f2.line);
+    await vi.advanceTimersByTimeAsync(50);
+    await expect(f2.line.forTask("A").cancel(f2.id)).rejects.toThrow("is already being cancelled");
+    const midClaim = await f2.line.forTask("A").claim({ pid: 4302, demand: small });
+    expect(midClaim.id).toBe(f2.id);
+    gate.resolve(null);
+    await vi.advanceTimersByTimeAsync(200);
+    await firstRefused;
+    expect(f2.groupSignals).toEqual([]);
   });
 
   it("stops following the run's group number once the group has ended", async () => {
@@ -751,9 +773,16 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       [5001, "SIGTERM"],
       [5001, "SIGKILL"],
     ]);
+  });
 
-    // Bounded check over startedOutside options: groupLives, leader birth, skipped known subtrees, both row orders.
-    const known = [program(5001, 4302, 5001), program(5010, 4302, 5010), program(5011, 5010, 5011)];
+  it("checks startedOutside options across group states, leader births, and skipped subtrees in both row orders", () => {
+    const known = [
+      program(5001, 4302, 5001),
+      program(5010, 4302, 5010),
+      program(5011, 5010, 5011),
+      program(5012, 5010, 4302),
+      program(5013, 5012, 5013),
+    ];
     for (const groupLives of [true, false])
       for (const leaderState of ["born", "later", "absent"] as const) {
         const base: ProcessReading[] = [
@@ -838,8 +867,8 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     const answer2 = f2.line.forTask("A").cancel(f2.id);
     await overSaved(f2.line);
     await vi.advanceTimersByTimeAsync(100);
-    // Replace group leader 4302 while processNames is awaited.
-    f2.table.rows = [program(4302, 1, 4302, later)];
+    // Replace group leader 4302 while processNames is awaited; already-found outside 5001 stays alive under init.
+    f2.table.rows = [program(4302, 1, 4302, later), program(5001, 1, 5001, born)];
     gate2.resolve(
       new Map([
         [4302, "infinitary-load"],
@@ -847,9 +876,39 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       ]),
     );
     await vi.advanceTimersByTimeAsync(300);
-    expect(await answer2).toEqual({ id: f2.id, state: "running", signal: "none" });
+    expect(await answer2).toEqual({ id: f2.id, state: "running", signal: "TERM" });
     expect(f2.groupSignals).toEqual([]);
-    expect(f2.signals).toEqual([]);
+    expect(f2.signals).toEqual([[5001, "SIGTERM"]]);
+
+    // A new in-group shared runtime arriving during a delayed name read is reclassified and blocks broadcast.
+    let call3 = 0;
+    const gate3 = deferred<ReadonlyMap<number, string>>();
+    const f3 = await cancelling([...leader(4302), program(4303, 4302, 4302)], () => false, {
+      processNames: async () => {
+        call3++;
+        if (call3 === 1) return gate3.promise;
+        return new Map([
+          [4302, "infinitary-load"],
+          [4303, "bash"],
+          [4304, "dockerd"],
+        ]);
+      },
+      runtimeWrites: async () => ({ inside: false, outside: true }),
+    });
+    const answer3 = f3.line.forTask("A").cancel(f3.id);
+    const refused3 = expect(answer3).rejects.toThrow("dockerd (process 4304)");
+    await overSaved(f3.line);
+    await vi.advanceTimersByTimeAsync(100);
+    f3.table.rows = [...leader(4302), program(4303, 4302, 4302), program(4304, 4303, 4302, later)];
+    gate3.resolve(
+      new Map([
+        [4302, "infinitary-load"],
+        [4303, "bash"],
+      ]),
+    );
+    await vi.advanceTimersByTimeAsync(300);
+    await refused3;
+    expect(f3.groupSignals).toEqual([]);
   });
 
   it("leaves a shared virtual machine or container runtime and its children running, and names it", async () => {
@@ -936,7 +995,8 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     expect(f.groupSignals).toEqual([]);
     expect(f.signals).toEqual([]);
 
-    // Direct payload of supervisor 4302 that moved into its own group would still take forwarded TERM.
+    // Direct payload of supervisor 4302 that moved into its own group would still take forwarded TERM,
+    // including when a Mac launch receipt stores UTC birth time while ps reports local time.
     const f2 = await cancelling([...leader(4302), program(5001, 4302, 5001)], () => false, {
       processNames: async () =>
         new Map([
@@ -945,13 +1005,104 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
         ]),
       runtimeWrites: async () => ({ inside: false, outside: true }),
     });
-    const answer2 = f2.line.forTask("A").cancel(f2.id);
+    // Persist a Mac-format UTC receipt on the hold to confirm direct-payload matching across formats.
+    const saved = JSON.parse(readFileSync(f2.stateFile, "utf8")) as Array<Record<string, unknown>>;
+    if (saved[0]) saved[0].launch = { pid: 5001, started: "utc:Wed Nov  4 02:25:10 2026" };
+    writeFileSync(f2.stateFile, JSON.stringify(saved));
+    const f2Reloaded = new LoadLine({
+      stateFile: f2.stateFile,
+      now: () => 0,
+      wallClock: () => 0,
+      processes: async () => f2.table.rows,
+      processNames: async () =>
+        new Map([
+          [4302, "infinitary-load"],
+          [5001, "dockerd"],
+        ]),
+      runtimeWrites: async () => ({ inside: false, outside: true }),
+      stopGroup: (group, signal) => f2.groupSignals.push([group, signal]),
+      stopOutside: (pid, signal) => f2.signals.push([pid, signal]),
+    });
+    lines.push(f2Reloaded);
+    const answer2 = f2Reloaded.forTask("A").cancel(f2.id);
     const refused2 = expect(answer2).rejects.toThrow("dockerd (process 5001)");
-    await overSaved(f2.line);
+    await overSaved(f2Reloaded);
     await vi.advanceTimersByTimeAsync(200);
     await refused2;
     expect(f2.groupSignals).toEqual([]);
     expect(f2.signals).toEqual([]);
+
+    // Outside shared runtime 5001 with child 5002 still in run group 4302 blocks group broadcast too.
+    const f3 = await cancelling(
+      [
+        ...leader(4302),
+        program(4303, 4302, 4302),
+        program(5001, 4303, 5001),
+        program(5002, 5001, 4302),
+      ],
+      () => false,
+      {
+        processNames: async () =>
+          new Map([
+            [4302, "infinitary-load"],
+            [4303, "bash"],
+            [5001, "dockerd"],
+            [5002, "helper"],
+          ]),
+        runtimeWrites: async () => ({ inside: false, outside: true }),
+      },
+    );
+    const answer3 = f3.line.forTask("A").cancel(f3.id);
+    const refused3 = expect(answer3).rejects.toThrow("dockerd (process 5001)");
+    await overSaved(f3.line);
+    await vi.advanceTimersByTimeAsync(200);
+    await refused3;
+    expect(f3.groupSignals).toEqual([]);
+    expect(f3.signals).toEqual([]);
+  });
+
+  it("preserves Windows job cancellation when the production pass carries no process names", async () => {
+    vi.spyOn(platform, "hostPlatform").mockReturnValue("win32");
+    const rows: ProcessReading[] = [...leader(4302), ...leader(4403)];
+    let liveRows = [...rows];
+    vi.spyOn(processResources, "readProcessPass").mockImplementation(async () => ({
+      rows: liveRows,
+    }));
+    vi.spyOn(processResources, "readProcesses").mockImplementation(async () => liveRows);
+    const groupSignals: [number, Signal][] = [];
+    const outsideSignals: [number, Signal][] = [];
+    const line = new LoadLine({
+      stateFile: join(scratchDir("load-cancel-win-"), "holds.json"),
+      now: () => 0,
+      wallClock: () => 0,
+      groupExists: (group) => liveRows.some((row) => row.group === group),
+      stopGroup: (group, signal) => {
+        groupSignals.push([group, signal]);
+        liveRows = liveRows.filter((row) => row.group !== group);
+      },
+      stopOutside: (pid, signal) => outsideSignals.push([pid, signal]),
+    });
+    lines.push(line);
+    line.observe(reading, liveRows);
+    const runningRun = await line.forTask("A").claim({ pid: 4302, demand: small });
+    const waitingRun = await line.forTask("B").claim({ pid: 4403, demand: large });
+    if (!runningRun.id || !waitingRun.id) throw new Error("both runs hold a place");
+
+    expect(await line.forTask("B").cancel(waitingRun.id)).toEqual({
+      id: waitingRun.id,
+      state: "waiting",
+      signal: "TERM",
+    });
+    expect(await line.forTask("A").cancel(runningRun.id)).toEqual({
+      id: runningRun.id,
+      state: "running",
+      signal: "TERM",
+    });
+    expect(groupSignals).toEqual([
+      [4403, "SIGTERM"],
+      [4302, "SIGTERM"],
+    ]);
+    expect(outsideSignals).toEqual([]);
   });
 
   it("spares a shared runtime's child after a failed name read and re-checks unnamed or exec'd programs", async () => {
@@ -1041,6 +1192,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     const help = commandHelpAnswer(cli, "cancel", false);
     expect(help).toContain("still tied to the run");
     expect(help).toContain("shared virtual machine or container runtime");
+    expect(help).toContain("refuses without signalling anything");
     expect(help).toContain("on a Mac a detached server whose starter ended");
     expect(help).toContain("on Linux one orphaned after the run's own program ended");
 

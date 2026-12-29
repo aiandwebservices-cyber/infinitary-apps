@@ -460,14 +460,12 @@ export class LoadLine {
       processPass: readRows ? async () => ({ rows: await readRows() }) : readProcessPass,
       processNames:
         options.processNames ??
-        (readRows
+        (readRows || hostPlatform() !== "darwin"
           ? undefined
-          : (pids) =>
-              hostPlatform() === "darwin"
-                ? macProcessNames(pids, RESOURCE_READ_TIMEOUT_MS)
-                : Promise.resolve(new Map())),
+          : (pids) => macProcessNames(pids, RESOURCE_READ_TIMEOUT_MS)),
       taskFolders: options.taskFolders,
       runtimeWrites: options.runtimeWrites,
+      isProgramOver: (id) => this.exited.has(id) && !this.unclaimed.has(id),
       rowsFor: (pid) => this.rowsFor(pid),
       groupLives: (held) => this.groupLives(held),
       owners: options.owners,
