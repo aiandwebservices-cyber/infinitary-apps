@@ -1067,6 +1067,9 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     let liveRows = [...rows];
     vi.spyOn(processResources, "readProcessPass").mockImplementation(async () => ({
       rows: liveRows,
+      began: 0,
+      ended: 0,
+      beganWall: 0,
     }));
     vi.spyOn(processResources, "readProcesses").mockImplementation(async () => liveRows);
     const groupSignals: [number, Signal][] = [];

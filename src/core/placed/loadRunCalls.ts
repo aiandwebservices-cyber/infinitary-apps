@@ -477,7 +477,16 @@ export class LoadRunCalls {
                 if (!groupState.ended && !this.groupStillLives(held, fresh.rows))
                   groupState.ended = true;
               }
-              const finalRows = finalPass.rows!;
+              const finalRows = finalPass.rows;
+              if (!finalRows)
+                return {
+                  targets: activeKnown,
+                  signalable: [],
+                  readable: false,
+                  groupSafe: false,
+                  groupReadable: false,
+                  unsafeGroupShared: [],
+                };
               const finalByPid = new Map(finalRows.map((row) => [row.pid, row]));
               const hasUnnamedAncestor = (pid: number): boolean => {
                 if (!unnamedPids.size) return false;
