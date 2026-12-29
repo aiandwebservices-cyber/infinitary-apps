@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { HERE } from "./deviceNames.ts";
 import { inLanguage } from "./i18n/current.ts";
-import { type LoadRun, loadRunUnavailableWords, loadRunWords } from "./load.ts";
+import {
+  type LoadRun,
+  loadRunsKey,
+  loadRunUnavailableWords,
+  loadRunWords,
+  runsStartingWithoutScheduler,
+  runsWaitingFor,
+} from "./load.ts";
 
 const GIB = 1024 ** 3;
 const base = { id: "6f1c2b7e-1f0a-4c55-9d3e-2b8a4f6c9e10", taskId: "A" } as const;
@@ -91,6 +98,48 @@ describe("a task record's Run value", () => {
     ]);
     expect(inLanguage("de", () => loadRunUnavailableWords("Mac mini"))).toBe(
       `Laufstatus auf ${name} nicht verfügbar`,
+    );
+  });
+});
+
+describe("waiting runs scoped by one-at-a-time waitingFor", () => {
+  const holderA = "11111111-1111-4111-8111-111111111111";
+  const holderB = "22222222-2222-4222-8222-222222222222";
+  const waiterForA: LoadRun = {
+    ...inLine,
+    id: "33333333-3333-4333-8333-333333333333",
+    waitingFor: holderA,
+  };
+  const roomWaiter: LoadRun = {
+    ...inLine,
+    id: "44444444-4444-4444-8444-444444444444",
+  };
+  const runs: LoadRun[] = [
+    { ...running, id: holderA },
+    { ...running, id: holderB },
+    waiterForA,
+    roomWaiter,
+  ];
+
+  it("counts a named waiter only for the run it waits on, and room waiters for every running run", () => {
+    expect(runsWaitingFor(runs, holderA)).toBe(2);
+    expect(runsWaitingFor(runs, holderB)).toBe(1);
+    expect(runsWaitingFor([runs[0] as LoadRun, runs[1] as LoadRun, waiterForA], holderB)).toBe(0);
+  });
+
+  it("counts only waiting runs without waitingFor as starting when the scheduler turns off", () => {
+    expect(runsStartingWithoutScheduler(runs)).toBe(1);
+    expect(runsStartingWithoutScheduler([runs[0] as LoadRun, waiterForA])).toBe(0);
+    // Older computers send no waitingFor, so every waiting run counts as before.
+    expect(runsStartingWithoutScheduler([roomWaiter, { ...inLine }])).toBe(2);
+  });
+
+  it("changes loadRunsKey when a waiting run's waitingFor changes", () => {
+    expect(loadRunsKey([waiterForA])).not.toBe(
+      loadRunsKey([{ ...waiterForA, waitingFor: holderB }]),
+    );
+    expect(loadRunsKey([waiterForA])).not.toBe(
+      loadRunsKey([{ ...waiterForA, waitingFor: undefined }]),
     );
   });
 });

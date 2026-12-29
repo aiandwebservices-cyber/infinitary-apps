@@ -1,5 +1,5 @@
 import { LEFT_BEHIND_ORDER, type LeftBehind, leftBehindSchema } from "@shared/leftoverPrograms";
-import type { LoadDemand } from "@shared/load";
+import { type LoadDemand, runsWaitingFor } from "@shared/load";
 import { type ComputerResourcesView, RESOURCE_READ_TIMEOUT_MS } from "@shared/resources";
 import type { TypedWake } from "../orchestrator/wakes";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -108,10 +108,10 @@ export class LineBlocked {
   observe(view: ComputerResourcesView): void {
     for (const { computerId, label, load } of view.computers) {
       if (load?.status !== "fresh") continue;
-      const waiting = load.runs.filter((run) => run.state === "waiting").length;
-      if (waiting === 0) continue;
       for (const run of load.runs) {
         if (run.state !== "running") continue;
+        const waiting = runsWaitingFor(load.runs, run.id);
+        if (waiting === 0) continue;
         const task = this.options.finished(run.taskId);
         if (!task) continue;
         const once = `line-blocked:${computerId ?? "home"}:${run.id}`;

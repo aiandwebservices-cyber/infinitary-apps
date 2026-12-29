@@ -202,6 +202,11 @@ Runs of one name start in the line's usual order, and no smaller one passes an e
 The captain's recorded `load-line` override and turning the System resource scheduler off pass waits for room, never a run going under the same name.
 A run whose program exited no longer counts as going, whatever it left running, as it reserves nothing either ("A whole group's lifetime").
 A held run counts as ahead of it the run going and the runs it really waits behind, and a run behind a held one does not count it (`aheadOf` in `src/core/placed/loadLine.ts`).
+In the computer's snapshot (`LoadRun.waitingFor`,
+`load-one-at-a-time-wait.md`),
+a waiting run held behind another run of its name names that run's id (the going run,
+or the first waiting run in line when none of that name is going);
+task reads and claims omit it so one task never sees another task's hold id.
 Its wrapper prints `oneAtATime`, words naming the run's name and saying it starts once that run ends (`loadNameWords`).
 A name is 1 to 64 letters,
 digits,
@@ -275,11 +280,20 @@ finished-task blockage's and waiting run's wakes (`QuietRun`,
 `LineBlocked`,
 `LineWait`) still fire when a `--one-at-a-time` run waits there,
 while automatic waiting-work moves (`WaitingMoves`) leave those tasks to the line's move card.
+In both `QuietRun` and `LineBlocked`,
+whether the scheduler is on or off,
+a run waiting under `--one-at-a-time` (`LoadRun.waitingFor`,
+`runsWaitingFor`) counts only for the run it waits on,
+so unrelated quiet or finished-task runs are neither woken nor reported as holding it back.
 The crew's memory warnings, the Mac's disk-floor pause of a whole computer's work, Linux and Windows crew memory ceilings and placement are not the line, and stay as they are.
 Turning it off while runs wait there asks first,
-naming how many ([Devices](devices.md),
-"While it works");
-each waiting run not held by a `--one-at-a-time` name already going then starts at its next claim,
+naming how many waiting runs would start (`ComputerLoads.runsWaiting`,
+`runsStartingWithoutScheduler`;
+[Devices](devices.md),
+"While it works"):
+runs waiting behind a going `--one-at-a-time` name are left out,
+and when several wait under one unheld name only the first of them counts;
+each of those waiting runs then starts at its next claim,
 and every running run keeps going.
 The first mate's card for it says the same count, and its press answers the question (`device-scheduler`).
 Turning it on is immediate: the runs already going count against the room, and the next claim waits its turn as before.
@@ -1227,7 +1241,10 @@ that they start in the order they asked,
 and that a held one keeps no other run waiting;
 it also covers the passing window a held run leaves unused across a restart,
 a smaller run of the same name with and without a recorded override,
-scheduler-off serialization and long-wait notices (`QuietRun`, `LineWait`, `WaitingMoves`),
+scheduler-off serialization,
+long-wait notices (`QuietRun`, `LineBlocked`, `LineWait`, `WaitingMoves`),
+`waitingFor` snapshot scoping and task-read stripping,
+`ComputerLoads.runsWaiting` counts for turning the scheduler off,
 priority order among waiting runs of one name,
 and the names,
 unreadable-table changes and nested runs refused.

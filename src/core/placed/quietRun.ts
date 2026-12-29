@@ -1,4 +1,4 @@
-import type { LoadDemand } from "@shared/load";
+import { type LoadDemand, runsWaitingFor } from "@shared/load";
 import type { ComputerResourcesView } from "@shared/resources";
 import type { TypedWake } from "../orchestrator/wakes";
 
@@ -44,10 +44,10 @@ export class QuietRun {
   observe(view: ComputerResourcesView): void {
     for (const { computerId, label, load } of view.computers) {
       if (load?.status !== "fresh") continue;
-      const waiting = load.runs.filter((run) => run.state === "waiting").length;
-      if (waiting === 0) continue;
       for (const run of load.runs) {
         if (run.state !== "running" || (run.quietMs ?? 0) < QUIET_RUN_BOUND_MS) continue;
+        const waiting = runsWaitingFor(load.runs, run.id);
+        if (waiting === 0) continue;
         const once = `${ONCE_PREFIX}${computerId ?? "home"}:${run.id}`;
         if (this.told.has(once) || !this.options.open(run.taskId)) continue;
         this.told.add(once);

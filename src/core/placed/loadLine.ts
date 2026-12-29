@@ -552,7 +552,10 @@ export class LoadLine {
       claim: (input, hold) => this.claims.claim(taskId, input, hold),
       receipt: (input, permitted) => this.runCalls.receipt(taskId, input, permitted),
       read: () => ({
-        runs: this.snapshot().runs.filter((run) => run.taskId === taskId),
+        // `waitingFor` may name another task's hold id, so a task read strips it.
+        runs: this.snapshot()
+          .runs.filter((run) => run.taskId === taskId)
+          .map(({ waitingFor: _waitingFor, ...run }) => run),
         ...(this.scheduled() ? {} : { scheduler: "off" as const }),
       }),
       groups: () => {
@@ -795,19 +798,30 @@ export class LoadLine {
     const age = (held: Held) => (held.joined === undefined ? {} : { ageMs: elapsed(held.joined) });
     const unavailable = this.capacity();
     const memory = this.observation()?.value.memory;
+    // A line stopped by a failed save lists what the disk kept: nothing after it was told to anyone.
+    const listed = this.failure ? this.saves.onDisk : this.held;
     const levels = this.levels();
     const holdings = this.holdings();
-    const order = this.ordered(levels, holdings);
+    const order = this.ordered(levels, holdings, listed);
     const place = new Map(order.map((held, index) => [held.id, index]));
     const level = (held: Held) => levelFacts(levels.get(held.taskId) ?? NORMAL_LEVEL);
     const container = (held: Held) => (held.container ? { container: true as const } : {});
-    const going = this.namesGoing();
+    const goingByName = this.goingByName(listed);
+    const going = new Set(goingByName.keys());
+    const firstWaitingByName = new Map<string, string>();
+    for (const held of order)
+      if (held.oneAtATime !== undefined && !firstWaitingByName.has(held.oneAtATime))
+        firstWaitingByName.set(held.oneAtATime, held.id);
+    const waitingFor = (held: Held) => {
+      const name = held.oneAtATime;
+      if (name === undefined) return {};
+      const blocker = goingByName.get(name) ?? firstWaitingByName.get(name);
+      return blocker !== undefined && blocker !== held.id ? { waitingFor: blocker } : {};
+    };
     const diskOf = (held: Held) => {
       const free = this.diskHeld.get(held.id);
       return free === undefined ? {} : { diskFreeBytes: free };
     };
-    // A line stopped by a failed save lists what the disk kept: nothing after it was told to anyone.
-    const listed = this.failure ? this.saves.onDisk : this.held;
     return {
       runs: listed.map((held): LoadRun => {
         if (held.state === "running") {
@@ -837,6 +851,7 @@ export class LoadLine {
             ahead: this.aheadOf(held, levels, holdings, going),
             ...level(held),
             reason: "unavailable",
+            ...waitingFor(held),
             ...age(held),
           };
         const ahead = this.aheadOfBefore(held, order.slice(0, place.get(held.id) ?? 0), going);
@@ -860,6 +875,7 @@ export class LoadLine {
           reason,
           ...(reason === "capacity" && this.room?.id === held.id ? { free: this.room.free } : {}),
           ...diskOf(held),
+          ...waitingFor(held),
           ...age(held),
         };
       }),
@@ -969,11 +985,13 @@ export class LoadLine {
     const run = this.snapshot().runs.find((run) => run.id === id);
     if (!run) throw new Error("The requesting process group has ended.");
     // Admission age belongs to observation; a claim can withhold admission from a hold the line already runs.
+    // `waitingFor` may name another task's hold id, so claims strip it too.
     const {
       runningMs: _runningMs,
       quietMs: _quietMs,
       overAsk: _overAsk,
       fillsGraphics: _fillsGraphics,
+      waitingFor: _waitingFor,
       ...claim
     } = run;
     return claim;
@@ -1315,17 +1333,25 @@ export class LoadLine {
   }
 
   /**
-   * The one-at-a-time names a run is going under. A run whose program has exited no
-   * longer counts, as it reserves nothing: what it left running could live for days.
+   * The one-at-a-time names a run is going under, mapped to that run's id. A run whose
+   * program has exited no longer counts, as it reserves nothing: what it left running
+   * could live for days.
    */
+  private goingByName(runs: readonly Held[] = this.held): Map<string, string> {
+    const going = new Map<string, string>();
+    for (const held of runs)
+      if (
+        held.state === "running" &&
+        held.oneAtATime !== undefined &&
+        !this.exited.has(held.id) &&
+        !going.has(held.oneAtATime)
+      )
+        going.set(held.oneAtATime, held.id);
+    return going;
+  }
+
   private namesGoing(): Set<string> {
-    return new Set(
-      this.held.flatMap((held) =>
-        held.state === "running" && held.oneAtATime !== undefined && !this.exited.has(held.id)
-          ? [held.oneAtATime]
-          : [],
-      ),
-    );
+    return new Set(this.goingByName().keys());
   }
 
   private heldByName(held: Held, going: ReadonlySet<string> = this.namesGoing()): boolean {
@@ -1368,8 +1394,12 @@ export class LoadLine {
   }
 
   /** The waiting runs in line, in the order they may start (`compareInLine`). */
-  private ordered(levels = this.levels(), holdings = this.holdings()): Held[] {
-    return this.held
+  private ordered(
+    levels = this.levels(),
+    holdings = this.holdings(),
+    runs: readonly Held[] = this.held,
+  ): Held[] {
+    return runs
       .filter((held) => held.state === "waiting" && !this.uncollected.has(held.id))
       .map((held, index) => ({
         held,

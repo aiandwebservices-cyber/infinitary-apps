@@ -128,6 +128,13 @@ export const loadRunSchema = z.object({
    * Absent for a command, and from an older computer (`load-container.md`).
    */
   container: z.literal(true).optional(),
+  /**
+   * The id of the run this waiting run waits on under `--one-at-a-time`:
+   * either the going run of that name, or the first waiting run in line when
+   * none of that name is going. Absent for a running run, a run that waits
+   * only for room, and from an older computer (`load-one-at-a-time-wait.md`).
+   */
+  waitingFor: z.string().uuid().optional(),
 });
 export type LoadRun = z.infer<typeof loadRunSchema>;
 /**
@@ -136,6 +143,34 @@ export type LoadRun = z.infer<typeof loadRunSchema>;
  */
 export function runsNoCommand(run: Pick<LoadRun, "container" | "state">): boolean {
   return run.container === true && run.state === "running";
+}
+/**
+ * How many waiting runs in `runs` are held back by `runId`: every run waiting
+ * for room, plus any run waiting specifically for `runId` under `--one-at-a-time`.
+ * A waiting run held only by another run's name is not counted (`load-one-at-a-time-wait.md`).
+ */
+export function runsWaitingFor(
+  runs: readonly Pick<LoadRun, "state" | "waitingFor">[],
+  runId: string,
+): number {
+  let count = 0;
+  for (const run of runs)
+    if (run.state === "waiting" && (run.waitingFor === undefined || run.waitingFor === runId))
+      count += 1;
+  return count;
+}
+/**
+ * How many waiting runs in `runs` would start if the computer's System resource
+ * scheduler turned off: every run waiting for room, including the first waiting
+ * run of an unheld `--one-at-a-time` name, and none held behind another run of
+ * its name (`load-one-at-a-time-wait.md`).
+ */
+export function runsStartingWithoutScheduler(
+  runs: readonly Pick<LoadRun, "state" | "waitingFor">[],
+): number {
+  let count = 0;
+  for (const run of runs) if (run.state === "waiting" && run.waitingFor === undefined) count += 1;
+  return count;
 }
 const crewBytesSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /**
@@ -235,8 +270,9 @@ export const loadSnapshotSchema = z.object({
   privacyWaits: z.array(privacyWaitSchema).max(50).optional(),
   /**
    * The computer's System resource scheduler is off, so its line admits every
-   * run at its claim (`load-scheduler.md`). Absent while it is on, and from an
-   * older computer, whose line is always on.
+   * run at its claim except one waiting for a `--one-at-a-time` name already
+   * going (`load-scheduler.md`). Absent while it is on, and from an older
+   * computer, whose line is always on.
    */
   scheduler: z.literal("off").optional(),
   /**

@@ -5,15 +5,17 @@ import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { TypedWake } from "../orchestrator/wakes";
 import type { TaskRecord } from "../storage/taskRecords";
+import { ComputerLoads } from "./computerLoads";
 import { attachComputerNotices } from "./computerNotices";
+import { finishedTask, LineBlocked } from "./leftBehindNotices";
 import { LINE_WAIT_BOUND_MS } from "./lineWait";
-import { LoadLine } from "./loadLine";
+import { LoadLine, workLoadLine } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
-import { QUIET_RUN_BOUND_MS } from "./quietRun";
+import { QUIET_RUN_BOUND_MS, QuietRun } from "./quietRun";
 import { WaitingMoves } from "./waitingMoves";
 
-// The captain's ask: checks that must not overlap go one at a time, and a waiting one keeps its
-// place in line without holding processors or memory until it starts (docs/heavy-runs.md,
+// Outside request #2983: checks that must not overlap go one at a time, and a waiting one keeps
+// its place in line without holding processors or memory until it starts (docs/heavy-runs.md,
 // "Runs that go one at a time").
 
 const GIB = 1024 ** 3;
@@ -563,5 +565,378 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
     observeView?.(onView);
     expect(snapshots).toBe(0);
     await Promise.all(sweeps.splice(0));
+  });
+
+  it.each([true, false])(
+    "wakes only the quiet run holding a --one-at-a-time name, not an unrelated quiet run, with scheduler on: %s",
+    async (schedulerOn) => {
+      const folder = scratchDir("one-at-a-time-quiet-scope-");
+      const clock = { now: 0 };
+      const quietGroup = (pid: number, cpuTime: string): ProcessReading[] =>
+        processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
+${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
+`) ?? [];
+      let rows: ProcessReading[] = [
+        ...quietGroup(6102, "0:00.03"),
+        ...quietGroup(6202, "0:00.03"),
+        ...quietGroup(6302, "0:00.03"),
+        ...quietGroup(6402, "0:00.03"),
+        ...quietGroup(6502, "0:00.03"),
+      ];
+      const line = new LoadLine({
+        stateFile: join(folder, "holds.json"),
+        now: () => clock.now,
+        wallClock: () => clock.now,
+        processes: async () => rows,
+        groupExists: () => true,
+        scheduler: () => schedulerOn,
+      });
+      lines.push(line);
+      const steered: { taskId: string; wake: TypedWake }[] = [];
+      const quiet = new QuietRun({
+        open: () => true,
+        woken: () => false,
+        steer: (taskId, wake) => steered.push({ taskId, wake }),
+      });
+      const view = (): ComputerResourcesView => ({
+        computers: [
+          {
+            computerId: null,
+            // i18n-exempt: test computer label
+            label: "Build box",
+            reading: { status: "fresh", ageMs: 0, observation: reading },
+            load: { status: "fresh", ...line.snapshot() },
+          },
+        ],
+      });
+
+      line.observe(reading, rows);
+      const holder = await line
+        .forTask("holder")
+        .claim({ pid: 6102, demand: { cpu: 1, memoryBytes: GIB }, oneAtATime: NAME });
+      const unrelated = await line
+        .forTask("unrelated")
+        .claim({ pid: 6202, demand: { cpu: 1, memoryBytes: GIB } });
+      const otherNamed = await line
+        .forTask("otherNamed")
+        .claim({ pid: 6302, demand: { cpu: 1, memoryBytes: GIB }, oneAtATime: "other-check" });
+      const waiter = await line
+        .forTask("waiter")
+        .claim({ pid: 6402, demand: { cpu: 1, memoryBytes: GIB }, oneAtATime: NAME });
+      expect([holder.state, unrelated.state, otherNamed.state, waiter.state]).toEqual([
+        "running",
+        "running",
+        "running",
+        "waiting",
+      ]);
+      // The host snapshot names the holder, while task reads and claims omit waitingFor.
+      expect(line.snapshot().runs.find((run) => run.taskId === "waiter")?.waitingFor).toBe(
+        holder.id,
+      );
+      expect(waiter).not.toHaveProperty("waitingFor");
+      expect(line.forTask("waiter").read().runs[0]).not.toHaveProperty("waitingFor");
+
+      clock.now = 2_000;
+      line.observe(reading, rows);
+      clock.now = 4_000;
+      rows = [
+        ...quietGroup(6102, "0:01.03"),
+        ...quietGroup(6202, "0:01.03"),
+        ...quietGroup(6302, "0:01.03"),
+        ...quietGroup(6402, "0:00.03"),
+        ...quietGroup(6502, "0:00.03"),
+      ];
+      line.observe(reading, rows);
+      clock.now = 4_000 + QUIET_RUN_BOUND_MS;
+      rows = [
+        ...quietGroup(6102, "0:02.03"),
+        ...quietGroup(6202, "0:02.03"),
+        ...quietGroup(6302, "0:02.03"),
+        ...quietGroup(6402, "0:00.03"),
+        ...quietGroup(6502, "0:00.03"),
+      ];
+      line.observe(reading, rows);
+      quiet.observe(view());
+
+      expect(steered).toEqual([
+        {
+          taskId: "holder",
+          wake: expect.objectContaining({
+            facts: expect.objectContaining({
+              kind: "heavy-run-quiet",
+              hold: holder.id,
+              waiting: 1,
+            }),
+          }),
+        },
+      ]);
+
+      if (schedulerOn) {
+        // Once an unnamed run waits for room, unrelated quiet runs hear only the room waiter.
+        const roomWaiter = await line
+          .forTask("roomWaiter")
+          .claim({ pid: 6502, demand: { cpu: 7, memoryBytes: GIB } });
+        expect(roomWaiter.state).toBe("waiting");
+        expect(line.snapshot().runs.find((run) => run.taskId === "roomWaiter")?.waitingFor).toBe(
+          undefined,
+        );
+        quiet.observe(view());
+        expect(steered.slice(1)).toEqual([
+          {
+            taskId: "unrelated",
+            wake: expect.objectContaining({
+              facts: expect.objectContaining({
+                kind: "heavy-run-quiet",
+                hold: unrelated.id,
+                waiting: 1,
+              }),
+            }),
+          },
+          {
+            taskId: "otherNamed",
+            wake: expect.objectContaining({
+              facts: expect.objectContaining({
+                kind: "heavy-run-quiet",
+                hold: otherNamed.id,
+                waiting: 1,
+              }),
+            }),
+          },
+        ]);
+      }
+    },
+  );
+
+  it.each([true, false])(
+    "reports a finished task's leftover run only when a waiting run waits on it, with scheduler on: %s",
+    async (schedulerOn) => {
+      const f = setup(undefined, { scheduler: () => schedulerOn });
+      f.read();
+      const finishedHolder = await f.ask("finishedHolder", { pid: 7102, cpu: 1, name: NAME });
+      const finishedUnrelated = await f.ask("finishedUnrelated", { pid: 7202, cpu: 1 });
+      const waiter = await f.ask("waiter", { pid: 7302, cpu: 1, name: NAME });
+      expect([finishedHolder.state, finishedUnrelated.state, waiter.state]).toEqual([
+        "running",
+        "running",
+        "waiting",
+      ]);
+
+      const records = new Map([
+        ["finishedHolder", { id: "finishedHolder", key: "T-1", status: "done" as const }],
+        ["finishedUnrelated", { id: "finishedUnrelated", key: "T-2", status: "done" as const }],
+        ["waiter", { id: "waiter", key: "T-3", status: "active" as const }],
+      ]);
+      const wakes: TypedWake[] = [];
+      const blocked = new LineBlocked({
+        finished: finishedTask((id) => records.get(id)),
+        leftBehind: async () => ({
+          stops: [],
+          programs: [],
+          runs: [
+            {
+              task: "finishedHolder",
+              key: "T-1",
+              id: finishedHolder.id,
+              state: "running",
+              demand: { cpu: 1, memoryBytes: GIB },
+            },
+            {
+              task: "finishedUnrelated",
+              key: "T-2",
+              id: finishedUnrelated.id,
+              state: "running",
+              demand: { cpu: 1, memoryBytes: GIB },
+            },
+          ],
+        }),
+        notify: (wake) => wakes.push(wake),
+      });
+      const currentLine = lines.at(-1);
+      if (!currentLine) throw new Error("Expected active LoadLine");
+      const view = (): ComputerResourcesView => ({
+        computers: [
+          {
+            computerId: null,
+            // i18n-exempt: test computer label
+            label: "Build box",
+            reading: { status: "fresh", ageMs: 0, observation: reading },
+            load: { status: "fresh", ...currentLine.snapshot() },
+          },
+        ],
+      });
+
+      blocked.observe(view());
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(wakes).toEqual([
+        expect.objectContaining({
+          facts: expect.objectContaining({
+            kind: "line-blocked",
+            run: expect.objectContaining({ taskId: "finishedHolder", id: finishedHolder.id }),
+            waiting: 1,
+          }),
+        }),
+      ]);
+
+      if (schedulerOn) {
+        const roomWaiter = await f.ask("roomWaiter", { pid: 7402, cpu: 7 });
+        expect(roomWaiter.state).toBe("waiting");
+        blocked.observe(view());
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(wakes).toHaveLength(2);
+        expect(wakes[1]).toEqual(
+          expect.objectContaining({
+            facts: expect.objectContaining({
+              kind: "line-blocked",
+              run: expect.objectContaining({
+                taskId: "finishedUnrelated",
+                id: finishedUnrelated.id,
+              }),
+              waiting: 1,
+            }),
+          }),
+        );
+      }
+    },
+  );
+
+  it("counts only waiting runs that would start when turning the scheduler off in ComputerLoads.runsWaiting", async () => {
+    const priorities = new Map<string, number>();
+    let schedulerOn = true;
+    const f = setup(undefined, {
+      scheduler: () => schedulerOn,
+      priority: (taskId) => priorities.get(taskId),
+    });
+    const local = lines.at(-1);
+    if (!local) throw new Error("Expected local LoadLine");
+
+    // Remote work computer using the real wire answer, plus an older computer omitting waitingFor.
+    const remoteFolder = scratchDir("one-at-a-time-remote-");
+    let remoteRows: ProcessReading[] = [];
+    const remote = workLoadLine({
+      stateFile: join(remoteFolder, "holds.json"),
+      now: () => 0,
+      wallClock: () => 0,
+      processes: async () => remoteRows,
+      groupExists: () => true,
+    });
+    lines.push(remote.line);
+    remote.line.observe(reading, remoteRows);
+    const askRemote = async (taskId: string, pid: number, cpu: number, name?: string) => {
+      remoteRows = [...remoteRows, ...group(pid)];
+      return remote.line.forTask(taskId).claim({
+        pid,
+        demand: { cpu, memoryBytes: GIB },
+        ...(name === undefined ? {} : { oneAtATime: name }),
+      });
+    };
+    const olderSnapshot = {
+      runs: [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          taskId: "old-a",
+          demand: { cpu: 1, memoryBytes: GIB },
+          state: "waiting" as const,
+          ahead: 0,
+        },
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          taskId: "old-b",
+          demand: { cpu: 1, memoryBytes: GIB },
+          state: "waiting" as const,
+          ahead: 1,
+        },
+      ],
+    };
+    const loads = new ComputerLoads({
+      local,
+      work: {
+        ask: async (deviceId, _channel, args) =>
+          deviceId === "mini" ? remote.answer(args) : olderSnapshot,
+        inReach: () => true,
+        takesCurrentWork: () => true,
+        onWorkDevice: () => () => {},
+      },
+      overrides: () => [],
+      moving: () => [],
+    });
+
+    try {
+      // 1. Holder going + two waiters of the same name: 0 would start when turning the scheduler off.
+      f.read();
+      const holder = await f.ask("holder", { pid: 8102, cpu: 2, name: NAME });
+      const waiter1 = await f.ask("waiter1", { pid: 8202, cpu: 1, name: NAME });
+      const waiter2 = await f.ask("waiter2", { pid: 8302, cpu: 1, name: NAME });
+      expect([holder.state, waiter1.state, waiter2.state]).toEqual([
+        "running",
+        "waiting",
+        "waiting",
+      ]);
+      expect(loads.runsWaiting(null)).toBe(0);
+
+      // Remote computer holding a going named run and a named waiter also reports 0.
+      await askRemote("r-holder", 8402, 2, NAME);
+      await askRemote("r-waiter", 8502, 1, NAME);
+      await loads.refresh("mini", true);
+      expect(loads.runsWaiting("mini")).toBe(0);
+
+      // Older computer without waitingFor still counts every waiting run.
+      await loads.refresh("older", true);
+      expect(loads.runsWaiting("older")).toBe(2);
+
+      // Adding an unnamed run blocked by room makes the count 1 (leaving named waiters out).
+      const roomWaiter = await f.ask("roomWaiter", { pid: 8602, cpu: 7 });
+      expect(roomWaiter.state).toBe("waiting");
+      expect(loads.runsWaiting(null)).toBe(1);
+
+      // 2. Unheld names waiting under pressure: only the first waiter in line per name counts,
+      // plus any unnamed waiter, matching the exact set that starts when the scheduler turns off.
+      f.end(8102);
+      f.end(8202);
+      f.end(8302);
+      f.end(8602);
+      f.read(pressed);
+      const first = await f.ask("first", { pid: 8702, cpu: 2, name: NAME });
+      const second = await f.ask("second", { pid: 8802, cpu: 2, name: NAME });
+      const other = await f.ask("other", { pid: 8902, cpu: 2, name: "other-check" });
+      const plain = await f.ask("plain", { pid: 9002, cpu: 2 });
+      expect([first.state, second.state, other.state, plain.state]).toEqual([
+        "waiting",
+        "waiting",
+        "waiting",
+        "waiting",
+      ]);
+      const byTask = () =>
+        Object.fromEntries(local.snapshot().runs.map((run) => [run.taskId, run] as const));
+      expect(byTask().first?.waitingFor).toBeUndefined();
+      expect(byTask().second?.waitingFor).toBe(first.id);
+      expect(byTask().other?.waitingFor).toBeUndefined();
+      expect(byTask().plain?.waitingFor).toBeUndefined();
+      expect(loads.runsWaiting(null)).toBe(3);
+
+      // An urgent waiter joining behind takes the first spot for its name; the count stays 3.
+      priorities.set("urgent", 0);
+      const urgent = await f.ask("urgent", { pid: 9102, cpu: 2, name: NAME });
+      expect(urgent.state).toBe("waiting");
+      expect(byTask().urgent?.waitingFor).toBeUndefined();
+      expect(byTask().first?.waitingFor).toBe(urgent.id);
+      expect(byTask().second?.waitingFor).toBe(urgent.id);
+      expect(loads.runsWaiting(null)).toBe(3);
+
+      // Turning the scheduler off admits exactly those 3 runs, leaving first and second waiting on urgent.
+      schedulerOn = false;
+      f.reconsider();
+      expect(f.states()).toEqual({
+        first: "waiting",
+        second: "waiting",
+        other: "running",
+        plain: "running",
+        urgent: "running",
+      });
+      expect(byTask().first?.waitingFor).toBe(urgent.id);
+      expect(byTask().second?.waitingFor).toBe(urgent.id);
+      expect(loads.runsWaiting(null)).toBe(0);
+    } finally {
+      loads.dispose();
+    }
   });
 });

@@ -11,6 +11,7 @@ import {
   loadSnapshotSchema,
   NORMAL_PRIORITY,
   runsNoCommand,
+  runsStartingWithoutScheduler,
 } from "@shared/load";
 import { RESOURCE_MAX_AGE_MS, RESOURCE_READ_TIMEOUT_MS } from "@shared/resources";
 import { type StepRunner, unstepped } from "../freeze/passSteps";
@@ -266,11 +267,11 @@ export class ComputerLoads {
     return false;
   }
 
-  /** How many runs wait in a computer's line as last read, null for this one's own. */
+  /** How many waiting runs in a computer's line would start if its scheduler turned off, null for this one's own. */
   runsWaiting(computerId: string | null): number {
     const snapshot =
       computerId === null ? this.options.local.snapshot() : this.held.get(computerId)?.snapshot;
-    return snapshot?.runs.filter((run) => run.state === "waiting").length ?? 0;
+    return snapshot ? runsStartingWithoutScheduler(snapshot.runs) : 0;
   }
 
   supports(computerId: string): boolean {

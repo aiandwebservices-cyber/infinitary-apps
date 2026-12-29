@@ -17,7 +17,7 @@ const exec = promisify(execFile);
 
 vi.setConfig({ testTimeout: 35_000 });
 
-// The captain's ask, through the command a crewmate runs: `infinitary-load-axi run
+// Outside request #2983, through the command a crewmate runs: `infinitary-load-axi run
 // --one-at-a-time <name>` starts one run of a name at a time, whichever task each is of, and a
 // waiting one keeps its place in line without holding processors or memory until it starts.
 // Fixture: the real native wrapper, task channel, command process and process groups; the
