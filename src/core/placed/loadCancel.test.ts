@@ -809,7 +809,6 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
           return {
             kind: "answer",
             answer: {
-              refused: false,
               data: {
                 id: "run-1",
                 state: "running",
@@ -818,7 +817,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
               },
             },
           };
-        return { kind: "answer", answer: { refused: false, data: {} } };
+        return { kind: "answer", answer: { data: {} } };
       },
     }));
     const help = commandHelpAnswer(cli, "cancel", false);

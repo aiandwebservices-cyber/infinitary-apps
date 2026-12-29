@@ -407,7 +407,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     owners: { shells: (group) => shellGroups.of(group) },
     taskFolders: (taskId) => {
       if (!placedTasks.has(taskId)) return [];
-      const { work, temp } = placedTasks.sampledFolders(placedTasks.state(taskId));
+      const { work, temp } = placedTasks.sampledFolders(taskId);
       return work ? [work, temp] : [temp];
     },
   });

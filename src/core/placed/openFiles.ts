@@ -97,6 +97,7 @@ export function parseMacProcessNames(text: string): Map<number, string> {
     if (!match) continue;
     const pid = Number(match[1]);
     const raw = match[2];
+    if (!raw) continue;
     const slash = raw.lastIndexOf("/");
     const name = slash >= 0 ? raw.slice(slash + 1) : raw;
     if (pid > 0 && name) names.set(pid, name);
