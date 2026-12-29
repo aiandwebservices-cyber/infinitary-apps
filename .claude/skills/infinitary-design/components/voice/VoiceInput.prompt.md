@@ -154,6 +154,9 @@ It hangs in its own container below the input, keeping the input in place while 
 When a refusal needs more room, the input lifts enough to keep the whole notice in the window, and first-launch setup stays above the input in its own scrolling band.
 It carries the voice model's download consent, progress and errors, microphone access (macOS asking, which clears by itself once answered; access off, with "Close" / "Open System Settings", and on Linux naming the desktop's privacy settings with "Close" alone; a computer whose administrator decides, with "Close"), the recording guard's stop after 20 minutes of talk, with "Close", the first launch's Diagnostics disclosure ("Turn off" / "OK"), and the composer's own line (one ghost "Dismiss notice") when it kept what the captain typed or pasted instead of taking it: "Up to 4 pictures per message.", "That picture is over 5 MB.", "Too long to send.
 Trim it, or paste the long part so it goes as a file." and "That message did not send.", "Up to 4 files per message." and "That text is over 5 MB."
+The same line says when a change made anywhere in the window is made but the disk did not confirm its save: "This change is made, but the disk did not confirm it was saved.
+A power cut could undo it."
+In Settings, which has no message box, that line alone stands centered at the foot of the window at the input's width, `--space-3` from the edge, with `--shadow-2`.
 The composer's line sits first, nearest the pill; the words live in `src/shared/composer.ts`.
 It never stacks more than one message a subject and never uses an error color for news that is not a fault.
 

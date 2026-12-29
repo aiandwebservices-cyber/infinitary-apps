@@ -33,7 +33,7 @@ async function metadata(
   };
 }
 
-function addedPanelMetadata(installed: InstalledRoot, record: { id: string; name: string }) {
+function addedPanelMetadata(installed: InstalledRoot, record: { id: string; name: string | null }) {
   return personalIdSchema.safeParse(record.id).success
     ? metadata(installed.dir, record.id, "installed", record.name)
     : null;

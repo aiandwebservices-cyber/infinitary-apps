@@ -7,6 +7,8 @@ import { CONTRACT_CHANGES } from "@core/connection/contractChanges";
 import { claimLink } from "@core/devices/dial";
 import { FirstMates, OWN } from "@core/devices/firstMates";
 import { JoinedHome } from "@core/devices/joinedHome";
+import type { CoreDispatch } from "@core/dispatcher";
+import { SaveUnconfirmed } from "@core/dispatcher/onceOnDisk";
 import { lockFolder } from "@core/helper/lock";
 import type { HomeHandOver } from "@core/homeMove/outgoing";
 import { CardNotifier } from "@core/notifications";
@@ -24,6 +26,8 @@ import type { PersonalExtensionView } from "@shared/personal/manifest";
 import { DEFAULT_SHELL_PREFERENCES, type ShellPreferences } from "@shared/preferences";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { claimedPort } from "../../tests/helpers/claimedPort";
+import { home } from "../../tests/helpers/connectionHome";
+import { withDockerStandIn } from "../../tests/helpers/dockerStandIn";
 import {
   answerInOwnWords,
   CAPTAIN,
@@ -60,6 +64,28 @@ const settingsAsks = (asked: readonly string[]) =>
   );
 
 describe("the app as a view of another Mac", () => {
+  // INF-19703's review: a change made while the disk refuses reached the window as a refusal,
+  // so a sent message went back in the box.
+  it("answers a change the other Mac's disk did not confirm as made, and tells its window", async () => {
+    const pro = await home({
+      dispatch: (async (channel) => {
+        if (channel === "inf:converse")
+          throw new SaveUnconfirmed({ text: "" }, new Error("EIO: i/o error, fsync"));
+        throw new Error(`Rejected ${channel}: malformed request`);
+      }) as CoreDispatch,
+    });
+    const air = shell();
+    await air.shell.start();
+    await expect(air.shell.join(pro.link())).resolves.toEqual({ ok: true });
+    await air.until(() => air.view().contact === "in-reach");
+    expect(await air.shell.dispatch("inf:converse", ["Keep Friday free."])).toEqual({ text: "" });
+    const told = () => air.pushes.filter((push) => push.channel === "inf:save:unconfirmed").length;
+    expect(told()).toBe(1);
+    // A card's press answers before the work it starts is saved, so the other Mac pushes that work's.
+    pro.events.emit("inf:save:unconfirmed", {});
+    await air.until(() => told() === 2);
+  });
+
   it("joins with a pasted link: stops its own Firstmate and asks the other Mac instead", async () => {
     const pro = await otherMac();
     const air = shell();
@@ -343,6 +369,32 @@ describe("the app as a view of another Mac", () => {
     expect(air.joined.homeNumber()).toBe(2);
   });
 
+  // INF-18976's plan, "Close ... destroys only its own container", and its review: the tasks of a
+  // first mate that stepped down close elsewhere, so nothing else would ever end these.
+  it("ends the containers of the tasks it held when it steps down, and no other's", async () => {
+    const pro = await otherMac();
+    const grant = await claimLink(await pro.link(), { kind: "view", name: "MacBook Air" });
+    const userData = scratchDir("infinitary-shell-home-");
+    writeFileSync(join(userData, "firstmate.db"), "the record");
+    await withDockerStandIn(async (docker) => {
+      await docker.open(userData, "t1-aaaa1111");
+      const other = await docker.open(scratchDir("infinitary-other-"), "t1-bbbb2222");
+      const air = shell();
+      (air.own.core.paths as { userData?: string }).userData = userData;
+      air.startCore.mockImplementation((async (hooks?: {
+        onHomeMoved?: (handOver: HomeHandOver | null) => void;
+      }) => {
+        const steppedDown = { from: "Mac Studio", at: 2, since: 1, lines: [] };
+        const name = "Mac Studio";
+        hooks?.onHomeMoved?.({ move: "took-over-1", grant, homeNumber: 2, name, steppedDown });
+        return air.own.core;
+      }) as unknown as () => Promise<typeof air.own.core>);
+      await air.shell.start();
+      await air.until(() => air.relaunch.mock.calls.length === 1);
+      expect(docker.held()).toEqual([other]);
+    });
+  });
+
   it("refuses a change at once while the other Mac is out of reach, and says as of when", async () => {
     const pro = await otherMac();
     const air = shell();
@@ -463,6 +515,7 @@ describe("the app as a view of another Mac", () => {
       returnsNeedUpdateThere: true,
       devicesNeedUpdateThere: true,
       communityNeedsUpdateThere: true,
+      communityTabsNeedUpdateThere: true,
     });
 
     // One that answers every view's settings but not yet its devices (INF-1352's plan, piece 2).
@@ -488,6 +541,7 @@ describe("the app as a view of another Mac", () => {
     expect(pro.shell.thisMac()).not.toHaveProperty("devicesNeedUpdateThere");
     expect(pro.shell.thisMac()).not.toHaveProperty("returnsNeedUpdateThere");
     expect(pro.shell.thisMac()).not.toHaveProperty("communityNeedsUpdateThere");
+    expect(pro.shell.thisMac()).not.toHaveProperty("communityTabsNeedUpdateThere");
   });
 
   // INF-3454's plan, the captain's answer direction=catch-here: a sign-in page whose browser

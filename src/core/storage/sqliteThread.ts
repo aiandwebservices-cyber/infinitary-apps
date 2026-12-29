@@ -81,6 +81,17 @@ type Ask =
 type Answer = { id: number; value?: unknown; error?: string };
 
 /**
+ * The setting with which SQLite's own folds on a connection reach the drive
+ * itself on a Mac, where its plain sync leaves them in caches a power cut
+ * empties. A folded log starts over and is written over, so pages the file then
+ * loses are nowhere: a staged power cut left a record 110 pages short, which no
+ * longer opened. It lasts as long as its connection, so every one that folds sets
+ * it: the writers' (`syncFoldsFully`) and the thread's own.
+ */
+// i18n-exempt: a database setting, never shown to a person
+export const FOLDS_REACH_THE_DRIVE = "checkpoint_fullfsync = ON";
+
+/**
  * The thread, as plain JavaScript it evaluates (`new Worker(..., { eval: true })`),
  * like the copy thread beside it. It loads better-sqlite3 from the path the
  * main thread resolved, since an evaluated thread has no module of its own
@@ -160,6 +171,7 @@ function answer(ask) {
     case "foldLog": {
       const db = new Database(ask.path, { fileMustExist: true });
       try {
+        db.pragma(${JSON.stringify(FOLDS_REACH_THE_DRIVE)});
         const checkpoint = (mode) => {
           const [{ log, checkpointed }] = db.pragma("wal_checkpoint(" + mode + ")");
           return { frames: log, folded: checkpointed };

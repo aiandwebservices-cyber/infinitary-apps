@@ -33,7 +33,7 @@
   "nowPanelBoardDragStarted": "열로 끌어다 놓으세요. 각 열에 놓으면 어떻게 되는지 나와 있어요.",
   "nowPanelBoardDropAsks": "작업 중단은 한 번 물어봐요. 취소하면 아무것도 기록하지 않아요.",
   "nowPanelBoardDropChanged": "{key}이(가) 바뀌었어요. 놓기 전에 다시 확인하세요.",
-  "nowPanelBoardEarlierCapped": "검색은 가장 최근 결과까지만 보여 줘요. 키나 제목을 더 입력해 범위를 좁히세요.",
+  "nowPanelBoardEarlierCapped": "검색은 처음 찾은 결과까지만 보여 줘요. 단어를 더 입력해 범위를 좁히세요.",
   "nowPanelBoardEarlierReading": "이전 작업을 찾는 중…",
   "nowPanelBoardEarlierUnavailable": "지금은 이전 결과를 볼 수 없어요. 완료 · 7일에는 이번 주 작업이 그대로 나와요.",
   "nowPanelBoardEmptyAsks": "보드에 작업이 있는 메시지가 없어요",

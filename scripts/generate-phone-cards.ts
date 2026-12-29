@@ -15,12 +15,11 @@ const directory = join(REPO_ROOT, "ios/Infinitary/InfinitaryApp/CardAssets");
 /** The Android app's copy, built for the Android System WebView's Chromium (docs/android-build.md, "Generated files"). */
 const androidDirectory = join(REPO_ROOT, ANDROID_ASSETS, "cards");
 const check = process.argv.includes("--check");
+/** Writes a bundle; with `--check` writes none, so only the committed record below is compared. */
 function keep(name: string, contents: string | Buffer, into = directory) {
-  const path = join(into, name);
-  const bytes = Buffer.from(contents);
-  if (check) {
-    if (!readFileSync(path).equals(bytes)) throw staleGeneratedFile(relative(REPO_ROOT, path), "node scripts/generate-phone-cards.ts");
-  } else { mkdirSync(into, { recursive: true }); writeFileSync(path, bytes); }
+  if (check) return;
+  mkdirSync(into, { recursive: true });
+  writeFileSync(join(into, name), contents);
 }
 /** The repository files each iPhone script is built from, by file name, which the phone chooser reads. */
 const modules: Record<string, string[]> = {};
@@ -77,7 +76,13 @@ for (const [target, into] of [["safari18", directory], [ANDROID_WEBVIEW_TARGET, 
   // INF-3830 piece 2: the parent page of each of the captain's panels, built from the desktop's frame controller.
   await bundle("panelHost.ts", "PhonePanelHost", "PanelHost.generated.js", target, into);
 }
-keep(HOST_MODULES, `${JSON.stringify(modules, null, 2)}\n`, REPO_ROOT);
+// --files-only is a build writing its files: the committed record is a change's own to write.
+if (!process.argv.includes("--files-only")) {
+  const record = `${JSON.stringify(modules, null, 2)}\n`;
+  if (!check) writeFileSync(join(REPO_ROOT, HOST_MODULES), record);
+  else if (readFileSync(join(REPO_ROOT, HOST_MODULES), "utf8") !== record)
+    throw staleGeneratedFile(HOST_MODULES, "node scripts/generate-phone-cards.ts");
+}
 const runner = await openModuleRunner();
 try {
   const { frameFontFileNames } = await runner.import<{ frameFontFileNames(): string[] }>(join(REPO_ROOT, "src/renderer/src/plugins/frames/frameStylesheet.ts"));

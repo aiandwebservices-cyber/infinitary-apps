@@ -116,10 +116,28 @@ Trong ô một dòng, hãy nhấn Enter.
 Trong ô nhiều dòng, Enter thêm một dòng, còn ⌘Enter (Ctrl+Enter trên Linux và Windows) sẽ gửi.
 Nếu một bảng làm từ trước chưa gửi được theo cách này, hãy nhờ thuyền phó cập nhật nó.
 
+## Thêm một bảng từ thư mục của chính bạn {#add-a-panel-from-your-own-folder}
+
+Bạn có thể thêm một bảng có tệp nằm trong một thư mục trên máy tính nơi thuyền phó làm việc, chẳng hạn một bảng do chính bạn viết.
+Thư mục chứa `manifest.json` và `panel.tsx` của bảng.
+
+1. Hãy nhờ thuyền phó thêm bảng từ thư mục đó và đưa đường dẫn đầy đủ của thư mục, chẳng hạn `D:\panels\my-clock`.
+2. Đọc thẻ.
+   Thẻ nêu toàn bộ đường dẫn thư mục và những gì bảng có thể đọc.
+3. Nhấp vào **Thêm**.
+
+Nếu `manifest.json` không có `name`, bảng trông giống các bảng bạn đã yêu cầu: không có gì theo sau tiêu đề.
+Nếu tệp ghi tên người làm, tên đó theo sau tiêu đề.
+Để một bảng đã thêm theo cách này trông như bảng của chính bạn, hãy xóa dòng `name`, thêm lại thư mục và đồng ý trên thẻ hỏi bạn.
+
+Infinitary giữ bản sao riêng, nên hãy thêm lại thư mục sau khi bạn thay đổi các tệp trong đó.
+Phiên bản mới được đưa vào mà không cần thẻ, trừ khi những gì nó muốn đọc hoặc làm đã thay đổi, hoặc nó không còn ghi tên người làm.
+
 ## Cập nhật hoặc gỡ bỏ những gì bạn đã thêm {#update-or-remove-what-you-added}
 
 Một bảng bạn đã thêm nằm dưới **Đã thêm** trong **Cài đặt**, **Bảng**, và một quy trình bạn đã thêm có hàng riêng trong **Cài đặt**, **Quy trình**.
 Mỗi hàng nêu tác giả, nơi nó đến và phiên bản, cùng nút **Gỡ bỏ**.
+Nếu một bảng từ thư mục của bạn không ghi tác giả hoặc phiên bản, hàng sẽ bỏ phần đó.
 
 Mỗi ngày một lần, Infinitary kiểm tra xem những gì bạn đã thêm từ danh sách công khai có phiên bản mới hơn không.
 Khi có, Hoạt động báo một lần, và hàng đó hiện **Cập nhật**.

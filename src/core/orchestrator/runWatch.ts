@@ -9,6 +9,7 @@ import {
   type WorkflowJobList,
   type WorkflowRun,
 } from "../forge";
+import { besideRound, forRound } from "../forge/hostCalls";
 import type { InboxStore } from "../storage/inboxStore";
 import type { RunWatch, RunWatchReading, TaskDelivery } from "../storage/taskRecords";
 import type { ChangeEvidenceUpdate } from "../tasks/taskDeliveries";
@@ -17,6 +18,7 @@ import { observeRunFailures } from "./checkRepair";
 import type { RunBatchFacts } from "./deliveryWakes";
 import type { ReadingTurns } from "./readingTurns";
 import type { TypedWake } from "./wakes";
+import { ROUND_REST_MS } from "./watchGate";
 import { queueAfter, waitsOutRefusal, watchTimedOut } from "./watchQueue";
 import type { RunRound } from "./watchRound";
 
@@ -28,7 +30,6 @@ import type { RunRound } from "./watchRound";
  */
 export const RUN_WATCH_BOUND_MS = 3 * 60 * 60_000;
 export const RUN_WATCH_LIMIT = 5;
-export const RUN_WATCH_TICK_MS = 60_000;
 
 export type RunReading = { run: WorkflowRun; list: WorkflowJobList };
 
@@ -177,7 +178,7 @@ function waitKey(taskId: string, watch: RunWatch): string {
   return `${taskId}:${watch.runId}:${watch.since}`;
 }
 
-/** Saved task facts, plain forge reads on the supervisor's tick, and durable named steers. */
+/** Saved task facts, plain forge reads at the watches' shared pace, and durable named steers. */
 export class RunWatcher {
   private readonly reading = new Set<string>();
   /**
@@ -195,13 +196,13 @@ export class RunWatcher {
       inbox: Pick<InboxStore, "woken">;
       read(taskId: string, runId: number): Promise<RunReading>;
       /**
-       * The tick's reads asked together (`WatchRound.askRuns`): a batched
+       * The round's reads asked together (`WatchRound.askRuns`): a batched
        * reading that needs no wake is taken as it is, and any other is read
        * again by the round's `read`. Absent = each watch reads its own run.
        */
       ask?(due: { taskId: string; runId: number }[], now: number): RunRound;
-      /** Whether a rate limit refusal holds the task's run reads now (`WatchRound.runsHeld`). */
-      held?(taskId: string, now: number): boolean;
+      /** Whether the task's run watches read at this look (`WatchRound.runsJoin`). Absent = whenever due. */
+      joins?(taskId: string, now: number): boolean;
       steer(taskId: string, wake: TypedWake): Promise<unknown>;
       /**
        * The newer run of the same workflow and branch that took a cancelled
@@ -225,7 +226,7 @@ export class RunWatcher {
         now: number,
       ) => Promise<boolean>;
       /**
-       * The line the minute's readings take (`ChangeChecks.turns`): each wait
+       * The line a look's readings take (`ChangeChecks.turns`): each wait
        * of a reading ends in that reading's own event-loop turn. Absent = a
        * reading goes on as soon as its answer lands.
        */
@@ -245,7 +246,7 @@ export class RunWatcher {
       const watches = (task.delivery?.runWatches ?? []).filter(
         (watch) => watch.nextAt <= now && !this.reading.has(`${task.id}:${watch.runId}`),
       );
-      return watches.length > 0 && this.host.held?.(task.id, now) !== true
+      return watches.length > 0 && this.host.joins?.(task.id, now) !== false
         ? watches.map((watch) => ({ taskId: task.id, watch }))
         : [];
     });
@@ -256,7 +257,7 @@ export class RunWatcher {
     );
     await Promise.all(
       due.map(({ taskId, watch }) =>
-        this.pollRun(taskId, watch, now, round).catch((caught: unknown) => {
+        forRound(() => this.pollRun(taskId, watch, now, round)).catch((caught: unknown) => {
           console.warn("[crew] run watch could not read a task:", caught);
         }),
       ),
@@ -326,7 +327,7 @@ export class RunWatcher {
         if (resetAt !== undefined ? waitsOutRefusal(watch.since, now) : transient && inBound) {
           const wait =
             resetAt === undefined
-              ? RUN_WATCH_TICK_MS
+              ? ROUND_REST_MS
               : hostWaitAfter(this.waits.get(waitKey(taskId, watch)));
           if (resetAt !== undefined) this.waits.set(waitKey(taskId, watch), wait);
           this.update(taskId, watch, {
@@ -442,7 +443,7 @@ export class RunWatcher {
       this.update(
         taskId,
         watch,
-        { ...current, nextAt: now + RUN_WATCH_TICK_MS },
+        { ...current, nextAt: now + ROUND_REST_MS },
         firstFailure ? {} : observed(),
       );
     } finally {
@@ -572,10 +573,12 @@ export class RunWatcher {
     facts: Extract<TypedWake["facts"], { kind: "run-watch" }>,
   ): Promise<unknown> {
     const replaced = this.saved(taskId, watch.runId)?.replaced;
-    return this.host.steer(taskId, {
-      facts: { ...facts, ...(replaced ? { replaced: replaced.runId } : {}) },
-      once,
-    });
+    return besideRound(() =>
+      this.host.steer(taskId, {
+        facts: { ...facts, ...(replaced ? { replaced: replaced.runId } : {}) },
+        once,
+      }),
+    );
   }
 
   private async end(

@@ -98,6 +98,8 @@ La tarjeta dice exactamente qué lo recibiría:
 
 - **Secreto**: cada secreto, y el nombre con el que lo recibe el programa.
 - **Ejecuta**: el comando exacto.
+- **Se ejecuta en**: el contenedor propio de la tarea, cuando sus comandos [se ejecutan en uno](/es/projects/#working-copies).
+  El programa se inicia ahí, y el secreto no queda protegido de los demás programas de ese contenedor mientras se ejecuta.
 - **Motivo del tripulante**: el motivo del tripulante, con sus propias palabras.
 
 **Todo lo que se comprobó** enumera lo que Infinitary comprobó sobre el programa, y lo que no pudo comprobar.

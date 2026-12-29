@@ -115,6 +115,28 @@ export const pager = (page: Page, count: number) =>
 export const pagerAt = (page: Page, position: number, count: number) =>
   page.locator(`[data-card-pager][data-pager-position="${position}"][data-pager-count="${count}"]`);
 
+/**
+ * Returns once the crewmate writing the card titled `title` has put it up and
+ * closed out, so the stage may draw it (docs/card-threads.md, "When a card
+ * reaches the stage"). A journey that waits for a scripted crewmate's card
+ * waits here first: the crewmate's start, each of its commands and its
+ * close-out are processes of their own, which a slow computer stretches past
+ * the ordinary limit. The read of the card that follows keeps that limit, so
+ * it holds the window to drawing a card that is ready.
+ */
+export async function crewCardReady(page: Page, title: string): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (wanted) => {
+          const card = (await window.infinitary.cards.list()).find((open) => open.title === wanted);
+          return card ? (card.awaiting ?? "ready") : "not up";
+        }, title),
+      { message: `the crewmate's card titled "${title}" is ready to draw`, timeout: 45_000 },
+    )
+    .toBe("ready");
+}
+
 /** Pages forward from the shown card until the requested card draws or the stack wraps. */
 export async function showCard(page: Page, title: string): Promise<void> {
   const heading = shownCard(page, title);
@@ -125,10 +147,26 @@ export async function showCard(page: Page, title: string): Promise<void> {
   // pager or for the target itself to draw before deciding how to navigate.
   await expect(heading.or(next).first()).toBeVisible();
   await expect(ready).toHaveCount(1);
+  // A crewmate's card joins the stack at its close-out (docs/card-threads.md, "When a card reaches
+  // the stage"), behind the shown one too, so the stack has wrapped only once it went round at one
+  // size; it then holds no unseen card until one joins.
+  let size = await stackSize(page);
   while (!(await heading.isVisible())) {
+    const now = await stackSize(page);
+    if (now !== size) {
+      size = now;
+      seen.clear();
+    }
     const id = await ready.getAttribute("data-stage-entry-id");
     if (!id) throw new Error("The shown card has no entry id");
-    if (seen.has(id) || !(await next.isVisible())) break;
+    if (seen.has(id) || !(await next.isVisible())) {
+      await expect
+        .poll(async () => (await heading.isVisible()) || (await stackSize(page)) !== size, {
+          message: `"${title}" is in none of the stack's ${size} cards, and none joins or leaves`,
+        })
+        .toBe(true);
+      continue;
+    }
     seen.add(id);
     await next.click();
     // Rows may join or leave the stack while it pages. Wait for a different
@@ -146,6 +184,12 @@ export async function showCard(page: Page, title: string): Promise<void> {
   }
   await expect(heading).toBeVisible();
 }
+
+/** How many entries the window's stack holds; a lone one, or a narrow window's pager, names no count. */
+const stackSize = (page: Page) =>
+  page.evaluate(() =>
+    Number(document.querySelector("[data-card-pager]")?.getAttribute("data-pager-count") ?? 1),
+  );
 
 /**
  * The shown stack entry, the only one the captain can act on. The stage may

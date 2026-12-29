@@ -8,8 +8,6 @@ Quem tem o link vê o cartão numa página web, desenhado como o Infinitary o de
 As pessoas podem votar nas opções e nos botões dele e deixar notas nas palavras e imagens, ao vivo com todos os outros que têm o link, e você vê o que disseram no cartão, no Infinitary.
 Não há contas nem permissões: o link é o acesso.
 
-O compartilhamento funciona nas versões alfa e estáveis a partir da 0.8.20.
-
 ## Compartilhar um cartão {#share-a-card}
 
 Abra o menu **⋯** do cartão, no canto superior dele, e escolha **Compartilhar…**, logo depois de **Buscar neste cartão**.

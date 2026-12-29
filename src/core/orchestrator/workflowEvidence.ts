@@ -31,13 +31,13 @@ import { publicationPlace, publicationRepo } from "./publicationRepo";
 import {
   failedRunJobs,
   RUN_WATCH_LIMIT,
-  RUN_WATCH_TICK_MS,
   type RunReading,
   recordRunChecks,
   recordRunFailures,
   runFinished,
   watchReadingOf,
 } from "./runWatch";
+import { ROUND_REST_MS } from "./watchGate";
 import type { WatchedPlace } from "./watchRound";
 
 /**
@@ -263,7 +263,7 @@ export class WorkflowEvidenceService {
       name: `Run ${runId}`,
       attempt: 1,
       since: now,
-      nextAt: now + RUN_WATCH_TICK_MS,
+      nextAt: now + ROUND_REST_MS,
       failureSeen: false,
     };
     if (!existing) {
@@ -275,7 +275,7 @@ export class WorkflowEvidenceService {
         { news: false },
       );
     }
-    return `The app watches run ${runId} every minute for up to 3 hours, not counting time it waits in its CI's queue behind another run of the project and never past 24 hours, and wakes you once on its first failed job and once when it ends. End your turn and wait; never sleep or loop on reads.`;
+    return `The app watches run ${runId} for up to 3 hours, not counting time it waits in its CI's queue behind another run of the project and never past 24 hours, and wakes you once on its first failed job and once when it ends. End your turn and wait; never sleep or loop on reads.`;
   }
 
   private observe(taskId: string, { run, list }: RunReading): string {
@@ -309,7 +309,7 @@ export class WorkflowEvidenceService {
       runId: run.id,
       name: run.name,
       attempt: run.attempt,
-      nextAt: now + RUN_WATCH_TICK_MS,
+      nextAt: now + ROUND_REST_MS,
       ...(reading ? { reading } : {}),
       // A crewmate reading the failure itself already knows: suppress that early wake only.
       failureSeen: existing?.failureSeen === true || failedRunJobs(list).length > 0,
@@ -323,7 +323,7 @@ export class WorkflowEvidenceService {
         said("recordNoteCrewRunWatchStarted", { name: run.name, run: String(run.id) }),
         { news: false },
       );
-    return "The app watches this run every minute for up to 3 hours, not counting time it waits in its CI's queue behind another run of the project and never past 24 hours, and wakes you once on its first failed job and once when it ends. A failure you already read sends no early wake. End your turn and wait; never sleep or loop on reads.";
+    return "The app watches this run for up to 3 hours, not counting time it waits in its CI's queue behind another run of the project and never past 24 hours, and wakes you once on its first failed job and once when it ends. A failure you already read sends no early wake. End your turn and wait; never sleep or loop on reads.";
   }
 
   async download(taskId: string, input: DownloadArtifactInput): Promise<string> {

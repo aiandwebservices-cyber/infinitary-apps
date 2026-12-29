@@ -31,10 +31,10 @@ import {
   RELEASED,
   removeLabel,
   WAITING,
+  WRITERS,
 } from "./intake-labels.mjs";
 
 const MARK = /<!-- infinitary-triage v1 disposition=([a-z-]+)(?: [^>]*)?-->/;
-const WRITERS = new Set(["admin", "write"]);
 
 /**
  * What each disposition does: labels to add, labels to take off beside the
@@ -96,8 +96,8 @@ function labeler({ github, owner, repo, issue }) {
 }
 
 /**
- * Applies a disposition to an item: its labels, then whether it is open. The caller has judged that the
- * reply carrying it may set it. `keep` names a hand-off label to leave on, for a reply that also
+ * Applies a disposition to an item: old labels off, then whether it is open, then new labels on. The
+ * caller has judged that the reply carrying it may set it. `keep` names a hand-off label to leave on, for a reply that also
  * hands the item on. Returns the disposition, or why it does not apply to this kind of item.
  */
 export async function applyDisposition({ github, owner, repo, issue, disposition, keep = [] }) {
@@ -112,7 +112,6 @@ export async function applyDisposition({ github, owner, repo, issue, disposition
     ...(rule.add.includes(WAITING) ? [] : [WAITING]),
     ...(rule.remove ?? []),
   ]);
-  await add(rule.add);
   if (rule.close && issue.state === "open")
     await github.rest.issues.update({
       owner,
@@ -126,6 +125,8 @@ export async function applyDisposition({ github, owner, repo, issue, disposition
   // over one that stays closed as not planned.
   else if (!rule.close && !isPull && issue.state === "closed" && issue.state_reason === "not_planned")
     await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "open" });
+  // Last, since the thank-yous pass over an item labeled "released": one whose close failed must not carry it.
+  await add(rule.add);
   return disposition;
 }
 

@@ -31,9 +31,10 @@ import { TEMP_DIR_NAME } from "./taskTemp";
  * (`keptOutputs`).
  *
  * This class decides when and what is kept on the first mate's computer;
- * the folder itself has one owner on every computer, `KeptFilesStore`, and
- * the pass that ends kept files here is the same order the home sends the
- * computers that run work, on the same clock.
+ * `KeptFilesStore` keeps the folder itself on every computer, a hand-over
+ * brings another computer's into it (`bringKeptFiles`), and the pass that
+ * ends kept files here is the same order the home sends the computers that
+ * run work, on the same clock.
  */
 
 type TasksReader = Pick<TaskService, "get" | "note">;

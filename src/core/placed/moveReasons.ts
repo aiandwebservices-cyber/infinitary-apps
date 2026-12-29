@@ -1,6 +1,7 @@
 import { chipWords, HERE, SYSTEM_WORDS } from "@shared/deviceNames";
 import type { DeviceChip, DeviceSystem } from "@shared/devices";
 import { type Said, type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
+import { toolName } from "@shared/runsIn";
 import type { MoveRefusal } from "./automaticPlacement";
 
 /**
@@ -104,7 +105,7 @@ export function otherChip(
 
 /** It lacks programs the task needs. */
 export function missingPrograms(there: string | null, missing: readonly string[]): MoveRefusal {
-  const programs = missing.join(", ");
+  const programs = missing.map(toolName).join(", ");
   return saidLine(
     named(
       there,

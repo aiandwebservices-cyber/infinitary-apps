@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}，全新且公開，由你按下時建立",
   "listingStripWhere": "收錄於",
   "listingTakeBackButton": "撤回",
+  "listingTakeBackTitle": "撤回 {name}",
   "listingTaskTitle": "分享 {name}"
 }

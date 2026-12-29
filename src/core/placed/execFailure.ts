@@ -1,9 +1,9 @@
 /**
  * Why a system reading's program gave no answer, such as `timed out at its
- * 20000 ms limit`, from the fields Node's `execFile` puts on its error.
- * The readings set their limit as an `AbortSignal.timeout`, which ends the
- * program with an ABORT_ERR, not with the `killed` flag of execFile's own
- * `timeout`; any abort there is the limit.
+ * 20000 ms limit`, from the fields Node's `execFile` puts on its error, as
+ * `programFailure` (`../programThread.ts`) does for the programs' thread.
+ * The readings' limit is an ABORT_ERR, not the `killed` flag of execFile's
+ * own `timeout`; any abort there is the limit.
  * Its stderr is never read in: it may name other programs' paths, which the
  * app does not keep (`folderHolders`).
  */

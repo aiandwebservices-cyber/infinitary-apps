@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { type FileHandle, open } from "node:fs/promises";
 import { join } from "node:path";
+import { bytesBetween, leavePicturesInFile, withPictureOf } from "./savedPictures.ts";
 
 /**
  * The one reader of a rolling session's record (W1 S11; the session
@@ -61,8 +62,8 @@ import { join } from "node:path";
  * sidechains, its own injected lines) is not the conversation and is left
  * out.
  *
- * No imports beyond Node's own: the offline scripts load this file through
- * Node's type stripping.
+ * No imports beyond Node's own and `savedPictures.ts`, which has none either:
+ * the offline scripts load this file through Node's type stripping.
  */
 
 type JsonRecord = Record<string, unknown>;
@@ -584,21 +585,31 @@ class SessionTail {
   take(size: number, max = Number.POSITIVE_INFINITY): JsonRecord[] | null {
     for (let step = max; size > this.offset; step *= 2) {
       const to = Math.min(size, this.offset + step);
-      const taken = this.takeLines(wholeLinesBetween(this.path, this.offset, to));
+      const taken = this.takeOf(bytesBetween(this.path, this.offset, to));
       if (taken || to === size) return taken;
     }
     return null;
   }
 
-  /** The entries of the whole lines in `bytes`, read from `offset` on; null when there are none. */
+  /**
+   * The entries of the whole lines in `bytes`, read from `offset` on, their
+   * pictures left in the file; null when there are none.
+   */
   takeOf(bytes: Buffer): JsonRecord[] | null {
-    return this.takeLines(wholeLinesOf(bytes));
-  }
-
-  private takeLines({ text, bytes }: WholeLines): JsonRecord[] | null {
-    if (bytes === 0) return null;
-    this.offset += bytes;
-    return parseLines(text);
+    const entries: JsonRecord[] = [];
+    let start = 0;
+    for (let end = bytes.indexOf(0x0a); end >= 0; end = bytes.indexOf(0x0a, start)) {
+      const line = bytes.subarray(start, end);
+      const entry = parseLine(line.toString("utf8"));
+      if (entry) {
+        leavePicturesInFile(entry, this.path, line, this.offset + start);
+        entries.push(entry);
+      }
+      start = end + 1;
+    }
+    if (start === 0) return null;
+    this.offset += start;
+    return entries;
   }
 }
 
@@ -608,6 +619,9 @@ class SessionTail {
  * larger slice.
  */
 const AHEAD_SLICE = 512 * 1024;
+
+/** How much a read takes in at a time: a long session's bytes make no one string or buffer. */
+const READ_SLICE = 8 * 1024 * 1024;
 
 /**
  * A session followed as it grows, whichever backend writes it: each `read`
@@ -647,7 +661,11 @@ export class SessionFollower {
     if (!look) return { entries: this.entries(), generation: this.generation, file: null };
     this.follow(look.ino, look.size);
     if (this.tail.dialect === null) return { entries: [], generation: this.generation, file: null };
-    this.push(this.tail.take(look.size));
+    for (;;) {
+      const taken = this.tail.take(look.size, READ_SLICE);
+      if (!taken) break;
+      this.push(taken);
+    }
     return {
       entries: this.entries(),
       generation: this.generation,
@@ -793,20 +811,11 @@ export function nextLines(path: string, from: number, size: number): WholeLines 
 
 /** The whole lines between byte `from` and `to`. */
 function wholeLinesBetween(path: string, from: number, to: number): WholeLines {
-  let fd: number;
   try {
-    fd = openSync(path, "r");
+    return wholeLinesOf(bytesBetween(path, from, to));
   } catch {
+    // More lines than one string can hold.
     return NO_LINES;
-  }
-  try {
-    const buffer = Buffer.alloc(to - from);
-    const read = readSync(fd, buffer, 0, buffer.length, from);
-    return wholeLinesOf(buffer.subarray(0, read));
-  } catch {
-    return NO_LINES;
-  } finally {
-    closeSync(fd);
   }
 }
 
@@ -1030,7 +1039,9 @@ function userContent(content: unknown): unknown {
     }
     if (typed.type === "image") {
       const source = typed.source as JsonRecord | undefined;
-      return [{ type: "image", data: source?.data ?? "", mimeType: source?.media_type ?? "" }];
+      return [
+        withPictureOf(source, { type: "image", data: "", mimeType: source?.media_type ?? "" }),
+      ];
     }
     return [];
   });

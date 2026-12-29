@@ -576,6 +576,15 @@ html[data-card-stack-open] [data-rail] {
   [data-response-card] {
   height: auto;
 }
+/* Safari keeps the middle's height from the held layout when only the heights above it are
+   released, so a body that grew since measures at its old height and the card stays cut. Its basis
+   changing with the release has Safari lay it out again. With no height to share, `auto` is the
+   height the inline `0%` gives, and only !important outranks the inline one. */
+[data-card-presentation][data-card-geometry="natural"]
+  > [data-stage-entry="shown"]
+  [data-card-middle] {
+  flex-basis: auto !important;
+}
 [data-frame-drawn][data-frame-reveal] {
   animation: card-first-draw var(--dur-fast) var(--ease-out);
 }

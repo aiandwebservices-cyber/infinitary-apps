@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, mới và công khai, được tạo khi bạn nhấn",
   "listingStripWhere": "Được đăng tại",
   "listingTakeBackButton": "Rút lại",
+  "listingTakeBackTitle": "Rút lại {name}",
   "listingTaskTitle": "Chia sẻ {name}"
 }

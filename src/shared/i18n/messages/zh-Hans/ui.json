@@ -188,6 +188,7 @@
     "other": "这台电脑上的命令已结束 · 剩余 {processes} 个进程"
   },
   "uiTaskResourceRunReadingsUnavailable": "没有读数",
+  "uiTaskResourceRunRebuild": "优先运行：重建已批准的改动",
   "uiTaskResourceRunRunning": "正在 {computer} 上运行",
   "uiTaskResourceRunRunningHere": "正在这台电脑上运行",
   "uiTaskResourceRunUnavailable": "无法获取 {computer} 上的运行状态",

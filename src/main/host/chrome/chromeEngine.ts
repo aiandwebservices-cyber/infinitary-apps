@@ -22,6 +22,7 @@ import { chromeArguments, windowless } from "./chromeArguments";
 import { type ChromeDock, createChromeDock } from "./chromeDock";
 import { type ChromePage, type ChromePageInput, driveChromePage } from "./chromePage";
 import type { InstalledBrowserPolicy } from "./chromePolicy";
+import { ComputerCalls } from "./computerCalls";
 import { browserNames } from "./findChrome";
 import { CLIPBOARD_SITE, type ClipboardPage, ownClipboard } from "./ownClipboard";
 
@@ -384,6 +385,8 @@ type Running = {
   keptReady?: Promise<void>;
   /** Kept browsers whose first page Chrome has not attached yet, oldest first. */
   awaitingFirst: Context[];
+  /** The calls its pages make to programs on this computer. */
+  computerCalls: ComputerCalls;
   contexts: Map<string, Context>;
   /** Each attached page's context and session, by its target. */
   targets: Map<string, { context: Context; sessionId: string }>;
@@ -566,6 +569,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       extensions: policy?.extensions ?? [],
       ...(proxy ? { proxy } : {}),
       awaitingFirst: [],
+      computerCalls: new ComputerCalls(pipe, (frameId) => contextOfFrame(state, frameId)?.open),
       contexts: new Map(),
       targets: new Map(),
       sessions: new Map(),
@@ -589,6 +593,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
     child.once("exit", () => pipe.close());
     // A new page in any context is held until its requests are heard.
     await pipe.send("Target.setDiscoverTargets", { discover: true });
+    await state.computerCalls.start();
     await pipe.send("Target.setAutoAttach", {
       autoAttach: true,
       waitForDebuggerOnStart: true,
@@ -723,6 +728,11 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       void attached(state, params);
       return;
     }
+    if (method === "Target.targetCreated") {
+      const info = params.targetInfo as { targetId: string; type?: string };
+      if (info.type === "service_worker") state.computerCalls.serviceWorkers.add(info.targetId);
+      return;
+    }
     if (method === "Target.targetInfoChanged") {
       const info = params.targetInfo as { targetId: string; url?: string; title?: string };
       const route = state.targets.get(info.targetId);
@@ -735,12 +745,14 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         state.sessions.delete(String(params.sessionId));
       }
       const targetId = String(params.targetId);
+      if (method === "Target.targetDestroyed") state.computerCalls.ended(targetId);
       const route = state.targets.get(targetId);
       if (!route) return;
       state.targets.delete(targetId);
       state.sessions.delete(route.sessionId);
       const page = route.context.pages.get(targetId);
       route.context.pages.delete(targetId);
+      if (page) state.computerCalls.closed(route.context.open, page);
       // A browser that already ended, or never finished opening, tells the core nothing more.
       if (!page || route.context.ended) return;
       if (page === route.context.first) {
@@ -750,6 +762,10 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       } else {
         page.closedItself();
       }
+      return;
+    }
+    if (method === "Fetch.requestPaused") {
+      state.computerCalls.paused(params);
       return;
     }
     if (method === "Browser.downloadWillBegin") {
@@ -843,6 +859,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
     if (info.url?.startsWith("chrome-extension://")) {
       // The organization's extension: it runs as Chrome runs it, never as a
       // page of a task browser, and never takes a browser's first page.
+      state.computerCalls.extensions.add(info.targetId);
       void state.pipe
         .send("Runtime.runIfWaitingForDebugger", {}, sessionId)
         .catch(() => undefined)
@@ -880,6 +897,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
         targetId: info.targetId,
         events: context.open,
         open: context.open,
+        mark: state.computerCalls.mark,
         viewport: context.open.viewport,
         cookies: context.cookies,
         clipboard: options.clipboard,
@@ -918,6 +936,7 @@ export function createChromeEngine(options: ChromeEngineOptions): ChromeEngine {
       targetId: info.targetId,
       events: popup.events as HostPageEvents,
       open: context.open,
+      mark: state.computerCalls.mark,
       viewport: popup.viewport,
       cookies: context.cookies,
       clipboard: options.clipboard,

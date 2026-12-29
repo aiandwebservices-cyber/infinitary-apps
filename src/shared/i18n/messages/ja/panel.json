@@ -133,7 +133,7 @@
   "panelReadsActivity": "アクティビティの履歴",
   "panelReadsAllowance": "プランの利用枠",
   "panelReadsAutomations": "自動化とその実行時刻",
-  "panelReadsClosedTasks": "キーやタイトルで検索した、終了したタスク",
+  "panelReadsClosedTasks": "タスク内の言葉で検索した、終了したタスクと、一致した言葉",
   "panelReadsDirectionHistory": "継続的な方針とその編集履歴",
   "panelReadsDirections": "継続的な方針",
   "panelReadsKeptJobs": "タスクの終了後も動き続けている処理",

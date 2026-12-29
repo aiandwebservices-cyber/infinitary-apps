@@ -26,6 +26,7 @@ import {
   RESOURCE_ORDER,
   resourceOrders,
 } from "@shared/resources";
+import { CONTAINER_APPS_ORDER, containerAppOrders } from "@shared/runsIn";
 import { SET_ASIDE_ORDER } from "@shared/setAside";
 import { isSignInOrderChannel } from "@shared/signIns";
 import {
@@ -68,12 +69,14 @@ import { dialHome } from "../devices/dial";
 import { ownFirewallLook } from "../devices/firewall";
 import { HomeLink, type HomeLinkState } from "../devices/homeLink";
 import { JoinedHome } from "../devices/joinedHome";
+import { runtimeFact } from "../environments/runtimeFacts";
 import { FileReach, protectedPlaces } from "../files/fileReach";
 import { type GitRouteHandle, openGitRoute } from "../forge/gitEndpoint/openGitRoute";
 import { HOME_ARRIVING_DIR, IncomingHomeMove } from "../homeMove/arriving";
 import { JOIN_SAVE_MS, joinNotedBeside } from "../homeMove/joinHere";
 import { takeSignInsLeftHere } from "../homeMove/leavingSignIns";
 import { setAsideWordsOnWork } from "../homeMove/outsideWordsSetAside";
+import { clearArrivingSignIns } from "../homeMove/ownSignIns";
 import {
   answerDial,
   pinnedReach,
@@ -83,6 +86,7 @@ import {
 } from "../homeMove/reach";
 import { setAsideOnWork } from "../homeMove/setAside";
 import { hostEnv } from "../hostEnv";
+import { containerAppsHere } from "../placed/containerApps";
 import { startCrewWatch } from "../placed/crewWatch";
 import { diskPausesAt } from "../placed/diskPauses";
 import { readAutoRestart, withAutomatic } from "../placed/fseventsdAutoRestart";
@@ -92,8 +96,8 @@ import {
   requestAutoRestartOff,
   requestFseventsdRestart,
 } from "../placed/fseventsdRestart";
+import { GraphicsReader } from "../placed/graphicsReader";
 import { workLoadLine } from "../placed/loadLine";
-import { readGraphicsBusy } from "../placed/macGraphics";
 import { answerPlacementFacts } from "../placed/placementFacts";
 import { readProcessPass } from "../placed/processResources";
 import { ResourceSampler } from "../placed/resourceSampler";
@@ -149,9 +153,11 @@ import {
 } from "./runOptions";
 import { startHelperUpdates } from "./runUpdates";
 import type { HeldSignIns } from "./signIns";
+import { startSteps } from "./startSteps";
 import { settleWindowsCopies } from "./update";
 import { endTrial, forgetWentBack, readWentBack } from "./updateTrial";
 import { helperWords, homeLabel } from "./words";
+import { startedAfterUpdate, stoppedForUpdate } from "./workForUpdate";
 import { startWorkLocalYes } from "./workLocalYes";
 
 export {
@@ -216,10 +222,17 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     return { ok: false, reason: "not-joined" };
   }
   const log = options.log ?? workLog(dataDir);
+  const step = startSteps(log);
+  step("run-note");
   // Under the lock, so the note has this one writer: whether the last run
   // here stopped in order, which the conversations tell the home with a turn
   // that run left running (docs/inbox.md, "A turn the app stops under twice").
   const runNote = beginRunNote(dataDir, { log });
+  void startedAfterUpdate(dataDir).catch((error: unknown) => {
+    // i18n-exempt: a line of the work log, never shown
+    log(`could not clear the note of an update's stop: ${String(error)}`);
+  });
+  step("silence-guard");
   const guard = options.silenceGuard
     ? startServerGuard({
         host: options.silenceGuard,
@@ -229,6 +242,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
         log: guardLogOf(dataDir),
       })
     : undefined;
+  step("left-sign-ins");
   // The sign-ins a first mate that moved away from here left, before any loads (docs/devices.md, "The computer it leaves").
   // One that throws is taken back from its journal at the next start; the
   // work run starts with its own sign-ins meanwhile.
@@ -238,6 +252,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     // i18n-exempt: a line of the work log, never shown
     log(`the sign-ins a first mate left here stay where they are: ${String(error)}`);
   }
+  step("left-copies");
   // With the folder held, an agent or copy a move left behind goes.
   if (options.background)
     void retireStrays(options.background.context).catch((error) =>
@@ -254,7 +269,9 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
       log(`could not settle this PC's own copies: ${String(error)}`),
     );
   void settleCopies();
+  step("home-address");
   let place = homePlace(joined.grant, options.interfaces);
+  step("updates");
   const updates = startHelperUpdates({
     options,
     dataDir,
@@ -292,6 +309,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     fixture: fileEventsFixture,
     fixturePrompt: fileEventsFixturePrompt,
   };
+  step("administrator-policy");
   // This computer's administrator policy, read whole before the link to the
   // home starts (below), and said to the home as it reaches it and on each
   // change (docs/managed-policy.md, "On every computer").
@@ -317,6 +335,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
   // Each task's key as its home opened it here, once the conversations
   // have loaded (below); none before, as a computer given no work has none.
   let taskKeyOf = (_task: string): string | null => null;
+  step("local-yes");
   // The yes at this computer: its home's orders wait for its person while its own policy asks.
   const {
     yes: localYes,
@@ -334,6 +353,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     version: options.appVersion,
     log,
   });
+  step("usage-reporting");
   const orgTelemetry = options.orgTelemetry?.({
     dataDir,
     version: options.appVersion ?? "0.0.0",
@@ -347,12 +367,14 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     managedSettings,
   }).telemetry;
   if (orgTelemetry) options.processesGone?.((gone) => orgTelemetry.processGone(gone));
+  step("crew-job");
   // Task programs under one memory ceiling: in groups on Linux (docs/helper.md), in
   // one crew job on Windows (docs/windows.md).
   const crewWatch = startCrewWatch({
     isolated: isolatedResources === true,
     crewFile: join(dataDir, "load", "crew-jobs.json"),
   });
+  step("tasks");
   // A task's program that opens the microphone or the camera is stopped here too (docs/macos-privacy.md).
   const privacyLog = privacyLogHere(privacyLogStandIn);
   // Read once a program is judged, long after `placedTasks` below is made.
@@ -366,7 +388,12 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     : undefined;
   // And one macOS holds behind its question is named to the home, which can end it.
   const questionWatch = privacyLog
-    ? startQuestionWatch({ log: privacyLog, shellGroups, places })
+    ? startQuestionWatch({
+        log: privacyLog,
+        shellGroups,
+        places,
+        someoneUsing: options.someoneUsing,
+      })
     : undefined;
   const { line: loadLine, answer: answerLoad } = workLoadLine({
     stateFile: join(dataDir, "load", "holds.json"),
@@ -383,7 +410,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     dataDir,
     homeKey: joined.grant.homeKey,
     // What a stop leaves goes at the next start's sweep of the trash (`WorkingCopies`).
-    deleteInBackground: (dir) => void deleteTree(dir).catch(() => undefined),
+    deleteInBackground: (dir) => deleteTree(dir).catch((caught: unknown) => [caught]),
     log,
   });
   // What this computer's finished tasks left (docs/leftover-programs.md,
@@ -411,7 +438,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
             ),
           ),
     processes: readProcessPass,
-    graphics: readGraphicsBusy,
+    ...(options.graphicsProcess ? { graphics: new GraphicsReader(options.graphicsProcess) } : {}),
     disk: {
       pauses: diskPausesAt(dataDir),
       discovery: options.diskDiscovery,
@@ -641,6 +668,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     ...(moveFirewall ? { firewall: moveFirewall } : {}),
     log,
   });
+  void clearArrivingSignIns(dataDir, log);
   // The first mate itself, when its home moves here (docs/devices.md,
   // "Moving the first mate"): its record lands in the app's own data folder,
   // beside this work folder.
@@ -725,6 +753,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
           policy,
           tasks: placedTasks,
           ...(options.commandFolders ? { commandFolders: options.commandFolders } : {}),
+          ...(options.resourcesDir ? { resourcesDir: options.resourcesDir } : {}),
           ...(placedClaudePolicy ? { placedClaudePolicy } : {}),
           ...(orgTelemetry
             ? {
@@ -733,6 +762,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
               }
             : {}),
           load: loadLine,
+          sample: () => resources.readAgain(),
           leftBehind,
           shellGroups,
           ask: (channel, args, signal) => link.ask(channel, args, signal),
@@ -811,7 +841,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     takeOver?.dispose();
     moveReach.close();
     loadLine.dispose();
-    const lineJournal = loadLine.journalLog.written();
+    const lineWritten = loadLine.written();
     crewWatch.stop();
     captureWatch?.stop();
     questionWatch?.stop();
@@ -826,12 +856,13 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
     const letGo = Promise.race([
       Promise.all([
         leftSignedOut,
-        lineJournal,
+        lineWritten,
         ...updates.pending(),
         conversations
           ?.then(async (held) => {
-            // A join beside it takes this work over once it stops, as a hand-over does.
-            if (joinNotedBeside(dataDir))
+            // A join beside it takes this work over once it stops, as a hand-over does;
+            // this Mac's own update starts it again from the app it replaces.
+            if (joinNotedBeside(dataDir) || (await stoppedForUpdate(dataDir)))
               await held.host.saveForHandOver(JOIN_SAVE_MS).catch((error: unknown) => {
                 // i18n-exempt: a line of the work log, never shown
                 log(`could not stop the conversations here safely: ${String(error)}`);
@@ -1067,6 +1098,11 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
         const [taskId, id] = stopWaitingOrders[STOP_WAITING_ORDER].request.parse(args);
         return (await questionWatch?.stopCommand(taskId, id)) ?? false;
       }
+      // Settings' marks on a project's Runs in (docs/worker-environments.md, "In the app").
+      if (channel === CONTAINER_APPS_ORDER) {
+        containerAppOrders[CONTAINER_APPS_ORDER].request.parse(args);
+        return containerAppsHere((runtime) => runtimeFact(runtime));
+      }
       if (channel === LEFT_BEHIND_ORDER) {
         leftBehindOrders[LEFT_BEHIND_ORDER].request.parse(args);
         return leftBehind.list();
@@ -1275,6 +1311,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
   });
   // A move that handed the work over before a restart cut its last step short.
   homeMove.finishHandOvers();
+  step("last-update-and-policy");
   void Promise.all([checkingRollback, policyOwner]).then(
     ([, owner]) => {
       if (stopped) return;
@@ -1304,6 +1341,7 @@ export function startHelper(options: StartHelperOptions): StartHelperOutcome {
           listsChange(link.state().homeChanges, MANAGED_POLICY),
       });
       guard?.tells(tellsHome(link));
+      step("dialing-home");
       link.start(remoteSignal);
     },
     (error: unknown) => {

@@ -93,7 +93,14 @@
     "initialize.result": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["protocolVersion", "driver", "platforms", "isolation", "capabilities"],
+      "required": [
+        "protocolVersion",
+        "driver",
+        "provider",
+        "platforms",
+        "isolation",
+        "capabilities"
+      ],
       "properties": {
         "protocolVersion": {
           "type": "string"
@@ -110,6 +117,11 @@
               "type": "string"
             }
           }
+        },
+        "provider": {
+          "description": "Whose machines the environments run on, as a person knows them. Null for the computer the driver runs on.",
+          "type": ["string", "null"],
+          "minLength": 1
         },
         "platforms": {
           "type": "array",
@@ -174,6 +186,10 @@
           "items": {
             "enum": ["shared", "inside"]
           }
+        },
+        "folders": {
+          "description": "Whether host folders beside the workspace can appear inside. Absent means they cannot.",
+          "type": "boolean"
         },
         "egress": {
           "type": "array",
@@ -301,6 +317,14 @@
               "type": "string",
               "pattern": "^/"
             }
+          }
+        },
+        "folders": {
+          "description": "The path inside of each host folder shown beside the workspace.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^/"
           }
         },
         "leaseEndsAt": {

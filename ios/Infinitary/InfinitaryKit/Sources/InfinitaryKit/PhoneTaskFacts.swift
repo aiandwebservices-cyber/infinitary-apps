@@ -111,6 +111,9 @@ public struct PhoneTaskFacts: Sendable {
         if let critique = posture.critique {
             return critique.model.map { PhoneMessages.taskPostureCritique(model: $0) } ?? PhoneMessages.taskPostureCritiqueStarting()
         }
+        if let advice = posture.advice {
+            return advice.model.map { PhoneMessages.taskPostureAdvice(model: $0) } ?? PhoneMessages.taskPostureAdviceStarting()
+        }
         if posture.maintainers == true { return PhoneMessages.taskPostureMaintainers() }
         if posture.putOff == "event", let source = posture.outside { return PhoneMessages.taskPosturePutOffEvent(source: source) }
         if posture.putOff == "date" { return PhoneMessages.taskPosturePutOffDate() }

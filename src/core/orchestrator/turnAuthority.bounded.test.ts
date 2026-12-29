@@ -1,6 +1,7 @@
 import type { ServedWakeOrigin } from "@shared/servedFrame";
 import { describe, expect, it, vi } from "vitest";
 import { freshDatabase as openInMemoryDatabase } from "../../../tests/helpers/database";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import { fakeClockEachTest, setup, tick } from "../../../tests/helpers/firstmateHarness";
 import { FIRSTMATE_RECIPIENT, InboxStore } from "../storage/inboxStore";
 import { ScheduleStore } from "../storage/scheduleStore";
@@ -70,7 +71,7 @@ function fixture() {
     seedTasks: [{ id: "t1", title: "Ship the tag", status: "idle", sessionFile: "/tmp/t1.jsonl" }],
   });
   const tool = (name: string) => {
-    const found = f.specs.at(-1)?.tools.find((entry) => entry.name === name);
+    const found = heldTools(f.specs.at(-1)).find((entry) => entry.name === name);
     if (!found) throw new Error(`Missing ${name}`);
     return found;
   };

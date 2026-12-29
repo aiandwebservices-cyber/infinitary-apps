@@ -218,6 +218,7 @@
     "other": "Program na tomto počítači skončil · zbývá {processes} procesů"
   },
   "uiTaskResourceRunReadingsUnavailable": "údaje nejsou k dispozici",
+  "uiTaskResourceRunRebuild": "má přednost: znovu sestavuje schválenou změnu",
   "uiTaskResourceRunRunning": "Běží na počítači {computer}",
   "uiTaskResourceRunRunningHere": "Běží na tomto počítači",
   "uiTaskResourceRunUnavailable": "Stav běhu na počítači {computer} není k dispozici",

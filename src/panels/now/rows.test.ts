@@ -469,11 +469,13 @@ describe("the earlier group (FI3-579 piece 3)", () => {
     expect(earlierRowsOf([old, dropped], listed, { query: "  ", projectId: null })).toEqual([]);
   });
 
-  it("lists what was found, newest closed first, under the earlier group", () => {
+  // INF-8383's approved plan, part 2: the Tasks search uses the word index's
+  // order, best first, whenever each task closed.
+  it("lists what was found in the search's own order, under the earlier group", () => {
     const rows = earlierRowsOf([old, dropped], listed, { query: "fi3", projectId: null });
     expect(rows.map((row) => [row.task.id, row.group, row.depth])).toEqual([
-      ["dropped", "earlier", 0],
       ["old", "earlier", 0],
+      ["dropped", "earlier", 0],
     ]);
   });
 

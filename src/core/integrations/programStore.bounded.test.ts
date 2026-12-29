@@ -4,6 +4,7 @@ import { GOOGLE_DATA_KEPT } from "@shared/integrations";
 import { GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { X_CONTENT, X_DATA_FENCE, X_DATA_KEPT_DAYS } from "@shared/x";
 import { expect, it } from "vitest";
+import { outsidePlaces } from "../../../tests/helpers/outsidePlaces";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { appPathsFor, crewmateSessionsDir } from "../paths";
 import { openInMemoryDatabase } from "../storage/db";
@@ -88,8 +89,7 @@ it(`keeps no due word in a store, and no store lost without one, over every orde
         firstmateClaudeSessions: () => [],
         conversations: { busy: () => busy, release: async () => true, held: () => busy },
         placed: async () => "gone",
-        runs: { rewrite: () => 0 },
-        inbox: { rewrite: () => 0 },
+        places: outsidePlaces(),
         now: () => now,
         log: () => {},
       });

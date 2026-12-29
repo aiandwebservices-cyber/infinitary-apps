@@ -1,7 +1,7 @@
-import { parseArgs } from "node:util";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { serve } from "../../lib/serve.ts";
 import { ContainerDriver } from "./driver.ts";
-import { exec } from "./exec.ts";
 import { FileLedger, ledgerFolder } from "./ledger.ts";
 import { RUNTIMES, type RuntimeName } from "./runtimes.ts";
 
@@ -16,26 +16,17 @@ function usage(): never {
 const [flag, name = "", face, ...rest] = process.argv.slice(2);
 if (flag !== "--runtime" || !Object.hasOwn(RUNTIMES, name)) usage();
 const runtime = RUNTIMES[name as RuntimeName]();
-const ledger = new FileLedger(ledgerFolder(name));
-const driver = new ContainerDriver(runtime, ledger);
+const folder = ledgerFolder(name);
+const driver = new ContainerDriver(runtime, new FileLedger(folder));
 
 if (face === "serve") await serve(driver.handlers(), process.stdin, process.stdout);
 else if (face === "exec") {
-  const split = rest.indexOf("--");
-  const command = rest.slice(split + 1);
-  if (split < 0 || command.length === 0) usage();
-  const { values, positionals } = parseArgs({
-    args: rest.slice(0, split),
-    allowPositionals: true,
-    options: { env: { type: "string", multiple: true }, "failure-file": { type: "string" } },
-  });
-  const [id, ...extra] = positionals;
-  if (id === undefined || extra.length > 0) usage();
-  const failureFile = values["failure-file"];
-  process.exitCode = await exec(driver, runtime, ledger, {
-    id,
-    names: values.env ?? [],
-    command,
-    ...(failureFile !== undefined && { failureFile }),
+  const script = fileURLToPath(new URL("exec.sh", import.meta.url));
+  const child = spawn("sh", [script, name, folder, face, ...rest], { stdio: "inherit" });
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+    process.on(signal, () => child.kill(signal));
+  }
+  child.once("close", (code) => {
+    process.exitCode = code ?? 1;
   });
 } else usage();

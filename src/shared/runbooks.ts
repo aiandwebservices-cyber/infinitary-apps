@@ -324,6 +324,13 @@ export function runbookPanelSlice(runbookId: string, folder: string): string {
   return `${runbookId}:${folder}`;
 }
 
+/** The moment the first mate reads a runbook's guide, as its guide index says it. */
+export function guideMoment(
+  manifest: Pick<RunbookManifest, "firstmateWhen" | "description">,
+): string {
+  return manifest.firstmateWhen ?? manifest.description;
+}
+
 export function crewSectionsOf(manifest: Pick<RunbookManifest, "crew">): RunbookSection[] {
   if (!manifest.crew) return [];
   return Array.isArray(manifest.crew) ? manifest.crew : [manifest.crew];

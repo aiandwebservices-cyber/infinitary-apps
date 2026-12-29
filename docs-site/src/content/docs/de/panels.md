@@ -116,10 +116,28 @@ In einem einzeiligen Feld drückst du Enter.
 In einem Kasten mit mehreren Zeilen fügt Enter eine Zeile hinzu, und ⌘Enter (Ctrl+Enter unter Linux und Windows) sendet.
 Wenn ein früher gebautes Panel noch nicht so sendet, bitte deinen ersten Offizier, es zu aktualisieren.
 
+## Ein Panel aus deinem eigenen Ordner hinzufügen {#add-a-panel-from-your-own-folder}
+
+Du kannst ein Panel hinzufügen, dessen Dateien in einem Ordner auf dem Computer liegen, auf dem dein erster Offizier arbeitet, zum Beispiel eines, das du selbst geschrieben hast.
+Der Ordner enthält `manifest.json` und `panel.tsx` des Panels.
+
+1. Bitte deinen ersten Offizier, das Panel aus diesem Ordner hinzuzufügen, und gib den vollständigen Pfad des Ordners an, zum Beispiel `D:\panels\my-clock`.
+2. Lies die Karte.
+   Sie nennt den ganzen Ordner und was das Panel lesen kann.
+3. Klick auf **Hinzufügen**.
+
+Wenn die `manifest.json` kein `name` hat, sieht das Panel aus wie die, um die du gebeten hast: Nach seinem Titel steht nichts.
+Wenn sie den Autor nennt, steht sein Name nach dem Titel.
+Damit ein so hinzugefügtes Panel wie dein eigenes aussieht, lösche die Zeile `name`, füge den Ordner noch einmal hinzu und stimme auf der Karte zu, die dich fragt.
+
+Infinitary behält eine eigene Kopie, also füge den Ordner noch einmal hinzu, nachdem du seine Dateien geändert hast.
+Die neue Version kommt ohne Karte hinein, außer wenn sich geändert hat, was sie lesen oder tun will, oder wenn sie ihren Autor nicht mehr nennt.
+
 ## Aktualisieren oder entfernen, was du hinzugefügt hast {#update-or-remove-what-you-added}
 
 Ein Panel, das du hinzugefügt hast, steht unter **Hinzugefügt** in **Einstellungen**, **Panels**, und ein hinzugefügter Leitfaden hat seine eigene Zeile in **Einstellungen**, **Leitfäden**.
 Jede Zeile nennt den Autor, die Herkunft und die Version, mit **Entfernen**.
+Nennt ein Panel aus deinem eigenen Ordner keinen Autor oder keine Version, lässt die Zeile das weg.
 
 Infinitary prüft einmal am Tag, ob es neuere Versionen von dem gibt, was du aus der öffentlichen Liste hinzugefügt hast.
 Gibt es eine, sagt Aktivität das einmal, und die Zeile zeigt **Aktualisieren**.

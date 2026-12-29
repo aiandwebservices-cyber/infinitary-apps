@@ -29,7 +29,7 @@ import type { SecretsCatalog } from "../secrets/requests";
 import { answersInWords, fieldsOf, forwardedCallbacks } from "../session/toolCrossing";
 import { CardRefusedError, type CrewmateToolDelegate, callWithSignal } from "../session/tools";
 import { HANDOVER_OUT_DIR_NAME } from "../tasks/handoverFiles";
-import { integrationsAskedOfHome } from "./integrationsThere";
+import { CALL_REPLACES_REFUSAL, integrationsAskedOfHome } from "./integrationsThere";
 import {
   carryStory,
   ownCardLibraries,
@@ -127,6 +127,8 @@ const STORY_SECTIONS = contractChange("story-sections");
 /** A story's map packed with brotli (`story-map-packing.md`). */
 const STORY_MAP_PACKING = contractChange("story-map-packing");
 const STORY_SQUASH_TEXT = contractChange("story-squash-text");
+/** A story marked as written in the short form (`short-story.md`). */
+const SHORT_STORY = contractChange("short-story");
 
 /** Several check requests on one card (`check-list-card.md`). */
 const CHECK_LIST_CARD = contractChange("check-list-card");
@@ -143,7 +145,8 @@ const OLDER_HOME_PART_KINDS: readonly (string | undefined)[] = [undefined, "impl
 
 /**
  * The story as its home reads it: an older home's strict schema refuses a
- * kind on a file and a map's packing, so they go as that home reads them.
+ * kind on a file, a map's packing and the short form's mark, so they go as
+ * that home reads them.
  */
 function storyForHome<Story extends StagedChangePresentation | undefined>(
   story: Story,
@@ -154,7 +157,9 @@ function storyForHome<Story extends StagedChangePresentation | undefined>(
   const views = listsChange(homeChanges, STORY_MAP_PACKING)
     ? {}
     : { views: viewsForOlderHome(story.views) };
-  return { ...story, ...files, ...views };
+  const { brief, ...rest } = story;
+  const short = brief && listsChange(homeChanges, SHORT_STORY) ? { brief } : {};
+  return { ...rest, ...short, ...files, ...views } as Story;
 }
 
 /**
@@ -533,6 +538,22 @@ export function toolCallbacks(
                 ),
         }
       : {}),
+    ...(forwarded.onUseIntegration
+      ? {
+          onUseIntegration: (
+            input: Parameters<NonNullable<typeof forwarded.onUseIntegration>>[0],
+            signal?: AbortSignal,
+          ) =>
+            input.replaces !== undefined &&
+            !listsChange(options.homeChanges?.() ?? null, INTEGRATION_CALL_REPLACES)
+              ? Promise.resolve(CALL_REPLACES_REFUSAL)
+              : callWithSignal(
+                  forwarded.onUseIntegration as NonNullable<typeof forwarded.onUseIntegration>,
+                  [input],
+                  signal,
+                ),
+        }
+      : {}),
     onGithubRead: (input, signal) => {
       // An older home drops fields it does not know and would answer whole.
       if (
@@ -647,11 +668,14 @@ export function integrationsCommand(
         signal,
       ),
     () => listsChange(homeChanges?.() ?? null, INTEGRATIONS_ASK_AHEAD),
+    () => listsChange(homeChanges?.() ?? null, INTEGRATION_CALL_REPLACES),
   );
 }
 
 /** A home that keeps rows asked ahead (`integrations-ask-ahead.md`). */
 const INTEGRATIONS_ASK_AHEAD = contractChange("integrations-ask-ahead");
+/** A home that reads a changed call's `replaces` (`integration-call-replaces.md`). */
+const INTEGRATION_CALL_REPLACES = contractChange("integration-call-replaces");
 
 /**
  * The secrets a task's command lists here (docs/secrets.md, "Current

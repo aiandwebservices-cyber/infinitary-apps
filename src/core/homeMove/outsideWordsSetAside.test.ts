@@ -126,6 +126,7 @@ function home(computers: ReturnType<typeof computer>[] = []) {
           releaseConversation: async () => true,
           conversationHeld: () => false,
         },
+        cards: { scheduleBroadcast: () => {} },
       },
       placed: { deleteOutside: async () => "gone", cleaningOutputs: () => [] },
       jobs: { runningOutputs: () => [] },
@@ -150,8 +151,8 @@ function home(computers: ReturnType<typeof computer>[] = []) {
         (taskId) => tasks.get(taskId),
       ),
       scheduleStore: { rewriteRuns: () => 0 },
-      inbox: { rewritePending: () => 0 },
-      panelOutside: { sweep: () => 0, deleteAll: () => 0 },
+      inbox: { rewritePending: () => new Set() },
+      panelOutside: { sweep: async () => {}, deleteAll: async () => {} },
       ticker: {
         now: () => clock.now,
         register: (_name: string, _every: number, run: () => unknown) => {
@@ -287,6 +288,27 @@ describe("Google content in the task folders a move set aside on the first mate'
     at.clock.now = READ_AT + 30 * DAY;
     await at.tick();
     expect(folders.map((folder) => readdirSync(folder))).toEqual(PLACES.map(() => [handedOver]));
+  });
+
+  // INF-19921: the same file saved again keeps its one name, and its days start over.
+  it("leaves a file saved from Google while a newer answer names it too", async () => {
+    const at = home();
+    const named = "0123456789abcdef-invoice-2214.pdf";
+    const said = JSON.stringify({ path: `/tasks/${TASK}/temp/handover/${named}` });
+    const folder = join(at.homeData, "moved-away/joined-1/crewmates", TASK);
+    const copy = join(folder, "sessions/s1.jsonl");
+    put(copy, answer(said, READ_AT) + answer(said, READ_AT + 24 * DAY));
+    const file = put(join(folder, "temp/handover", named), "made-up bytes");
+
+    at.clock.now = READ_AT + 31 * DAY;
+    await at.tick();
+    expect(readFileSync(copy, "utf8").split(NOTE)).toHaveLength(2);
+    expect(existsSync(file)).toBe(true);
+
+    at.clock.now = READ_AT + 55 * DAY;
+    await at.tick();
+    expect(readFileSync(copy, "utf8").split(NOTE)).toHaveLength(3);
+    expect(existsSync(file)).toBe(false);
   });
 
   it("goes from a folder that changed or was set aside since the last pass", async () => {

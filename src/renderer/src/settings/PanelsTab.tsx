@@ -204,8 +204,8 @@ export function PanelsTab() {
   const [picking, setPicking] = useState<string | null>(null);
   const pickerProjects = usePickerProjects();
   const sharing = useShare();
-  /** A panel built in the captain's own workspace: one added from elsewhere names its maker. */
-  const mine = (id: string) => sharing.offered && byId.get(id)?.removal?.maker === null;
+  /** A panel built in the captain's own workspace, the only folders a share reads; one added from a folder may name no maker either. */
+  const mine = (id: string) => sharing.offered && byId.get(id)?.removal?.source === "yours";
   const { focus, projectNames } = useProjectFocus();
 
   const byId = new Map(registered.map((panel) => [panel.id, panel]));

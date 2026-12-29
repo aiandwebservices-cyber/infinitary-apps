@@ -7,8 +7,10 @@ import { failedStartOf } from "../tasks/roomRetry";
 import { liveGates } from "../tasks/taskHolds";
 import { TaskService } from "../tasks/taskService";
 import { keyOrId } from "../tasks/taskWriter";
+import { latestCaptainAnswer } from "./captainAnswers";
 import { keptMergeStop } from "./keptMergeStop";
 import { readerSavedLine, servedTaskTitle, withReaderDataReminder } from "./readerData";
+import type { RowAnswers } from "./standingAnswers";
 import {
   batchPlaces,
   begun,
@@ -71,6 +73,7 @@ export function standingWorkText(
   shown: readonly ShownRow[],
   more: number,
   now: number,
+  answers: RowAnswers,
 ): string {
   const { tasks } = host;
   const places = batchPlaces(tasks, host.repos);
@@ -252,9 +255,32 @@ export function standingWorkText(
     }
   };
 
+  /** The first mate's own last answer on the row, so it weighs its words against today's facts. */
+  const yourAnswer = (row: StandingRow) => {
+    const { wait, steer, cards } = answers.last(row);
+    const kept = (field: string, text: string) =>
+      readerSavedLine(`standing:${row.id}:${field}`, flat(text, REASON_CHARS));
+    return {
+      ...(wait && !(steer && steer.at > wait.at)
+        ? {
+            you_let_it_wait: {
+              at: iso(wait.at),
+              weighed: kept("weighed", wait.weighed),
+              why: kept("why", wait.why),
+              ...(wait.again !== undefined ? { look_again: iso(wait.again) } : {}),
+            },
+          }
+        : {}),
+      ...(steer && !(wait && wait.at >= steer.at)
+        ? { you_steered: { at: iso(steer.at), text: kept("steer", steer.text) } }
+        : {}),
+      ...(row.line?.kind === "your-captain" ? {} : some("asked_on_cards", cards.slice(0, LISTED))),
+    };
+  };
+
   const rowText = ({ row, last, behind }: ShownRow) => {
     const { task, line, ask } = row;
-    const answer = task ? tasks.turns.latestCardAnswer(task.id) : undefined;
+    const answer = task ? latestCaptainAnswer(tasks, task.id) : undefined;
     const report = task ? tasks.lastReportEntries(task.id).at(-1) : undefined;
     const own = task && row.clocks.find((clock) => clock.task.id === task.id);
     const named_behind = new Set(behind.map((one) => one.task.id));
@@ -270,6 +296,7 @@ export function standingWorkText(
     return {
       ...(task ? named(task) : line ? lineOf(line) : {}),
       ...(ask ? { request: ask.id, no_live_work_or_answer: true } : {}),
+      ...(task ? {} : { row: row.id }),
       standing_for: stood(standingSince(row)),
       ...(own ? { last_step: { what: own.step.what, at: iso(own.step.at) } } : {}),
       ...(row.released !== undefined ? { all_it_waited_for_closed: iso(row.released) } : {}),
@@ -302,12 +329,14 @@ export function standingWorkText(
       ...some("not_started_behind", unbegun.slice(0, LISTED).map(named)),
       ...some("open_asks", [...row.asks].sort().slice(0, LISTED)),
       ...(last !== undefined ? { last_looked_at: iso(last) } : {}),
+      ...(answers.unanswered(row) ? { no_answer_since_that_look: true } : {}),
+      ...yourAnswer(row),
     };
   };
 
   // i18n-exempt: served to the first mate in English
   const standing_work = {
-    note: `Begun work that took no real step for 2 hours, listed again each time that standing time doubles, each wait at its end with what waits behind it. can_run_now is what the app holds this minute. Listing grants no permission.`,
+    note: `Begun work that took no real step for 2 hours, listed again each time that standing time doubles, and on the next heartbeat until it has an answer; each wait at its end with what waits behind it. can_run_now is what the app holds this minute. Listing grants no permission.`,
     now: iso(now),
     rows: shown.map(rowText),
     ...(more > 0 ? { more } : {}),

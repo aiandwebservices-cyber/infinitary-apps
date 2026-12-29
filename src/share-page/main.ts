@@ -44,6 +44,7 @@ import {
   readCard,
   report,
 } from "./service";
+import { dropStrayTaps } from "./strayTap";
 import { askTurnstile } from "./turnstile";
 import { keepViewerName, keptViewerKey, viewerKey, viewerName } from "./viewer";
 import {
@@ -359,6 +360,7 @@ class SharedPage {
 
   async start(): Promise<void> {
     document.title = this.card.title;
+    dropStrayTaps(window);
     this.drawShell();
     if (!(await this.openFrame())) return;
     this.connect();

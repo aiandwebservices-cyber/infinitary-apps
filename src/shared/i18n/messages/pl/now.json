@@ -39,7 +39,7 @@
   "nowPanelBoardDragStarted": "Przeciągnij do kolumny. Każda mówi, co się stanie po upuszczeniu.",
   "nowPanelBoardDropAsks": "„Porzuć zadanie” pyta raz. „Anuluj” niczego nie zapisuje.",
   "nowPanelBoardDropChanged": "Zadanie {key} się zmieniło. Przyjrzyj mu się jeszcze raz, zanim je porzucisz.",
-  "nowPanelBoardEarlierCapped": "Wyszukiwanie kończy się na najnowszych wynikach. Wpisz większą część klucza lub tytułu, aby je zawęzić.",
+  "nowPanelBoardEarlierCapped": "Wyszukiwanie kończy się na pierwszych wynikach. Wpisz kolejne słowo, aby je zawęzić.",
   "nowPanelBoardEarlierReading": "Szukanie wcześniejszych zadań…",
   "nowPanelBoardEarlierUnavailable": "Wcześniejsze wyniki są teraz niedostępne. „Gotowe · 7 dni” nadal pokazuje zadania z tego tygodnia.",
   "nowPanelBoardEmptyAsks": "Żadna z twoich wiadomości nie ma pracy na tablicy",

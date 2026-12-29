@@ -25,6 +25,7 @@ export const {
   readdir,
   readFile,
   readlink,
+  realpath,
   rename,
   rm,
   rmdir,

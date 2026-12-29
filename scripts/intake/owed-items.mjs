@@ -13,12 +13,13 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { decode } from "@toon-format/toon";
 import { weekLine } from "./reproduce/week.mjs";
-import { HANDOFF_LABELS, isRegistryItem, PR_WELCOME, REGISTRY_BRANCH } from "../intake-labels.mjs";
+import { HANDOFF_LABELS, isRegistryItem, PR_WELCOME } from "../intake-labels.mjs";
 import { readMethodTemplates } from "./draft-check.mjs";
 import { inFlightFrom, readTaskAnswers } from "./in-flight.mjs";
-import { isAutomation, isBotCrewReply, loginOf, WORKFLOW_BOT, WRITES } from "./outside.mjs";
+import { isAutomation, isBotCrewReply, leftAlone, loginOf, mayWrite, WORKFLOW_BOT, WRITES } from "./outside.mjs";
 import { GITHUB_HANDS_OVER, onGitHubsList, windowOf } from "./sending.mjs";
 import { newestFirst } from "./shadow/newest-artifact.mjs";
+import { CHECK_FAILS, WHY } from "./whose-turn.mjs";
 
 export const BATCH_SIZE = 20;
 /** GitHub's largest page; a saved page holding fewer items is a list's last. */
@@ -40,16 +41,14 @@ const PULL_FIELDS = ["number", "head.sha", "base.ref"];
 const PUSH_FIELDS = ["workflow_runs.head_sha", "workflow_runs.created_at"];
 const HOUR = 3_600_000;
 
-/**
- * GitHub's author associations that may hold write access; any other cannot write. A workflow's own
- * token cannot see a private organization membership, so there a member who has committed reads as
- * CONTRIBUTOR; the collaborator permission then decides, as for the others.
- */
-const MAY_WRITE = new Set(["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR"]);
-
 const NEVER_LABEL = "waiting on author";
-const FEEDBACK_LABEL = "from-app";
 const ACCEPTED_LABEL = "accepted";
+
+/**
+ * How old GitHub's index of whose turn each item is may be: past it the recheck stopped running
+ * (docs/outside-intake.md, "Whose turn it is"), and the round lists as it does without one.
+ */
+const TURNS_KEPT = 3 * HOUR;
 
 /** "None today" still hears of a step that finished after the evening round or over a day with no round. */
 const NEWS_LOOKBACK = 48 * HOUR;
@@ -61,25 +60,21 @@ const at = (iso) => Date.parse(iso);
 export function loginsToRead({ open = [], closed = [], comments = [], permissions = {} }) {
   const logins = new Set();
   for (const thing of [...open, ...closed, ...comments]) {
-    if (isAutomation(thing)) continue;
     const login = loginOf(thing);
-    if (login && MAY_WRITE.has(thing.author_association) && !(login in permissions)) logins.add(login);
+    if (login && mayWrite(thing) && !(login in permissions)) logins.add(login);
   }
   return [...logins].sort();
 }
 
 const issueOf = (comment) => Number(String(comment.issue_url ?? comment.issue ?? "").match(/(\d+)$/)?.[1]);
 
-const writerIn = (permissions) => (thing) =>
-  !isAutomation(thing) && MAY_WRITE.has(thing.author_association) && WRITES.has(permissions[loginOf(thing)]);
+const writerIn = (permissions) => (thing) => mayWrite(thing) && WRITES.has(permissions[loginOf(thing)]);
 
 /** Why the list leaves an item out whatever its comments say, by its name in `skipped`; null when they decide. */
-function neverListed(item, canWrite) {
+function neverListed(item, canWrite, base) {
   const labels = labelsOf(item);
-  if (isRegistryItem(labels)) return "registry";
-  if (labels.includes(NEVER_LABEL)) return "waitingOnAuthor";
-  if (isAutomation(item)) return "automation";
-  return canWrite(item) && !labels.includes(FEEDBACK_LABEL) ? "canWrite" : null;
+  const why = leftAlone(item, { labels, canWrite: canWrite(item), base });
+  return why !== "registry" && labels.includes(NEVER_LABEL) ? "waitingOnAuthor" : why;
 }
 
 /**
@@ -104,6 +99,10 @@ const repliedByLabel = (item) => labelsOf(item).some((name) => REPLIED_LABELS.in
  * until a waiting task carries it and again on news, on `unanswered` news whatever the crew replied
  * since, and, while GitHub hands over, an unlabeled one only once it left GitHub's list
  * (`onGitHubsList`); one labeled `pr-welcome`, which GitHub never takes, at once.
+ *
+ * `turns` is GitHub's newest index of whose turn each item is, or null: a pull request whose check
+ * fails waits on its author through any reply the index read, and an edit or reopening that answered
+ * the crew, which no other saved read shows, counts as an outside act.
  */
 export function owedItems({
   since = null,
@@ -115,6 +114,7 @@ export function owedItems({
   pushes = [],
   inFlight = [],
   local = null,
+  turns = null,
   batchSize = BATCH_SIZE,
 }) {
   const missing = loginsToRead({ open, closed, comments, permissions });
@@ -137,11 +137,12 @@ export function owedItems({
   }
   const flying = new Set(inFlight.map(Number));
   // The label follows a listing pull request's opening by some minutes; its base says so at once.
-  const listingPulls = new Set(pulls.filter((pull) => (pull.base?.ref ?? pull.base_ref) === REGISTRY_BRANCH).map((pull) => pull.number));
+  const baseOf = new Map(pulls.map((pull) => [pull.number, pull.base?.ref ?? pull.base_ref]));
   const news = new Map();
   for (const { number, at: time } of local?.news ?? []) news.set(number, Math.max(news.get(number) ?? -Infinity, at(time)));
   const unanswered = new Set((local?.news ?? []).filter((item) => item.unanswered).map((item) => item.number));
   const waiting = new Set(local?.waiting ?? []);
+  const turnNow = new Map((turns?.items ?? []).map((entry) => [entry.number, entry]));
   const skipped = { registry: 0, waitingOnAuthor: 0, canWrite: 0, automation: 0, inFlight: 0, unchanged: 0, ...(local ? { onGitHub: 0 } : {}) };
 
   const fresh = [];
@@ -150,7 +151,7 @@ export function owedItems({
   const owedSince = {};
   const consider = (item, isClosed) => {
     const labels = labelsOf(item);
-    const never = listingPulls.has(item.number) ? "registry" : neverListed(item, canWrite);
+    const never = neverListed(item, canWrite, baseOf.get(item.number));
     if (never) return skipped[never]++;
     if (flying.has(item.number)) return skipped.inFlight++;
     const seen = byItem.get(item.number) ?? [];
@@ -162,6 +163,11 @@ export function owedItems({
     const outside = seen.filter((c) => !isAutomation(c) && !canWrite(c)).map((c) => at(c.created_at));
     const head = headOf.get(item.number);
     if (item.pull_request && !isClosed && head && pushTimes.has(head)) outside.push(pushTimes.get(head));
+    const turn = isClosed ? undefined : turnNow.get(item.number);
+    const sameVersion = !item.pull_request || turn?.head === head;
+    const readAll = outside.every((time) => time <= at(turns?.readAt));
+    if (turn?.turn === "author" && CHECK_FAILS.has(turn.why) && sameVersion && readAll) return skipped.waitingOnAuthor++;
+    if (turn?.why === WHY.answered && turn.actAt && (sinceMs === null || at(turn.actAt) >= sinceMs)) outside.push(at(turn.actAt));
     const newestCrew = crew.length ? Math.max(...crew) : null;
     const newestOutside = outside.length ? Math.max(...outside) : null;
     const created = at(item.created_at);
@@ -302,16 +308,16 @@ function listOf(value, file) {
  * or no list is named there and left unread instead of stopping the reading.
  */
 export function readSaved(dir, refused) {
-  const saved = { open: [], closed: [], comments: [], permissions: {}, pulls: [], pushes: [], pages: {}, handoff: {} };
+  const saved = { open: [], closed: [], comments: [], permissions: {}, pulls: [], pushes: [], pages: {}, handoff: {}, turns: {} };
   const crewReplies = new Set();
   for (const name of readdirSync(dir).sort()) {
-    const kind = name.match(/^(open|closed|comments|pulls|pushes|permission|botcomment|handoff)-(.+?)(?:\.\w+)?$/);
+    const kind = name.match(/^(open|closed|comments|pulls|pushes|permission|botcomment|handoff|turns)-(.+?)(?:\.\w+)?$/);
     if (!kind) continue;
     const file = `${kind[1]}-${kind[2]}`;
-    if (kind[1] === "handoff") {
+    if (kind[1] === "handoff" || kind[1] === "turns") {
       saved.pages[file] = 1;
-      // A hand-off that cannot be read costs a read of each item it lists, never the round.
-      saved.handoff[kind[2]] = readHandoff(kind[2], join(dir, name));
+      // One that cannot be read costs the round a read of each item it would have spared, never the round.
+      saved[kind[1]][kind[2]] = readArtifact(kind[2], join(dir, name), kind[1] === "handoff" ? handoffIndex : turnsIndex);
       continue;
     }
     try {
@@ -333,7 +339,9 @@ export function readSaved(dir, refused) {
       refused.push({ file, reason: error.message });
     }
   }
-  saved.handoff = newestHandoff(saved.handoff);
+  const { index, ...handoff } = newestMade(saved.handoff);
+  saved.handoff = { ...handoff, index: index?.items ?? null, lab: index?.lab };
+  saved.turns = newestMade(saved.turns);
   saved.comments = saved.comments.map((c) => (crewReplies.has(String(c.id)) ? { ...c, crewReply: true } : c));
   return saved;
 }
@@ -357,22 +365,24 @@ export function labLines(lab, { now, firstToday }) {
   return [...(LAB_OFF[lab.off] ? [LAB_OFF[lab.off]] : []), ...(monday && firstToday && lab.week ? [weekLine(lab.week)] : [])];
 }
 
-/** The newest hand-off kept that a listed run of its workflow made: its run, its artifact and the saved index. */
-function newestHandoff({ run: runs, artifact: artifacts, index }) {
+/** The newest artifact kept that a listed run of its workflow made: its run, its id and the saved index. */
+function newestMade({ run: runs, artifact: artifacts, index }) {
   const newest = newestFirst(artifacts ?? []).find((row) => (runs ?? []).includes(row.workflow_run.id));
-  return { run: newest?.workflow_run.id ?? null, artifact: newest?.id ?? null, index: index?.items ?? null, lab: index?.lab };
+  return { run: newest?.workflow_run.id ?? null, artifact: newest?.id ?? null, index: index ?? null };
 }
 
-/** One saved answer on the way to GitHub's hand-off: its workflow's run ids, the artifacts by its name, or its unpacked index; null when it holds none. */
-function readHandoff(step, path) {
+const handoffIndex = ({ items, lab }) => ({ items: items.filter((item) => Number.isInteger(item.number) && (item.file === null || /^digests-\d+\.json$/.test(item.file))), lab });
+const turnsIndex = ({ readAt, items }) => (Number.isNaN(at(readAt)) ? null : { readAt, items: items.filter((item) => Number.isInteger(item.number)) });
+
+/** One saved answer on the way to an artifact's index: its workflow's run ids, the artifacts by its name, or the unpacked index as `indexOf` takes it; null when it holds none. */
+function readArtifact(step, path, indexOf) {
   try {
     const value = parseSaved(readFileSync(path, "utf8"), step);
     const listed = (key) => (value[key] ?? value.body?.[key] ?? []).filter?.((row) => Number.isInteger(row.id) && !row.expired) ?? [];
     if (step === "run") return listed("workflow_runs").map((row) => row.id);
     if (step === "artifact") return listed("artifacts");
     if (step !== "index" || typeof value.path !== "string" || !existsSync(value.path)) return null;
-    const { items, lab } = JSON.parse(readFileSync(value.path, "utf8"));
-    return { items: items.filter((item) => Number.isInteger(item.number) && (item.file === null || /^digests-\d+\.json$/.test(item.file))), lab };
+    return indexOf(JSON.parse(readFileSync(value.path, "utf8")));
   } catch {
     return null;
   }
@@ -390,9 +400,10 @@ const utc = (time) => new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
  * permission reads wait for every item and comment page, since those name the logins, and the
  * reads of the workflow account's comments wait for every permission. With `handoff`, the hand-off
  * workflow's runs on `main` and the artifacts by its name are read too, then the index of the newest
- * artifact one of those runs made, since any run may upload an artifact by the same name.
+ * artifact one of those runs made, since any run may upload an artifact by the same name. With
+ * `turns`, the recheck's index of whose turn each item is comes the same way.
  */
-export function readsToSave(saved, { repo, since = null, now = Date.now(), pageSize = PAGE_SIZE, handoff = false }) {
+export function readsToSave(saved, { repo, since = null, now = Date.now(), pageSize = PAGE_SIZE, handoff = false, turns = false }) {
   const pages = saved.pages ?? {};
   const base = `/repos/${repo}`;
   const reads = [];
@@ -446,13 +457,18 @@ export function readsToSave(saved, { repo, since = null, now = Date.now(), pageS
     for (const login of logins) want(`permission-${login}`, `${base}/collaborators/${login}/permission`, ["permission"]);
     if (!logins.length) for (const id of botCommentsToRead(saved)) want(`botcomment-${id}`, `${base}/issues/comments/${id}`, ["body"]);
   }
-  if (handoff) {
-    const { run, artifact } = saved.handoff ?? {};
-    want("handoff-run", `${base}/actions/workflows/intake-handoff.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100`, ["workflow_runs.id"]);
-    want("handoff-artifact", `${base}/actions/artifacts?name=intake-handoff&per_page=100`, ["artifacts.id", "artifacts.expired", "artifacts.created_at", "artifacts.workflow_run.id"]);
-    if (run && artifact && !("handoff-index" in pages))
-      reads.push({ file: "handoff-index", command: `infinitary-forge-axi artifact --run-id ${run} --artifact-id ${artifact} --file index.json` });
-  }
+  /** An artifact's index: the workflow's runs and the artifacts by its name, then the newest one's file. */
+  const indexed = (kind, workflow, runs, name, file) => {
+    const { run, artifact } = saved[kind] ?? {};
+    want(`${kind}-run`, `${base}/actions/workflows/${workflow}/runs?branch=main&${runs}&per_page=100`, ["workflow_runs.id"]);
+    want(`${kind}-artifact`, `${base}/actions/artifacts?name=${name}&per_page=100`, ["artifacts.id", "artifacts.expired", "artifacts.created_at", "artifacts.workflow_run.id"]);
+    if (run && artifact && !(`${kind}-index` in pages))
+      reads.push({ file: `${kind}-index`, command: `infinitary-forge-axi artifact --run-id ${run} --artifact-id ${artifact} --file ${file}` });
+  };
+  if (handoff) indexed("handoff", "intake-handoff.yml", "event=workflow_dispatch&status=success", "intake-handoff", "index.json");
+  // Its timer alone: a run started by hand may be a dry run. A failed run counts too, since one that
+  // passed over an item GitHub refused fails at its end with the index of every other item saved.
+  if (turns) indexed("turns", "whose-turn.yml", "event=schedule&status=completed", "whose-turn", "turns.json");
   return reads;
 }
 
@@ -503,8 +519,19 @@ function sinceOf(value) {
   return since;
 }
 
-/** What the task record is asked for: news since the previous round, and waiting tasks once an open issue was handed over. */
+/**
+ * The open accepted items the crew owes work on, once every open page is saved; null before, so the
+ * record is never asked about a part of them.
+ */
+const acceptedOwed = ({ open, pages }) => {
+  const last = Object.keys(pages).filter((file) => file.startsWith("open-")).length;
+  if (last === 0 || pages[`open-${last}`] >= PAGE_SIZE) return null;
+  return open.filter((item) => labelsOf(item).includes(ACCEPTED_LABEL) && !labelsOf(item).includes(NEVER_LABEL) && !isRegistryItem(labelsOf(item))).map((item) => item.number);
+};
+
+/** What the task record is asked for: news since the previous round, waiting tasks once an open issue was handed over, and on the day's first round which accepted items no live task names. */
 const recordScope = (since, saved, now) => ({
+  ...(since === null ? { accepted: acceptedOwed(saved) } : {}),
   newsSince: since === null ? utc(Math.floor((now - NEWS_LOOKBACK) / HOUR) * HOUR) : utc(since),
   waitingTasks: saved.open.some((item) => labelsOf(item).some((name) => HANDOFF_LABELS.includes(name))),
 });
@@ -561,7 +588,7 @@ function main() {
       mkdirSync(values.dir, { recursive: true });
       const refused = [];
       const saved = readSaved(values.dir, refused);
-      const reads = readsToSave(saved, { repo: values.repo, since: windowOf(since), now, handoff: GITHUB_HANDS_OVER });
+      const reads = readsToSave(saved, { repo: values.repo, since: windowOf(since), now, handoff: GITHUB_HANDS_OVER, turns: true });
       for (const { reason } of refused) console.log(`${reason.replace(/: read it again.*$/, "")}, so it counts as not saved.`);
       if (reads.length) {
         for (const read of reads) console.log(readCommand(read, values.dir));
@@ -578,7 +605,7 @@ function main() {
     }
     const since = sinceOf(values.since);
     const flight = inFlightFrom(readTaskAnswers(values.dir), recordScope(since, saved, now));
-    const unsaved = readsToSave(saved, { repo: "OWNER/REPO", since: windowOf(since), now, handoff: GITHUB_HANDS_OVER });
+    const unsaved = readsToSave(saved, { repo: "OWNER/REPO", since: windowOf(since), now, handoff: GITHUB_HANDS_OVER, turns: true });
     const missing = [];
     if (flight.reads.length) {
       missing.push(
@@ -594,7 +621,8 @@ function main() {
     const batchSize = Number(values["batch-size"]);
     const { run, artifact, index, lab } = saved.handoff;
     const local = { now, sends: GITHUB_HANDS_OVER, news: [...flight.news, ...labNews(index)], waiting: flight.waiting };
-    const result = splitDigests(owedItems({ ...saved, since: windowOf(since), inFlight: flight.items, local, batchSize }), index ? { run, artifact, items: index } : null, batchSize);
+    const fresh = saved.turns.index && now - at(saved.turns.index.readAt) <= TURNS_KEPT ? saved.turns.index : null;
+    const result = splitDigests(owedItems({ ...saved, turns: fresh, since: windowOf(since), inFlight: flight.items, local, batchSize }), index ? { run, artifact, items: index } : null, batchSize);
     if (values.json) {
       console.log(JSON.stringify(result));
       return;
@@ -605,6 +633,7 @@ function main() {
     );
     for (const digest of result.digests) console.log(`Digest batch, run ${digest.run}, artifact ${digest.artifact}, file ${digest.file}: ${digest.items.join(", ")}`);
     for (const line of labLines(lab, { now, firstToday: since === null })) console.log(line);
+    if (flight.unheld.length) console.log(`Accepted items no open task holds (${flight.unheld.length}): ${flight.unheld.join(", ")}`);
     result.batches.forEach((batch, i) => console.log(`Batch ${i + 1}: ${batch.join(", ")}`));
   } catch (error) {
     console.error(error.message);

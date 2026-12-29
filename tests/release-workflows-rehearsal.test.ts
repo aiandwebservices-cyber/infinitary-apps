@@ -586,7 +586,7 @@ describe("the signed channel workflow", () => {
         expect(ran.indexOf("handoff-check")).toBeLessThan(ran.indexOf("private"));
       }
       // The fetch-back's one key is the record's read-only token; its
-      // keyless checks run without it (tests/release-workflows-handoff.test.ts).
+      // keyless checks run without it (tests/release-workflows-fetch-back.test.ts).
       expect(
         Object.entries(step("fetch-back").env ?? {}).filter(([, value]) =>
           value.includes("secrets."),
@@ -707,7 +707,7 @@ describe("the signed channel workflow", () => {
     // server").
     const downloads = [".github/actions/electron-download/"];
     // Its keyless fetch-backs go through the workflow's own fetcher, which an
-    // older alpha's commit predates (INF-3224; tests/release-workflows-handoff.test.ts).
+    // older alpha's commit predates (INF-3224; tests/release-workflows-fetch-back.test.ts).
     // Its fetch-back's checks are the workflow's own too, with every place's
     // at once (INF-4347's review).
     const fetcher = ["scripts/fetch-without-credential.sh", "scripts/fetch-back-copies.sh"];

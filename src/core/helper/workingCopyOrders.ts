@@ -7,7 +7,7 @@ import { HANDOVER_IN_DIR_NAME } from "../tasks/handoverFiles";
 import { ForgeAuthRequiredError } from "../workspace/forgeAuth";
 import type { MovedFolders } from "../workspace/workMove";
 import type { PlacedTaskState, PlacedTasks } from "./placedTasks";
-import type { WorkingCopies } from "./workingCopies";
+import { RuntimeNotReady, type WorkingCopies } from "./workingCopies";
 
 /** What a working copy's order reads and writes of a conversation `SessionHost` holds here. */
 export type CopyingConversation = {
@@ -161,6 +161,7 @@ export async function workingCopyOrder<H extends CopyingConversation>(
             prepare.branch,
             prepare.workingBranch,
             prepare.local,
+            prepare.runsIn,
           );
         } catch (caught) {
           // The host wants this computer's own sign-in: a typed answer, so
@@ -174,6 +175,7 @@ export async function workingCopyOrder<H extends CopyingConversation>(
             answer = {
               refused: "preparation-failed",
               message: cutText(caught instanceof Error ? caught.message : String(caught), 2000),
+              ...(caught instanceof RuntimeNotReady ? { runtime: caught.fact } : {}),
             };
             break;
           }

@@ -9,7 +9,9 @@ import { liveGates } from "../tasks/taskHolds";
  */
 
 import { CAPTURE_DEVICES } from "@shared/captureDevices";
+import { englishOf } from "@shared/i18n/said";
 import { LOAD_COMMAND, type LoadRun } from "@shared/load";
+import { isMacosQuestion, MACOS_QUESTIONS } from "@shared/macosQuestions";
 import { formatDurationShort } from "@shared/quotaSignals";
 import { JOB_ID } from "../jobs/jobManager";
 import { capWithOverflow } from "../overflow";
@@ -18,6 +20,7 @@ import type { CrewMemoryFacts } from "../placed/crewMemoryNotices";
 import type { GraphicsRunFacts } from "../placed/graphicsRunNotice";
 import { ASK_TIMES, overMemoryBytes } from "../placed/overAsk";
 import type { OverAskFacts } from "../placed/overAskNotice";
+import type { QuestionEndedFacts } from "../placed/privacyWaitNotices";
 import type { QuietRunFacts } from "../placed/quietRun";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
 import type { KindWords, TypedWake, WakeFacts, WakeLane, WakeTask } from "./wakes";
@@ -44,6 +47,7 @@ export type JobFacts =
    */
   | CrewMemoryFacts
   | CaptureStopFacts
+  | QuestionEndedFacts
   | {
       /** A background job ran past its bound and no longer counts as the task moving. */
       kind: "job-bound";
@@ -118,6 +122,8 @@ export type JobFacts =
       tail?: string;
       /** It never exited: its computer's run, or its Claude client, ended first (`JobExit.interrupted`). */
       interrupted?: "quit" | "crash" | "client";
+      /** With `quit`: a stop signal nobody asked for ended Infinitary (`JobExit.unasked`). */
+      unasked?: true;
       /** Its owner stopped it by its id (`JobExit.stopped`). */
       stopped?: "owner";
       /** The file its output is in, on the computer that ran it (`JobExit.output`). */
@@ -396,9 +402,18 @@ export function jobBoundWake(task: WakeTask, job: BoundJob, now: number): TypedW
 function renderJobExit(facts: Extract<WakeFacts, { kind: "job-exit" }>): string {
   const job = `${facts.to === "firstmate" ? "[fm-op]" : "[job]"} background job ${facts.jobId}`;
   const ran = formatJobDuration(facts.durationMs);
+  const strayStop = facts.interrupted === "quit" && facts.unasked;
+  // i18n-exempt: a wake served to the owner's model, never shown to a person
+  const checkFirst = `This command may have sent that signal, as one that stops every process on a port does: check that it stops only its own processes before you run it again${leftWords(facts) ? `; ${leftWords(facts)}` : "."}`;
+  if (facts.unseen && strayStop)
+    // i18n-exempt: a wake served to the crewmate's model, never shown to a person
+    return `${job} did not report an end: "${facts.command}" had run for ${ran} when a stop signal nobody asked for ended Infinitary on this computer, and nobody saw how it ended. It may have finished. No exit will come. ${checkFirst}`;
   if (facts.unseen && facts.interrupted !== "crash")
     // i18n-exempt: a wake served to the crewmate's model, never shown to a person
     return `${job} did not report an end: "${facts.command}" had run for ${ran} when ${facts.interrupted === "quit" ? "Infinitary stopped on the computer running it" : "the Claude Code process it ran in ended"}, and nobody saw how it ended. It may have finished. No exit will come; ${leftWords(facts) || "check what it left before you run it again."}`;
+  if (strayStop)
+    // i18n-exempt: a wake served to the owner's model, never shown to a person
+    return `${job} did not finish: "${facts.command}" was stopped after ${ran}, when a stop signal nobody asked for ended Infinitary on this computer. No exit will come. ${checkFirst}`;
   if (facts.interrupted === "quit")
     // i18n-exempt: a wake served to the crewmate's model, never shown to a person
     return `${job} did not finish: "${facts.command}" was stopped after ${ran}, when Infinitary stopped on the computer running it. No exit will come; ${leftWords(facts) || "run it again if you still need its result."}`;
@@ -465,6 +480,7 @@ export const JOB_WORDS: KindWords<JobFacts> = {
   "heavy-run-graphics": (facts) => renderGraphicsRun(facts),
   "crew-memory": (facts) => renderCrewMemory(facts),
   "capture-stopped": (facts) => renderCaptureStop(facts),
+  "question-ended": (facts) => renderQuestionEnded(facts),
 };
 
 /** A check-back's steer under a captain gate: what still waits on them, and that this time asks them nothing. */
@@ -510,6 +526,21 @@ function renderCaptureStop(facts: CaptureStopFacts): string {
   const which = facts.program ? `your program \`${facts.program}\`` : "one of your programs";
   // i18n-exempt: a wake served to the crewmate, never shown to a person
   return `The app stopped ${which} on ${facts.label} because it opened the ${words} or asked macOS for it. A person allowed the app itself to use the ${words}, never a task's program, and macOS cannot tell the two apart. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the app stops it each time. Use a recorded file instead, or in Chromium its made-up ${words} (\`--use-fake-device-for-media-stream\`), which the app lets go on, and if the work truly needs the ${words}, say so in your report. Say what was stopped in your next report.`;
+}
+
+/** A program the app ended because macOS asked about it on a Mac where nobody answered. */
+function renderQuestionEnded({ label, question, program }: QuestionEndedFacts): string {
+  const place = isMacosQuestion(question)
+    ? englishOf({ m: MACOS_QUESTIONS[question].place })
+    : undefined;
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  const which = program ? `your program \`${program}\`` : "one of your programs";
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  const asked = place ? `may read ${place}` : "may have a permission that program needs";
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  const needs = place ? `needs ${place}` : "needs that permission";
+  // i18n-exempt: a wake served to the crewmate, never shown to a person
+  return `The app ended ${which} on ${label}: macOS asked on that Mac's own screen whether Infinitary ${asked}, held the program until someone answers, and got no answer for 2 minutes with nobody seen using that Mac. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the question still stands there, and a program that meets it is held and ended again. A wide search is what usually meets it, so read a folder you can name instead. If the work ${needs}, put up one card that names ${label} and ${place ?? "the permission"} and asks for macOS's question to be answered on that Mac, and run the program again once macOS has its answer there. Say what was ended in your next report.`;
 }
 
 /** A run past its ask as its crewmate hears it: what it uses beside what it declared, and the two ways on. */

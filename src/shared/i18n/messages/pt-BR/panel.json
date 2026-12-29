@@ -137,7 +137,7 @@
   "panelReadsActivity": "o feed de atividades",
   "panelReadsAllowance": "a franquia dos seus planos",
   "panelReadsAutomations": "suas automações e quando elas rodam",
-  "panelReadsClosedTasks": "suas tarefas encerradas, buscadas por chave ou título",
+  "panelReadsClosedTasks": "suas tarefas encerradas, buscadas pelas palavras que contêm, com as palavras encontradas",
   "panelReadsDirectionHistory": "uma diretriz permanente e seu histórico de edições",
   "panelReadsDirections": "suas diretrizes permanentes",
   "panelReadsKeptJobs": "os processos mantidos em execução depois que a tarefa foi encerrada",

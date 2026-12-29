@@ -366,6 +366,34 @@ describe("CrewSupervisor personal workspace (Step 4)", () => {
     expect(crewmate.dispose).toHaveBeenCalled();
   });
 
+  // INF-17646's plan, part followup-priority: "a report wakes the first mate for a high filing
+  // and never for a normal one alone", on ongoing work too, whose own reports stay quiet.
+  it("keeps ongoing work's report quiet with a normal follow-up, and wakes for a high one", async () => {
+    const crewmate = fakeCrewmate();
+    const h = liveSetup(crewmate);
+    const { taskId } = await h.supervisor.intake.commission({
+      title: "Tokyo clock",
+      intent: { goal: "g", userWords: "w", kind: "personal-ui" },
+      shape: { ongoing: true },
+    });
+    await tick();
+    const turn = async (title: string, priority: "high" | "normal", text: string) => {
+      h.specs.at(-1)?.onFollowup?.({ title, goal: "It holds.", why: "It does not.", priority });
+      crewmate.emit({ type: "assistant_delta", taskId, text });
+      crewmate.emit({ type: "turn_end", taskId });
+      crewmate.finishPrompt();
+      await vi.waitFor(() => expect(h.commits.at(-1)?.message).toBe(text));
+      await tick();
+    };
+    await turn("Tidy the clock names", "normal", "The clock keeps Tokyo time.");
+    expect(h.ops).toEqual([]);
+    await h.supervisor.steer.steerCrewmate(taskId, "go on");
+    await tick();
+    await turn("The clock hides the panel beside it", "high", "The clock shows seconds.");
+    await vi.waitFor(() => expect(h.ops).toHaveLength(1));
+    expect(h.ops[0]).toContain('"The clock hides the panel beside it" (high priority,');
+  });
+
   it("keeps the task open and tells the Firstmate when the commit fails, and routes the report once a later one commits", async () => {
     const crewmate = fakeCrewmate();
     const h = liveSetup(crewmate);

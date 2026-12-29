@@ -58,9 +58,7 @@ class BigHomeJourney : TalkJourney() {
         // Filled before the join, so the app's start reads it once and no screen's reading counts its arrival.
         home("empty-cards")
         // Longer than a control's usual budget: the home writes 1,715 tasks and builds six panels.
-        val answer = HomeControl.ask(URL("${control.trimEnd('/')}/big-home"), "POST", "{}", SEED_MS)
-        assertEquals("The test home refused big-home: ${answer.body}", 200, answer.status)
-        val seeded = JSONObject(answer.body)
+        val seeded = homeFor("big-home", "{}", SEED_MS)
         assertEquals(1715, seeded.getInt("tasks"))
         assertEquals(25, seeded.getInt("cards"))
         assertEquals(11, seeded.getInt("aside"))
@@ -139,12 +137,33 @@ class BigHomeJourney : TalkJourney() {
         rest("a card")
         tab("tasks")
         rest("Tasks")
+        // INF-20376, the person's "it freezes the entire UI for a split second", once a minute with no touch: whole card
+        // lists arrive while panels run out of sight, for longer than the minute between the turns that hand them on.
+        homeFor("big-home-deciding", "{}", SEED_MS)
+        val list = home("big-home-lists")
+        requireThat(list.getInt("bytes") >= 880_000, "The card list is short: $list")
+        home("big-home-window", body = "{\"seconds\":10}")
+        val idle = SystemClock.uptimeMillis()
+        val arrived = homeFor("big-home-window", "{\"seconds\":75}", 120_000)
+        requireThat(arrived.getInt("lists") >= 5, "The card lists arrived while the phone lay idle: $arrived")
+        val idleHolds = synchronized(holds) { holds.filter { it.first >= idle }.map { it.second } }.sortedDescending()
+        val idleWorst = idleHolds.firstOrNull() ?: 0
+        val idleLimit = maxOf(IDLE_FLOOR, 3 * (idleHolds.getOrNull(7) ?: 0L))
+        home("big-home-reading", body = "idle: longest holds ${idleHolds.take(8)} ms")
         home("big-home-quiet")
 
         // Asserted together, after every reading, so one run names each screen past its limit.
         val past = opened.filter { it.second > 1_000 }.map { "${it.first} held the main thread for ${it.second} ms" } +
-            resting.filter { it.second > 35 }.map { "${it.first} used ${it.second}% of one core under the updates" }
-        requireThat(past.isEmpty(), "Past the limit of 1,000 ms or 35%: ${past.joinToString("; ")}\nAll readings: $opened $resting")
+            resting.filter { it.second > 35 }.map { "${it.first} used ${it.second}% of one core under the updates" } +
+            listOf(idleWorst).filter { it > idleLimit }.map { "the idle phone held the main thread for $it ms" }
+        requireThat(past.isEmpty(), "Past the limit of 1,000 ms, 35% or $idleLimit ms idle: ${past.joinToString("; ")}\nAll readings: $opened $resting")
+    }
+
+    /** Asks the test home for what takes longer than a control's usual budget. */
+    private fun homeFor(command: String, body: String, budget: Int): JSONObject {
+        val answer = HomeControl.ask(URL("${control.trimEnd('/')}/$command"), "POST", body, budget)
+        assertEquals("The test home refused $command: ${answer.body}", 200, answer.status)
+        return JSONObject(answer.body)
     }
 
     /** Swipes the Tasks list until `row` shows. */
@@ -176,6 +195,8 @@ class BigHomeJourney : TalkJourney() {
         const val SETTLE_MS = 10_000L
         const val PAGE_MS = 60_000L
         const val REST_SECONDS = 20
+        /** The iPhone's rule (`idleFloor`): the freeze passes this and three times the run's own eighth longest hold. */
+        const val IDLE_FLOOR = 250L
         const val MOST_SWIPES = 60
     }
 }

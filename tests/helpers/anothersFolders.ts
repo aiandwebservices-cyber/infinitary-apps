@@ -30,14 +30,18 @@ export function giveToAnother(folder: string): void {
   restore = () => spy.mockRestore();
 }
 
-/** Gives every such folder back to the person, wherever under `root` it stands by now. */
-export function takeBack(root: string): void {
+/**
+ * Gives every such folder back to the person, wherever under the roots it
+ * stands by now. It forgets them all once done, so a test with folders under
+ * several roots names every root in one call.
+ */
+export function takeBack(...roots: string[]): void {
   const walk = (folder: string) => {
     if (anothers.has(placeOf(lstatSync(folder)))) chmodSync(folder, 0o700);
     for (const entry of readdirSync(folder, { withFileTypes: true }))
       if (entry.isDirectory()) walk(join(folder, entry.name));
   };
-  if (anothers.size > 0) walk(root);
+  if (anothers.size > 0) for (const root of roots) walk(root);
   anothers.clear();
   restore?.();
   restore = undefined;

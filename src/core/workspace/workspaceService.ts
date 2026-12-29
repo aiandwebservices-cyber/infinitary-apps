@@ -18,6 +18,7 @@ import { retireCopy } from "../computers/copies";
 import { homeCopies } from "../computers/homeCopies";
 import { hostEnv } from "../hostEnv";
 import type { AppPaths } from "../paths";
+import { processRoots } from "../placed/processRoots";
 import { projectFolderChanges } from "../projectFiles/readFolder";
 import { removeUnlocking, renameUnlocking } from "../removePastRefusals";
 import { atUtilityQos } from "../utilityQos";
@@ -28,10 +29,10 @@ import {
   resolveCommit,
   reviewDiffBase,
 } from "./changeReading";
+import { CLONE_SETTINGS_FOLDER } from "./cloneSettings";
 import { forgeAuthRequired } from "./forgeAuth";
 import {
   APP_GIT_EMAIL,
-  APP_GIT_IDENTITY,
   APP_GIT_NAME,
   git,
   gitFailure,
@@ -42,7 +43,9 @@ import {
   releaseTaskRemote,
   taskRemoteName,
 } from "./git";
+import { saveKeptCommit } from "./keptSave";
 import { batchCountBase, countChangeLines, type LineTotals } from "./lineCount";
+import { linkOutOf, NODE_MODULES_LEADS_OUT } from "./linkOut";
 import {
   headLandedIn,
   type LocalLanding,
@@ -56,6 +59,7 @@ import { clearOtherFormat, initRepository, type ObjectFormat } from "./objectFor
 import { PNPM_NOT_FOUND, type PnpmCommand, pnpmCommand } from "./pnpmCommand";
 import { ProjectFilesHeads } from "./projectFilesHeads";
 import { readBranchHead, readSince } from "./reviewRevision";
+import { MergeSigner } from "./signedMerge";
 import { type ApprovedVersion, stackedBase } from "./stackedBase";
 import {
   branchForWorktree,
@@ -68,6 +72,16 @@ import {
   taskBranches,
   taskOfBranch,
 } from "./taskBranches";
+import {
+  bindCloneRemote,
+  bringTaskBranch,
+  forgetTaskClone,
+  giveToClone,
+  makeTaskClone,
+  repositoryAt,
+  syncTaskClone,
+} from "./taskClone";
+import { taskCloneAt } from "./taskCloneFile";
 import { trackedIntegrationRefs } from "./trackedIntegrationRefs";
 import {
   assertCheckoutRoot,
@@ -84,10 +98,11 @@ import {
   OLDER_SEEDED_REF,
   SEEDED_REF,
 } from "./workspaceRefs";
-import { isMatchingWorktree, worktreePlace } from "./worktreePlace";
+import { isMatchingWorktree, pruneWorktrees, worktreePlace } from "./worktreePlace";
 import {
   copyToTakeBack,
   dropHandoverMark,
+  finishIndex,
   WorktreePool,
   type WorktreePoolOptions,
 } from "./worktreePool";
@@ -185,12 +200,16 @@ export type WorkspaceServiceOptions = {
   fetchTimeoutMs?: number;
   /** How long a local merge waits for a git lock another program holds. */
   heldLockWaitMs?: number;
+  /** How long a local merge waits for the person's signing program. */
+  signingWaitMs?: number;
   /**
    * The branch work goes into, by name (`branchWorkGoesInto`): a task's own when its id is
    * given, else the project's working branch. Empty keeps the host default; a missing name
    * refuses the start.
    */
   workingBranch?: (repoDir: string, taskId?: string) => string | null | undefined;
+  /** Whether the task's commands run in a container, so its working copy is a clone of its own (`makeTaskClone`). */
+  ownClone?: (taskId: string) => boolean;
   /**
    * The hosts on the person's own server the app signs in to (a GitHub
    * Enterprise host): a fetch refused there waits for that host's sign-in,
@@ -291,11 +310,20 @@ export class WorkspaceService {
    * lockfile is frozen either way - installing never rewrites the branch.
    * pnpm runs as the search path offers it, through corepack when only
    * that is there (`pnpmCommand`).
+   * A copy whose node_modules links outside it is left alone: pnpm would
+   * write and delete in that other folder, which no one asked for here.
    * Never throws: a failed install is an outcome the caller records.
    */
   async installDependencies(cwd: string): Promise<DependencyInstall> {
-    if (!existsSync(join(cwd, "pnpm-lock.yaml"))) return { outcome: "skipped" };
+    // What this computer installs is for its own system, and is a command of the task's run outside its container.
+    if (taskCloneAt(cwd) || !existsSync(join(cwd, "pnpm-lock.yaml"))) return { outcome: "skipped" };
     const started = Date.now();
+    try {
+      if ((await linkOutOf(cwd)) !== null)
+        return { outcome: "failed", ms: Date.now() - started, error: NODE_MODULES_LEADS_OUT };
+    } catch (caught) {
+      return { outcome: "failed", ms: Date.now() - started, error: installError(caught) };
+    }
     const env: NodeJS.ProcessEnv = {
       ...hostEnv({ CI: "true" }),
       ...(this.options.searchPath ? { PATH: this.options.searchPath } : {}),
@@ -333,12 +361,15 @@ export class WorkspaceService {
     // An install links thousands of files and may build native modules:
     // below the UI, with everything it starts (../utilityQos.ts).
     const command = atUtilityQos(file, [...words, ...args]);
-    await execFileAsync(command.file, command.args, {
+    const install = execFileAsync(command.file, command.args, {
       cwd,
       timeout: this.options.installTimeoutMs ?? INSTALL_TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
       env,
     });
+    const { child } = install;
+    if (child.pid !== undefined) child.once("exit", processRoots.addOwnWork(child.pid));
+    await install;
   }
 
   /**
@@ -744,7 +775,8 @@ export class WorkspaceService {
    * checks out an existing branch without `-b`, so a leftover from a failed
    * or overlapping start never fails with "branch already exists"; a copy a
    * quit left at the task's own path before its branch switch is switched
-   * now when the switch loses nothing (`copyToTakeBack`), one a quit left
+   * now when the switch loses nothing (`copyToTakeBack`), its index written
+   * first when a quit left it without one (`finishIndex`), one a quit left
    * there on its new branch before the branch's mark is reused on it
    * (`branchForWorktree`), and any other copy there not on the task's
    * branch is refused. `startAt`
@@ -767,6 +799,7 @@ export class WorkspaceService {
     const repo = repoDir ?? (await this.ensureDefaultRepo());
     const cwd = at?.copy || join(this.paths.worktreesDir, taskId);
     const own = resolve(cwd) === resolve(this.paths.worktreesDir, taskId);
+    const ownClone = this.options.ownClone?.(taskId) === true;
     const { branch, mayExist } = await branchForWorktree(
       repo,
       taskId,
@@ -776,6 +809,7 @@ export class WorkspaceService {
     );
     await mkdir(this.paths.worktreesDir, { recursive: true });
     await git(repo, ["worktree", "prune"]);
+    await syncTaskClone(cwd);
     if (at && (await resolveCommit(repo, at.headSha)) !== at.headSha)
       throw new Error(`The assigned commit ${at.headSha} is not in this repository.`);
     const place = await worktreePlace(repo, cwd, branch, at, own);
@@ -789,7 +823,12 @@ export class WorkspaceService {
       );
     if (place.refused === "other")
       throw new Error(`Worktree path ${cwd} exists but is not on ${branch}; refuse to reuse it.`);
-    if (place.place === "reuse") {
+    // A start cut short before its project was set to containers left a worktree, which no container can hold.
+    const standing = place.place === "reuse" && ownClone && !taskCloneAt(cwd);
+    if (standing && (await git(cwd, ["status", "--porcelain"])))
+      throw new Error("The working copy has edits; nothing was replaced.");
+    if (place.place === "reuse" && !standing) {
+      if (place.moveTo) await giveToClone(cwd, [place.moveTo]);
       // Only an idle copy still at its assigned base may move. A checkout reads
       // a file whose details git saved are stale, as a resting pass leaves every
       // file it shares again (`shareFiles`), where `reset --keep` refuses it
@@ -798,13 +837,17 @@ export class WorkspaceService {
       if (place.moveTo) await git(cwd, ["checkout", "--quiet", "-B", branch, place.moveTo]);
       else if (place.attach) await git(cwd, ["checkout", "--quiet", branch]);
       if (remote) await inheritWorktreeRemotes(repo, cwd, remote);
+      await bindCloneRemote(cwd, remote, branch);
+      await syncTaskClone(cwd);
       // A quit between a warm copy's switch and the drop below leaves the pool's ref there.
       if (own) await dropHandoverMark(cwd);
       await markTaskBranch(repo, branch, taskId);
       return { taskId, cwd, branch, repoDir: repo };
     }
     const leftover = place.place === "take" ? place.source : null;
+    const unindexed = place.place === "take" && place.unindexed;
     if (place.place === "clear") await removeInPlace(cwd);
+    await forgetTaskClone(cwd);
     const existing = await branchExists(repo, branch);
     if (existing && !mayExist)
       throw new Error(`The branch ${branch} is taken. Give this task another branch name.`);
@@ -825,6 +868,16 @@ export class WorkspaceService {
                 // A task's own branch, by its id, before the project's working branch.
                 named: fromBranch || this.options.workingBranch?.(repo, taskId) || undefined,
               });
+      if (ownClone) {
+        if (!existing) await git(repo, ["branch", "--no-track", branch, base.sha]);
+        await markTaskBranch(repo, branch, taskId);
+        if (leftover || standing) await this.discardDir(cwd);
+        await git(repo, ["worktree", "prune"]);
+        await makeTaskClone({ cwd, taskId, repoDir: repo, branch });
+        await bindCloneRemote(cwd, remote, branch);
+        const acquired = { source: "new" as const, base, ms: Date.now() - started };
+        return { taskId, cwd, branch, repoDir: repo, acquired };
+      }
       const checkout = existing ? [branch] : ["-b", branch, base.sha];
       const add = existing ? [cwd, branch] : ["-b", branch, cwd, base.sha];
       let source: WorktreeAcquisition["source"] = "new";
@@ -833,6 +886,7 @@ export class WorkspaceService {
       let switched = false;
       if (arrived) {
         try {
+          if (unindexed) await finishIndex(cwd);
           await git(cwd, ["checkout", "--quiet", ...checkout]);
           source = arrived;
           switched = true;
@@ -1205,24 +1259,29 @@ export class WorkspaceService {
    * touched (`landBesideFolder`). A refusal gives the concrete reason and
    * leaves the project as found, or says the folder could not be put back. Lands of one repository take turns,
    * so every read here, `beforeDispatch` included, runs once this one's turn
-   * comes (`landInTurn`).
+   * comes (`landInTurn`). `onSigning` hears that the person's signing
+   * program is about to be asked, in a project that signs its commits.
    */
   landTaskWork(
     workspace: TaskWorkspace & { authored?: { head: string; subject: string; body: string } },
     beforeDispatch?: (head?: string) => string | undefined,
+    onSigning?: () => void,
   ): Promise<{ mode: "fast-forward" | "merge"; into: string; landed?: LocalLanding }> {
+    const signer = new MergeSigner(workspace.repoDir, onSigning, this.options.signingWaitMs);
     return landInTurn(
       workspace.repoDir,
-      () => this.landTaskWorkNow(workspace, beforeDispatch),
+      () => this.landTaskWorkNow(workspace, signer, beforeDispatch),
       this.options.heldLockWaitMs,
     );
   }
 
   private async landTaskWorkNow(
     workspace: TaskWorkspace & { authored?: { head: string; subject: string; body: string } },
+    signer: MergeSigner,
     beforeDispatch?: (head?: string) => string | undefined,
   ): Promise<{ mode: "fast-forward" | "merge"; into: string; landed?: LocalLanding }> {
     const { repoDir, branch, authored } = workspace;
+    await bringTaskBranch(workspace.cwd);
     const head = await git(repoDir, ["rev-parse", `${branch}^{commit}`]);
     const current = await git(repoDir, ["symbolic-ref", "--quiet", "--short", "HEAD"]).catch(
       () => "",
@@ -1251,7 +1310,7 @@ export class WorkspaceService {
     const message = authored
       ? [authored.subject, authored.body].filter(Boolean).join("\n\n")
       : "integrate task work";
-    const input = { repoDir, branch, into, target, head, message, check };
+    const input = { repoDir, branch, into, target, head, message, signer, check };
     const { mode, landed } =
       into === current ? await landInFolder({ ...input, base }) : await landBesideFolder(input);
     return { mode, into, landed };
@@ -1292,6 +1351,11 @@ export class WorkspaceService {
     return false;
   }
 
+  /** Git's full id for `commit`, which may be short, in `repoDir`; null when it is not found there. */
+  async fullCommit(repoDir: string, commit: string): Promise<string | null> {
+    return repoDir ? resolveCommit(repoDir, commit) : null;
+  }
+
   /**
    * What removing the worktree would lose, by the one reading every
    * computer uses (`unmergedWork`): edits the kept commit does not hold,
@@ -1305,6 +1369,7 @@ export class WorkspaceService {
     workspace: TaskWorkspace,
     options: { strict?: boolean; kept?: string | null } = {},
   ): Promise<UnmergedWork> {
+    await syncTaskClone(workspace.cwd);
     let mainLine: string[];
     try {
       mainLine = await trackedIntegrationRefs(
@@ -1374,7 +1439,8 @@ export class WorkspaceService {
     workspace: TaskWorkspace,
     options: { keepAlways?: boolean } = {},
   ): Promise<KeptWork | null> {
-    const { cwd, repoDir, branch, taskId } = workspace;
+    const { cwd, repoDir, taskId } = workspace;
+    await syncTaskClone(cwd);
     const tips = await workTips(workspace);
     const tip = tips[0];
     const dirty =
@@ -1411,24 +1477,7 @@ export class WorkspaceService {
       return { ref, sha: earlier, dirty, unlandedCommits };
     }
     const parents = [...new Set([...tips, earlier].filter(Boolean))].flatMap((sha) => ["-p", sha]);
-    const held =
-      [
-        unlandedCommits > 0 ? `${unlandedCommits} unlanded commit(s)` : "",
-        dirty ? "uncommitted edits" : "",
-      ]
-        .filter(Boolean)
-        .join(" and ") || "nothing unlanded";
-    const sha = await git(repoDir, [
-      ...APP_GIT_IDENTITY,
-      "commit-tree",
-      tree,
-      ...parents,
-      "-m",
-      `keep work of task ${taskId}${branch ? ` (${branch})` : ""}`,
-      "-m",
-      `Saved when the task closed and its working copy was removed: ${held}.`,
-    ]);
-    await git(repoDir, ["update-ref", "-m", `keep task ${taskId}`, ref, sha]);
+    const sha = await saveKeptCommit(workspace, { tree, parents, ref, unlandedCommits, dirty });
     return { ref, sha, dirty, unlandedCommits };
   }
 
@@ -1440,7 +1489,7 @@ export class WorkspaceService {
   listWorktreeDirs(): string[] {
     try {
       return readdirSync(this.paths.worktreesDir, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
+        .filter((entry) => entry.isDirectory() && entry.name !== CLONE_SETTINGS_FOLDER)
         .map((entry) => entry.name);
     } catch {
       return [];
@@ -1459,8 +1508,8 @@ export class WorkspaceService {
     const cwd = join(this.paths.worktreesDir, name);
     try {
       await assertCheckoutRoot(cwd);
-      const common = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-      const repoDir = basename(common) === ".git" ? dirname(common) : common;
+      await syncTaskClone(cwd);
+      const repoDir = await repositoryAt(cwd);
       let branch = "";
       try {
         const head = await git(cwd, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
@@ -1517,37 +1566,29 @@ export class WorkspaceService {
     await releaseTaskRemote(workspace.repoDir, workspace.branch).catch((error: unknown) => {
       console.warn("[workspace] task remote cleanup was unavailable:", gitFailure(error));
     });
-    if (await this.parkInPool(workspace)) {
-      if (options.keepBranch) return;
-      try {
-        await git(workspace.repoDir, ["branch", "-D", workspace.branch]);
-      } catch {
-        // Branch already gone.
-      }
-      return;
-    }
-    const trashed = await this.moveToTrash(workspace.cwd);
-    if (trashed) {
-      // The worktree's path is gone, so prune drops its bookkeeping.
-      void this.deleteInBackground(trashed);
-      await git(workspace.repoDir, ["worktree", "prune"]).catch((error: unknown) => {
-        console.warn("[workspace] worktree metadata cleanup was unavailable:", gitFailure(error));
-      });
-    } else {
-      try {
-        await git(workspace.repoDir, ["worktree", "remove", "--force", workspace.cwd]);
-      } catch {
-        // The worktree dir may already be gone; prune bookkeeping either way.
-        // Only a tree under the worktrees area is deleted without git: any
-        // other directory git refused is not this repository's worktree,
-        // such as the folder a repair started in before its project's
-        // folder was named somewhere else (INF-585).
-        if (dirname(resolve(workspace.cwd)) === resolve(this.paths.worktreesDir)) {
-          await removeInPlace(workspace.cwd);
+    if (taskCloneAt(workspace.cwd)) {
+      await this.discardDir(workspace.cwd);
+      await forgetTaskClone(workspace.cwd);
+    } else if (!(await this.parkInPool(workspace))) {
+      const trashed = await this.moveToTrash(workspace.cwd);
+      if (trashed) {
+        // The worktree's path is gone, so prune drops its bookkeeping.
+        void this.deleteInBackground(trashed);
+        await pruneWorktrees(workspace.repoDir);
+      } else {
+        try {
+          await git(workspace.repoDir, ["worktree", "remove", "--force", workspace.cwd]);
+        } catch {
+          // The worktree dir may already be gone; prune bookkeeping either way.
+          // Only a tree under the worktrees area is deleted without git: any
+          // other directory git refused is not this repository's worktree,
+          // such as the folder a repair started in before its project's
+          // folder was named somewhere else (INF-585).
+          if (dirname(resolve(workspace.cwd)) === resolve(this.paths.worktreesDir)) {
+            await removeInPlace(workspace.cwd);
+          }
+          await pruneWorktrees(workspace.repoDir);
         }
-        await git(workspace.repoDir, ["worktree", "prune"]).catch((error: unknown) => {
-          console.warn("[workspace] worktree metadata cleanup was unavailable:", gitFailure(error));
-        });
       }
     }
     if (options.keepBranch) return;

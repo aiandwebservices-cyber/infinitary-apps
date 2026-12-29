@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -691,7 +692,14 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
   it("runs only the base step and the code checks' job order step, release notes check and pnpm check on a batch's version", () => {
     const held = "c".repeat(40);
     const checked = ["pnpm install --frozen-lockfile", "pnpm check"];
-    const setup = ["pnpm", "setup-node", "Release notes", "node-headers", "electron-download"];
+    const setup = [
+      "pnpm",
+      "setup-node",
+      "Find job order changes",
+      "Release notes",
+      "node-headers",
+      "electron-download",
+    ];
     for (const id of [...BRANCH_CHECK, PARTS, WIDE, "journeys-list"]) {
       const steps = loadCi().jobs[id]?.steps ?? [];
       const ran = steps.filter(
@@ -714,7 +722,7 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
         id,
       ).toEqual(
         id === "code-checks"
-          ? [...base, "Find job order changes", ...setup, ...checked]
+          ? [...base, ...setup, ...checked]
           : // A batch's run builds no Linux package and starts none of the
             // path-listed checks, so a held batch's fix still asks for both.
             id === "journeys-list"
@@ -734,11 +742,6 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     const checkout = loadCi().jobs["code-checks"]?.steps[1];
     expect(checkout?.name).toBe(BRANCH_CHECKOUT);
     const fetched = interpolated(checkout ?? {}, { github: { event_name: "push" } });
-    const jobOrderStep = loadCi().jobs["code-checks"]?.steps.find(
-      (step) => step.id === "job-order",
-    );
-    const jobOrder = interpolated(jobOrderStep ?? {}, { github: { event_name: "push" } });
-    expect(jobOrder).toContain('git diff --name-only --no-renames "$CHANGE_BASE" HEAD');
     expect(
       ciJobs("push", false, undefined, held, REACH_PARTS_AT_ONCE + 2).map(({ id, runs }) => [
         id,
@@ -754,7 +757,7 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
           id === "code-checks"
             ? [
                 fetched,
-                jobOrder,
+                'node scripts/job-order-status.ts --base "$CHANGE_BASE"',
                 'bash scripts/release-notes-change.sh origin/main "$CHANGE_BASE"',
                 ...checked,
               ]
@@ -1262,6 +1265,29 @@ process.exit(spawnSync(process.execPath, args, { stdio: "inherit" }).status ?? 1
     });
     expect(run.stdout).toContain(
       "::notice title=Release notes::This branch does not merge onto origin/main",
+    );
+  });
+
+  it("fails, rather than reading the branch alone, when git cannot write the merge", () => {
+    const { git, commit, step } = scratch();
+    commit({ "lines.txt": "1\n2\n3\n4\n5\n" });
+    // Both sides change lines.txt, so the merge must read its version at the fork.
+    const forked = git("rev-parse", "HEAD:lines.txt");
+    git("checkout", "-q", "-b", "inf/unreadable");
+    commit({ "lines.txt": "branch\n2\n3\n4\n5\n", "release-notes/changes/branch.json": "pages\n" });
+    git("checkout", "-q", "main");
+    commit({ "scripts/release-notes.ts": MAIN_RULES, "lines.txt": "1\n2\n3\n4\nmain\n" });
+    git("checkout", "-q", "inf/unreadable");
+    git("push", "-q", "--all", "origin");
+    // A file the merge could not read, as a refused download of an older file is.
+    rmSync(
+      join(git("rev-parse", "--absolute-git-dir"), "objects", forked.slice(0, 2), forked.slice(2)),
+    );
+    const run = step();
+    expect(run.status).toBe(128);
+    expect(run.stdout).toBe("");
+    expect(run.stderr).toContain(
+      "::error title=Release notes::git merge-tree failed with status 128, so the branch could not be read merged onto main; run the check again.",
     );
   });
 

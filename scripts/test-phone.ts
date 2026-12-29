@@ -375,7 +375,8 @@ const recording = {
   // INF-5183: a part presses a key once, as an attached keyboard does, and the answer names where the simulator sent
   // it: the app's own process, or nowhere. The keyboard is attached for the press alone, as XCTest's own is for its
   // key, so the simulator ends detached and still shows its own keyboard for the next field. The fold part needs it on
-  // the open Duo; a part marked `keys` needs it for a key XCTest's typist sends no event for, such as Escape.
+  // the open Duo; a part marked `keys` needs it for a key XCTest's typist sends no event for, such as Escape, and for
+  // the keys an open UIKit menu takes.
   ...(values["key-helper"] ? {
     key: async (key: PhoneKey) => {
       if (!simulator || !keyboard) throw new Error("No owned simulator keyboard observer exists");

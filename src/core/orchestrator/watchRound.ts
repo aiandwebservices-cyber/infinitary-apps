@@ -5,17 +5,19 @@ import {
   type WatchedChecks,
   type WatchedRun,
 } from "../forge";
+import { forRound } from "../forge/hostCalls";
+import { WatchGate } from "./watchGate";
 
 /**
- * Where a watched run or version lives: its project, by an id one tick's asks share, and its forge.
+ * Where a watched run or version lives: its project, by an id one look's asks share, and its forge.
  * `fork` names the contribution fork a run's REST read tries when the project does not hold it.
  */
 export type WatchedPlace = { project: string; forge: Forge; fork?: string };
 
-/** One watched version's part of a tick's batched read; undefined when the host left it out. */
+/** One watched version's part of a round's batched read; undefined when the host left it out. */
 export type VersionAsk = { version: string; read: Promise<WatchedChecks | undefined> };
 
-/** One tick's run reads: a run several tasks watch is asked about once, batched or not. */
+/** One round's run reads: a run several tasks watch is asked about once, batched or not. */
 export type RunRound = {
   /** The batched reading; undefined when the host left the run out or does not batch. */
   batched(taskId: string, runId: number): Promise<WatchedRun | undefined>;
@@ -24,11 +26,13 @@ export type RunRound = {
 };
 
 /**
- * The minute's reads of watched runs and pushed versions, asked together
+ * The reads of watched runs and pushed versions, asked together
  * (docs/forge.md, "Batched watch reads"). The run watch and the check watch
- * hand it what is due on a tick, it asks each project's host once for all of
+ * hand it what is due at one look, it asks each project's host once for all of
  * it, and each watch takes its own item. A host with no batched read, and an
  * item left out of one, leave the watch to the reads it always made.
+ *
+ * A sign-in's standing watches read in rounds, whose pace is `WatchGate`'s.
  *
  * A rate limit refusal of any of these reads holds every one through the
  * same sign-in until the time the host named, so the round never asks again
@@ -46,12 +50,20 @@ export class WatchRound {
       changePlace(taskId: string): WatchedPlace | undefined;
       readRun(taskId: string, runId: number): Promise<WatchedRun>;
     },
+    private readonly gate = new WatchGate(),
   ) {}
 
-  runsHeld(taskId: string, now: number): boolean {
-    return this.anyHeld(now) && this.heldAt(this.host.runPlace(taskId)?.forge, now);
+  /** Whether the task's run watches read at `now`; ask it last, since the first yes begins the round. */
+  runsJoin(taskId: string, now: number): boolean {
+    return this.joins(this.host.runPlace(taskId)?.forge, now);
   }
 
+  /** Whether the task's standing check watch reads at `now`, as `runsJoin` says it. */
+  changeJoins(taskId: string, now: number): boolean {
+    return this.joins(this.host.changePlace(taskId)?.forge, now);
+  }
+
+  /** Whether a refusal holds the task's change reads: what a read outside the rounds, such as a quiet refresh, waits for. */
   changeHeld(taskId: string, now: number): boolean {
     return this.anyHeld(now) && this.heldAt(this.host.changePlace(taskId)?.forge, now);
   }
@@ -80,7 +92,7 @@ export class WatchRound {
     };
   }
 
-  /** The tick's version asks, by task: each task's reading is handed its own. */
+  /** The round's version asks, by task: each task's reading is handed its own. */
   askVersions(due: readonly { taskId: string; version: string }[]): Map<string, VersionAsk> {
     const places = new Map(due.map(({ taskId }) => [taskId, this.host.changePlace(taskId)]));
     const batches = this.ask(
@@ -137,7 +149,7 @@ export class WatchRound {
     for (const [project, { forge, items }] of projects) {
       const read = reader(forge);
       if (!read) continue;
-      const batch = read([...items]).catch((caught: unknown) => {
+      const batch = forRound(() => read([...items])).catch((caught: unknown) => {
         this.refused(forge, caught);
         throw caught;
       });
@@ -145,6 +157,12 @@ export class WatchRound {
       batches.set(project, batch);
     }
     return batches;
+  }
+
+  private joins(forge: Forge | undefined, now: number): boolean {
+    if (!forge) return true;
+    if (this.anyHeld(now) && this.heldAt(forge, now)) return false;
+    return this.gate.joinsRound(signInOf(forge), now);
   }
 
   private anyHeld(now: number): boolean {

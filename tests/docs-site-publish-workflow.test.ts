@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { nodeLoads } from "../scripts/node-imports.ts";
 import { hostEnv } from "../src/core/hostEnv";
 import { releaseSource } from "../src/core/update/releaseSource";
 import { loadYamlFile, workflowValue } from "./helpers/releaseWorkflows";
@@ -79,6 +80,16 @@ describe("who and what starts a publish", () => {
       own(check.on.pull_request?.paths, "docs-site.yml"),
     );
     expect(publish.on.push?.paths).toContain(".github/workflows/docs-site-publish.yml");
+  });
+
+  // The site's build starts the What's new script with plain Node, so a change
+  // to any file that script loads can break or slow the build; on the list,
+  // such a change runs the check before it merges and publishes after.
+  it("checks and publishes on every file the What's new script loads", () => {
+    const listed = check.on.pull_request?.paths ?? [];
+    const { files } = nodeLoads(process.cwd(), ["scripts/docs-site-whats-new.ts"]);
+    expect(files).toContain("scripts/release-notes.ts");
+    expect(files.filter((file) => !listed.some((path) => matchesGlob(file, path)))).toEqual([]);
   });
 
   it.each([

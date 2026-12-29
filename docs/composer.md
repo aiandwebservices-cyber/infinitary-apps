@@ -225,6 +225,7 @@ A round is one thing the captain did and what came back: a message and the reply
   A taken-back message draws Reverted in `--fg-3` before its bubble, which drops to 4% with its words struck in `--fg-3`.
   Its line is the undo turn's closing words: that turn reads no message, so the core keeps its line on the message taken back and sends `firstmate_reply` with that message's `askId` (`TakeBacks.replyTargets`), and a window draws it on whichever round holds that message.
   A message withdrawn before any turn read it gets a typed line from the core (`withdrawn` on the reply, `TakeBacks`), which the window words Reverted before your first mate read it; a message a turn was reading keeps no line until the undo turn's arrives.
+  A message whose turn the captain interrupted gets one too (`interrupted` on the reply), worded Interrupted.
   A line whose `askId` names neither round is not drawn.
   A round from a core without the change carries no `askId` or `sentAt`, and draws no revert icon.
   The iPhone and iPad app offers the same take back and replacement: the revert icon beside the newest bubble, and a long press on it for Revert your last message and Edit your last message, which recalls the words as Up does (`docs/ios.md`, "Talk and tasks").
@@ -536,6 +537,24 @@ Enter sends the draft as that message's replacement (`replaces` on the turn), wh
 Esc drops the mark and keeps the draft, so Enter sends it as a new message; a second Esc does what Esc did before.
 The mark stays while the draft is edited, even once the minute ends, and goes with a send or an emptied field; Up marks nothing past the minute, for a send the core refused, or on a view whose changes are off.
 A send the core did not take puts everything back in an empty composer; if the captain has started a new draft, that draft is never overwritten, and the unsent turn waits in `lastSent` for Up.
+
+A send that is made while the disk does not confirm the save is no failed send:
+the first mate acts on it,
+so the field stays empty and the line under the input says "This change is made,
+but the disk did not confirm it was saved.
+A power cut could undo it."
+The same line says so for any other change the window asked,
+such as a card's press,
+a panel's or a setting's (`inf:save:unconfirmed`,
+`asMade` in `src/core/dispatcher/onceOnDisk.ts`):
+the change stays shown,
+and nothing asks for it again.
+A press answers before the work it starts is saved,
+such as adding a project,
+so every window and phone is told when that work's save is not confirmed.
+Settings has no message box, so there the line stands at the foot of the window (`SettingsSaveNotice`),
+as it does on each page of the phone layout that covers the message box (`PhoneSaveNotice`).
+It stays until it is dismissed or another line takes its place, and a phone says it in its change notice.
 
 ## At launch
 

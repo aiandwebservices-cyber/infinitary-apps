@@ -186,7 +186,6 @@ describe("a put-off card after its task moves on its own (#346)", () => {
       standingInventory(
         {
           tasks: h.tasks,
-          inbox: h.inbox,
           // The harness keeps no usage, so no turn here counts as one at work.
           usage: { firstReadingAt: () => undefined },
           waits: h.supervisor.waits,

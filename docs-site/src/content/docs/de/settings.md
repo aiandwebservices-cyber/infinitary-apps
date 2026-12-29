@@ -51,6 +51,8 @@ Siehe [Deine anderen Computer](/de/your-other-computers/).
   Infinitarys eigene Notizen, etwa „Neu in Infinitary“ nach einem Update, benachrichtigen beim Erscheinen auf keinem Gerät; eine Antwort auf deine Rückmeldung darunter schon.
 - **Persönliche Angaben zeigen** ist von Anfang an aus, also erscheinen E-Mail-Adressen, Netzwerkadressen und Schlüssel als graue Balken, und du kannst deinen Bildschirm teilen, aufnehmen oder streamen, ohne sie zu zeigen.
   Zeig auf einen Balken, um zu sehen, was er verbirgt, und klick darauf oder drück darauf Return, um ihn zu zeigen; Esc verbirgt ihn wieder.
+  Passwörter und andere Geheimnisse im Tab **Crewmitglied** einer Aufgabe und in ihren gespeicherten Berichten sind ebenfalls Balken.
+  Jedes wartet auf seinen eigenen Klick, auch wenn der Schalter ein ist.
   ⌥⌘S (Ctrl+Alt+S unter Linux und Windows) schaltet den Schalter ein oder aus.
   Bilder bleiben, wie sie gezeichnet sind, und nichts, was dein erster Offizier und deine Crew lesen, ändert sich.
   Mitteilungen und die Abfragen von Touch ID, Passwort oder Windows Hello schreiben an ihrer Stelle [verborgene E-Mail-Adresse] und Ähnliches.
@@ -120,6 +122,7 @@ Wenn **Deine Panels** ausgeschaltet ist, steht die Liste unter dem Schalter in *
   Die Zeile zeigt ein paar davon; **Alle 15 Designs zeigen** blendet die übrigen ein.
   Deine Wahl färbt das Fenster, seine Karten und seine Panels sofort um, und die Pfeiltasten wechseln zwischen den Möglichkeiten.
   Für ein eigenes Design beschreibst du es deinem ersten Offizier, etwa „ein altes grünes Terminal“: Er speichert es unter **Deine** und wendet es sofort an, und Infinitary hält jede Farbe gut lesbar.
+  Ein eigenes Design kann auch das Aussehen von Infinitary ändern: Bitte um eckige Ecken, kräftigere Linien, kein Leuchten, helleren Kartentext oder eine breitere Scrollleiste.
   **Eigenes beschreiben** beginnt diese Nachricht, und **Entfernen** löscht das eigene Design, das du gerade trägst.
   Deine Designs gibt es auf jedem Computer, deshalb nimmt **Entfernen** eines von allen, und ein Computer, der es trug, kehrt zu **Dunkel** oder **Hell** zurück.
 
@@ -177,13 +180,20 @@ Siehe [Leitfäden](/de/runbooks/).
 
 ## Community {#community}
 
-Community listet die Leitfäden und Panels auf, die andere teilen, und enthält die Orte, an denen sich Menschen treffen, die Infinitary nutzen.
+Community hat vier Tabs und öffnet sich auf dem zuletzt genutzten, bis du das Fenster schließt.
 
-Gib etwas in **Leitfaden oder Panel suchen** ein, um beide Listen zu durchsuchen.
-Drück auf einen Eintrag, um die Dateien eines Leitfadens zu lesen oder zu sehen, was ein Panel liest, mit Lizenz, Repository und **Melden**.
-**Hinzufügen** öffnet dieselbe Karte wie eine Bitte an deinen ersten Offizier, und nichts wird hinzugefügt, bevor du dort **Hinzufügen** drückst.
+- **Suchen** listet die Leitfäden und Panels auf, die andere teilen.
+  Es öffnet sich mit den neuesten von beiden, und **Alle … anzeigen** öffnet die ganze Liste der Leitfäden oder der Panels.
+  Gib etwas in **Leitfaden oder Panel suchen** ein, um beide Listen zu durchsuchen, beste Treffer zuerst.
+  Drück auf einen Eintrag, um seine Seite zu öffnen. Sie zeigt, was darin ist, gelesen aus den eigenen Dateien: wann und von wem ein Leitfaden genutzt wird, seine Skills und alle Dateien, oder was ein Panel liest, nutzt und ändert.
+  Dort stehen auch Versionen, Lizenz und Repository, **Melden** und mehr von derselben Person; die Zurück-Schaltfläche oder Esc bringt dich an deine Stelle in der Liste zurück.
+  **Hinzufügen** öffnet dieselbe Karte wie eine Bitte an deinen ersten Offizier, und nichts wird hinzugefügt, bevor du dort **Hinzufügen** drückst.
+- **Hinzugefügt** listet jeden Leitfaden und jedes Panel auf, die du von anderswo hinzugefügt hast, mit **Entfernen** und mit **Aktualisieren**, sobald eine neuere Version gelistet ist.
+- **Von mir** listet jeden Leitfaden und jedes Panel auf, die du gemacht hast, und ob sie geteilt sind.
+  **Teilen**, **Neue Version teilen** und **Zurücknehmen** setzen jeweils ein Crewmitglied an, und nichts wird öffentlich oder zurückgenommen, bevor du die Schaltfläche auf dessen Karte drückst.
+- **GitHub, Discord und X** enthält die Orte, an denen sich Menschen treffen, die Infinitary nutzen.
 
-Jede Schaltfläche unter den Listen öffnet eine Seite in deinem Browser.
+Jede Schaltfläche auf diesem letzten Tab öffnet eine Seite in deinem Browser.
 
 - **Infinitary auf GitHub** öffnet die Seite des Projekts, wo du den Stern selbst vergibst.
   Infinitary vergibt nie einen Stern für dich.

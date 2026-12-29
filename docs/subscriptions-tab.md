@@ -95,7 +95,18 @@ Each scope includes all its own bounds, excludes extra usage, and warns of proje
 A reading that says what the provider does past the allowance adds one line under the meters, such as "Extra usage on · 12% of your monthly limit used · change it on claude.ai" or "Credits: 15 left · change it on chatgpt.com" (`creditsLine`, `docs/quota.md` "Credits past the allowance").
 An unknown fact, a row that is not a reading and a provider Infinitary reads no credits for say nothing.
 A Codex reading that says the account holds saved resets adds one more line under the meters, such as "1 saved reset · use it on chatgpt.com" (`savedResetsLine`, `docs/quota.md` "Saved resets"); none held, or an unknown count, says nothing.
-A Claude or Codex row's menu holds "Keep going on credits", the account's switch (`docs/quota.md`, "Keep going on credits"), with "Only after every included allowance" under it; while the provider says its credits are off the item is dim and says so, such as "Extra usage is off on claude.ai".
+A Claude,
+Codex or OpenCode Go row's menu holds "Keep going on credits",
+the account's switch (`docs/quota.md`,
+"Keep going on credits"),
+with "Only after every included allowance" under it;
+while the provider says its credits are off the item is dim and says so,
+such as "Extra usage is off on claude.ai".
+An OpenCode Go row's item stays pressable after a refusal,
+since OpenCode's answer is the only word on its balance;
+its line under the meters says "Use balance not known yet" while the switch is on and nothing has answered,
+and after a refusal what OpenCode said and where to change it,
+then to press Refresh while the switch is on, since only that press tries the account again.
 Its switch shows whether it is on, and while it is on the credits line ends "keeps going on credits" in place of where to change it, so the line stays one line.
 The item is reached like every menu item, by Tab to the row's menu and the arrows inside it; it is a setting chosen now and then, so it adds no command.
 While a saved reset applies now, a Codex row's menu also holds "Use a saved reset", with "Codex signs in and uses the one that expires first" under it (`savedResetItem`, `docs/codex-client.md`).
@@ -111,7 +122,13 @@ An unknown runway has no verdict, while an already empty scope still reports emp
 ## The first mate's account and crew work's preferred account
 
 Two account choices sit on this tab, and each names whose work it steers.
-An account row's menu holds "Prefer for crew work", the provider's account pin (`AccountVault.setPin`) that account selection for crewmates and decisions reads; its row carries a ✱ that says "Crew work prefers this account" on rest and in its accessible name, a Tab stop hooked as `data-crew-preferred` (`docs/keyboard.md`, "Facts shown on rest").
+An account row's menu holds "Prefer for crew work",
+the provider's account pin (`AccountVault.setPin`) that account selection for crewmates and decisions reads (crew work passes over it at 10% or less left when another crew account has more:
+`docs/quota.md`,
+"Which account serves");
+its row carries a ✱ that says "Crew work prefers this account" on rest and in its accessible name,
+a Tab stop hooked as `data-crew-preferred` (`docs/keyboard.md`,
+"Facts shown on rest").
 For a one-active provider (`accountMode: "one_active"` in `src/shared/providers.ts`, enabled for Antigravity), that pin is the provider's one active account, and each computer's group holds its own.
 Its account in use carries no tag and no ✱: once a computer's group lists two or more of the provider's accounts, they read as one group in the flat list (`oneActiveSeats` in `src/renderer/src/settings/oneActiveGroup.ts`; design skill `components/core/OneAtATime.prompt.md`).
 The first row names the provider with "one at a time" under it ("one at a time · none active" while none is), each later row names it in `--fg-3`, and a rail joins one stop per account before its name: lit for the account in use, hollow for the others.
@@ -162,15 +179,35 @@ and while that computer is away,
 with “out of reach”.
 
 Routing reads Use on wherever it binds an account: a spawn, a review, a project decision, a reopened conversation, a run-out move and the switch card's offer (`AccountSelector.allows`, `candidatesFor`, `offers`), the same selector on this Mac and on each computer that runs work.
+A picture or a video reads it too:
+an account that leaves the task's project out is neither offered to that task's crewmate nor sent its prompt (`docs/image-generation.md`,
+`docs/video-generation.md`).
+A question the app asks a model by itself,
+a decision or a program's,
+passes to the next model when no account of a provider may take it,
+and never opens on that provider with no account (`QuestionTurns`,
+`managed`).
 A provider with no allowed account offers the task no model.
-When no model is left, the task waits as on spent allowance, and the feed says no account may run the project and where to allow one (`placementUseOnWait`).
+Leaving accounts out never brings in a model under Not in use:
+the levels are read with the left-out models in and those models then taken out (`ModelSlots.routable`),
+so a task whose placed models are all on accounts that leave its project out waits,
+whatever else is signed in where it runs.
+When no model is left,
+wherever the task may run,
+one whose computer the app picks included,
+the task waits as on spent allowance,
+and the feed says no account may run the project and where to allow one (`placementUseOnWait`).
 A move by hand onto an account whose Use on leaves out the task's project is refused in a sentence (`TaskMoves.switchAccount`).
 A limit saved while a conversation is open takes hold at its next turn: a conversation whose account now leaves its project out takes no turn there and lets go with its words kept; its reopen binds an account the project allows, a sibling included, or waits, and only then says the wait once, so no line asks for a Settings change while the task carries on (`CrewTurns.runTurn`, `CrewSessions.openResumed`, `leftOutUnsaid`).
 A reopen that finds no account at all waits the same way when Use on is why, every account on that serves its model leaving the project out (`ResumeAccount.leftOut`); with no such account it opens as it did before.
 The same holds when a computer refuses the turn because its own account's Use on changed before this home heard: the task goes idle with the words waiting and its browser turn ended, and once that computer refuses the reopen too for Use on (`leftOut` on its open's answer), this home says the wait in its own words; a reopen that fails there for another reason says nothing of Use on.
 The Use on wait is said once whether routing or a computer's refusal finds it first, until the task opens a conversation or moves (`ModelReroutes.firstUseOnWait`).
 That record is kept in memory, so after the app restarts, a wait still in effect is said once more.
-A start's wait is read from routing itself, so it is said only when Use on alone leaves the task no model, judged by the accounts that serve each model rather than by provider (`RouteResult.useOnOnly`, `AccountSelector.servesProject`).
+A start's wait is read from routing itself,
+so it is said only when Use on alone leaves the task no model,
+or none its levels hold,
+judged by the accounts that serve each model rather than by provider (`RouteResult.useOnOnly`,
+`AccountSelector.servesProject`).
 A review routes as a task of its builder's project before its own row is filed (`expectTaskProject`).
 A computer's own account is saved from home only once that computer's rows read the new Use on back (`DeviceSignIns.setUseOn`).
 The first mate's own account stays the captain's pick, whatever its Use on; its seat never moves by itself onto an account on Selected projects (`Flagship.sibling`).
@@ -227,20 +264,30 @@ It cannot resume the installer, and a new click checks for the client before run
 Codex subscriptions still work without the CLI, which is needed for saved resets.
 An older work computer keeps the installation note and receives no install order.
 The sign-in runs there and is drawn by the same sign-in step under the row or foot that started it, headed "Sign in to Codex on Mac mini": a code to read with Copy code and Copy code and open, and Get a new code once it runs out, a code to paste back, the address the browser ends on, or a key, with "It goes to Mac mini once.
-This computer keeps no copy." under a box that takes typing.
+This computer keeps no copy." under a box that takes one of those three.
+A typed question, such as Amazon Bedrock's AWS region or profile name, shows its own words, example and starting value in a readable box, as on this computer.
+Where that computer's questions, choices or refusals say this computer, the step names it (`hereAs`).
 Claude signs each account in into a folder of its own there, the first included, and on Sign in again after Anthropic refused it, so the step is a code to paste back: Claude Code's sign-in link opens here, and the code its page shows goes there once.
+Wherever that step offers Open the link,
+it shows the link's address with Copy address,
+and says when no browser opened here;
+`SignInAddress` in `SignInStep.tsx` draws both for every sign-in step,
+this computer's own included.
 A browser sign-in whose link sends the browser back to the Mac it opens on (Codex, OpenRouter) asks for the address of the page the browser ends on, which cannot be reached from another Mac; running as another user on this Mac, it says that user finishes the sign-in itself when the browser comes back.
 A computer older than `FORGE_SIGN_INS_SINCE` still ends a Claude sign-in with no login there as "Claude Code signs in on Mac mini itself", and the step says to log in there once.
 A Claude row shows the allowance that computer read with its own login, or, when macOS there would have to ask first, why it is not read there, with no Retry: that computer never asks on a screen nobody may be at (`docs/helper.md`, "Claude's allowance, never asking").
 A row's menu holds Prefer for crew work, Rename (not for Claude) and Pause, each saved on that computer (`docs/helper.md`, "Prefer, rename and pause, saved here"), and Disconnect, which signs that computer out, and the feed says so; Sign in again runs on that computer too.
 A computer whose Infinitary predates those orders shows the three dimmed, with a note to update it there first; its saved Custom API connections gain Pause and Resume beside Disconnect on the same terms.
-Refresh asks each computer to read its allowance now.
+Refresh asks each computer to read its allowance now, and shows once any computer's account has a reading.
 For Claude, Disconnect signs the account's own folder there out, leaves that computer's terminal login, and the feed line says which (`docs/helper.md`, "Its own sign-ins").
 A card asking to sign in to an account there lands on its row and starts it there (`accountArrival`; "Landing on a row" in the design skill's `SignInOnAMac`), once the home publishes current `flows`.
 A newer window connected to a home without that view keeps each computer's accounts, allowance, Disconnect and saved Custom API connections.
 Only provider sign-in starts, including Sign in again and a pending card's start, are disabled, with an update message beside the controls.
 Custom API connection management stays available under its own existing capability checks; Projects likewise keeps each computer's host rows and Sign out while disabling only sign-in starts.
-`settings/DeviceSignIns.test.tsx` owns the step's words there and the Claude row's, and `tests/e2e/device-sign-ins.spec.ts` the journey.
+`settings/DeviceSignIns.test.tsx` owns the step's words there and the Claude row's,
+`accounts/SignInStep.test.tsx` a typed question there and the computer it names,
+`tests/browser/sign-in-address.test.tsx` its address and no-browser alert,
+and `tests/e2e/device-sign-ins.spec.ts` the journey.
 
 ## Custom API connections
 

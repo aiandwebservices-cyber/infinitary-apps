@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, neu und öffentlich, durch deinen Klick angelegt",
   "listingStripWhere": "Eingetragen in",
   "listingTakeBackButton": "Zurücknehmen",
+  "listingTakeBackTitle": "{name} zurücknehmen",
   "listingTaskTitle": "{name} teilen"
 }

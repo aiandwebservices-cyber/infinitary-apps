@@ -24,6 +24,8 @@ import { TAKEN_BACK_NAMED } from "./takeBack";
 export type AskEndingHost = {
   tasks: TaskService;
   openCards: () => Iterable<Card>;
+  /** The ended cards standing in for a closing note that answers a message (`EndedCards.answers`). Absent, none does. */
+  endedAnswers?: () => Iterable<Card>;
   /** A card's row, open or resolved. */
   storedCard: (id: string) => Card | undefined;
   /** When the captain was last offered the card as it stands. */
@@ -145,6 +147,7 @@ export function askEndingOf(
   tasks: TaskService,
   cards: {
     values(): Iterable<Card>;
+    readonly ended?: { answers(): Iterable<Card> };
     stored(id: string): Card | undefined;
     shownAt(card: Card): number;
     seenCards(taskId: string): readonly { cardId: string; at: number }[];
@@ -158,6 +161,7 @@ export function askEndingOf(
   return new AskEnding({
     tasks,
     openCards: () => cards.values(),
+    endedAnswers: () => cards.ended?.answers() ?? [],
     storedCard: (id) => cards.stored(id),
     shownAt: (card) => cards.shownAt(card),
     seenCards: (taskId) => cards.seenCards(taskId),
@@ -306,9 +310,15 @@ export class AskEnding {
     return taskId !== undefined && thread.work.some((task) => task.id === taskId);
   }
 
+  /** The cards up that may answer a message: the open ones, and an ended one in a closing note's place. */
+  private *answersUp(): Iterable<Card> {
+    yield* this.host.openCards();
+    yield* this.host.endedAnswers?.() ?? [];
+  }
+
   waitingCard(thread: AskThread): Card | undefined {
     let newest: Card | undefined;
-    for (const card of this.host.openCards()) {
+    for (const card of this.answersUp()) {
       if (!this.candidate(thread, card) || this.host.shownAt(card) < thread.ask.at) continue;
       if (!newest || this.host.shownAt(card) > this.host.shownAt(newest)) newest = card;
     }
@@ -502,7 +512,7 @@ export class AskEnding {
     if (thread.ask.answeredAt !== null || thread.ask.delivery === "unresolved") return false;
     if (this.live(thread)) return true;
     if (cardId === undefined || this.acceptance(thread)) return false;
-    for (const card of this.host.openCards())
+    for (const card of this.answersUp())
       if (card.id === cardId)
         return this.candidate(thread, card) && this.host.shownAt(card) >= thread.ask.at;
     return false;
@@ -748,7 +758,7 @@ export class AskEnding {
       return { kind: "quiet" };
     if (this.waitsOnOther(thread, taskId)) return { kind: "quiet" };
     const waiting = this.waitingCard(thread);
-    if (waiting && this.cardTask(waiting) === taskId)
+    if (waiting && !waiting.ended && this.cardTask(waiting) === taskId)
       return { kind: "revise", card: waiting, open: true };
     if (this.seenAnswer(thread)) return { kind: "quiet" };
     if (quiet?.taskId === taskId && this.leavesNoNote(taskId)) return { kind: "quiet" };

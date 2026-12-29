@@ -28,6 +28,7 @@ import {
   fakeCrewmate,
   fakeCrewTimersEachTest,
   intentOf,
+  reboot,
   reportTurn,
   setup,
   tick,
@@ -279,6 +280,26 @@ describe("Critique on a ready plan card", () => {
     expect(h.resolved()).toBe(0);
   });
 
+  // INF-17646's plan, part followup-priority: "a report wakes the first mate for a high filing".
+  // The app hands a critique to its planner itself, so only the filing brings the first mate.
+  it("wakes the first mate for a high follow-up its critic filed, and for nothing else of its report", async () => {
+    const h = await planned();
+    h.press();
+    await briefed(h.critic);
+    const heard = () => h.ops.filter((line) => line.includes("reported on"));
+    const before = heard().length;
+    h.specs[1]?.onFollowup?.({
+      title: "The meter loses its first reading",
+      goal: "The first reading shows.",
+      why: "The person never sees it.",
+      priority: "high",
+    });
+    await h.verdict();
+    await vi.waitFor(() => expect(heard()).toHaveLength(before + 1));
+    expect(heard().at(-1)).toContain('"The meter loses its first reading" (high priority,');
+    expect(heard().at(-1)).toContain("only what it filed needs you");
+  });
+
   it("comes back at the planner's close-out after a clear verdict too", async () => {
     const h = await planned();
     h.press();
@@ -312,6 +333,24 @@ describe("Critique on a ready plan card", () => {
     await tick();
     expect(h.tasks.get(h.taskId)?.delivery?.planCritique?.run?.state).toBe("running");
     expect(stacked(h.shown())).toBe(true);
+  });
+
+  // The approved plan for Advise, whose life Critique shares: a card comes back "at once when the advice did not run".
+  it("comes back at launch with Critique when the app quit before its critique started", async () => {
+    const h = await planned();
+    vi.spyOn(h.supervisor.intake, "commissionCritique").mockReturnValue(new Promise(() => {}));
+    h.press();
+    await tick();
+    expect(stacked(h.shown())).toBe(false);
+    h.supervisor.disposeAll();
+    const again = reboot(
+      h,
+      vi.fn(async () => h.planner),
+    );
+    const card = again.cards.snapshot().find((entry) => entry.taskId === h.taskId);
+    expect(stacked(card)).toBe(true);
+    expect(card?.body).toContain(m.cardPlanCritiqueStopped());
+    expect(card?.actions.filter((action) => action.critique)).toHaveLength(1);
   });
 
   it("stays up once opened early, through the planner's answer to a reply while the critique runs", async () => {

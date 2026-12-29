@@ -12,6 +12,7 @@ import {
 } from "../../../tests/helpers/placedWorld";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PlacedTasks } from "../helper/placedTasks";
+import { JOB_ASK_MS } from "../orchestrator/jobBound";
 import { crewmatePlacedDir } from "../paths";
 import { PlacedLedger } from "./placedLedger";
 import { WorkDevices } from "./workDevices";
@@ -28,7 +29,16 @@ vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
 
-placedWorldHooks({ now: () => Date.now(), reset: () => vi.restoreAllMocks() });
+/** The home's one clock: the wall clock, moved on when a case waits out the question about a job. */
+let ahead = 0;
+const now = () => Date.now() + ahead;
+placedWorldHooks({
+  now,
+  reset: () => {
+    ahead = 0;
+    vi.restoreAllMocks();
+  },
+});
 
 const TASK = "t-placed";
 
@@ -160,7 +170,11 @@ describe("a home that lost its place in a task's events (INF-18772)", () => {
     ]);
     await firstTurn(at);
     const before = readFileSync(placeFile(at), "utf8");
-    await turn(at, "Make the header blue.", "I pick the suite up when it ends.");
+    await turn(at, "Make the header blue.", "Made the header blue.");
+    ahead += JOB_ASK_MS;
+    at.home().supervisor.watch.reconcileIdle(now());
+    await expect.poll(() => outcome(at)).toBe("I pick the suite up when it ends.");
+    await expect.poll(() => at.home().tasks.get(TASK)?.activity).toBe("idle");
     const { kept } = await savedPlaceAtHome(at.home(), at.deviceId, TASK);
     await expect.poll(() => there(at).kept).toBe(kept);
     await at.restartHome(async () => {

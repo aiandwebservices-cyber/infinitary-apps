@@ -13,7 +13,7 @@ import type {
 } from "../storage/sessionRecordStore";
 import { cutCopyOf } from "./claudeCutCopy";
 import type { ClaudeTranscriptLookup } from "./claudeTranscript";
-import { chainTo, PrefixDigest } from "./prefixDigest";
+import { chainTo, PrefixDigest, type PrefixFingerprint } from "./prefixDigest";
 
 /** A message a rolling session pushed to its client, and whether a turn took it in. */
 export type Pushed = {
@@ -36,7 +36,7 @@ type ContractRecord = Extract<SessionSidecarRecord, { kind: "contract" }>;
  */
 export class ClaudeSessionRecord {
   /** The fingerprint of the recorded chain each prompt was appended to, read as it grows. */
-  private readonly prefix = new PrefixDigest();
+  private readonly prefix: PrefixDigest;
   private readonly mirrors = new Set<Promise<void>>();
   /** The client's transcript stopped extending the app's copy, and the log says so. */
   private divergedNoted = false;
@@ -46,7 +46,9 @@ export class ClaudeSessionRecord {
     private transcripts: ClaudeTranscriptLookup,
     private readonly clock: SessionClock,
     private readonly note: (line: string) => void,
-  ) {}
+  ) {
+    this.prefix = new PrefixDigest((entry) => store.json(entry as SessionRecordEntry));
+  }
 
   /** The Claude Code folder whose transcripts this record reads. */
   get clientFolder(): string {
@@ -339,7 +341,7 @@ export class ClaudeSessionRecord {
             const { found, ...served } = asServed(first);
             return {
               ...served,
-              prefix: found ? this.prefix.of(chainTo(byUuid, served.parentEntryId)) : null,
+              prefix: found ? this.prefixOf(chainTo(byUuid, served.parentEntryId)) : null,
             };
           })()
         : null;
@@ -352,6 +354,17 @@ export class ClaudeSessionRecord {
     return { sessionFile: this.store.transcriptPath(sessionId), prompt, steers };
   }
 
+  /** The chain's fingerprint, or null when the copy could not be read for it: a turn closes either way. */
+  private prefixOf(chain: SessionRecordEntry[]): PrefixFingerprint | null {
+    try {
+      return this.prefix.of(chain);
+    } catch (caught) {
+      // i18n-exempt: a line in the app's log
+      this.note(`the prompt's prefix could not be read: ${String(caught)}`);
+      return null;
+    }
+  }
+
   /**
    * The model the client swapped a session off, read from the app's copy of
    * its transcript: the first session-wide refusal fallback it recorded
@@ -360,8 +373,8 @@ export class ClaudeSessionRecord {
    */
   swappedFrom(sessionId: string): string | undefined {
     const entry = this.store
-      .entries(sessionId)
-      .find(
+      .index(sessionId)
+      .entries.find(
         (each) =>
           each.type === "system" &&
           each.subtype === "model_refusal_fallback" &&

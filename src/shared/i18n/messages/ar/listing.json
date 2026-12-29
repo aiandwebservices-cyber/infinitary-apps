@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}، جديد وعلني، تنشئه نقرتك",
   "listingStripWhere": "يُدرج في",
   "listingTakeBackButton": "سحبه",
+  "listingTakeBackTitle": "سحب {name}",
   "listingTaskTitle": "مشاركة {name}"
 }

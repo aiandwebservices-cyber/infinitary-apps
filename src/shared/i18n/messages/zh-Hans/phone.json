@@ -373,6 +373,7 @@
   "phoneRecordDeliveryLocal": "本地合并",
   "phoneRecordDeliveryPullRequest": "拉取请求",
   "phoneRecordDeliveryRigor": "{care}把关",
+  "phoneRecordDropOpenCard": "它的卡片“{title}”仍在等你回答，会随任务一起消失。",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "other": "它的 {count} 个部分（{keys}）保持已计划状态。"

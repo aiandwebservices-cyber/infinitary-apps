@@ -95,6 +95,11 @@ class CardBody(
     private val covering: PhoneCardPlace? = null,
     /** The card was shared as a link, so its frame also draws the counts of what came in from it (`votes`). */
     private val shared: Boolean = false,
+    /**
+     * The view draws only the status line a merge card's body split off (`PhoneCard.factsStrip`), the iPhone's `.facts`
+     * part: read-only, with no choices, live reads or split of its own, since its card still carries the merge's facts.
+     */
+    private val strip: Boolean = false,
 ) : PressWebView(context) {
     /** What the body tells the card around it. */
     interface Events {
@@ -123,6 +128,8 @@ class CardBody(
         fun questioned(top: Double, height: Double) {}
         /** The body stopped answering while shown; the card removes it and offers Retry. */
         fun stopped() {}
+        /** The status line the page split off the body, which the card draws beside its choices; null when it took none. */
+        fun facts(html: String?) {}
         /** The page is ready to hear how the card's notes stand. */
         fun ready() {}
         /** A part, or words selected in it, the captain picked to note, and where it sits in the body, in dp. */
@@ -152,11 +159,12 @@ class CardBody(
     private var mounted = false
     private var ready = false
     /** The reads and views the body's script may subscribe to now, and the session's pushes it hears while it grants any. */
-    private var granted = PhoneCardReads.granted(card, cover = covering != null)
+    private var granted = grants(card)
     private var hearing: Any? = null
     /** What the body last told its card page, told again to the page it returns to after it parked. */
     private var drawnHeight: Int? = null
     private var lastReading: JsonElement? = null
+    private var lastFacts: String? = null
     /** Kept for `rebind`: a body can stop while parked, when nobody hears it, and only its card page offers Retry. */
     private var stopped = false
     /** The focused text box the page last told of, whether or not the view holds the window's focus. */
@@ -189,7 +197,7 @@ class CardBody(
      * One moment of the body's birth in the log: the page loaded, the body mounted, its frame ready, its height drawn. A
      * body that stays blank is read from which of them came, as a person cannot see why a card shows only its title.
      */
-    private fun moment(what: String) { Log.i(TAG, "${card.id}${if (covering != null) " (cover)" else ""}: $what") }
+    private fun moment(what: String) { Log.i(TAG, "${card.id}${if (covering != null) " (cover)" else if (strip) " (status line)" else ""}: $what") }
 
     init {
         webViewClient = Client()
@@ -263,6 +271,7 @@ class CardBody(
         this.scope = scope
         drawnHeight?.let(events::drawn)
         lastReading?.let(events::answers)
+        lastFacts?.let(events::facts)
         if (stopped) events.stopped()
     }
 
@@ -298,9 +307,9 @@ class CardBody(
             "textScale" to JsonPrimitive(PhoneTextSize.scale(resources.configuration.fontScale)),
             "language" to JsonPrimitive(context.getString(R.string.catalog_language)),
             // A cover answers nothing, but its part's own buttons, Fit among them, stay pressable: read-only locks them all.
-            "readOnly" to JsonPrimitive(covering == null && card.isPast),
+            "readOnly" to JsonPrimitive(strip || (covering == null && card.isPast)),
             "fill" to fill,
-            "actions" to JsonArray((if (card.isPast || covering != null) emptyList() else actions).map(::JsonPrimitive)),
+            "actions" to JsonArray((if (card.isPast || covering != null || strip) emptyList() else actions).map(::JsonPrimitive)),
             "width" to (card.value["width"]?.takeUnless { it is JsonNull } ?: JsonPrimitive("wide")),
             "keys" to JsonArray(emptyList()),
             "privateSites" to JsonArray(sentSites.map(::JsonPrimitive)),
@@ -308,13 +317,13 @@ class CardBody(
             // words on screen; each is rebuilt once as the body first reports drawn (docs/android.md, "Home").
             "rebuildsAccessibility" to JsonPrimitive(true),
         )
-        if (covering == null) {
+        if (covering == null && !strip) {
             val facts = mutableMapOf<String, JsonElement>("actions" to JsonArray(card.actions))
             for (key in listOf("reviewTaskId", "risk")) card.value[key]?.takeUnless { it is JsonNull }?.let { facts[key] = it }
             fields["card"] = JsonObject(facts)
             fields["marks"] = card.value["changes"]["marks"]?.takeUnless { it is JsonNull } ?: JsonArray(emptyList())
-        } else fields["expanded"] = covering.json
-        if (shared && covering == null) fields["votes"] = JsonPrimitive(true)
+        } else if (covering != null) fields["expanded"] = covering.json
+        if (shared && covering == null && !strip) fields["votes"] = JsonPrimitive(true)
         fields += granted
         hearReads()
         evaluateJavascript("window.phoneCard.mount(${PhoneJson.write(JsonObject(fields))})", null)
@@ -351,12 +360,14 @@ class CardBody(
      * whose body keeps what it drew.
      */
     fun declare(next: PhoneCard) {
-        val reads = PhoneCardReads.granted(next, cover = covering != null)
+        val reads = grants(next)
         if (closed || reads == granted) return
         granted = reads
         hearReads()
         if (mounted) evaluateJavascript("window.phoneCard?.reads(${PhoneJson.write(reads)})", null)
     }
+
+    private fun grants(of: PhoneCard) = if (strip) JsonObject(emptyMap()) else PhoneCardReads.granted(of, cover = covering != null)
 
     /** While the body may read live, the session hands the page each push and reload its reads read again on. */
     private fun hearReads() {
@@ -606,7 +617,11 @@ class CardBody(
                 answer(null)
             }
             "pong" -> { payload["seq"].numeric?.let { watch.bodyAnswered(it.toInt()) }; answer(null) }
-            "mounted" -> { watch.pageMounted(); answer(null) }
+            "mounted" -> {
+                watch.pageMounted()
+                if (covering == null && !strip) { lastFacts = payload["facts"].text; events.facts(lastFacts) }
+                answer(null)
+            }
             "annotate" -> {
                 val box = payload["box"]
                 val top = box["top"].numeric; val bottom = box["bottom"].numeric

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { ACTIONS, type ActionActor, type ActionName } from "@shared/actions";
 import { APP_FOLLOW_ONLY } from "@shared/appFollow";
+import type { Card } from "@shared/cards";
 import { isCustomApiProvider } from "@shared/customApi";
 import { computerPresenceOf } from "@shared/devices";
 import { isFeedbackRequest } from "@shared/feedback";
@@ -62,6 +63,11 @@ import { dictationHandlers } from "./dispatcher/dictationHandlers";
 import { integrationHandlers } from "./dispatcher/integrationHandlers";
 import { knowledgeHandlers } from "./dispatcher/knowledgeHandlers";
 import { localYesHandlers } from "./dispatcher/localYesHandlers";
+import {
+  answerBrowserFrames,
+  answerBrowserPush,
+  pairedBrowserHandlers,
+} from "./dispatcher/pairedBrowserHandlers";
 import { pluginHandlers } from "./dispatcher/pluginHandlers";
 import { saveFollowingFolder } from "./dispatcher/projectFolder";
 import { projectHandlers } from "./dispatcher/projectHandlers";
@@ -82,6 +88,7 @@ import { setAsideHandlers } from "./homeMove/setAsideHome";
 import type { HostCapabilities } from "./host";
 import { isAllowedOpenExternalUrl } from "./openExternal";
 import { CardChoiceUnavailableError } from "./orchestrator/cardActions";
+import { withPlaceQuestion } from "./orchestrator/placeQuestion";
 import { projectFilterOf } from "./orchestrator/projectFilter";
 import { removeOverflowFiles } from "./overflow";
 import type { OwnWindow } from "./ownWindow";
@@ -186,6 +193,12 @@ export const VIEWER_CHANNELS: ReadonlySet<CoreInvokeChannel> = new Set<CoreInvok
   "inf:call:moved",
   "inf:call:output",
   "inf:call:end",
+  // A paired browser's frames are its own: its key, and the mounts it made (docs/browser-door.md, "Frames").
+  "inf:browsers:frame-mount",
+  "inf:browsers:frame-unmount",
+  // Its notifications too: the subscription is the asking browser's (docs/browser-door.md, "Notifications").
+  "inf:browsers:push-key",
+  "inf:browsers:push",
 ]);
 
 /** A request that names the window asking it, asked by something that is not a window. */
@@ -236,6 +249,9 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     card: T,
   ): T =>
     card.taskId && services.browserDisabled?.(card.taskId) ? withoutBrowserAttachment(card) : card;
+  /** An open card as the captain's screens draw it. */
+  const drawn = (card: Card): Card =>
+    withPlaceQuestion(withoutDisabledBrowser(card), services.tasks);
   const browserViews = new BrowserViews(() => services.browsers);
   const customApiFile = () => {
     if (!options.customApiFile) throw new Error("This computer reads no connection file.");
@@ -642,6 +658,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     // Every build offers them on the Mac where Firstmate lives, + A phone
     // included (docs/devices.md, "Settings -> Devices").
     "inf:devices:shown": () => ({ shown: true }),
+    ...pairedBrowserHandlers(services),
     "inf:devices:stop": (linkId) => {
       services.devices.stop(linkId);
       return { ok: true as const };
@@ -747,10 +764,10 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     "inf:devices:custom:recheck": (deviceId, accountId) =>
       signInActions["inf:accounts:custom:recheck"](accountId, deviceId),
 
-    "inf:cards:list": () => services.supervisor.cards.ended.stack().map(withoutDisabledBrowser),
+    "inf:cards:list": () => services.supervisor.cards.ended.stack().map(drawn),
     "inf:cards:places": () => {
       const { places, rows } = services.supervisor.cards.places();
-      return { places, rows: rows.map(withoutDisabledBrowser) };
+      return { places, rows: rows.map(drawn) };
     },
 
     // INF-2553: a captain's choice or close goes out to every view before its
@@ -783,11 +800,11 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       const { cards } = services.supervisor;
       if (cards.has(cardId)) cards.showOpenCard(cardId);
       const open = cards.shown(cardId);
-      if (open) return open;
+      if (open) return withPlaceQuestion(open, services.tasks);
       const past = cards.past(cardId);
       if (!past) throw new Error(`No card ${cardId}. Read its id from the task record.`);
       services.broadcastEvent({ type: "past_card_shown", cardId });
-      return past;
+      return withPlaceQuestion(past, services.tasks);
     },
     // Pointing, as show-card does (primitives/app-actions.md): the window
     // opens the record or the Settings page, and nothing is stored.
@@ -851,7 +868,10 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     },
 
     "inf:cards:file": (cardId, fileId, offset) => services.cardFiles.piece(cardId, fileId, offset),
-    "inf:cards:past": (cardId) => services.supervisor.cards.past(cardId) ?? null,
+    "inf:cards:past": (cardId) => {
+      const past = services.supervisor.cards.past(cardId);
+      return past ? withPlaceQuestion(past, services.tasks) : null;
+    },
     "inf:cards:show-past": (cardId) => {
       const past = services.supervisor.cards.past(cardId);
       if (!past)
@@ -859,7 +879,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
           `No closed card ${cardId}. Read the card id from the task's closing resolution (tasks by key); a card still on the stage is already shown.`,
         );
       services.broadcastEvent({ type: "past_card_shown", cardId });
-      return past;
+      return withPlaceQuestion(past, services.tasks);
     },
 
     // What's new (docs/release-notes.md "Reading a note again"): the notes the
@@ -888,6 +908,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     ...starHandlers(services),
 
     "inf:settings:listings:get": (fresh) => services.listings.view(fresh),
+    "inf:settings:listings:find": (ask) => services.listings.find(ask),
     "inf:settings:listings:look": (id) => services.listings.look(id),
     "inf:settings:listings:add": (id) => services.listings.add(id),
 
@@ -1090,6 +1111,9 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
 
     "inf:tasks:crewmate:picture": (taskId, ref) =>
       services.taskProtocol.crewmatePicture(taskId, ref),
+
+    "inf:tasks:secret": (taskId, ask) =>
+      services.taskProtocol.secret(taskId, ask, services.crewLive.writing(taskId)),
 
     "inf:tasks:search": (query, read) => services.taskProtocol.search(query, read),
     "inf:tasks:keys": (keys) => services.taskProtocol.byKeys(keys),
@@ -1505,15 +1529,12 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     rawArgs: unknown,
     viewer: BrowserViewer,
   ): Promise<unknown> => {
-    if (channel === "inf:browser:watch") {
-      const [taskId] = parseInvokeRequest("inf:browser:watch", rawArgs);
-      return browserViews.watch(viewer, taskId);
-    }
-    if (channel === "inf:browser:unwatch") {
-      const [taskId] = parseInvokeRequest("inf:browser:unwatch", rawArgs);
-      browserViews.unwatch(viewer, taskId);
-      return { ok: true };
-    }
+    if (channel === "inf:browsers:frame-mount" || channel === "inf:browsers:frame-unmount")
+      return answerBrowserFrames(services, channel, rawArgs, viewer);
+    if (channel === "inf:browsers:push-key" || channel === "inf:browsers:push")
+      return answerBrowserPush(services, channel, rawArgs, viewer);
+    const watched = browserViews.answer(channel, rawArgs, viewer);
+    if (watched) return watched;
     if (channel === "inf:own-window:here") {
       parseInvokeRequest("inf:own-window:here", rawArgs);
       if (ownWindow) {

@@ -9,6 +9,7 @@ Chaque problème ci-dessous commence par les mots qu’Infinitary vous affiche.
 
 Attendez tant que les étapes avancent. Après 30 secondes à la même étape ou 3 minutes au total, essayez de redémarrer. En cas d’échec, lancez votre second ici.
 Si la fenêtre signale un refus de connexion locale après le démarrage, vérifiez si votre logiciel de sécurité autorise les connexions locales d’Infinitary.
+Sur un Mac, si cette fenêtre indique que votre second n’a pas pu continuer à fonctionner en arrière-plan, appuyez sur Démarrer ici pour le lancer dans cette fenêtre. Ouvrez ensuite Réglages Système › Général › Ouverture et activez Infinitary s’il est désactivé. Il peut y figurer sous le nom Infinitary Labs, Inc.
 
 Copier les détails inclut jusqu’à 50 lignes de run.log. Signaler ce problème ouvre un brouillon à relire et à envoyer avec un compte GitHub.
 Vérifiez les données privées du journal copié avant de le partager. Le brouillon public sur GitHub ne contient pas le journal.
@@ -40,7 +41,7 @@ Pour reprendre plus tôt :
 - Demandez à votre second de passer le travail sur un autre modèle, ou [changez vous-même le modèle de la tâche](/fr/tasks-and-crewmates/#switch-a-tasks-model).
 
 Réglages → **Intelligence** indique ce qu’il reste de l’allocation de chaque forfait, et quand elle se renouvelle.
-Pour Claude et Codex, **Continuer avec les crédits** permet à un compte de poursuivre avec des crédits configurés chez votre fournisseur.
+Pour Claude, Codex et OpenCode Go, **Continuer avec les crédits** permet à un compte de poursuivre avec des crédits configurés chez votre fournisseur.
 
 ## Votre second ne répond pas {#your-first-mate-is-not-answering}
 
@@ -145,6 +146,8 @@ Cela arrive quand un programme lancé par un équipier atteint des fichiers que 
 Le travail d’Infinitary a rarement besoin des données d’autres apps, si bien que **Ne pas autoriser** convient en général pour cette question.
 
 Le programme attend que quelqu’un réponde devant ce Mac.
+Si personne n’utilise ce Mac, Infinitary met fin au programme au bout de deux minutes ou un peu plus et dit pourquoi à l’équipier, qui peut alors s’y prendre autrement.
+L’équipier ne vous pose la question sur une carte que si son travail a besoin de ce dossier.
 Sa tâche indique « En attente de macOS », avec le Mac, le programme et ce qu’il veut lire.
 Dans l’onglet **Infos** de la tâche, **Arrêter la commande** met fin à ce programme et n’autorise rien.
 Sur un autre Mac, **Ouvrir Partage d’écran** ouvre l’écran de ce Mac pour que vous répondiez, s’il autorise le partage d’écran.

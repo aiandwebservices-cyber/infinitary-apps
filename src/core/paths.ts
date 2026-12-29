@@ -281,6 +281,22 @@ export function appPathsFor(userData: string): AppPaths {
 // folder (a move or a standby copy) cannot inherit the live record's reach.
 const local = appPathsFor(".");
 
+/**
+ * The task search's word index, beside the record's own file (docs/task-record.md,
+ * "Searching the record by its words"). A commit to the record's file by any
+ * connection but the main process's makes that process drop every copy it
+ * keeps of the record (`KeptTaskRecords.current`) and build it again, which
+ * held the main thread up to 279 ms at once while the index filled; a commit
+ * to this file moves nothing that process watches and takes no lock its
+ * writes wait on.
+ */
+export const TASK_SEARCH_FILE = "task-search.db";
+
+/** The word index's file in a data folder, with what SQLite keeps beside it. */
+export function taskSearchFilesIn(userData: string): string[] {
+  return ["", "-wal", "-shm"].map((suffix) => join(userData, `${TASK_SEARCH_FILE}${suffix}`));
+}
+
 export function readableAppPath(path: string): boolean {
   const [top, ...rest] = path.split(sep);
   if (top === "work") return readableWorkPath(rest.join(sep));
@@ -415,6 +431,17 @@ export function crewmatePlacedDir(paths: AppPaths, taskId: string): string {
 /** Author-editable card bodies, separate from host picture copies and evidence. */
 export function crewmateCardBodiesDir(paths: AppPaths, taskId: string): string {
   return join(paths.crewmatesDir, taskId, "card-bodies");
+}
+
+/** The task's folders its container shares beside its clone; nothing else of the task crosses. */
+export function containedFolders(paths: AppPaths, taskId: string): string[] {
+  return [
+    crewmateEvidenceDir(paths, taskId),
+    crewmateTempDir(paths, taskId),
+    crewmateCardBodiesDir(paths, taskId),
+    crewmateHandoverDir(paths, taskId),
+    crewmateSourceCardsDir(paths, taskId),
+  ];
 }
 
 /**

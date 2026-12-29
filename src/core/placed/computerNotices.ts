@@ -71,14 +71,14 @@ export function attachComputerNotices(
     notify: (wake: TypedWake) => unknown;
     /** Sends a task's crewmate a wake through the task's own lane. */
     steer: (taskId: string, wake: TypedWake) => unknown;
-    /** Tells a task's crewmate its program was held or stopped (`CrewMemoryNotices`, `CaptureStopNotices`). */
+    /** Tells a task's crewmate its program was held, stopped or ended (`CrewMemoryNotices`, `CaptureStopNotices`, `PrivacyWaitNotices`). */
     steerProgram?: (taskId: string, wake: TypedWake) => unknown;
     /**
      * Tells a task's crewmate its run is past its ask or fills the graphics chip,
      * reaching one that waits on the run (`OverAskNotice`, `GraphicsRunNotice`).
      */
     steerOverAsk: (taskId: string, wake: TypedWake & { facts: LiveRunFacts }) => unknown;
-    inbox: Pick<InboxStore, "wokenNames" | "recordOnce" | "woken">;
+    inbox: Pick<InboxStore, "wokenNames" | "wokenTimes" | "recordOnce" | "woken">;
     broadcast: (event: FmEvent) => void;
     observeDaemon?: (view: ComputerResourcesView) => void;
     /** A task's work posture, so a memory warning reads a background job as working. */
@@ -251,7 +251,14 @@ export function attachComputerNotices(
         question,
         said: line.said,
       }),
+    note: (taskId, line) => tasks.note(taskId, line.text, { news: true, data: line }),
     activity: (line) => options.broadcast({ type: "firstmate_note", ...line, tone: "warn" }),
+    wokenAt: (taskId, once) => inbox.wokenTimes(taskId, once).at(-1)?.at,
+    recordWake: (taskId, once) => {
+      const told = inbox.wokenTimes(taskId, once).length;
+      inbox.recordOnce(taskId, told === 0 ? once : `${once}:again:${told}`);
+    },
+    steer: steerProgram,
   });
   const observe = (view: ComputerResourcesView): void => {
     const home = view.computers.find(({ computerId }) => computerId === null);

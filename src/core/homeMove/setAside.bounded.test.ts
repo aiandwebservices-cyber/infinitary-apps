@@ -47,7 +47,10 @@ function foldersOf(
   return new SetAsideFolders({
     homeData,
     trashDir: join(homeData, "worktree-trash"),
-    deleteInBackground: (dir) => rmSync(dir, { recursive: true, force: true }),
+    deleteInBackground: async (dir) => {
+      rmSync(dir, { recursive: true, force: true });
+      return [];
+    },
     takeOver: () => takeOver,
     homeKey: () => homeKey,
   });

@@ -18,7 +18,9 @@ For each session it builds an in-memory app from the app's own migrations and ru
 Only the models are recorded.
 The first mate's recording is whichever seat served it: every session file under `firstmate/sessions/` (Pi) and `firstmate/claude/` (the Claude seat's copy of its client's transcript, with the served sidecar beside it) is read through the one session reader (`src/core/storage/sessionReader.ts`, `docs/dispatch-extractor.md` "One reader, either seat"), which hands a Claude-served session over in the Pi dialect, so it replays through the same turns, wakes and scores as a Pi one - there is no exclusion line (W1 S11).
 A first mate turn plays back the tool calls the orchestrator made, and each call runs through the current tool layer.
-The reads and outside-world tools answer from the recording: `consult`, `crew_status`, `supervision_log`, `locate_project`, the schedule tools, and the action catalog's `app_state` and `app_change` - the replay binds no app dispatcher - along with the retired tools (`check_pr_ci`, `setup_repo`, `configure_repo`, `unregister_repo`) that a recording from before the catalog still names.
+The reads and outside-world tools answer from the recording: `consult`, `crew_status`, `supervision_log`, `locate_project` and the schedule tools.
+So do `let_wait` and the action catalog's `app_state` and `app_change`, since the replay binds no beat and no app dispatcher.
+The retired tools a recording from before the catalog still names do too: `check_pr_ci`, `setup_repo`, `configure_repo` and `unregister_repo`.
 Escalation precision counts an `app_change` as the first mate acting only when its recorded answer is the applied action and its value; a refusal or a Settings handover, which `app_change` answers in words, is no action, and the replay does not show the handover's card again.
 The replay binds no preferences writer, plugin installer or knowledge store either, so `personalize`, `install_plugin`, `knowledge` and `record_knowledge` answer from the recording too, and the replay does not raise the consent card an `install_plugin` asked the captain on.
 It reaches no integration either, so `integrations` and `use_integration` answer from the recording too.
@@ -269,15 +271,22 @@ pnpm replay:gate
 ```
 
 replays every session under `tests/fixtures/replay/`, writes `replay-report.json`, and compares against `tests/fixtures/replay/baseline.json`.
-It then plays every session again with `--commands`, the first mate served commands in place of its tools ("The first mate's commands" in `docs/axi-commands.md`): each recorded call is written as its command's line and run through the command tool, and the same baseline judges it.
+The first mate is served its commands,
+as the app serves them ("The first mate's commands" in `docs/axi-commands.md`):
+each recorded call,
+whichever way the session made it,
+is written as its command's line and run through the command tool.
 A metric that moved in its bad direction, or became unmeasurable, exits 1 and names itself.
 It runs as a step of the `mac` lane in `.github/workflows/verify.yml` - inside every alpha, and on demand (crewmates use `github_write` for the ref their task needs; `docs/forge.md`, "Verification workflow requests"), never per PR since captain decision B (2026-09-15) - so a PR that touches any of these runs it locally before pushing:
 
 - `piResources.ts`,
   `cardLint.ts`,
   `crewSupervisor.ts` (with the `cardService.ts` it composes,
-  the card stack's owners `cardEmit.ts`,
+  the card stack's owners `cardBroadcast.ts`,
+  `cardEmit.ts`,
   `cardEvidence.ts`,
+  `cardStageView.ts`,
+  `cardThreadLines.ts`,
   `cardThreads.ts`,
   `hostCards.ts` and `settleCardFacts.ts`,
   the owners that brief,
@@ -344,7 +353,8 @@ It runs as a step of the `mac` lane in `.github/workflows/verify.yml` - inside e
   `firstmateTurn.ts`,
   `firstmateLane.ts`,
   `firstmateSessionEvents.ts`,
-  `firstmateSteers.ts` and `firstmateOwnTurns.ts`)
+  `firstmateSteers.ts`,
+  `firstmateOwnTurns.ts` and `firstmateStop.ts`)
 - the supervisor's placed-session owner (`src/core/orchestrator/crewSessionPlacement.ts`)
 - the routing policy or its classifier (`src/shared/routingPolicy.ts`, `src/core/routing/`)
 - the delivery rigor (`src/shared/rigor.ts`, `src/shared/cardHeadings.ts`)
@@ -442,8 +452,6 @@ An effect-free closing choice on a first mate card is the captain's own words, n
   The independently authored `handoff-approval` and `handoff-start` preserve the plan reply, closure receipt, and explicit queued start (`tests/fixtures/replay/README.md`).
 - **F8 is only measured at the replay level.**
   The workspace is a stand-in, so the check is "every spawn starts"; `WorkspaceService`'s own tests cover the git worktree path.
-- **A first mate recorded on commands plays only as commands.**
-  Its calls are `app_command` lines, which the extractors and a tools replay do not turn back into the typed tools they ran.
 - **Consult answers are recorded.**
   A consult change is exercised only through what the first mate does with the recorded answer.
 

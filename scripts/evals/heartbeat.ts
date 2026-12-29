@@ -186,6 +186,7 @@ async function serveBeat(
         { id: "wait", label: "Keep it waiting", declines: true },
       ],
       asking: true,
+      related: ["checklist"],
     });
   }
   const scheduler = new Scheduler({

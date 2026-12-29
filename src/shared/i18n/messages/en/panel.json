@@ -135,7 +135,7 @@
   "panelReadsActivity": "the activity feed",
   "panelReadsAllowance": "your plans' allowance",
   "panelReadsAutomations": "your automations and when they run",
-  "panelReadsClosedTasks": "your closed tasks, found by a key or title",
+  "panelReadsClosedTasks": "your closed tasks, found by words in them, with the words that matched",
   "panelReadsDirectionHistory": "a standing direction and its edit history",
   "panelReadsDirections": "your standing directions",
   "panelReadsKeptJobs": "the jobs kept running after their task closed",

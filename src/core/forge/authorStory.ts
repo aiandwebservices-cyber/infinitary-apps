@@ -420,9 +420,13 @@ function read(chunks: readonly string[], host: AuthorStoryHost): AuthorStory {
   if (
     !why.some((block) => block.kind === "text") ||
     !whatChanged.some((block) => block.kind === "list") ||
-    before < 0 ||
-    // i18n-exempt: the word the description holds
-    !starts(beforeAndAfter[before + 1], "After:")
+    // A short story's description holds neither line, only its pictures or why there are none.
+    (before < 0
+      ? !beforeAndAfter.length ||
+        // i18n-exempt: the word the description holds
+        beforeAndAfter.some((block) => starts(block, "After:"))
+      : // i18n-exempt: the word the description holds
+        !starts(beforeAndAfter[before + 1], "After:"))
   )
     no();
   const checked = part(CHECKED);

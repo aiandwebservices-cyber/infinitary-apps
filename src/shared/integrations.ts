@@ -1148,7 +1148,7 @@ const GOOGLE_NOTICE: IntegrationNotice = {
         },
         {
           name: "Saved task records",
-          text: `What your first mate and crew read stays in their saved conversations for ${GOOGLE_DATA_KEPT.days} days, then a note takes its place. To delete it sooner, here and on the computers that run your work, use Delete Google content in Settings → Integrations, under Data. A saved attachment or file stays in its task's folder until the task closes or ${GOOGLE_DATA_KEPT.days} days pass, and the same delete removes it sooner. Words a crewmate reads inside a saved file are not marked as information from outside, and stay in its conversation after the ${GOOGLE_DATA_KEPT.days} days. What they wrote themselves, in cards, notes and files, stays until you delete the task. Removing Google deletes what they read and saved, not what they wrote. Purge task data deletes every saved task on this computer.`,
+          text: `What your first mate and crew read stays in their saved conversations for ${GOOGLE_DATA_KEPT.days} days, then a note takes its place. To delete it sooner, here and on the computers that run your work, use Delete Google content in Settings → Integrations, under Data. A saved attachment or file stays in its task's folder until the task closes or ${GOOGLE_DATA_KEPT.days} days pass, and the same delete removes it sooner. Words a crewmate reads inside a saved file are not marked as information from outside, and stay in its conversation after the ${GOOGLE_DATA_KEPT.days} days. What they wrote themselves, in cards, notes and files, stays until you delete the task. Removing Google deletes what they read and saved, not what they wrote. Old copies Infinitary no longer works from, such as what a move to another computer left behind, can still hold what was read, and stay until they are removed. Purge task data deletes every saved task on this computer.`,
         },
       ],
     },
@@ -1405,7 +1405,6 @@ export const ASK_ROW_WORDS = {
   /** The tally under the rows: "2 of 3 ticked to run on your click". */
   of: " of ",
   ticked: " ticked to run on your click",
-  joined: "Joined while this card waited",
 } as const;
 
 /**

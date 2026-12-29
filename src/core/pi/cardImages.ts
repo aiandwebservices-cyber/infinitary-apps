@@ -163,6 +163,8 @@ export type MediaProbeResult =
       durationMs: number;
       /** The recording's middle frame as a JPEG `data:` URL, when a poster was asked for. */
       poster?: string;
+      /** The start, middle and end pictures as base64 JPEG, when `stills` asked for them. */
+      stills?: string[];
     }
   | { ok: false; reason: string };
 
@@ -177,6 +179,8 @@ export type MediaProbe = (recording: {
   contentType: (typeof CARD_MEDIA_TYPES)["mp4" | CardSoundKind];
   /** Also answer a frame, for a recording that came with no poster of its own. */
   poster?: true;
+  /** Also answer the pictures it decoded, which a crewmate's new clip shows (docs/video-generation.md). */
+  stills?: true;
 }) => Promise<MediaProbeResult>;
 
 /** The largest project font a card may name; it counts toward the card's total with its pictures. */

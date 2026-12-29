@@ -120,6 +120,27 @@
         }
       }
     },
+    "folders": {
+      "description": "Host folders that appear inside beside the workspace, each at its own path.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "source"],
+        "properties": {
+          "path": {
+            "description": "The folder's path inside.",
+            "type": "string",
+            "pattern": "^/"
+          },
+          "source": {
+            "description": "The host folder it shows.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "setup": {
       "description": "Shell commands the driver runs once, in the workspace, before the environment is ready.",
       "type": "array",

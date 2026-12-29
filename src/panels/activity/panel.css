@@ -76,7 +76,7 @@
 .dot {
   width: var(--feed-dot);
   height: var(--feed-dot);
-  border-radius: var(--radius-pill);
+  border-radius: calc(var(--feed-dot) / 2);
   background: var(--fg-3);
 }
 .dot.info {

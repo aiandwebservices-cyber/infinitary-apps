@@ -76,18 +76,64 @@ const fileSchema = z.object({
    * (`readOutputs`), by device id; this one's is empty.
    */
   outputsRead: z.array(z.string().max(128)).default([]),
+  /**
+   * Conversations that may hold words no hour here names, each to be read
+   * whole once everything read before `at` is due (`oweWhole`). Absent in a
+   * ledger an earlier version wrote.
+   */
+  wholeReads: z.array(z.object({ at: z.number(), readers: z.array(z.string()) })).optional(),
   overflow: overflowReadSchema.optional(),
 });
 
 /** One file from outside a task's hand-over folder holds (`OutsideReads.saved`). */
 export type OutsideFile = { file: string; label: string; at: number };
 type LedgerFile = z.infer<typeof fileSchema>;
+type WholeRead = NonNullable<LedgerFile["wholeReads"]>[number];
+
+/** The ledger's file in the first mate's `integrations/` folder. */
+export const outsideReadsFile = (root: string): string => join(root, FILE);
+
+function ledgerIn(file: string): LedgerFile {
+  try {
+    return fileSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  } catch {
+    return fileSchema.parse({ deleteBefore: null, hours: {}, wholeReads: [] });
+  }
+}
+
+const ledgerText = (state: LedgerFile): string => `${JSON.stringify(state)}\n`;
+
+/**
+ * What the ledger in `file` says once the first mate it came with lives on
+ * `computer`, whose tasks are its own from then on (docs/devices.md, "The
+ * work already there"). The mark for its own computer spoke of the one it
+ * left, so it stays only where `computer`'s saved outputs were read too:
+ * otherwise the next sweep reads them. One that took over (`tookOver`) began
+ * from a copy, which may lack the last hours the one before it noted while
+ * the computers that kept working hold the words. Undefined when it stays as
+ * it is.
+ */
+export function ledgerArrivedOn(
+  file: string,
+  computer: string,
+  tookOver?: WholeRead,
+): string | undefined {
+  const state = ledgerIn(file);
+  const read = new Set(state.outputsRead);
+  if (!read.delete(computer)) read.delete("");
+  if (!tookOver && read.size === state.outputsRead.length) return undefined;
+  return ledgerText({
+    ...state,
+    outputsRead: [...read],
+    ...(tookOver ? { wholeReads: [...(state.wholeReads ?? []), tookOver] } : {}),
+  });
+}
 
 export class OutsideReads {
   private state: LedgerFile;
 
   constructor(private readonly root: string) {
-    this.state = this.read();
+    this.state = ledgerIn(outsideReadsFile(root));
   }
 
   /** Words of the kind `label` names reached a conversation at `at`. */
@@ -99,7 +145,8 @@ export class OutsideReads {
   }
 
   /**
-   * A pass could not finish this conversation (it was working): the next
+   * A pass could not finish this conversation (it was working), or settled it
+   * without files that came since (`SavedOutsideData.readAgain`): the next
    * sweep looks at every file of it, whatever their age, and opens those the
    * pass did not already find clear (`ClearedFiles`).
    */
@@ -158,6 +205,23 @@ export class OutsideReads {
       this.addHour(reader, 1);
     }
     this.state.storesOwed = true;
+    this.write();
+  }
+
+  /**
+   * Puts in line the conversations owed a whole read (`wholeReads`) once
+   * everything read before then is due. An earlier version noted no hour for
+   * a place's words in a refusal, so its ledger owes one of each of
+   * `readers`, from the first sweep after it. Hour 0 says nothing of the
+   * Antigravity program's store, which goes only on what is known of it.
+   */
+  oweWhole(now: number, cutoff: number, readers: () => string[]): void {
+    const reads = this.state.wholeReads ?? [{ at: now, readers: readers() }];
+    const later = reads.filter(({ at }) => at > cutoff);
+    if (this.state.wholeReads?.length === later.length) return;
+    for (const reader of reads.flatMap((read) => (read.at > cutoff ? [] : read.readers)))
+      this.addHour(reader, 0);
+    this.state.wholeReads = later;
     this.write();
   }
 
@@ -310,20 +374,12 @@ export class OutsideReads {
     this.write();
   }
 
-  private read(): LedgerFile {
-    try {
-      return fileSchema.parse(JSON.parse(readFileSync(join(this.root, FILE), "utf8")));
-    } catch {
-      return fileSchema.parse({ deleteBefore: null, hours: {} });
-    }
-  }
-
   /** Write whole, never readable by anyone else even mid-write. */
   private write(): void {
     mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const file = join(this.root, FILE);
+    const file = outsideReadsFile(this.root);
     const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, `${JSON.stringify(this.state)}\n`, { mode: 0o600 });
+    writeFileSync(temp, ledgerText(this.state), { mode: 0o600 });
     renameSync(temp, file);
   }
 }

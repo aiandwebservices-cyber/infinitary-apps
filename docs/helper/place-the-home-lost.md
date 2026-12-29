@@ -4,11 +4,12 @@ The home keeps its place in the events of each task on another computer (`state.
 A place that is lost here after that leaves a gap neither side can fill, so the two agree on it as follows.
 
 - **A save that failed.**
-  The home says an event is kept only once its place is in the file (`PlacedRequests.savePlace`).
+  The home says an event is kept only once its place is on the disk (`PlacedRequests.taken`).
   After a save that failed, such as on a full disk, those events stay on that computer, and the next turn's end that is saved covers them too.
   A home that starts again before then takes them again, so every turn since the last saved place is heard once more, and its usage is counted once more, toward a cost limit too.
 - **A power cut.**
-  A place is saved unsynced, so a power cut can leave the one before it, or none.
+  The record's log is synced first, then the place is written and synced, and only then is that computer told, so a power cut takes no event it has let go of, and leaves no place ahead of the record.
+  A home from before that rule saved its place unsynced, and a drive can lose what it said it kept, so the place found can still be an older one, or none.
   That computer's roster row names the newest event it has let go of (`kept`,
   `roster-kept.md`),
   and a home whose place is before it moves its place there,

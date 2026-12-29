@@ -18,6 +18,7 @@ import {
   DEFAULT_DOCS_ORIGIN,
   DEFAULT_PAGE_PATH,
   DEFAULT_REPO,
+  fillAuthor,
   readMethodTemplates,
   renderBugWelcome,
   renderThankYouBody,
@@ -318,6 +319,17 @@ describe("draft-check.mjs (incidents 7, 20, 21 and INF-8353 recorded drafts)", (
       "That is an alpha release; an alpha release is usually promoted to stable within a day.",
     );
     expect(templates.releasedMark).toBe("<!-- infinitary-triage v1 disposition=released -->");
+  });
+
+  it("names the item's author where a reply kept the page's @author, and leaves other logins and addresses alone", () => {
+    const kept =
+      "Thank you, @author, for this report.\n@author-x wrote to me@author.org. (@author)";
+    expect(fillAuthor(kept, "@reporter-117")).toBe(
+      "Thank you, @reporter-117, for this report.\n@author-x wrote to me@author.org. (@reporter-117)",
+    );
+    expect(fillAuthor(kept, "")).toBe(kept);
+    const draft = `${templates.crewmateLine}\n\n${fillAuthor(kept, "reporter-117").split("\n")[0]}\n\n<!-- infinitary-triage v1 disposition=answered -->`;
+    expect(checkDraft({ draft, author: "reporter-117", itemKind: "issue" }).problems).toEqual([]);
   });
 
   it("rejects all three incomplete thank-yous that reached GitHub on Dec 1-2 (INF-8353)", () => {

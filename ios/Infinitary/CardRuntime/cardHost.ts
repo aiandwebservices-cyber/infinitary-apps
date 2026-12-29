@@ -1,3 +1,4 @@
+import { type CardAnswer } from "../../../src/shared/cardAnswers";
 import { type Card, cardAnswersSchema, cardQuestionsSchema, isPlayableBody, splitSettleFacts, takesTaskFacts } from "../../../src/shared/cards";
 import { decodedPiece, readCardLibraryPieces } from "../../../src/shared/cardLibraryRead";
 import { cardDataName, cardDataNames, cardLibraryName, demoSources, isReadableLogSource, logSources, parseCardLibraryFileName, playableSoundKind, soundSources, viewablePictures } from "../../../src/shared/cardPictures";
@@ -191,6 +192,19 @@ const reads = phoneReads((channel, args) => native({ type: "ask", channel, args 
 /** Whether the body's document reuses its last value (`ready`'s `reuseReads`), as the desktop's controller reads it. */
 let reuseReads = false;
 const subscriptions = new FrameSubscriptions(reads.executor, (message) => frame?.contentWindow?.postMessage(message, "*"), () => reuseReads);
+/**
+ * The documents this mount's frame showed before its current one, so a message an old document queued before its reload
+ * never takes the frame back; bounded, as the Mac's frame controller bounds its own.
+ */
+const retired = new Set<string>();
+/** The answers the body last reported, which a document the body's own code reloaded starts from instead of the mount's. */
+let heard: CardAnswer[] | undefined;
+function reborn(gone: string) {
+  retired.add(gone);
+  const oldest = retired.size > 32 ? retired.values().next().value : undefined;
+  if (oldest !== undefined) retired.delete(oldest);
+  subscriptions.drop();
+}
 /** What the body may read now: the mount's declaration, then each the card's changes hand it. */
 let declaration: FrameReadDeclaration = declared({});
 function declared(value: CardReads): FrameReadDeclaration {
@@ -207,12 +221,15 @@ window.addEventListener("message", (event: MessageEvent) => {
   const message = parsed.data;
   if (previewRevision !== undefined) { previewHeard(message); return; }
   if (message.type === "ready") {
-    if (documentID || !message.document) return;
+    if (!message.document || message.document === documentID || retired.has(message.document)) return;
+    // The body's own code can reload its frame, as a Restart button does: the new document is the one that answers from
+    // here on, as the Mac's frame controller takes it, so the old one's reads end and the captain's picks so far fill it.
+    if (documentID) reborn(documentID);
     documentID = message.document;
     reuseReads = message.reuseReads === true;
     // INF-1338: the body can answer a ping from here on, so the native watchdog starts counting its own answers.
     void native({ type: "ready" }).catch(() => {});
-    send({ type: "form", fill: cardAnswersSchema.parse(input.fill ?? []), readOnly: input.readOnly });
+    send({ type: "form", fill: heard ?? cardAnswersSchema.parse(input.fill ?? []), readOnly: input.readOnly });
     // INF-3881: a part such as the map opens live in a cover of its own (`inf.expand`); inside the cover the same call
     // only tells the phone where the part now stands.
     // A card that may still be answered plays its sound clips in the strip under its body, so the bridge draws their
@@ -237,6 +254,8 @@ window.addEventListener("message", (event: MessageEvent) => {
       const questions = cardQuestionsSchema.safeParse(raw);
       const answers = { ...reading, ...(questions.success ? { questions: questions.data } : { questionsGap: "invalid" as const }) };
       void native({ type: "answers", reading: answers }).catch(() => {});
+      const kept = cardAnswersSchema.safeParse(reading.answers);
+      if (kept.success) heard = kept.data;
       if (message.seq !== undefined) {
         const collection = collections.get(message.seq);
         if (collection) { clearTimeout(collection.timer); collections.delete(message.seq); collection.resolve(answers); }
@@ -406,6 +425,7 @@ async function draw(given: Input, mount: number): Promise<void> {
   if (!value.votes) voteInput = undefined;
   scale = textScale(value.textScale);
   subscriptions.drop();
+  heard = undefined;
   declaration = declared(value);
   // The Mac's split: a settle card's fact strip stands beside its choices, and the body shows the rest.
   const split = value.card && takesTaskFacts(value.card) ? splitSettleFacts(value.body) : undefined;
@@ -520,6 +540,7 @@ window.phoneCard = {
     const answers = cardAnswersSchema.safeParse(value);
     if (!answers.success || input.readOnly || input.expanded) return false;
     if (!documentID) { input = { ...input, fill: answers.data }; return false; }
+    heard = answers.data;
     send({ type: "fill", answers: answers.data });
     return true;
   },

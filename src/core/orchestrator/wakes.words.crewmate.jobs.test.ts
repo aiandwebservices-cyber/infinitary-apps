@@ -390,6 +390,31 @@ const CASES: WordsCases<CrewmateJobWakeKind> = {
         "The app stopped one of your programs on Studio Mac because it opened the microphone or asked macOS for it. A person allowed the app itself to use the microphone, never a task's program, and macOS cannot tell the two apart. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the app stops it each time. Use a recorded file instead, or in Chromium its made-up microphone (`--use-fake-device-for-media-stream`), which the app lets go on, and if the work truly needs the microphone, say so in your report. Say what was stopped in your next report.",
     },
   ],
+  // #922, by INF-18541's approved plan ("Stop and tell"): a Mac nobody is using
+  // ends a command macOS holds, and its crewmate hears why and what to do instead.
+  "question-ended": [
+    {
+      name: "a listed folder",
+      wake: {
+        facts: {
+          kind: "question-ended",
+          label: "Studio Mac",
+          question: "documents",
+          program: "ls",
+        },
+      },
+      words:
+        "The app ended your program `ls` on Studio Mac: macOS asked on that Mac's own screen whether Infinitary may read Documents, held the program until someone answers, and got no answer for 2 minutes with nobody seen using that Mac. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the question still stands there, and a program that meets it is held and ended again. A wide search is what usually meets it, so read a folder you can name instead. If the work needs Documents, put up one card that names Studio Mac and Documents and asks for macOS's question to be answered on that Mac, and run the program again once macOS has its answer there. Say what was ended in your next report.",
+    },
+    {
+      name: "macOS named neither a listed folder nor a program",
+      wake: {
+        facts: { kind: "question-ended", label: "Studio Mac", question: "any", program: "" },
+      },
+      words:
+        "The app ended one of your programs on Studio Mac: macOS asked on that Mac's own screen whether Infinitary may have a permission that program needs, held the program until someone answers, and got no answer for 2 minutes with nobody seen using that Mac. Whatever started it sees it killed by a signal (status 137 in a shell). Do not run it again as it is: the question still stands there, and a program that meets it is held and ended again. A wide search is what usually meets it, so read a folder you can name instead. If the work needs that permission, put up one card that names Studio Mac and the permission and asks for macOS's question to be answered on that Mac, and run the program again once macOS has its answer there. Say what was ended in your next report.",
+    },
+  ],
 };
 
 pinWakeWords("every wake a crewmate hears, byte for byte", CASES);

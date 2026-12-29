@@ -129,6 +129,7 @@
   "InfinitaryUITests/PhoneJourney/testCrewRevealWaitsForTheOrbitNotADrag",
   "InfinitaryUITests/PhoneJourney/testDraftsAcrossHomes",
   "InfinitaryUITests/PhoneJourney/testFirstMateStaysWhereDraggedAfterCards",
+  "InfinitaryUITests/PhoneJourney/testFoldedPanels",
   "InfinitaryUITests/PhoneJourney/testGoogleSignInAndOut",
   "InfinitaryUITests/PhoneJourney/testJoinAndRead",
   "InfinitaryUITests/PhoneJourney/testJoinByAddress",

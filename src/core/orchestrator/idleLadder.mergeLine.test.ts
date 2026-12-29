@@ -180,7 +180,7 @@ describe("a kept merge waiting in a line is not a stall (INF-4497 finding 2)", (
       ),
     );
     expect(crewmate.promptCalls.at(-1)).toContain('these checks red: "linux-checks"');
-    expect(crewmate.promptCalls.at(-1)).not.toContain("emit your merge card");
+    expect(crewmate.promptCalls.at(-1)).not.toContain("merge card");
     await endTurn(crewmate, taskId);
     supervisor.watch.reconcileIdle(idleSince + minutes(20));
     await vi.waitFor(() => expect(idleWakes(ops)).toHaveLength(1));

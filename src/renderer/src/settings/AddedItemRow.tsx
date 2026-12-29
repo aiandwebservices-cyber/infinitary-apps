@@ -1,9 +1,10 @@
 import type { AddedItem } from "@shared/addedItems";
-import { addedStateLine } from "@shared/addedItemWords";
+import { addedFromLine, addedStateLine } from "@shared/addedItemWords";
 import * as m from "@shared/i18n/messages.generated";
 import type React from "react";
 import { useShellStore } from "../app/store";
 import { Button } from "../design/core/Button";
+import { AddressLink } from "./AddressLink";
 import { ROW_GAP, SETTINGS_QUIET_TEXT } from "./settingRows";
 
 /**
@@ -15,12 +16,31 @@ import { ROW_GAP, SETTINGS_QUIET_TEXT } from "./settingRows";
 
 const QUIET: React.CSSProperties = { fontSize: "var(--text-sm)", color: SETTINGS_QUIET_TEXT };
 
-export function AddedLines({ added }: { added: AddedItem }) {
+/** Where the address stands in the line, so it draws as a link of its own. */
+const SOURCE_MARK = "\u0000";
+
+export function AddedLines({
+  added,
+  page,
+}: {
+  added: AddedItem;
+  /** The page the item's address opens; without one the address is plain text. */
+  page?: string | undefined;
+}) {
   const line = addedStateLine(added);
+  const [before, after = ""] = addedFromLine({ ...added, source: SOURCE_MARK }).split(SOURCE_MARK);
   return (
     <>
       <div data-added-from="" style={{ ...QUIET, overflowWrap: "anywhere" }}>
-        {m.settingsAddedFrom(added)}
+        {page === undefined ? (
+          addedFromLine(added)
+        ) : (
+          <>
+            {before}
+            <AddressLink address={added.source} url={page} />
+            {after}
+          </>
+        )}
       </div>
       {line ? (
         <div

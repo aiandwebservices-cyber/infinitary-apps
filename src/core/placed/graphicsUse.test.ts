@@ -12,6 +12,7 @@ import { freshDatabase } from "../../../tests/helpers/database";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import type { TypedWake } from "../orchestrator/wakes";
 import { InboxStore } from "../storage/inboxStore";
+import type { GraphicsReading } from "./graphicsReader";
 import { GraphicsRunNotice } from "./graphicsRunNotice";
 import { LoadLine } from "./loadLine";
 import { type ProcessReading, processesFromPs, processResources } from "./processResources";
@@ -143,7 +144,7 @@ function view(
 }
 
 describe("a computer's graphics use", () => {
-  const sampled = async (graphics?: () => number | undefined) => {
+  const sampled = async (read?: () => Promise<GraphicsReading>) => {
     let clock = 0;
     let tick = 0;
     const observation = await new ResourceSampler({
@@ -157,7 +158,7 @@ describe("a computer's graphics use", () => {
       wait: async (ms) => {
         clock += ms;
       },
-      ...(graphics ? { graphics } : {}),
+      ...(read ? { graphics: { read, dispose: () => {} } } : {}),
     }).read();
     const sent = resourceObservationSchema.parse(observation);
     if (sent.status !== "sampled") throw new Error("The computer answers.");
@@ -167,20 +168,20 @@ describe("a computer's graphics use", () => {
   };
 
   it("reaches a panel's meters beside processor and memory, 0 included", async () => {
-    expect(await sampled(() => 0.97)).toMatchObject({
+    expect(await sampled(async () => ({ busy: 0.97 }))).toMatchObject({
       cpu: { idleFraction: 0.72 },
       graphics: { busyFraction: 0.97 },
       memory: { totalBytes: 48 * GIB },
     });
-    expect((await sampled(() => 0)).graphics).toEqual({ busyFraction: 0 });
+    expect((await sampled(async () => ({ busy: 0 }))).graphics).toEqual({ busyFraction: 0 });
   });
 
   it("is absent, never 0, where the chip does not answer, and costs the rest of the reading nothing", async () => {
-    const failed = () => {
+    const failed = async () => {
       throw new Error("The driver refused.");
     };
-    for (const graphics of [undefined, () => undefined, failed])
-      expect(await sampled(graphics)).not.toHaveProperty("graphics");
+    for (const read of [undefined, async () => ({}), failed])
+      expect(await sampled(read)).not.toHaveProperty("graphics");
   });
 });
 

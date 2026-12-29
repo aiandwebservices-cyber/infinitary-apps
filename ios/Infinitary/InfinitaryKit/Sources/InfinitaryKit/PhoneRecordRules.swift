@@ -76,7 +76,7 @@ public enum PhoneRecord {
         let startable = backlog || (task.status == "open" && !parent && (task.startPolicy == "on-request" || blocked))
         let next: Next? = mark == "waiting"
             ? (task.waitingCardId != nil || (task.requiredAction != nil && task.requiredAction?.state != "blocked") ? .showCard : nil)
-            // A plan card away for its critique comes forward early from its record, as the Mac's `recordBarOf` says.
+            // A card away for its critique or advice comes forward early from its record, as the Mac's `recordBarOf` says.
             : task.awayCardId != nil ? .showCard
             : mark == "starting" ? .starting
             : !work ? nil
@@ -408,6 +408,14 @@ public enum PhoneRecord {
         }
     }
 
+    /// The line under why a filing was filed, waiting or started (`filingVerdictOf` in src/renderer/src/cards/RecordHead.tsx):
+    /// the first mate's verdict, or that they have not said yet while they owe it a reading; nil when they owe none.
+    public static func filingVerdict(_ task: PhoneTask) -> String? {
+        guard let filing = task.filing else { return nil }
+        if let verdict = filing.verdict { return PhoneMessages.phoneRecordFirstMateVerdict(verdict: verdict) }
+        return task.crewFiling?.state == "unread" ? PhoneMessages.phoneRecordFirstMatePending() : nil
+    }
+
     public static func closedLine(_ task: PhoneTask) -> ClosedLine? {
         guard task.status == "done" || task.status == "dropped" else { return nil }
         let at = task.closing?.at ?? task.closedAt
@@ -546,17 +554,23 @@ public enum PhoneRecord {
         return task.dropEffects == nil ? PhoneRecordWords.dropReviewStale : nil
     }
 
-    /// Drop task's one question: whether unfinished work is kept, then its parts, who still waits on it and what keeps
+    /// Drop task's one question: whether unfinished work is kept, then the cards it takes down unanswered, its parts, who still waits on it and what keeps
     /// working.
     public static func dropQuestion(_ task: PhoneTask, end: End) -> String {
         let effects = end == .dropTask ? task.dropEffects : nil
-        return [dropLead(task.key, started: end == .stopTask), effects.flatMap { dropParts($0.parts) },
+        return [dropLead(task.key, started: end == .stopTask), dropOpenCards(task.openQuestions), effects.flatMap { dropParts($0.parts) },
                 effects.flatMap { dropWaiting($0.waiting.map(\.key)) },
                 effects.flatMap { dropUnderway($0.underway.map(\.key)) }].compactMap(\.self).joined(separator: " ")
     }
 
     static func dropLead(_ key: String, started: Bool) -> String {
         started ? PhoneMessages.phoneRecordDropStarted(key: key) : PhoneMessages.phoneRecordDropUnstarted(key: key)
+    }
+
+    /// The cards the drop takes down unanswered, one sentence each (`dropOpenCardsLine`).
+    static func dropOpenCards(_ questions: [PhoneTask.OpenQuestion]?) -> String? {
+        guard let questions, !questions.isEmpty else { return nil }
+        return questions.map { PhoneMessages.phoneRecordDropOpenCard(title: $0.title) }.joined(separator: " ")
     }
 
     static func dropWaiting(_ keys: [String]) -> String? {

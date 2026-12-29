@@ -388,6 +388,38 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "window",
     "The captain's own presses and typing in a task's browser while they have control; nothing is set",
   ],
+  "inf:browsers:invite": [
+    "credential",
+    "A browser's one-use link is a credential the first mate never holds; only Settings -> Devices shows it",
+  ],
+  "inf:browsers:stop": [
+    "credential",
+    "Ends the one-use link Settings -> Devices opened, which the first mate never holds",
+  ],
+  "inf:browsers:remove": [
+    "destructive",
+    "Cuts a paired browser off at once, and it needs a new link to come back",
+  ],
+  "inf:browsers:tailscale-certificate": [
+    "consent",
+    "The captain's press after the notice that this computer's Tailscale name appears in public certificate logs",
+  ],
+  "inf:browsers:frame-mount": [
+    "window",
+    "A paired browser's own window drawing a card or panel; nothing is set",
+  ],
+  "inf:browsers:frame-unmount": [
+    "window",
+    "A paired browser's own window closing a card or panel it drew; nothing is set",
+  ],
+  "inf:browsers:push-key": [
+    "window",
+    "A paired browser's own page asking the computer's public push key before it subscribes",
+  ],
+  "inf:browsers:push": [
+    "consent",
+    "The browser's own answer after the captain allowed or stopped its notifications there",
+  ],
   "inf:update:install": [
     "consent",
     "The captain's own update-and-restart consent in the update panel; a model cannot grant it",
@@ -449,7 +481,7 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   ],
   "inf:star:opened": [
     "not-a-setting",
-    "The stamp main keeps when the person opens the project's page; nothing is set",
+    "The stamp the first mate's computer keeps when the person opens the project's page; nothing is set",
   ],
   "inf:app:first-run:crew-word": ["not-a-setting", "First-run view stamp"],
   "inf:plugins:fetch": ["crew-only", "Panel internal operation"],
@@ -485,7 +517,7 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   ],
   "inf:settings:share": [
     "not-a-setting",
-    "The captain's Share on a panel's or runbook's row starts the task the first mate starts itself when asked to share one (the Share runbook)",
+    "The captain's Share, or Take back, on their own panel or runbook starts the task the first mate starts itself when asked to (the Share runbook)",
   ],
   "inf:settings:added-panels:remove": [
     "destructive",
@@ -575,6 +607,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "consent",
     "The captain's own yes to the crew making pictures on their Codex plan, sent to an outside company; a model cannot grant it",
   ],
+  "inf:settings:video-generation:set": [
+    "consent",
+    "The captain's own yes to the crew making videos on their Grok subscription, sent to an outside company, and the model that sets what each costs; a model cannot grant it",
+  ],
   "inf:runbooks:folder": [
     "window",
     "The captain's click on a runbook's folder button; it makes the folder ready and answers its path, and nothing is set",
@@ -620,6 +656,7 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:work:secret-ask": WORK_REQUEST,
   "inf:work:web-search-usage": WORK_REQUEST,
   "inf:work:image-usage": WORK_REQUEST,
+  "inf:work:video-usage": WORK_REQUEST,
   "inf:work:secret-bring": WORK_REQUEST,
   "inf:work:sign-in": [
     "other-computer",
@@ -801,6 +838,10 @@ export const ACTION_FIELD_EXCEPTIONS: Partial<
  */
 // i18n-exempt: coverage reasons, read by the coverage check and its tests, never shown
 export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionException>> = {
+  "inf:browsers:notify-here": [
+    "consent",
+    "The captain's press that has their browser ask to show notifications",
+  ],
   "inf:devices:join": [
     "credential",
     `Joins the first mate on another ${COMPUTER.one} with the link its person pasted; the link is a credential`,

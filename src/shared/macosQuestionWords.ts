@@ -36,6 +36,14 @@ export function macosAnswerLine(computer: string, wait: PrivacyWait | undefined)
       return saidLine(said("feedMacosAnswered", { computer, program }));
     case "stopped":
       return saidLine(said("feedMacosEnded", { computer, program }));
+    case "ended": {
+      const place = placeOf(wait.question);
+      return saidLine(
+        place
+          ? said("feedMacosUnanswered", { computer, place, program })
+          : said("feedMacosUnansweredAny", { computer, program }),
+      );
+    }
     default:
       return saidLine(said("feedMacosUnheard"));
   }

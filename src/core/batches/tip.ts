@@ -7,6 +7,7 @@ import {
 import { z } from "zod";
 import { git } from "../workspace/git";
 import { type Combined, contains, readable } from "./combine";
+import { sameCommitWords } from "./commitWords";
 import {
   carriedTrees,
   editedWhereMoved,
@@ -77,9 +78,6 @@ export function triedKey(
     ...[fork, number, ways, admission],
   ]);
 }
-
-const wordsOf = ({ title, squashSubject, body }: BatchChange) =>
-  JSON.stringify([title, squashSubject, body]);
 
 /** A change on the tip as the line names it now, with what its combine wrote. */
 function refreshed({ member }: TipMember, entry: BatchChange): BatchMember {
@@ -215,7 +213,10 @@ export async function movedOnto(
   return { tip: { onto, members }, changed: true };
 }
 
-/** `tip` with each change's commit carrying the story words the line holds now. */
+/**
+ * `tip` with each change named as the line names it now, written again from the first whose
+ * commit would read differently; the same object where neither moved.
+ */
 export async function reworded(
   repoDir: string,
   tip: WaitingTip,
@@ -223,13 +224,16 @@ export async function reworded(
   at: number,
 ): Promise<WaitingTip> {
   let first = -1;
+  let titled = false;
   const members = tip.members.map((on, index) => {
     const change = waiting.get(on.member.taskId)?.change;
     if (!change) return on;
-    if (first < 0 && wordsOf(change) !== wordsOf(on.member)) first = index;
+    if (first < 0 && !sameCommitWords(change, on.member)) first = index;
+    if (change.title !== on.member.title) titled = true;
     return { key: on.key, member: refreshed(on, change) };
   });
-  return first < 0 ? tip : again(repoDir, { onto: tip.onto, members }, first, at);
+  if (first < 0) return titled ? { onto: tip.onto, members } : tip;
+  return again(repoDir, { onto: tip.onto, members }, first, at);
 }
 
 /** `tip`'s members as the line names them now, for a batch to carry. */

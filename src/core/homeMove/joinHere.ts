@@ -58,7 +58,8 @@ export const SERVICE_STOP_WAIT_MS = 60_000;
 
 /**
  * How long the service's run gives its conversations to stop where nothing
- * is lost once a join stops it (`joinNotedBeside`): inside the 20 seconds
+ * is lost once a join stops it (`joinNotedBeside`), or this Mac's own app
+ * update does (`stoppedForUpdate`): inside the 20 seconds
  * launchd waits after asking a stop before it kills the run, and inside the
  * run's own let-go limit (`HELPER_LET_GO_MS`), so what it saves is written
  * before either cuts it.

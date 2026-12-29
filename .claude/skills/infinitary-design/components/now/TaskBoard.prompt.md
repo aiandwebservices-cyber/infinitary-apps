@@ -54,7 +54,8 @@ The surface is the card stack's own, as tall as a card may be, under the panel c
   A merged task not in your app yet keeps its own line.
   When nothing is listed: "None of your messages has work on the board".
 - **A list** - Backlog, Done · 7d, Waiting on you, Dropped · 7d (with "Read-only"), Earlier matches: its micro label and count with Previous and Next at the right, a page of twenty one-line rows, then over a hairline its range ("21–40 of 300") and Previous and Next again; the rows scroll between head and foot while the list has the room.
-  Earlier matches may carry one `--text-sm` `--fg-3` line under its head: looking for earlier tasks, that the search stops at its newest matches and narrower words help, or that earlier results are unavailable right now.
+  A row of Earlier matches found outside its key and title carries the Tasks panel's match line under its title (`NowPanel.prompt.md`, "Earlier work in the filter").
+  Earlier matches may carry one `--text-sm` `--fg-3` line under its head: looking for earlier tasks, that the search stops at its first matches and another word helps, or that earlier results are unavailable right now.
 - Previous, Next and Show all are small quiet buttons, `--text-sm` `--fg-2` with a `--line-1` border and `--radius-m`, `--bg-3` on hover; at a lane's end Previous or Next stays, at half opacity, so focus stays on it.
 - **The Drop task tray**, under the body over a hairline, only while a tile is in the air; it moves no tile.
 - **Live line**, under the body and the tray: what the last move did or why it was refused, `--text-sm` `--fg-2`, `--warn` for a refusal (`role="status"`, read once); no height while empty.

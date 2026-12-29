@@ -27,7 +27,7 @@ import type { ProjectView } from "@shared/tasks";
 import { isWindowChannel, WINDOW_ONLY_CHANNELS } from "@shared/windowAsks";
 import { parseWithZodRefusal } from "@shared/zodRefusal";
 import { Type } from "typebox";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import { LOCAL_CLIENT } from "../connection/connection";
 import type { CoreDispatch } from "../dispatcher";
 import { renderSignInRefusal, SignInRequiredError } from "../forge";
@@ -341,6 +341,26 @@ function actionIndex(): { areas: { area: string; actions: ActionName[] }[]; next
   };
 }
 
+// i18n-exempt: command help served to the first mate
+const changeAction = Type.String({
+  description: "Catalog action name; list them with app_state, or read one with its --action.",
+  examples: [ACTION_NAMES[0]],
+});
+const changeFields = {
+  action: changeAction,
+  value: Type.Object({}, { additionalProperties: true }),
+  evidence: Type.String({ minLength: 1 }),
+  on_words: Type.Optional(Type.Boolean()),
+  computer: Type.Optional(
+    Type.String({
+      minLength: 1,
+      description:
+        "As app_state's computer, for the window the captain means, usually the one captain_at names.",
+    }),
+  ),
+};
+const changeParameters = Type.Object(changeFields);
+
 export function createAppTools(delegate: AppToolsDelegate) {
   /** What a one-action read answers, and every area line carries too. */
   const actionReading = async (
@@ -409,13 +429,13 @@ export function createAppTools(delegate: AppToolsDelegate) {
             );
           if (!APP_READ_NAMES.includes(params.read as AppReadName))
             return {
-              text: `${seatWords(await runAppRead(delegate.dispatch, params.read, undefined))} ${oneActionPointer()}`,
+              text: `${inSeatCommands(await runAppRead(delegate.dispatch, params.read, undefined))} ${oneActionPointer()}`,
             };
           return {
             text: await runAppRead(delegate.dispatch, params.read, params.args, delegate),
           };
         }
-        if (params.area === "reads") return { text: seatWords(appReadList()) };
+        if (params.area === "reads") return { text: inSeatCommands(appReadList()) };
         const named = params.action as string | undefined;
         if (named !== undefined && !ACTION_NAMES.includes(named as ActionName))
           return { text: `No such app action "${named}". ${actionIndexNext()}` };
@@ -429,7 +449,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
                 : undefined;
             return { text: JSON.stringify(await actionReading(named as ActionName, namedWindow)) };
           } catch (error) {
-            return { text: seatWords(error instanceof Error ? error.message : String(error)) };
+            return { text: inSeatCommands(error instanceof Error ? error.message : String(error)) };
           }
         }
         try {
@@ -447,7 +467,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
                   action,
                   area: line.area,
                   tier: line.tier,
-                  line: seatWords(line.lineOn?.(delegate.platform ?? "darwin") ?? line.line),
+                  line: inSeatCommands(line.lineOn?.(delegate.platform ?? "darwin") ?? line.line),
                   ...reading,
                 };
               },
@@ -455,7 +475,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
           );
           return { text: JSON.stringify(lines) };
         } catch (error) {
-          return { text: seatWords(error instanceof Error ? error.message : String(error)) };
+          return { text: inSeatCommands(error instanceof Error ? error.message : String(error)) };
         }
       },
     }),
@@ -463,19 +483,9 @@ export function createAppTools(delegate: AppToolsDelegate) {
       name: "app_change",
       label: "Change app setting",
       description: `Apply a catalog action (schema: app_state). evidence quotes the captain's ask (their message, card choice or schedule), never your own, except a judgment action's reason; ${OWN_WORDS_ACTIONS.join(", ")} need their typed words. For project-settings, project-runs-on and project-move, on_words true declares the exact change their words named; omit it to propose with its source as evidence, applied only on the app’s card, once. Hands offer a card (project-setup at any wake); yours explain.`,
-      parameters: Type.Object({
-        action: stringEnum(ACTION_NAMES),
-        value: Type.Object({}, { additionalProperties: true }),
-        evidence: Type.String({ minLength: 1 }),
-        on_words: Type.Optional(Type.Boolean()),
-        computer: Type.Optional(
-          Type.String({
-            minLength: 1,
-            description:
-              "As app_state's computer, for the window the captain means, usually the one captain_at names.",
-          }),
-        ),
-      }),
+      parameters: changeParameters,
+      // A guessed action must fail preflight, before any earlier command on its line runs.
+      validationFields: { action: stringEnum(ACTION_NAMES) },
       run: async (params) => {
         try {
           const action = params.action as ActionName;
@@ -488,7 +498,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
             return {
               text: delegate.propose
                 ? await delegate.propose(action, params.value)
-                : seatWords(ACTIONS[action].line),
+                : inSeatCommands(ACTIONS[action].line),
             };
           const named = (params.value as { surface?: unknown } | undefined)?.surface;
           const window = await windowOf(
@@ -524,8 +534,8 @@ export function createAppTools(delegate: AppToolsDelegate) {
               if (!delegate.handover)
                 return {
                   text: isMultiMachineLine(line)
-                    ? seatWords(line.line)
-                    : `${seatWords(line.line)} Use ${seatTool("emit_card")} with an open ${line.handover} button.`,
+                    ? inSeatCommands(line.line)
+                    : `${inSeatCommands(line.line)} Use ${seatTool("emit_card")} with an open ${line.handover} button.`,
                 };
               const offer = await handoverOffer(
                 delegate.dispatch,
@@ -535,10 +545,10 @@ export function createAppTools(delegate: AppToolsDelegate) {
               );
               return { text: delegate.handover(line.handover, offer) };
             }
-            return { text: seatWords(`${refusal} ${line.line}`) };
+            return { text: inSeatCommands(`${refusal} ${line.line}`) };
           }
           const line: ActionLine = ACTIONS[action];
-          if (!line.change || !line.current) return { text: seatWords(line.line) };
+          if (!line.change || !line.current) return { text: inSeatCommands(line.line) };
           // A window's request is built from one reading of its value, which
           // the change carries so the window changes only what it changes.
           const read = window ? await asked(line.current as CoreInvokeChannel, []) : undefined;
@@ -594,7 +604,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
         } catch (error) {
           if (error instanceof SignInRequiredError)
             return { text: renderSignInRefusal(error.refusal) };
-          return { text: seatWords(error instanceof Error ? error.message : String(error)) };
+          return { text: inSeatCommands(error instanceof Error ? error.message : String(error)) };
         }
       },
     }),

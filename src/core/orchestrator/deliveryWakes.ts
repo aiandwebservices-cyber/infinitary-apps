@@ -15,7 +15,7 @@ import type {
 } from "@shared/afterMerge";
 import { INTEGRATION_APPROVAL_WORDS } from "@shared/integrations";
 import { formatDurationShort } from "@shared/quotaSignals";
-import { appTool, seatTool, seatWords } from "../axi/appToolWords";
+import { appTool, inSeatCommands, seatTool } from "../axi/appToolWords";
 import { behindNotePlain, type LineBehind } from "../batches/lineBehind";
 import { INTEGRATIONS_COMMAND } from "../integrations/commandWords";
 import type { SecretAskEnded } from "../secrets/asks";
@@ -143,7 +143,8 @@ export type DeliveryFacts =
        * The earlier part whose approved version this task started on is
        * approved at a newer version (docs/task-graph.md, "Following the part
        * under it"): its one steer per newer version, naming both, so the
-       * part replays only its own commits.
+       * part brings its branch onto the newer one: by replaying only its own
+       * commits, or by a merge where the project's rules ask for one.
        */
       kind: "base-moved";
       base: { key: string; title: string; branch: string };
@@ -404,12 +405,13 @@ export type DeliveryFacts =
     }
   | {
       /**
-       * A held batch's early run with its declared fix did not start once the
-       * fix's story was confirmed (docs/forge.md, "A held batch"): the combine
+       * A held batch's early run with its declared fix did not start though the
+       * fix's story is confirmed (docs/forge.md, "A held batch"): the combine
        * left nothing out, yet could not carry every held change with the fix as
-       * its own difference from the held version. Nothing was pushed, and the
-       * fix's own crewmate, and the batch's repair where that is another task,
-       * hear why once for each version and reason.
+       * its own difference from the held version, and nothing was pushed; or the
+       * start itself failed (`retry`). The fix's own crewmate, and the batch's
+       * repair where that is another task, hear why once for each version and
+       * reason, a failed start once for each version and held version.
        */
       kind: "batch-trial-not-started";
       /** The fix's confirmed version. */
@@ -417,6 +419,8 @@ export type DeliveryFacts =
       /** The batch's version that held. */
       held: string;
       reason: string;
+      /** The app failed rather than the versions: each later look at the batch tries it again. */
+      retry?: true;
       /** The batch's pull request as its host labels it, and its page. */
       change?: string;
       url?: string;
@@ -447,7 +451,7 @@ export type DeliveryFacts =
   | {
       /**
        * The task's change clashes with the project's open batch, left out of
-       * it or waiting in line, and its own crewmate rebuilds it on that
+       * it, waiting in line or its own checks still running, and its own crewmate rebuilds it on that
        * batch's version now rather than after the batch merges (docs/forge.md,
        * "A change rebuilt on an open batch").
        */
@@ -473,12 +477,14 @@ export type DeliveryFacts =
        */
       unapproved?: true;
       /**
-       * Found while the change waited in line (docs/forge.md, "A change
-       * rebuilt while it waits"): `line`, on a practice version of the next
+       * Found while the change waited in line, or before it did with `early`
+       * (docs/forge.md, "A change rebuilt while it waits"): `line`, on a practice version of the next
        * batch carrying the changes ahead of it; `main`, on the default
        * branch, which `branch` names. Absent, on the open batch.
        */
       waiting?: "line" | "main";
+      /** Found while the change's own checks still ran, before it was in line, on any of the three. */
+      early?: true;
     }
   | {
       /** A task-scoped run's first failure or terminal reading, independent of PR green. */
@@ -705,6 +711,9 @@ function renderBatchTrialNotStarted(
   const batch = facts.change ? ` ${facts.change}${facts.url ? ` (${facts.url})` : ""}` : "";
   // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
   const whose = facts.fix ? `${facts.fix}'s declared fix` : "Your declared fix";
+  if (facts.retry)
+    // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
+    return `${whose} at ${facts.head} has no early run yet in its held batch${batch}: ${facts.reason}. The app tries again each time it looks at the batch, so confirm nothing again for this version. If the batch still has no run with the fix when you next read it, report that reason. An approval of ${facts.head} combines the fix with the held changes, as without an early run.`;
   // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
   return `${whose} at ${facts.head} started no early run in its held batch${batch}: ${facts.reason}. Nothing was pushed, and the batch stays held at ${facts.held}, so no checks run with the fix before approval. An approval of ${facts.head} combines the fix with the held changes, as without an early run.`;
 }
@@ -746,6 +755,9 @@ function renderBatchRepairRefused(
   return `${subject} at ${facts.head} could not be carried in ${what}the held batch${batch}: ${facts.reason}. Nothing was pushed and the batch stays held at ${facts.held}. ${answers}`;
 }
 
+// i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
+const EARLY_PLACE = "is approved and its own checks still run";
+
 /**
  * A change's own crewmate hears that it clashes with the open batch and
  * rebuilds it on that batch's version now (docs/forge.md, "A change rebuilt
@@ -763,12 +775,12 @@ function renderBatchRebuild(facts: Extract<WakeFacts, { kind: "batch-rebuild" }>
   const batch = facts.change ? `${facts.change}${facts.url ? ` (${facts.url})` : ""}` : "";
   const members = facts.members.map((member) => `${member.task} "${member.title}"`).join(", ");
   // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
-  return `Your change at ${facts.head} clashes with this project's open batch of approved changes${batch ? `, ${batch}` : ""}: ${reason}. Rebuild it on that batch's version now rather than waiting for the batch to merge: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, resolve the clash, ${REBUILD_CHECKS}, and push. That version carries, in order: ${members}. Declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.on} as newBase. ${facts.approval} Once its own checks pass, the rebuilt version waits behind that batch's changes and those already in line, joins it if the batch is combined again before it ever holds, and goes in the next batch as one commit of its own difference from ${facts.on}. If the batch merges first with those changes, this instruction still stands: a version rebuilt on ${facts.on} goes in the next batch as one commit of its own difference from ${facts.on}, and you are told again only if that difference clashes. If the batch changes before it merges, follow the next instruction: it can replace the target or stop an obsolete rebuild.`;
+  return `Your change at ${facts.head} ${facts.early ? `${EARLY_PLACE}, and it ` : ""}clashes with this project's open batch of approved changes${batch ? `, ${batch}` : ""}: ${reason}. Rebuild it on that batch's version now rather than waiting for ${facts.early ? "those checks or for " : ""}the batch to merge: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, resolve the clash, ${REBUILD_CHECKS}, and push. That version carries, in order: ${members}. Declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.on} as newBase. ${facts.approval} Once its own checks pass, the rebuilt version waits behind that batch's changes and those already in line, joins it if the batch is combined again before it ever holds, and goes in the next batch as one commit of its own difference from ${facts.on}. If the batch merges first with those changes, this instruction still stands: a version rebuilt on ${facts.on} goes in the next batch as one commit of its own difference from ${facts.on}, and you are told again only if that difference clashes. If the batch changes before it merges, follow the next instruction: it can replace the target or stop an obsolete rebuild.`;
 }
 
 /**
  * A change's own crewmate hears, while the change waits in line for the next
- * batch, that it clashes with the changes that go ahead of it or with the default
+ * batch or its own checks still run (`early`), that it clashes with the changes that go ahead of it or with the default
  * branch, and rebuilds it now (docs/forge.md, "A change rebuilt while it waits").
  */
 function renderWaitingRebuild(
@@ -779,11 +791,15 @@ function renderWaitingRebuild(
   if (facts.waiting === "main" && facts.unapproved)
     return `Your change at ${facts.head} is in no batch and not in line, because no merge approval of the captain's covers it, and ${reason}. Bring it up to date with the branch work goes into now: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, resolve the clash, ${REBUILD_CHECKS}, and push. ${facts.approval}`;
   // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
+  const place = facts.early
+    ? EARLY_PLACE
+    : "waits in line for this project's next batch of approved changes";
+  // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
   if (facts.waiting === "main")
-    return `Your change at ${facts.head} waits in line for this project's next batch of approved changes, but ${reason}. Bring it up to date with the branch work goes into now rather than waiting to be left out of that batch: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, resolve the clash, ${REBUILD_CHECKS}, and push. Declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.on} as newBase. ${facts.approval} Once its own checks pass, the new version goes in line behind every change then waiting.`;
+    return `Your change at ${facts.head} ${place}, but ${reason}. Bring it up to date with the branch work goes into now rather than waiting ${facts.early ? "for those checks" : "to be left out of that batch"}: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, resolve the clash, ${REBUILD_CHECKS}, and push. Declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.on} as newBase. ${facts.approval} Once its own checks pass, the new version goes in line behind every change then waiting.`;
   const members = facts.members.map((member) => `${member.task} "${member.title}"`).join(", ");
   // i18n-exempt: served to a crewmate, never shown to a person (docs/i18n.md, "What stays English")
-  return `Your change at ${facts.head} waits in line for this project's next batch of approved changes, and a practice combine of that batch found a clash: ${reason}. Rebuild it now rather than waiting to be left out of that batch: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, a practice version of the next batch, resolve the clash, ${REBUILD_CHECKS}, and push. That version carries, in order: ${members}. Declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.on} as newBase. ${facts.approval} Once its own checks pass, the rebuilt version goes in line behind every change then waiting and joins the batch that carries them as one commit of its own difference from ${facts.on}; if that batch forms before then, it goes in the next one. If one of those changes that yours clashes with leaves the line or changes before then, you are told once to rebuild again; another of them moving, or one of them merging, is no such change, so keep rebuilding on ${facts.on}.`;
+  return `Your change at ${facts.head} ${place}, and a practice combine of ${facts.early ? "this project's next batch of approved changes" : "that batch"} found a clash: ${reason}. Rebuild it now rather than waiting ${facts.early ? "for those checks" : "to be left out of that batch"}: git fetch origin ${facts.branch}, then bring only your own commits onto ${facts.on}, a practice version of the next batch, resolve the clash, ${REBUILD_CHECKS}, and push. That version carries, in order: ${members}. Declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.on} as newBase. ${facts.approval} Once its own checks pass, the rebuilt version goes in line behind every change then waiting and joins the batch that carries them as one commit of its own difference from ${facts.on}; if that batch forms before then, it goes in the next one. If one of those changes that yours clashes with leaves the line or changes before then, you are told once to rebuild again; another of them moving, or one of them merging, is no such change, so keep rebuilding on ${facts.on}.`;
 }
 
 export type RunBatchFacts = {
@@ -1053,7 +1069,7 @@ function renderMergeCardBehind(facts: Extract<WakeFacts, { kind: "merge-card-beh
       // i18n-exempt: sent only in the first mate’s wake.
       return `[fm-op] Your merge card ${facts.card} for task ${facts.task.id}: ${reason} Have its crewmate update and revalidate the branch, then revise your card with ${seatTool("emit_card")} at the repaired version.`;
     // i18n-exempt: sent only in the crewmate’s wake.
-    return `Your merge card ${facts.card}: ${reason} Rebase only your own commits onto the landing branch, resolve the named files, validate again and commit the repair. On a Careful task declare it with ${appTool("check_change")} conflictRepair from ${facts.shown}. An automatic merge without a captain decision establishes no Careful approval: if the declaration cannot record review history, get a fresh review and proof before offering the repair. Show a fresh merge card with ${appTool("show_merge_card")} at the new commit.`;
+    return `Your merge card ${facts.card}: ${reason} Bring your branch up to date with the landing branch the way your instructions say, resolve the named files, validate again and commit the repair. On a Careful task declare it with ${appTool("check_change")} conflictRepair from ${facts.shown}. An automatic merge without a captain decision establishes no Careful approval: if the declaration cannot record review history, get a fresh review and proof before offering the repair. Show a fresh merge card with ${appTool("show_merge_card")} at the new commit.`;
   }
   if (facts.why === "earlier") {
     const shows = facts.shown ? ` at ${facts.shown.slice(0, 7)}` : "";
@@ -1414,7 +1430,7 @@ export function afterMergeWords(
             (step) =>
               `${step.key ? `${step.key} ` : ""}"${step.title}": ${step.goal}${step.why ? ` (why: ${step.why})` : ""}`,
           )
-          .join("; ")}. For each: ${seatWords(FIRSTMATE_TASK_CLOSE_WORDS)}`
+          .join("; ")}. For each: ${inSeatCommands(FIRSTMATE_TASK_CLOSE_WORDS)}`
       : "",
     // i18n-exempt: served to the first mate's model, stays English
     raised.length
@@ -1559,7 +1575,7 @@ export const DELIVERY_WORDS: KindWords<DeliveryFacts> = {
     `${facts.base.key} "${facts.base.title}", whose approved version ${facts.base.head} your working copy started on, is no longer approved to merge. Your own merge waits: it joins a batch only once ${facts.base.key} is approved again, right behind its change or after it merged. Keep working on your own change; if ${facts.base.key} is approved again at another version, bring your branch onto that version before your merge card. Nothing else is needed from you for this.`,
   // i18n-exempt: served to the crewmate as its steer, stays English
   "base-moved": (facts) =>
-    `${facts.base.key} "${facts.base.title}" is now approved to merge at ${facts.to}, a newer version than ${facts.from}, the one your branch builds on. Bring your branch onto ${facts.to} with only your own commits (git fetch origin ${facts.base.branch}, then git rebase --onto ${facts.to} ${facts.from}), check your change again and push. If a merge approval of your change stands, declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.to} as newBase; otherwise show your merge card again at the new version. A merge card at a version that does not hold ${facts.to} is refused, and the batch would leave such a version out.`,
+    `${facts.base.key} "${facts.base.title}" is now approved to merge at ${facts.to}, a newer version than ${facts.from}, the one your branch builds on. Bring your branch onto ${facts.to} with only your own commits (git fetch origin ${facts.base.branch}, then git rebase --onto ${facts.to} ${facts.from}, or git merge ${facts.to} where the project's rules ask for merges), check your change again and push. If a merge approval of your change stands, declare that push with ${appTool("check_change")} conflictRepair, giving ${facts.to} as newBase; otherwise show your merge card again at the new version. A merge card at a version that does not hold ${facts.to} is refused, and the batch would leave such a version out.`,
   // i18n-exempt: served to the crewmate as its steer, stays English
   "base-closed-unmerged": (facts) =>
     `${facts.base.key} "${facts.base.title}" closed without merging (${facts.closed}), and your branch builds on its approved version ${facts.base.head}${facts.base.newer ? `, or on its newer approved version ${facts.base.newer} if you brought it onto that one` : ""}, so your branch carries work that will not merge and the batch leaves your change out while it does. Stop building on it and ${appTool("report")} to the first mate with needs_firstmate, naming ${facts.base.key}: it decides whether your task goes on rebuilt without that work, waits for the work that replaces ${facts.base.key}, or is dropped. Put up no merge card until it answers.`,

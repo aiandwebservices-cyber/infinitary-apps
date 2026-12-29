@@ -125,8 +125,9 @@ on:
         required: false
         type: string
         default: gate
-      # Only main.yml's and contributors.yml's calls take it (docs/testing.md,
-      # "Main's desktop release check"): their runs have no verdict job, so a group
+      # Only main.yml's and contributors.yml's calls and an alpha cut's take
+      # it (docs/testing.md, "Main's desktop release check"; docs/alpha.md,
+      # "Failed alpha checks"): their runs have no verdict job, so a group
       # whose files passed their confirm passes in its own job, and the run
       # ends passed, as main's green mark and the alpha read it.
       confirm_in_group:
@@ -134,9 +135,10 @@ on:
         required: false
         type: boolean
         default: false
-      # Only contributors.yml's call takes it (docs/testing.md, "An outside
-      # contributor's pull request"): an outside run has no verdict job
-      # either, so each Mac lane and Linux journey group confirms its own
+      # Only contributors.yml's call and an alpha cut's take it
+      # (docs/testing.md, "An outside contributor's pull request";
+      # docs/alpha.md, "Failed alpha checks"): neither run has a verdict job,
+      # so each Mac lane and Linux journey group confirms its own
       # failed test files as main's Linux test groups do, beside
       # confirm_in_group, which it sets too.
       confirm_lanes_in_group:
@@ -395,7 +397,7 @@ jobs:
         if: inputs.lanes != ''
         env:
           LANES: ${{ inputs.lanes }}
-          PARALLEL: ${{ startsWith(inputs.native_runner || fromJSON(vars.MAC_QUEUES || '{}').native || inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && '["parallel-1","parallel-2","parallel-3","parallel-4","parallel-5","parallel-6","parallel-7"]' || '["parallel"]' }}
+          PARALLEL: ${{ startsWith(inputs.native_runner || fromJSON(vars.MAC_QUEUES || '{}').native || inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && '["parallel-1","parallel-2","parallel-3","parallel-4","parallel-5","parallel-6","parallel-7","parallel-8"]' || '["parallel"]' }}
           DESKTOP: ${{ startsWith(inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && '["desktop-1","desktop-2","desktop-3","desktop-4","desktop-5","desktop-6","desktop-7","desktop-8","desktop-9","desktop-10","desktop-11","desktop-12","desktop-13"]' || '["desktop-1","desktop-2"]' }}
         run: |
           node --input-type=module <<'JS'
@@ -469,7 +471,7 @@ jobs:
   # end together (INF-2987, scripts/journey-groups.ts); the journeys part,
   # with no mac job, runs them all in the parallel job. On GitHub's own Macs
   # (INF-6330's approved plan, option D), which run them about 2.4 times
-  # slower, the parallel job is seven, parallel-1 to parallel-7, beside the mac
+  # slower, the parallel job is eight, parallel-1 to parallel-8, beside the mac
   # job, and the desktop lane thirteen groups, desktop-1 to desktop-13, so each
   # ends near the Linux lanes (docs/testing.md, "Journey groups by measured
   # time"). desktop-13 holds the journeys that grade the Mac's own processor
@@ -486,11 +488,11 @@ jobs:
     # enters it.
     concurrency:
       group: ${{ format('batch-stop-{0}-{1}-verify-lane-{2}', github.run_id, github.run_attempt, matrix.lane) }}
-    name: ${{ format('{0} · {1}', inputs.trigger || 'Manual request', matrix.lane == 'linux-checks' && 'Code checks and build (Linux)' || matrix.lane == 'mac' && 'Replay and package (Mac)' || matrix.lane == 'mac-unit' && 'Unit tests (Mac)' || matrix.lane == 'parallel' && 'Parallel journeys (Mac)' || startsWith(matrix.lane, 'parallel-') && format('Parallel journeys (Mac; group {0}/7)', fromJSON('{"parallel-1":1,"parallel-2":2,"parallel-3":3,"parallel-4":4,"parallel-5":5,"parallel-6":6,"parallel-7":7,"desktop-1":1,"desktop-2":2,"desktop-3":3,"desktop-4":4,"desktop-5":5,"desktop-6":6,"desktop-7":7,"desktop-8":8,"desktop-9":9,"desktop-10":10,"desktop-11":11,"desktop-12":12,"desktop-13":13}')[matrix.lane]) || format('Desktop journeys (Mac; group {0}/{1})', fromJSON('{"parallel-1":1,"parallel-2":2,"parallel-3":3,"parallel-4":4,"parallel-5":5,"parallel-6":6,"parallel-7":7,"desktop-1":1,"desktop-2":2,"desktop-3":3,"desktop-4":4,"desktop-5":5,"desktop-6":6,"desktop-7":7,"desktop-8":8,"desktop-9":9,"desktop-10":10,"desktop-11":11,"desktop-12":12,"desktop-13":13}')[matrix.lane], startsWith(inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && 13 || 2)) }}
+    name: ${{ format('{0} · {1}', inputs.trigger || 'Manual request', matrix.lane == 'linux-checks' && 'Code checks and build (Linux)' || matrix.lane == 'mac' && 'Replay and package (Mac)' || matrix.lane == 'mac-unit' && 'Unit tests (Mac)' || matrix.lane == 'parallel' && 'Parallel journeys (Mac)' || startsWith(matrix.lane, 'parallel-') && format('Parallel journeys (Mac; group {0}/8)', fromJSON('{"parallel-1":1,"parallel-2":2,"parallel-3":3,"parallel-4":4,"parallel-5":5,"parallel-6":6,"parallel-7":7,"parallel-8":8,"desktop-1":1,"desktop-2":2,"desktop-3":3,"desktop-4":4,"desktop-5":5,"desktop-6":6,"desktop-7":7,"desktop-8":8,"desktop-9":9,"desktop-10":10,"desktop-11":11,"desktop-12":12,"desktop-13":13}')[matrix.lane]) || format('Desktop journeys (Mac; group {0}/{1})', fromJSON('{"parallel-1":1,"parallel-2":2,"parallel-3":3,"parallel-4":4,"parallel-5":5,"parallel-6":6,"parallel-7":7,"parallel-8":8,"desktop-1":1,"desktop-2":2,"desktop-3":3,"desktop-4":4,"desktop-5":5,"desktop-6":6,"desktop-7":7,"desktop-8":8,"desktop-9":9,"desktop-10":10,"desktop-11":11,"desktop-12":12,"desktop-13":13}')[matrix.lane], startsWith(inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && 13 || 2)) }}
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(inputs.lanes != '' && needs.request.outputs.lanes || format(inputs.part == 'journeys' && '[{0},{1}]' || inputs.mac_only && '["mac","mac-unit",{0},{1}]' || inputs.linux_only && '["linux-checks"]' || '["linux-checks","mac","mac-unit",{0},{1}]', startsWith(inputs.native_runner || fromJSON(vars.MAC_QUEUES || '{}').native || inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && '"parallel-1","parallel-2","parallel-3","parallel-4","parallel-5","parallel-6","parallel-7"' || '"parallel"', startsWith(inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && (inputs.skip_project_mac_group && '"desktop-1","desktop-2","desktop-3","desktop-4","desktop-5","desktop-6","desktop-7","desktop-8","desktop-9","desktop-10","desktop-11","desktop-12"' || '"desktop-1","desktop-2","desktop-3","desktop-4","desktop-5","desktop-6","desktop-7","desktop-8","desktop-9","desktop-10","desktop-11","desktop-12","desktop-13"') || '"desktop-1","desktop-2"')) }}
+        lane: ${{ fromJSON(inputs.lanes != '' && needs.request.outputs.lanes || format(inputs.part == 'journeys' && '[{0},{1}]' || inputs.mac_only && '["mac","mac-unit",{0},{1}]' || inputs.linux_only && '["linux-checks"]' || '["linux-checks","mac","mac-unit",{0},{1}]', startsWith(inputs.native_runner || fromJSON(vars.MAC_QUEUES || '{}').native || inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && '"parallel-1","parallel-2","parallel-3","parallel-4","parallel-5","parallel-6","parallel-7","parallel-8"' || '"parallel"', startsWith(inputs.mac_runner || fromJSON(vars.MAC_QUEUES || '{}').split || fromJSON(vars.MAC_QUEUES || '{}').journeys || fromJSON(vars.MAC_QUEUES || '{}').check || vars.MAC_RUNNER || 'macos-15', 'macos-') && (inputs.skip_project_mac_group && '"desktop-1","desktop-2","desktop-3","desktop-4","desktop-5","desktop-6","desktop-7","desktop-8","desktop-9","desktop-10","desktop-11","desktop-12"' || '"desktop-1","desktop-2","desktop-3","desktop-4","desktop-5","desktop-6","desktop-7","desktop-8","desktop-9","desktop-10","desktop-11","desktop-12","desktop-13"') || '"desktop-1","desktop-2"')) }}
     # Every Mac lane asks for the split kind, a size each Mac place can
     # take, so the lanes run side by side; until MAC_QUEUES names it, the
     # journeys kind's size, then the full check's old kind (docs/testing.md,
@@ -575,6 +577,8 @@ jobs:
         # Scope Node headers to this install, never to Electron rebuilds.
         env:
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
+          # Only the lanes that run the checks and the unit tests read the phone's generated files.
+          INFINITARY_PHONE_FILES: ${{ matrix.lane != 'linux-checks' && matrix.lane != 'mac-unit' && 'skip' || '' }}
       - uses: ./Application Support/firstmate/.github/actions/prove-node-headers
         if: matrix.lane == 'linux-checks'
         with:
@@ -654,6 +658,12 @@ jobs:
       - id: recorder
         if: ${{ !cancelled() && (matrix.lane == 'mac' || startsWith(matrix.lane, 'parallel') || startsWith(matrix.lane, 'desktop-')) && steps.install.outcome == 'success' }}
         run: pnpm exec playwright install ffmpeg
+      # The browser door's journeys, in the desktop lane, open the app in a
+      # plain headless Chromium beside the Electron window (docs/browser-door.md).
+      - uses: ./Application Support/firstmate/.github/actions/browser-chromium
+        if: ${{ !cancelled() && startsWith(matrix.lane, 'desktop-') && steps.install.outcome == 'success' }}
+        with:
+          working-directory: Application Support/firstmate
       # The pinned encoder a demo journey records with, from the Actions cache.
       - if: ${{ !cancelled() && (matrix.lane == 'mac' || startsWith(matrix.lane, 'parallel') || startsWith(matrix.lane, 'desktop-')) && steps.install.outcome == 'success' }}
         uses: ./Application Support/firstmate/.github/actions/demo-encoder
@@ -717,7 +727,7 @@ jobs:
             node scripts/journey-groups.ts --platform "$platform" --lane desktop --group "${LANE#desktop-}/$desktop" -- --no-deps --project=desktop "$workers" --pass-with-no-tests 2>&1 | tee "$RUNNER_TEMP/lane-tests.log"
           else
             parallel=1
-            [ "$LANE" = parallel ] || [ "$platform" = mac ] || parallel=7
+            [ "$LANE" = parallel ] || [ "$platform" = mac ] || parallel=8
             case "$LANE" in
               parallel) index=1 ;;
               parallel-*) index="${LANE#parallel-}" ;;
@@ -781,15 +791,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # This lane's own confirm, for the swept batch (inputs.confirm;
-      # docs/testing.md, "The swept batch") and an outside pull request
-      # (inputs.confirm_lanes_in_group; "An outside contributor's pull
-      # request"): once its unit tests or journeys failed,
+      # docs/testing.md, "The swept batch"), and for an outside pull request
+      # and an alpha cut (inputs.confirm_lanes_in_group; "An outside
+      # contributor's pull request"; docs/alpha.md, "Failed alpha checks"):
+      # once its unit tests or journeys failed,
       # the test files the log names as failed (scripts/group-confirm.mjs)
       # run three more rounds on the same machine and version, as the swept
       # batch's later confirm runs a failed Mac job's files
       # (scripts/batch-confirm.ts, with half the job's cores for the
-      # parallel lanes). An outside pull request's lane passes when every
-      # round passes; a batch's stays failed whatever they answer. A run that
+      # parallel lanes). An outside pull request's or a cut's lane passes when
+      # every round passes; a batch's stays failed whatever they answer. A run that
       # never printed its closing summary, left journeys unrun, or named no
       # failed file runs nothing again here. It comes after the evidence
       # above, which keeps the first run's failure.
@@ -840,7 +851,9 @@ jobs:
       # serves the tool surface the source declares, and adds to the Firstmate
       # seat only the attachments docs/claude-client.md accepts
       # (claudeToolSurface.test.ts otherwise runs against the SDK's own
-      # copy). A runner that has a client - a self-hosted one is somebody's
+      # copy), and still moves a command that would hold a crewmate's turn
+      # (claudeTurnFreed.integration.test.ts, which that copy skips). A
+      # runner that has a client - a self-hosted one is somebody's
       # own Mac - is captured against that client exactly as installed, never
       # updated or replaced from here; only a runner with none gets one the
       # way a person does, from the vendor's native installer.
@@ -855,7 +868,7 @@ jobs:
           fi
           test -x "$claude_bin" || { echo "::error title=Claude Code missing::no installed client, and the native installer left none at ~/.local/bin/claude"; exit 1; }
           "$claude_bin" --version
-          INFINITARY_CLAUDE_CLI="$claude_bin" pnpm exec vitest run src/core/claude/claudeToolSurface.test.ts
+          INFINITARY_CLAUDE_CLI="$claude_bin" pnpm exec vitest run src/core/claude/claudeToolSurface.test.ts src/core/claude/claudeTurnFreed.integration.test.ts
       # The interaction eval gate (docs/replay-harness.md): replays the
       # committed captain sessions and fails on any metric that regressed
       # from tests/fixtures/replay/baseline.json.

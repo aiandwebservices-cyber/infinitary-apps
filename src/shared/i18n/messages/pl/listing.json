@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, nowe i publiczne, utworzy je twoje kliknięcie",
   "listingStripWhere": "Wpis w",
   "listingTakeBackButton": "Wycofaj",
+  "listingTakeBackTitle": "Wycofaj {name}",
   "listingTaskTitle": "Udostępnij {name}"
 }

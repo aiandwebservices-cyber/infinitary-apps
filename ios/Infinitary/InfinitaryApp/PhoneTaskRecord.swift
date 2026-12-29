@@ -186,7 +186,7 @@ struct PhoneTaskRecord: View {
                 VStack(alignment: .leading, spacing: 4) {
                     PhoneFactLabel(text: PhoneMessages.phoneRecordWhy())
                     Text(filing.why.isEmpty ? PhoneMessages.phoneRecordNoReason() : filing.why).foregroundStyle(PhoneTheme.text)
-                    Text(filing.verdict.map { PhoneMessages.phoneRecordFirstMateVerdict(verdict: $0) } ?? PhoneMessages.phoneRecordFirstMatePending()).foregroundStyle(PhoneTheme.muted)
+                    if let verdict = PhoneRecord.filingVerdict(task) { Text(verdict).foregroundStyle(PhoneTheme.muted) }
                 }.accessibilityElement(children: .combine).accessibilityIdentifier("task-record-why")
             }
             if let attention, !attention.urgent { attentionBox(attention) }
@@ -296,7 +296,7 @@ struct PhoneTaskRecord: View {
                 VStack(alignment: .leading, spacing: 4) {
                     PhoneFactLabel(text: PhoneMessages.phoneRecordWhyFiled())
                     Text(filing.why.isEmpty ? PhoneMessages.phoneRecordNoReason() : filing.why)
-                    if !closed { Text(filing.verdict.map { PhoneMessages.phoneRecordFirstMateVerdict(verdict: $0) } ?? PhoneMessages.phoneRecordFirstMatePending()).foregroundStyle(PhoneTheme.muted) }
+                    if !closed, let verdict = PhoneRecord.filingVerdict(task) { Text(verdict).foregroundStyle(PhoneTheme.muted) }
                 }
             }
             if let skipped = task.skippedPlanBecause, !skipped.isEmpty {
@@ -393,7 +393,7 @@ struct PhoneTaskRecord: View {
     }
 
     private func show(_ card: PhoneTask.CardRow) {
-        // A plan card away for its critique is open but off the stack: the computer brings it forward first.
+        // A card away for its critique or advice is open but off the stack: the computer brings it forward first.
         if card.state == "open", session.cards.first(where: { $0.id == card.id })?.comesForward(on: session.board) == true {
             guard session.canChange else { return }
             Task {

@@ -712,14 +712,14 @@
   flex: none;
   width: 52px;
   height: 6px;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
   background: var(--bg-3);
 }
 .fm-task-facts .why-bar-fill {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corners, 1));
 }
 .fm-task-facts .why-bar-fill[data-band="room"] {
   background: var(--ok);

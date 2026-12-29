@@ -139,7 +139,7 @@
   "panelReadsActivity": "ленту активности",
   "panelReadsAllowance": "лимиты ваших тарифов",
   "panelReadsAutomations": "ваши автоматизации и время их запуска",
-  "panelReadsClosedTasks": "ваши закрытые задачи, найденные по номеру или названию",
+  "panelReadsClosedTasks": "ваши закрытые задачи, найденные по словам в них, и совпавшие слова",
   "panelReadsDirectionHistory": "постоянное указание и историю его правок",
   "panelReadsDirections": "ваши постоянные указания",
   "panelReadsKeptJobs": "процессы, которые продолжают работать после закрытия задачи",

@@ -116,10 +116,28 @@ Dans un champ d’une ligne, appuyez sur Entrée.
 Dans une zone de plusieurs lignes, Entrée ajoute une ligne, et ⌘Entrée (Ctrl+Entrée sous Linux et Windows) envoie.
 Si un panneau construit plus tôt n’envoie pas ainsi, demandez à votre second de le mettre à jour.
 
+## Ajouter un panneau depuis votre propre dossier {#add-a-panel-from-your-own-folder}
+
+Vous pouvez ajouter un panneau dont les fichiers se trouvent dans un dossier de l’ordinateur où travaille votre second, par exemple un panneau que vous avez écrit vous-même.
+Le dossier contient les fichiers `manifest.json` et `panel.tsx` du panneau.
+
+1. Demandez à votre second d’ajouter le panneau depuis ce dossier et donnez le chemin complet du dossier, par exemple `D:\panels\my-clock`.
+2. Lisez la carte.
+   Elle indique le dossier en entier et ce que le panneau peut lire.
+3. Cliquez sur **L’ajouter**.
+
+Si le fichier `manifest.json` n’a pas de `name`, le panneau ressemble à ceux que vous avez demandés : rien ne suit son titre.
+S’il indique son auteur, le nom de l’auteur suit le titre.
+Pour qu’un panneau ajouté ainsi ressemble aux vôtres, supprimez la ligne `name`, ajoutez de nouveau le dossier et acceptez sur la carte qui vous le demande.
+
+Infinitary garde sa propre copie : ajoutez de nouveau le dossier après avoir modifié ses fichiers.
+La nouvelle version entre sans carte, sauf si ce qu’elle demande à lire ou à faire a changé, ou si elle n’indique plus son auteur.
+
 ## Mettre à jour ou retirer ce que vous avez ajouté {#update-or-remove-what-you-added}
 
 Un panneau que vous avez ajouté figure sous **Ajoutés** dans **Réglages**, **Panneaux**, et une procédure ajoutée a sa propre ligne dans **Réglages**, **Procédures**.
 Chaque ligne indique l’auteur, la provenance et la version, avec **Retirer**.
+Si un panneau de votre propre dossier ne nomme pas d’auteur ou de version, la ligne l’omet.
 
 Infinitary cherche une fois par jour des versions plus récentes de ce que vous avez ajouté depuis la liste publique.
 Quand il y en a une, Activité le dit une fois et la ligne affiche **Mettre à jour**.

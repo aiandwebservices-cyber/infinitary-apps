@@ -3,7 +3,12 @@
 macOS protects the folders where other apps keep their private data.
 When a process the app started reads one, macOS asks a person "Infinitary would like to access data from other apps."
 Documents, Desktop, Downloads, removable and network volumes and cloud files each have a question of their own.
-It names Infinitary because Infinitary started the crewmate, and the crewmate never sees the dialog: its command waits until a person answers or stops it.
+It names Infinitary because Infinitary started the crewmate,
+and the crewmate never sees the dialog:
+its command waits until a person answers or stops it,
+or,
+on a Mac nobody is using,
+until the app ends it ("A question nobody sees").
 A crewmate's search of the whole disk or the home folder is what walks into those folders (INF-1217).
 
 ## Fewer searches
@@ -12,8 +17,8 @@ A crewmate names a folder instead of searching for it:
 
 - A crewmate's `tasks` with `projects` true lists every project's key, name and folder on the computer where the first mate lives (`TaskQueryReach.projectFolder`, `src/core/tasks/taskQuery.ts`).
 - A by-key `tasks` read names `computer`, the computer the task's crewmate ran on, and `evidence_folder`, its evidence folder there (`CrewToolHooks.taskQueryReach`), so a file on another computer is a gap to report rather than a search.
-- The crewmate's evidence note says to search only folders it can name, never the whole disk or the home folder (`crewmateEvidenceNote`, `src/core/pi/piResources.ts`).
-  It sits in the per-task note, outside the crewmate's fixed context (`tests/crewmate-fixed-context.test.ts`).
+- The crewmate's evidence note says to search only folders it can name, never the whole disk or the home folder (`crewmateKeepingNote`, `src/core/pi/piResources.ts`).
+  It sits in the crewmate's prompt, the same words for every task, while the task's messages name its own folders (`foldersNoteFor`).
 
 Nothing blocks a crewmate that searches widely anyway; that search still raises the dialog.
 
@@ -86,6 +91,43 @@ Another question is one more entry there and its catalog message.
 6. The question outlives its program.
    It counts as standing until macOS logs its answer.
 
+### A question nobody sees
+
+On a Mac nobody is using, nobody sees the question, so the computer that holds a crewmate's command ends it, also while the home is out of reach.
+It ends one only when all of these hold, read again right before the end:
+
+- macOS has not answered the question for 2 minutes (`UNSEEN_END_MS`),
+  counted from the oldest question of the program's own that still stands,
+  or,
+  for a program held behind another's,
+  from when it was held or an answer last came.
+- Nobody uses that Mac: its reading of whether someone does (`someoneUsing`, the keyboard or mouse touched in the last five minutes, with the screen lit and unlocked) is anything but yes.
+  A reading it cannot make counts as nobody there.
+- The checks of **Stop the command** pass: the same task, the same birth stamp, and no answer yet.
+- The program is shown to be held. macOS holds the program of a question in its list.
+  One behind another's question,
+  or one that asks for a permission outside the list and so may go on meanwhile,
+  is ended only right after its stack shows it held;
+  the stack is read at the times above,
+  so its end can come up to two minutes later.
+
+It ends that program alone, with `SIGKILL`, and grants nothing: the question stays on the screen, and Settings → Devices keeps naming that Mac.
+Some programs are only shown, never ended:
+
+- the app itself, and a program it runs for itself in a task's working copy, with every program that one starts:
+  its git and the install of a new working copy.
+  The programs' thread says which programs it runs,
+  most gits among them (`programsRunning`,
+  `src/core/programThread.ts`),
+  and the others are marked where the app starts them (`processRoots.addOwnWork`).
+  A program whose parents cannot be read counts as one of these while any of them runs (`onlyShown`).
+- a program no task owns, such as a Pi crewmate's own `find`, or its `grep` outside its working copy.
+- a crewmate's own model client (`processRoots.sessions()`), whose end would cut its session rather than one command.
+
+Everything else a crewmate runs can be ended, also where the app starts it without naming the task:
+a search in its working copy, a command run with a protected secret, and the saved start command of a page.
+While someone uses that Mac, only the task's line stands.
+
 The waits travel in that computer's load reading (`privacyWaits`), with the program's file name and never a path, and stay there for ten minutes after they end.
 
 ## The task's lines
@@ -96,6 +138,19 @@ Each waiting line gets one closing line: macOS's answer, that the program ended,
 A task has one waiting line at a time.
 A lost connection closes nothing, since the question may still stand there; the line closes at the first fresh reading that no longer has it.
 A wait no open task owns gets its line in the general Activity.
+
+A command the app ended closes its line with what was ended, where, and which question nobody answered.
+It is named also when it had no waiting line, as when the home was out of reach or another question's line stood; that line leaves the task's Now as it is.
+Its crewmate is woken (`question-ended`),
+at most once in ten minutes for one program and question,
+over a restart of the home too:
+not to run it again as it is,
+to read a folder it can name,
+and,
+only when the work needs that place,
+to put up one card naming the Mac and the place.
+The app puts up no card itself.
+A home on an older version reads such an end as one it can no longer tell of, and wakes nobody.
 
 ## In the window
 
@@ -128,7 +183,11 @@ What it does not cover:
 - A program held behind another's question in a call other than `open` is not told, nor is one whose stack cannot be read; the question itself still is.
 - A question macOS showed before the app started: its lines are gone.
   A program held behind it is still told, with the general name.
-- Nothing ends a held program by itself; a person stops it or answers.
+- A program held behind another's question that was ended while the home stayed out of reach:
+  its end leaves the reading after ten minutes,
+  and the home,
+  back later than that,
+  says only that Infinitary can no longer tell.
 - While a computer's line of heavy runs is stopped,
   as when its disk is full,
   its reading is not fresh:

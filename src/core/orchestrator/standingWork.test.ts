@@ -17,7 +17,7 @@ import type { MergeAuthorization, TaskDelivery } from "../storage/taskRecords";
 import { liveFirstmateTasks } from "../tasks/firstmateTasks";
 import { seedTask } from "../tasks/seedTask";
 import type { IdleLadderHost } from "./idleLadder";
-import { batchPlaces, rowDue, type StandingRow } from "./standingWork";
+import { batchPlaces, type StandingRow } from "./standingWork";
 import { fixture, HOUR, T0 } from "./standingWork.fixture";
 
 const MINUTE = 60_000;
@@ -42,27 +42,7 @@ const idle = (f: Fixture, id: string, extra: Partial<Parameters<typeof seedTask>
 const ends = (f: Fixture) =>
   f.read().rows.map((row) => [row.id, row.behind.map(({ task }) => task.id).sort()]);
 
-const due = (f: Fixture, id: string) =>
-  f
-    .read()
-    .rows.some((row) => row.id === id && rowDue(row, f.now(), (ref) => f.inbox.inspectionAt(ref)));
-
-const showCard = (f: Fixture, id: string, taskId: string) =>
-  f.cards.upsert({
-    id,
-    taskId,
-    author: "crewmate",
-    priority: 1,
-    title: "Choose the proof",
-    meta: "",
-    body: "<p>Which proof?</p>",
-    actions: [
-      { id: "run", label: "Run it", default: true },
-      { id: "skip", label: "Skip it" },
-    ],
-    status: "ready",
-    createdAt: f.now(),
-  });
+const due = (f: Fixture, id: string) => f.read().rows.some((row) => row.id === id && f.due(row));
 
 const answerCard = (f: Fixture, id: string, taskId: string, action: string) => {
   f.cards.resolve(id, action);
@@ -70,7 +50,7 @@ const answerCard = (f: Fixture, id: string, taskId: string, action: string) => {
 };
 
 describe("the clock", () => {
-  it("lists begun work 2 hours after its last real step, then each time that standing time doubles", () => {
+  it("lists begun work 2 hours after its last real step, then once answered each time that standing time doubles", () => {
     const f = fixture();
     idle(f, "a");
     const shown: number[] = [];
@@ -80,6 +60,7 @@ describe("the clock", () => {
       if (!beat.due) continue;
       shown.push(minute / 60);
       beat.seen();
+      f.letWait("a");
     }
     expect(shown).toEqual([2, 4, 8, 16, 32]);
   });
@@ -153,7 +134,7 @@ describe("the clock", () => {
     [
       "card answered",
       (f: Fixture) => {
-        showCard(f, "proof", "a");
+        f.ask("proof", "a");
         answerCard(f, "proof", "a", "run");
       },
     ],
@@ -187,6 +168,53 @@ describe("the clock", () => {
     f.at(3 * HOUR);
     expect(f.beat().due).toBe(true);
     expect(f.read().rows[0]?.clocks).toMatchObject([{ step: { what, at: T0 + 1 * HOUR } }]);
+  });
+
+  // A start whose placement is never confirmed is claimed again each minute, and each claim writes
+  // a starting line; in a lab such a task stood 8 days with no row.
+  const tryEachMinute = (f: Fixture, id: string, from: number, to: number) => {
+    for (let minute = from; minute < to; minute += 1) {
+      f.at(minute * MINUTE);
+      expect(f.tasks.starts.claimForDispatch(id)).toBe(true);
+      f.tasks.starts.returnStart(id, { kind: "retry", text: "Its start was not confirmed." });
+    }
+  };
+
+  it("is not set back by a start tried again each minute that began nothing", () => {
+    const f = fixture();
+    seedTask(f.tasks, { id: "a", title: "Task a", status: "queued", startPolicy: "when-ready" });
+    f.at(10 * MINUTE);
+    f.tasks.starts.recordGo("a", "captain", { text: "Started by the captain." }, false);
+    tryEachMinute(f, "a", 11, 2 * 60 + 10);
+    expect(f.tasks.get("a")?.status).toBe("open");
+    expect(due(f, "line:starts")).toBe(false);
+    f.at(2 * HOUR + 10 * MINUTE);
+    expect(due(f, "line:starts")).toBe(true);
+    const row = f.read().rows.find((one) => one.id === "line:starts");
+    expect(row?.behind.map(({ task }) => task.id)).toEqual(["a"]);
+    expect(row?.clocks).toMatchObject([{ step: { what: "started", at: T0 + 10 * MINUTE } }]);
+  });
+
+  it("starts again at a start that began work", () => {
+    const f = fixture();
+    seedTask(f.tasks, { id: "a", title: "Task a", status: "queued", startPolicy: "when-ready" });
+    f.tasks.starts.recordGo("a", "captain", { text: "Started by the captain." }, false);
+    f.at(1 * HOUR);
+    expect(f.tasks.starts.claimForDispatch("a")).toBe(true);
+    f.tasks.starts.dispatch("a", {
+      workspace: { repoDir: "", worktreeDir: "", branch: "" },
+      accountId: null,
+      assignee: "crewmate",
+    });
+    f.tasks.turns.setActivity("a", "idle");
+    f.tasks.turns.markIdle("a");
+    f.at(3 * HOUR - 1);
+    expect(due(f, "a")).toBe(false);
+    f.at(3 * HOUR);
+    expect(due(f, "a")).toBe(true);
+    expect(f.read().rows.find((row) => row.id === "a")?.clocks).toMatchObject([
+      { step: { what: "started", at: T0 + 1 * HOUR } },
+    ]);
   });
 
   // From the careful review of the clock: an Antigravity crewmate reports its usage once, as its
@@ -359,7 +387,7 @@ describe("where a wait ends", () => {
     const f = fixture();
     for (const id of ["a", "b"]) {
       idle(f, id);
-      showCard(f, `card-${id}`, id);
+      f.ask(`card-${id}`, id);
     }
     f.at(2 * HOUR);
     expect(ends(f)).toEqual([["line:your-captain", ["a", "b"]]]);
@@ -525,7 +553,7 @@ describe("where a wait ends", () => {
   it("lists a builder beside an idle reviewer only where its own waits end", () => {
     const f = fixture();
     underReview(f, { status: "idle" });
-    showCard(f, "card-careful", "careful");
+    f.ask("card-careful", "careful");
     f.at(3 * HOUR);
     expect(ends(f)).toEqual([["line:your-captain", ["careful"]]]);
 
@@ -540,7 +568,7 @@ describe("where a wait ends", () => {
   it("follows an idle reviewer's own card to the captain", () => {
     const f = fixture();
     underReview(f, { status: "idle" });
-    showCard(f, "card-review", "review");
+    f.ask("card-review", "review");
     f.at(3 * HOUR);
     expect(ends(f)).toEqual([["line:your-captain", ["careful"]]]);
   });
@@ -578,6 +606,7 @@ describe("where a wait ends", () => {
     idle(f, "end");
     f.at(16 * HOUR);
     f.beat().seen();
+    f.letWait("end");
     f.at(17 * HOUR);
     idle(f, "waiter", { blockedBy: ["end"] });
     f.at(19 * HOUR - 1);
@@ -585,6 +614,7 @@ describe("where a wait ends", () => {
     f.at(19 * HOUR);
     expect(f.beat().due).toBe(true);
     f.beat().seen();
+    f.letWait("end");
     expect(f.beat().due).toBe(false);
   });
 
@@ -593,11 +623,11 @@ describe("where a wait ends", () => {
     idle(f, "first");
     idle(f, "second");
     idle(f, "waiter", { blockedBy: ["first"] });
-    f.at(2 * HOUR);
-    f.beat().seen();
-    // A full beat at 5 hours had room for the second end only.
     f.at(5 * HOUR);
-    f.inbox.noteInspection("second", f.now());
+    f.beat().seen();
+    f.letWait("first");
+    f.letWait("second");
+    expect(f.beat().due).toBe(false);
     f.at(6 * HOUR);
     f.tasks.graph.unlink("first", "waiter", "blocks", "firstmate");
     f.tasks.graph.link("second", "waiter", "blocks", "firstmate");
@@ -860,6 +890,7 @@ describe("work nobody began", () => {
     expect(ends(f)).toEqual([["p4", []]]);
     expect(f.beat().text()).toContain("all_it_waited_for_closed");
     f.beat().seen();
+    f.letWait("p4");
     for (let day = 1; day <= 40; day += 1) {
       f.at(day * DAY);
       expect(due(f, "p4"), `day ${day}`).toBe(false);
@@ -880,7 +911,7 @@ describe("work nobody began", () => {
     f.at(1 * HOUR);
     f.merge("p3");
     f.at(2 * HOUR);
-    showCard(f, "start-p4", "p4");
+    f.ask("start-p4", "p4");
     f.at(4 * HOUR);
     expect(ends(f)).toEqual([]);
     answerCard(f, "start-p4", "p4", "skip");
@@ -964,6 +995,7 @@ describe("what a beat carries", () => {
     expect(first.text()).toContain("rows[12]");
     expect(first.text()).toContain("more: 2");
     first.seen();
+    for (let i = 0; i < 12; i += 1) f.letWait(`t${String(i).padStart(2, "0")}`);
     const second = f.beat().text();
     expect(second).toContain("rows[2]");
     expect(second).toContain("Task t12");

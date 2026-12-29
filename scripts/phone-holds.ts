@@ -1,8 +1,8 @@
 /**
  * The iPhone app's timed run on request (docs/ios.md, "What may run on the main thread"): how long one build holds its
  * main thread as a card, an activity line, a thread message and a task update arrive, a card is swiped, with a card
- * arriving under the finger too and twice in a row, its choice is sent and the app comes back from another app, on a list
- * of 47 open cards. It reads times, so no check runs it: take one build and the
+ * arriving under the finger too and twice in a row, its choice is sent, the app comes back from another app and then lies
+ * idle for two minutes while the crew works and panels run out of sight, on a list of 47 open cards. It reads times, so no check runs it: take one build and the
  * next back to back on the same quiet simulator, and compare only those.
  *
  *   node scripts/phone-holds.ts <Infinitary.app> <booted simulator's id> <output folder outside the project>
@@ -159,6 +159,19 @@ try {
     await wait(4_000);
     await read("Back from another app", () => simctl(["launch", simulator, APP]), { "": [0, 3] });
   }
+  // Two minutes hold two of the turns in which panels out of sight are handed what they missed (`PhonePanelHold`).
+  await post("big-home-deciding");
+  await wait(10_000);
+  const idle = Date.now() / 1000;
+  await read("Two idle minutes", async () => {
+    for (let second = 0; second < 120; second++) {
+      await post("full-list-line");
+      if (second % 12 === 0) await post("full-list-again");
+      await wait(Math.max(0, (idle + second + 1) * 1000 - Date.now()));
+    }
+  }, { "": [0, 121] });
+  const long = holds().filter(({ at, held }) => at >= idle && held > 16.7).length;
+  console.log(`Two idle minutes: ${long} holds over 16.7 ms`);
   simctl(["io", simulator, "screenshot", join(out, "end.png")]);
   const choices = await post("full-list-choices");
   writeFileSync(join(out, "readings.json"), `${JSON.stringify({ app: resolve(app), list, choices, readings }, null, 1)}\n`);

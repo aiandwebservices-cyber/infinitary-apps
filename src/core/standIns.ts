@@ -80,6 +80,8 @@ export type StandIns = {
   piCatalogUrl?: string;
   /** The connection kept to loopback at a port of its own (`tests/e2e/launch.ts`). */
   loopbackPort?: number;
+  /** The browser door at a port of its own, so journeys at once never share its fixed one (docs/browser-door.md). */
+  browserDoorPort?: number;
   /** The addresses a development picture shows as this Mac's own. */
   addresses?: string[];
   /** Every device that joins stands in for another Mac, so two apps on one Mac read as two Macs. */
@@ -122,6 +124,8 @@ export type StandIns = {
   liveVoiceGeminiUrl?: string;
   /** OpenAI's live voice address, as `ws://…/v1`, for a stand-in voice. */
   liveVoiceOpenAiUrl?: string;
+  /** xAI's API for the crew's videos, as `http://…/v1` (docs/video-generation.md). */
+  grokVideoUrl?: string;
   /** How long a call stays quiet before its session closes, for a journey's own pace. */
   liveVoiceQuietMs?: number;
   openRouterDecisionsBaseUrl?: string;
@@ -130,6 +134,8 @@ export type StandIns = {
   releaseNotesDir?: string;
   /** Where card pushes to a phone are posted instead of Infinitary's relay (docs/phone-push.md). */
   pushRelayUrl?: string;
+  /** The one origin a run posts a paired browser's cards to, in place of every browser's push service (docs/browser-door.md). */
+  browserPushService?: string;
   /** The share service and page a test serves, for cards shared as links (docs/card-links.md). */
   shareServiceUrl?: string;
   /**
@@ -168,6 +174,7 @@ export function readStandIns(
   const homeMoveOfferMs = count(env, "HOME_MOVE_OFFER_MS");
   const diskFreeGib = count(env, "DISK_FREE_GIB");
   const loopbackPort = count(env, "CONNECTION_LOOPBACK_PORT");
+  const browserDoorPort = count(env, "BROWSER_DOOR_PORT");
   const ownSshPort = count(env, "STAND_IN_OWN_SSH_PORT");
   const liveVoiceQuietMs = count(env, "LIVE_VOICE_QUIET_MS");
   const addresses = (settingFrom(env, "STAND_IN_ADDRESSES")?.trim() ?? "")
@@ -206,6 +213,7 @@ export function readStandIns(
     listingsUrl: text(env, "LISTINGS_URL"),
     piCatalogUrl: text(env, "PI_CATALOG_URL"),
     ...(loopbackPort > 0 && loopbackPort < 65_536 ? { loopbackPort } : {}),
+    ...(browserDoorPort > 0 && browserDoorPort < 65_536 ? { browserDoorPort } : {}),
     ...(addresses.length > 0 ? { addresses } : {}),
     joinsFromAnotherMac: settingFrom(env, "JOINS_FROM_ANOTHER_MAC") === "1",
     ...(settingFrom(env, "COMING_SOON_RUNS") === "1" ? { comingSoonRuns: true } : {}),
@@ -225,6 +233,7 @@ export function readStandIns(
     inboxLinkDir: text(env, "INBOX_LINK_DIR"),
     jevUrl: text(env, "JEV_URL"),
     geminiUrl: text(env, "GEMINI_DECISIONS_URL"),
+    grokVideoUrl: text(env, "GROK_VIDEO_URL"),
     liveVoiceGrokUrl: text(env, "LIVE_VOICE_GROK_URL"),
     liveVoiceGeminiUrl: text(env, "LIVE_VOICE_GEMINI_URL"),
     liveVoiceOpenAiUrl: text(env, "LIVE_VOICE_OPENAI_URL"),
@@ -233,6 +242,16 @@ export function readStandIns(
     openCodeGoDecisionsBaseUrl: text(env, "OPENCODE_GO_DECISIONS_BASE_URL"),
     releaseNotesDir: text(env, "RELEASE_NOTES_DIR"),
     pushRelayUrl: text(env, "PUSH_RELAY_URL"),
+    browserPushService: text(env, "BROWSER_PUSH_SERVICE"),
     shareServiceUrl: text(env, "SHARE_SERVICE_URL"),
+  };
+}
+
+/** The addresses a clip's requests and its meter reading go to in a run with stand-ins. */
+export function grokVideoStandIns(standIns: StandIns): { grokUrl?: string; meterUrl?: string } {
+  const meterUrl = standIns.quotaEndpoints?.grokUsageUrl;
+  return {
+    ...(standIns.grokVideoUrl ? { grokUrl: standIns.grokVideoUrl } : {}),
+    ...(meterUrl ? { meterUrl } : {}),
   };
 }

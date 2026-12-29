@@ -27,6 +27,15 @@ export function readSetting(text) {
   return { handsOver, replies: handsOver && on("GITHUB_REPLIES") };
 }
 
+/**
+ * Off, GitHub starts and reruns no outside pull request's checks (start-checks.mjs), and each version
+ * waits for a maintainer's click again. It stands apart from the two above, which are about issues.
+ */
+export const GITHUB_STARTS = true;
+
+/** GITHUB_STARTS in another version of this file, given as text and read as `readSetting` reads the others. */
+export const readStarts = (text) => /^export const GITHUB_STARTS = true;$/m.test(text);
+
 /** How long GitHub alone has an issue that carries no hand-off label. */
 export const LOCAL_AFTER = 6 * 60 * MINUTE;
 
@@ -57,3 +66,13 @@ export const postsUntil = (iso) => localFrom(iso) - POST_MARGIN;
  * much further back: else an older issue's new comment would read as owed a later reply.
  */
 export const windowOf = (since, sends = GITHUB_HANDS_OVER) => (since === null || !sends ? since : new Date(Date.parse(since) - LOCAL_AFTER).toISOString());
+
+/**
+ * Off, GitHub thanks nobody when their work ships (docs/outside-intake.md, "Thanked on GitHub"), and
+ * the maintainer turns the Outside intake thank-yous rule on again in its place. It stands apart from
+ * GITHUB_HANDS_OVER and GITHUB_REPLIES: a thank-you is no first reply.
+ */
+export const GITHUB_THANKS = true;
+
+/** `GITHUB_THANKS` in another version of this file, read as `readSetting` reads the others. */
+export const readThanksSetting = (text) => /^export const GITHUB_THANKS = true;$/m.test(text);

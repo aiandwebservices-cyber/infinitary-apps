@@ -338,13 +338,47 @@ selected by `kind: review` and `changes`) sends a reviewer to the skill when the
 makes each fault the change adds or worsens a finding even where the brief says to skip styling,
 and returns small ones to the builder as fixes.
 Rigor levels holds what each of the three care names asks (`resources/runbooks/care`): the host records Quick, Default and Careful as typed facts and selects by them, and holds nothing else on a name.
-Its Default section, served at Default and Careful, carries the procedure before a pull request, the evidence-first validation, the five report headings and which code comments to write (only a decision record, never a tautology, an excuse or a stale comment); its Quick section says nothing beyond the project's gate and green checks is required; its Careful section points at the `careful-change` skill, which holds the independent review's order - commit, report, no push or card until the review passed - the care notice for work already built and the live validation contract; and its first-mate guide says when to commission the review, how to relay findings and when to steer the push and the card.
+Its Default section,
+served at Default and Careful,
+carries the procedure before a pull request,
+the one check of the final version,
+the five report headings and which code comments to write (only a decision record,
+never a tautology,
+an excuse or a stale comment);
+its Quick section says nothing beyond the project's gate and green checks is required;
+its Careful section points at the `careful-change` skill,
+which holds the independent review's order - commit,
+report,
+no push or card until the review passed - the care notice for work already built and the live validation contract;
+and its first-mate guide says when to commission the review,
+how to relay findings and when to steer the push and the card.
 Its review section (`review.md`, selected by `kind: review`) reaches every independent review, which carries no care of its own: it makes a useless comment the change adds, edits or makes untrue a finding, and an excuse comment's shortcut the finding; a project's own rule on comments wins over it.
 Its radar section (`radar.md`, selected at every care) says how a crewmate reads its standing directions against the risk radar it declares before its first push or review request: a direction raising care to Careful or lowering it is reported with `needs_firstmate`, a direction leaving the merge to the person is `asks_first`, and one asking findings and comments answered holds the merge card until they are; its first-mate guide says how the first mate sets that care (`docs/delivery-rigor.md`, "Directions that read the risk radar").
-With no runbook reader present, the crewmate prompt serves the same bundled care sections, the radar section among them, itself (`careGuideFor`, `src/core/pi/piResources.ts`), so a crewmate on a work computer or in a test is told the same; the review section has no such fallback.
+A crewmate that can open its guides reads that section as its `risk-radar` guide,
+named in one sentence where the section would stand;
+a copy the person edited stays in the prompt as they wrote it (`withRadarGuide`,
+`src/core/prompts/crewGuides.ts`).
+With no runbook reader present,
+the crewmate prompt serves the same bundled care sections itself,
+the radar section among them or named by its guide's sentence (`careGuideFor`,
+`src/core/pi/piResources.ts`),
+so a crewmate on a work computer or in a test is told the same;
+the review section has no such fallback.
 Turning it off leaves the names on the record and serves no procedure for them.
 Batched pull requests holds `batch-repair`, which repairs a held batch of the captain's own approved changes: it accounts for every failed test against every change in the batch, then sends back the changes at fault, fixes forward, merges a version that passed on a rerun, or runs the failed checks again for a flake that still gets an owner (`docs/forge.md`, "Batches of your own").
-Its Careful section (`careful.md`, selected by `care: reviewed` and `delivery: queue-pr`) reaches only a Careful task on batched pull requests: when it repairs a held batch, the batch's own check run with its fix is the fix's delivery check, never a live-proof scenario, so it pushes and confirms its story once the code review passes, runs its live proof beside that run, keeps the request title and squash message once the run started, and shows its merge card once its proof is accepted, the approval waiting for the run; for a held batch's fix only, this wins over the `careful-change` skill's push order and the proof handoff's "report without pushing" (`docs/forge.md`, "A held batch").
+Its Careful section (`careful.md`,
+selected by `care: reviewed` and `delivery: queue-pr`) reaches only a Careful task on batched pull requests:
+when it repairs a held batch,
+the batch's own check run with its fix is the fix's delivery check,
+never a live-proof scenario,
+so it pushes and confirms its story once the code review passes,
+runs its live proof beside that run,
+keeps the squash subject and body once the run started,
+and shows its merge card once its proof is accepted,
+the approval waiting for the run;
+for a held batch's fix only,
+this wins over the `careful-change` skill's push order and the proof handoff's "report without pushing" (`docs/forge.md`,
+"A held batch").
 A repair at Default or Quick is served nothing from it, and nothing the runbook serves makes a repair Careful: that stays each person's own choice of care.
 Its review section (`review.md`, selected by `kind: review` and a project) tells a reviewer that, for a change that repairs a held batch and carries a live validation record, a check only the batch's run with the fix can prove is not omitted coverage, and a scenario that waits on that run is an auto-fix finding.
 Its id is `batches`, and a person who turned it off under its earlier id, `queue`, keeps it off (`SettingsStore.getRunbookStates`).
@@ -369,6 +403,7 @@ Heartbeat starts off (`startsOff`) and is one switch for the whole app.
 It brings its heartbeat rule from `rules/heartbeat.json` and `rules/heartbeat.md` ("Rules a runbook brings"): while it serves, the host keeps the rule in Automation, and once it stops it removes it (`docs/automation.md`, "The heartbeat").
 Its first-mate guide holds every judgment about a beat:
 what to do with each due row,
+the one answer each takes,
 the one heartbeat card,
 and the Found line that ends each beat,
 with no tool call after the guide's read when no row needs inspection.

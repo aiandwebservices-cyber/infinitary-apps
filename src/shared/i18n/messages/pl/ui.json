@@ -218,6 +218,7 @@
     "other": "Program zakończył się na tym komputerze · pozostało {processes} procesu"
   },
   "uiTaskResourceRunReadingsUnavailable": "brak odczytów",
+  "uiTaskResourceRunRebuild": "ma pierwszeństwo: przebudowa zatwierdzonej zmiany",
   "uiTaskResourceRunRunning": "Działa na komputerze {computer}",
   "uiTaskResourceRunRunningHere": "Działa na tym komputerze",
   "uiTaskResourceRunUnavailable": "Stan uruchomienia niedostępny na komputerze {computer}",

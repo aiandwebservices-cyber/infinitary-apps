@@ -23,7 +23,11 @@ Names, computer names, user names, a user name at a computer's local name (`sam@
   It reads three patterns run by run (`findRuns`): an email, a local network name and an IPv6 address written short.
   Where one finds nothing, it goes on after the run of characters it read there,
   so a long word of encoded text takes time that grows with its length, not with its square.
+  Before its path patterns read the text, it marks each colon and color code inside a web address once (`markAddresses`),
+  so a long word of colons and slashes, such as `a:/b` written thousands of times, needs no look back to the word's start from each colon.
 - `onScreenDetails` finds what the screen hides, from `ON_SCREEN_PATTERNS`: keys, emails and numbered addresses.
+  It reads its email and its IPv6 address written short run by run (`findRuns`), as a card's page does in its own script (`FRAME_PRIVATE_FINDER`),
+  so a long word of encoded text with a sign `ON_SCREEN_HINT` names in it, such as a key's prefix, is read in milliseconds.
   Finds that overlap are hidden as one that covers them all, named by the longest: `xai-team@example.com` is an email, though its name reads as a key.
   A shared card joins an email and a key the same way and calls the two a key, since its author can show an email again but never a key.
   Any other finds that overlap there are hidden as one too: a computer's name a path runs into (`/Volumes/Studio Mac`), or a path or a local network name part of which reads as a key.
@@ -50,7 +54,7 @@ A password someone made up has no format to know it by, only the name before it.
 - as the password inside a connection address.
 
 A crewmate's transcript and the diagnostics hide them (`redactObserveText`, `docs/dev-observe.md`), and so does a shared card, which keeps the name readable.
-The screen's bars and the other readers above do not look for them.
+The other readers above do not look for them, and neither does the window: in a crewmate's words the first mate's computer has already hidden them ("Hidden secrets").
 
 A card is written for people, so there `namedValues` counts less as a value than a transcript does:
 
@@ -140,14 +144,70 @@ A frame born without the attribute, such as a shared card's public page or a pho
 Pointing at a bar shows a label saying what it hides, such as "Hidden email address.
 Click to show it."
 A click shows those words everywhere the window draws them, and does nothing else.
+A click shows them only when its press went down and came up on that bar.
+A bar that moves under the pointer after the release, as a card settles once a press lets go, takes no click from the control that was pressed (`tests/browser/private-detail-press.test.ts`).
 The keyboard's focus on a control holding a hidden detail says what it holds, and Enter shows it before the control acts.
 The control is the focused element, or the row a list lights while it keeps the focus itself (`aria-activedescendant`); with nothing focused, Enter shows nothing.
 Every Esc hides every detail shown again, in the window and in every page.
 While a shown detail is still drawn in the window or any of its pages, Esc does nothing else; once every shown detail has left the screen, Esc also goes on to close the topmost thing (`docs/keyboard.md`).
 A page tells the window whether it draws a shown detail (`private-shown`) and that Esc was pressed in it (`private-hide`); the window's `FramePrivacy.hidden` count moves on every Esc, and each page hides its own as it moves, and `FramePrivacy.shown` tells each page whether a shown detail is drawn anywhere, so its Esc is taken too.
-Turning the switch on again hides every shown detail too.
+Turning the switch off again hides every shown detail and secret too.
 
 A field holding a detail, such as the message box with an email typed in, draws dots until it has the focus.
+
+## Hidden secrets
+
+The first mate's computer hides the secrets in a crewmate's words before any window gets them (`docs/dev-observe.md`,
+"Redaction"),
+so the window has only a mark there,
+such as `[redacted credential]`.
+The Crewmate tab and a task's saved reports in its record draw each mark as a bar like a personal detail's, one width whatever the secret's length.
+The mark stays in the bar for copying, Find and screen readers until the value shows.
+In a crewmate's own words the bar stands inside their bold, code and lists (`SaidText`, `src/renderer/src/cards/SaidText.tsx`).
+
+A window learns where the marks stand and what each is, never its value:
+
+- a crewmate's lines, live words and whole results carry `hidden` beside each text: a mark's place, its kind (`secret`, or `key` for a format a service issues) and `ref`, an opaque name;
+- a task's record lists the marks of its saved reports (`hiddenInReports`), each by its report and place.
+
+`ref` is a keyed digest of the value (`secretRef`,
+`src/core/tasks/hiddenSecrets.ts`) whose key is made at each start and never written down,
+so equal secrets share a name and the name tells nothing about the value.
+
+### Showing a secret
+
+Pointing at a bar says "Hidden secret.
+Click to show it.", or "Hidden key." for a key in a known format.
+Each bar is a button: Tab reaches it, and Enter, Space or a click that starts and ends on it asks for that one value (`inf:tasks:secret`).
+On a report's line in the record, which is a button itself, each Enter shows the line's first hidden secret, and once none is hidden Enter opens the line.
+The first mate's computer reads the crewmate's saved session again, from its own copy for a crewmate that ran on another computer, and answers only the window that asked.
+It keeps, stores and logs nothing of the answer.
+The window shows the value everywhere it draws that secret, and holds it only until Esc.
+
+Only the app's own Crewmate tab and task record ask: a card, a panel, a phone, a paired browser and the command line cannot.
+The first mate's computer refuses the request from a phone or a paired browser itself (`askerOf`), and a window in a browser draws the marker words instead of a bar (`drawsSecretBars`).
+
+`privateOnScreen.ts` owns what is shown for both kinds, so every Esc hides secrets and details alike, as "Showing a detail" says.
+**Show personal details** shows no secret: each waits for its own press whatever the switch says, and Esc hides a shown one while the switch is on too.
+
+### In a saved report
+
+A report is stored already hidden, so its value is found again in the crewmate's session (`ReportSecrets`).
+A text there counts only when hiding its secrets gives exactly the whole saved report: a tool call's argument, a text a shell command quotes, or the crewmate's own words.
+When several count, a value shows only if they all agree on it.
+
+With no such text, no session or two different values, the bar becomes a dashed outline that reads "Hidden secret.
+Its value is no longer kept." and shows nothing.
+Every Esc turns it back to a bar, so a later press asks again.
+
+### Older versions
+
+A window whose first mate's computer runs an older version gets no marks and draws the marker words; an older window beside a newer first mate's computer ignores the marks and draws them too.
+
+### What is checked
+
+`src/core/observe/hiddenText.property.test.ts` puts every hidden piece back over generated texts and gets the original.
+`src/core/tasks/hiddenSecrets.property.test.ts` reads generated sessions as a window does and finds no value in any answer but the one asked for.
 
 ## Stand-ins
 
@@ -173,14 +233,11 @@ Nothing stored or sent to a model changes: the switch changes only what the scre
 ## What it does not cover
 
 - Pictures: text inside a picture stays as drawn, and the switch's description says so.
-- The phone apps.
+- The phone apps, which have no bars and draw a hidden secret's marker words, as a paired browser does (`docs/browser-door.md`).
+- A hidden secret anywhere but the Crewmate tab and a task's saved reports: Observe, other Activity lines, cards and panels draw the marker words.
 - A detail split across two text nodes, such as an email with part of it in bold.
 - A key, an address or a computer's name with a color code in its middle, as a search colors its match.
 - Text in an attribute a person reads only on pointing, such as a `title`.
 - Selected text, which draws in the selection's own colors.
 - A list box (`select`) or an editable region (`contenteditable`) in a card's page or a panel, which draws neither bars nor dots; the window's own lists use stand-ins.
 - A PDF's pages in the file viewer, which draw on a canvas.
-- A long word read quickly on screen:
-  the screen's patterns read an email and an IPv6 address written short from every place,
-  so `onScreenDetails` takes seconds over a 200,000-character word that also holds a sign `ON_SCREEN_HINT` names,
-  such as a key's prefix.

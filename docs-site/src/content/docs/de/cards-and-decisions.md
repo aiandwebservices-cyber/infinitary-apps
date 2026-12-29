@@ -266,7 +266,7 @@ Dieselbe Frage kann erscheinen, wenn du einer Website im [Browser der Crew](/de/
 Dieses Ja gilt für jedes Programm, das Infinitary startet. Deshalb beendet Infinitary ein Programm eines Crewmitglieds, das Kamera oder Mikrofon öffnet, und nennt es in der Aktivität der Aufgabe.
 Das geschieht kurz nach dem Öffnen, nicht davor, und nur in einem Administratorkonto.
 
-Eine Karte auf deinem Telefon, eine frühere Karte und eine als Link geteilte Karte können keines von beiden verwenden.
+Eine Karte auf deinem Telefon, eine Karte in einem Browser, eine frühere Karte und eine als Link geteilte Karte können keines von beiden verwenden.
 
 ## Eine Karte teilen {#sharing-a-card}
 
@@ -333,9 +333,20 @@ Eine Kritik-Zeile am Ende der Karte, direkt über ihren Knöpfen, sagt, wie es u
 Nachdem sich der Plan geändert hat, heißt der Knopf **Erneut kritisieren**.
 Automatisch entscheiden und Wischen drücken ihn nie.
 
-**Kritik** und **Sorgfältig prüfen** haben neben ihren Worten je einen kleinen Pfeil, der das Modell wählt, das prüft.
+**Kritik**, **Beraten** und **Sorgfältig prüfen** haben neben ihren Worten je einen kleinen Pfeil, der das Modell wählt, das prüft.
 **Auto**, die Voreinstellung, lässt die App wie bisher wählen; eine Stufe oder ein Modell, das du wählst, steht im Knopf, etwa **Kritik mit Grok 5 Heavy**, und startet nichts, bis du den Knopf drückst.
 Wähl wieder **Auto** oder drück Entf auf dem Pfeil, um die Wahl zu löschen.
+
+## Rat zu den Befunden eines Reviews holen {#get-advice-on-a-reviews-findings}
+
+Wenn ein unabhängiges Review deine Wahl braucht, hat seine Karte **Befund im Review** links neben ihrem Hauptknopf einen Knopf **Beraten**.
+Drück ihn, damit ein anderes Modell die Befunde abwägt, bevor du antwortest: Es liest die Änderung, die Karte, deine Worte und die Berichte, nie das Gespräch des Prüfers oder des Erbauers, und sagt zu jeder Frage, ob der Befund stimmt, welche Option es wählen würde und ob eine bessere fehlt.
+Nichts wird beantwortet oder geschlossen.
+Die Karte verlässt deinen Stapel und kommt zurück, sobald der Prüfer auf den Rat geantwortet hat, oder sofort, wenn die Beratung nicht laufen konnte; du kannst sie auf denselben Wegen vorher öffnen wie einen Plan, der für seine Kritik weg ist.
+Der Prüfer überarbeitet dieselbe Karte: Wo er zustimmt, verschiebt er seine Empfehlung, ergänzt eine Option oder zieht einen Befund zurück, wo nicht, sagt er warum, und er nimmt den Rat zusammengeklappt in die Karte auf.
+Ist das Review schon geschlossen, zeigt die Karte den Rat so, wie er gegeben wurde.
+Nachdem sich die Karte geändert hat, heißt der Knopf **Erneut beraten**.
+Automatisch entscheiden und Wischen drücken ihn nie.
 
 ## Dinge, die nur du tun kannst {#things-only-you-can-do}
 

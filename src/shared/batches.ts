@@ -356,6 +356,8 @@ export const openBatchSchema = z.object({
    * last task whose `check_change` batch declaration answered the hold. Kept
    * while that task is open and the batch is, through a combine on the same
    * pull request, so a later hold names it; the app judges nothing from it.
+   * One just started waits in `BatchAsks.repair`, and a project's row reads it
+   * here already (`withFiledRepair`).
    */
   repair: z.string().optional(),
   /**
@@ -572,8 +574,9 @@ export type FinishedBatch = z.infer<typeof finishedBatchSchema>;
 
 /**
  * One crewmate told to rebuild its change (`BatchRecord.rebuilds`): on an
- * open batch's version, or, while it waited in line, on a practice version
- * of the next batch or the default branch (`practice`).
+ * open batch's version, or, while it waited in line or its own checks still
+ * ran, on a practice version of the next batch or the default branch
+ * (`practice`).
  */
 export const batchRebuildSchema = z.object({
   taskId: z.string(),
@@ -588,8 +591,8 @@ export const batchRebuildSchema = z.object({
   members: z.array(z.object({ taskId: z.string(), head: z.string() })),
   at: z.number(),
   /**
-   * Told while the change waited in line, on a practice version of the next
-   * batch (docs/forge.md, "A change rebuilt while it waits"): `on` is the
+   * Told while the change waited in line, or its own checks still ran before
+   * it was in line, on a practice version of the next batch (docs/forge.md, "A change rebuilt while it waits"): `on` is the
    * practice version carrying every waiting change that fits, published at
    * the ref `branch`, which is no branch of the project
    * (`BatchRecord.practiced`), and `members` the changes it carries, the
@@ -787,7 +790,7 @@ const batchRecordShape = z.object({
   /**
    * The workflows the project's last finished batch reading ran, each by the host's id for
    * it and the event that started it (docs/forge.md, "A batch's own workflows"): a later
-   * batch version stays pending until each has a run there, or `BATCH_WORKFLOWS_WAIT_MS`
+   * batch version stays pending until each has a run there, or `WORKFLOWS_WAIT_MS`
    * after its push. An older app ignores it.
    */
   workflows: z
@@ -796,7 +799,8 @@ const batchRecordShape = z.object({
   /**
    * The refs, outside the project's branches, where the app published a
    * practice version for a crewmate to rebuild on, until it deletes each
-   * once no told rebuild names it.
+   * once no told rebuild names it, and the one the waiting batch's commits
+   * are sent to ahead of its start, until no change waits.
    */
   practiced: z.array(z.string()).optional(),
   /** What the last check of the line read, written after each change's try. An older app ignores it. */
@@ -1044,9 +1048,9 @@ export const batchAskSchema = z.object({
 export type BatchAsk = z.infer<typeof batchAskSchema>;
 
 /**
- * A project's saved batch controls (docs/forge.md, "Batch controls"), kept apart from
- * `BatchRecord`: a pass saves the record it read whole, so a press written there while it runs
- * would be lost. An older app ignores them.
+ * A project's saved batch controls (docs/forge.md, "Batch controls") and the repair last filed
+ * for its held batch ("A held batch"), kept apart from `BatchRecord`: a pass saves the record it
+ * read whole, so one written there while it runs would be lost. An older app ignores them.
  */
 export const batchAsksSchema = z.object({
   /** In the order they were asked. */
@@ -1061,8 +1065,30 @@ export const batchAsksSchema = z.object({
       said: saidSchema.optional(),
     })
     .optional(),
+  /** The task filed as the open batch's repair, until a turn puts it in that batch's `repair`. */
+  repair: z
+    .object({
+      taskId: z.string(),
+      /** The batch it was filed for, whose branch no later batch has. */
+      branch: z.string(),
+      /** When it was filed (epoch ms). */
+      at: z.number(),
+    })
+    .optional(),
 });
 export type BatchAsks = z.infer<typeof batchAsksSchema>;
+
+/** The open batch's repair once the filed one is in its record; a filing for another batch counts for nothing. */
+export function repairNow(open: OpenBatch, asks: BatchAsks | undefined): string | undefined {
+  return asks?.repair?.branch === open.branch ? asks.repair.taskId : open.repair;
+}
+
+/** The record as it stands once a filed repair is in it: what every reader of a project gets. */
+export function withFiledRepair(record: BatchRecord, asks: BatchAsks | undefined): BatchRecord {
+  const { open } = record;
+  const repair = open && repairNow(open, asks);
+  return !repair || repair === open.repair ? record : { ...record, open: { ...open, repair } };
+}
 
 /** The pause as it stands once every waiting ask is carried out: what every reader shows. */
 export function pauseAfter(

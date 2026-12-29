@@ -7,6 +7,7 @@ import type { AppDatabase } from "../storage/db";
 import { savedWorkPage } from "../storage/savedWork";
 import { keptRefFor } from "../workspace/workspaceRefs";
 import { seedTask } from "./seedTask";
+import { startHoldsOf } from "./startWaits";
 import { closeLineOf } from "./taskCloses";
 import { TaskService } from "./taskService";
 import { taskTimeRecords } from "./taskTimeRead";
@@ -211,9 +212,11 @@ const FACTS: Fact[] = [
     read: ({ tasks, now }) => {
       const record = tasks.get(TASK);
       if (!record) return undefined;
+      const events = tasks.timeline(TASK);
       const spans = taskTimeRecords({
         record,
-        events: tasks.timeline(TASK),
+        events,
+        startHolds: startHoldsOf(tasks, record, events),
         children: [],
         observations: [],
         turns: [],

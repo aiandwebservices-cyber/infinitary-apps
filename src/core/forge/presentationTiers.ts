@@ -138,7 +138,10 @@ export function tieredPresentationMarkdown(
     `## ${TIERED_STORY_HEADINGS[2]}`,
     ...at("before-after", {
       content: [
-        `**Before:** ${story.before.map(md).join(" ")}\n\n**After:** ${story.after.map(md).join(" ")}`,
+        // A short story's Before and After repeat Why and What changed (`brief`).
+        story.brief
+          ? ""
+          : `**Before:** ${story.before.map(md).join(" ")}\n\n**After:** ${story.after.map(md).join(" ")}`,
         !native && story.views.length ? CARD_ONLY_MEDIA_WORDS : "",
         views,
         story.noPicture ? md(story.noPicture) : "",
@@ -279,8 +282,12 @@ export function tieredPresentationCardBody(
     `<h3>${TIERED_STORY_HEADINGS[2]}</h3>`,
     ...at("before-after", {
       content: [
-        `<p><strong>Before:</strong> ${story.before.map(html).join(" ")}</p>`,
-        `<p><strong>After:</strong> ${story.after.map(html).join(" ")}</p>`,
+        ...(story.brief
+          ? []
+          : [
+              `<p><strong>Before:</strong> ${story.before.map(html).join(" ")}</p>`,
+              `<p><strong>After:</strong> ${story.after.map(html).join(" ")}</p>`,
+            ]),
         views,
         story.noPicture ? `<p data-inf-no-picture>${html(story.noPicture)}</p>` : "",
       ]

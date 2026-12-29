@@ -93,22 +93,14 @@ export function RunbookFiles({ id, computer }: { id: string | undefined; compute
 }
 
 /**
- * A folder's files as buttons, each opening its file in the window's own
- * reader: text as text, a picture in the picture viewer. `read` must not
- * change while the buttons stand, as a new folder draws new ones.
+ * Opens one of a folder's files at a time in the window's own reader: text as
+ * text, a picture in the picture viewer. Draw `shown` once beside the buttons.
  */
-export function FileButtons({
-  title,
-  names,
-  busy = false,
-  read,
-}: {
+export function useFileReader(
   /** What the reader is called. */
-  title: string;
-  names: readonly string[];
-  busy?: boolean;
-  read: (name: string, signal: AbortSignal) => Promise<ReadFile>;
-}) {
+  title: string,
+  read: (name: string, signal: AbortSignal) => Promise<ReadFile>,
+) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [shown, setShown] = useState<
@@ -152,6 +144,49 @@ export function FileButtons({
     setShown(null);
     opener.current?.focus();
   };
+  return {
+    open,
+    pending,
+    shown: (
+      <>
+        <SettingError error={error} />
+        {shown &&
+          ("src" in shown ? (
+            <PictureViewer
+              title={title}
+              pictures={[{ src: shown.src, alt: shown.name, width: 0, height: 0 }]}
+              index={0}
+              onClose={back}
+            />
+          ) : (
+            <TextReader
+              marker="data-runbook-reader"
+              label={title}
+              name={shown.name}
+              size={fileSizeWords(shown.size)}
+              content={{ text: shown.text }}
+              closeLabel={m.uiPictureViewerClose()}
+              onClose={back}
+            />
+          ))}
+      </>
+    ),
+  };
+}
+
+/** A folder's files as buttons, each opening its file. */
+export function FileButtons({
+  title,
+  names,
+  busy = false,
+  read,
+}: {
+  title: string;
+  names: readonly string[];
+  busy?: boolean;
+  read: (name: string, signal: AbortSignal) => Promise<ReadFile>;
+}) {
+  const reader = useFileReader(title, read);
   return (
     <>
       <div
@@ -170,35 +205,16 @@ export function FileButtons({
             key={name}
             size="sm"
             variant="secondary"
-            pending={pending === name}
-            disabled={pending !== null}
+            pending={reader.pending === name}
+            disabled={reader.pending !== null}
             style={{ whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%" }}
-            onClick={(event) => void open(name, event.currentTarget)}
+            onClick={(event) => void reader.open(name, event.currentTarget)}
           >
             {name}
           </Button>
         ))}
       </div>
-      <SettingError error={error} />
-      {shown &&
-        ("src" in shown ? (
-          <PictureViewer
-            title={title}
-            pictures={[{ src: shown.src, alt: shown.name, width: 0, height: 0 }]}
-            index={0}
-            onClose={back}
-          />
-        ) : (
-          <TextReader
-            marker="data-runbook-reader"
-            label={title}
-            name={shown.name}
-            size={fileSizeWords(shown.size)}
-            content={{ text: shown.text }}
-            closeLabel={m.uiPictureViewerClose()}
-            onClose={back}
-          />
-        ))}
+      {reader.shown}
     </>
   );
 }

@@ -1363,21 +1363,19 @@ export class SettleFacts {
   /**
    * Where a crew filing stands with the first mate, as its Backlog wait
    * reads it (`crewFilingStateOf`): its verdict, or that it has none yet.
-   * Undefined for a row with no filing state, such as work a crewmate is on.
+   * Undefined for a normal filing the first mate owes no reading, and for a
+   * row with no filing state, such as work a crewmate is on.
    */
   private filingSentence(followUp: TaskRecord): string | undefined {
     const { tasks } = this.options;
-    const filing = crewFilingStateOf(
-      followUp,
-      tasks.crewFilingOrigin(followUp.id) !== undefined,
-      () => tasks.starts.stoppedByCaptain(followUp),
+    const filing = crewFilingStateOf(followUp, tasks.crewFilingOrigin(followUp.id), () =>
+      tasks.starts.stoppedByCaptain(followUp),
     );
     if (filing === "unread") return `${englishOf(said("taskQueueWaitFilingUnread"))}.`;
-    if (filing === "yours")
-      return englishOf(
-        said("settleFollowupFilingVerdict", { verdict: followUp.verdict?.trim() ?? "" }),
-      );
-    return undefined;
+    const verdict = followUp.verdict?.trim();
+    return filing === "yours" && verdict
+      ? englishOf(said("settleFollowupFilingVerdict", { verdict }))
+      : undefined;
   }
 }
 
@@ -1578,7 +1576,9 @@ function sentBackHistory(entries: readonly BatchSendBackFact[]): string {
         : "";
     return `<li>${change}${escapeCardText(entry.reason)}${never}</li>`;
   });
-  return `<details class="inf-foot-why" data-history="batch">${saidMark(BATCH_CHECK_SAID.sentBackSummary(entries.length), "summary")}<ul>${items.join("")}</ul></details>`;
+  // The same identity in every reading, unlike a failed check's row: another
+  // send-back joins the reasons a person has open and replaces none of them.
+  return `<details class="inf-foot-why" data-history="batch" data-inf-disclosure="batch-history">${saidMark(BATCH_CHECK_SAID.sentBackSummary(entries.length), "summary")}<ul>${items.join("")}</ul></details>`;
 }
 
 /** A line under the status line saying why a state needs the captain, in the open. */

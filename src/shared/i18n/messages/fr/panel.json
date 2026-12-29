@@ -137,7 +137,7 @@
   "panelReadsActivity": "le fil d’activité",
   "panelReadsAllowance": "l’allocation de vos forfaits",
   "panelReadsAutomations": "vos automatisations et leurs horaires",
-  "panelReadsClosedTasks": "vos tâches fermées, recherchées par clé ou titre",
+  "panelReadsClosedTasks": "vos tâches fermées, recherchées par les mots qu’elles contiennent, avec les mots trouvés",
   "panelReadsDirectionHistory": "une consigne permanente et l’historique de ses modifications",
   "panelReadsDirections": "vos consignes permanentes",
   "panelReadsKeptJobs": "les processus maintenus après la fermeture de leur tâche",

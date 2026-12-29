@@ -3,15 +3,21 @@ import { randomUUID } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import * as m from "@shared/i18n/messages.generated";
+import { failureLine } from "@shared/i18n/saidError";
 import {
   SET_ASIDE_ORDER,
+  SET_ASIDE_REFUSAL_CHARS,
+  type SetAsideAnswer,
   type SetAsideThere,
   setAsideMoveSchema,
   setAsideOrders,
 } from "@shared/setAside";
+import { cutText } from "@shared/textCut";
 import { hostEnv } from "../hostEnv";
-import { lstat, mkdir, pathExists, readdir, rename, rm } from "../plainFs";
+import { lstat, mkdir, pathExists, readdir, rename } from "../plainFs";
 import { hostPlatform } from "../platform";
+import { removeUnlocking } from "../removePastRefusals";
+import { KEPT_FILES_DIR } from "../tasks/keptFilesFolder";
 import { sizeOf } from "../tasks/taskLeftovers";
 import { keptRoot } from "../tasks/taskStops";
 import { atUtilityQos } from "../utilityQos";
@@ -34,11 +40,11 @@ const WORK_DIR = "work";
 /**
  * In a set-aside work folder, what a person asked to keep: working files
  * (docs/task-retention.md, "Keeping working files longer") and background
- * jobs (docs/leftover-programs.md, "A job the captain asked to keep"). A
- * hand-over sets the files aside with the work, and one by an earlier version
- * set the jobs' folders aside too, so a copy here can be the only one.
+ * jobs (docs/leftover-programs.md, "A job the captain asked to keep"). Only a
+ * hand-over by an earlier version set either aside, and a copy here can be
+ * the only one.
  */
-const ASKED_TO_KEEP = ["kept-files", keptRoot("tasks")];
+const ASKED_TO_KEEP = [KEPT_FILES_DIR, keptRoot("tasks")];
 
 /** Whose computer the folder is on, as the process that lists it knows. */
 export type SetAsideHost = {
@@ -95,7 +101,7 @@ const holdsAny = (dir: string): Promise<boolean> =>
  * What a removal takes from `move`'s folder, by place in it: the whole
  * folder, or everything beside what stays, which is the `joined` folder the
  * first mate living here still reads after a takeover and what a person
- * asked to keep that a hand-over set aside with the work.
+ * asked to keep that an earlier version's hand-over set aside with the work.
  */
 async function removable(aside: string, move: string, takeOver: string | null): Promise<string[]> {
   const inside = await names(aside);
@@ -154,7 +160,8 @@ export class SetAsideFolders {
       /** The app's main data folder, which holds `moved-away/`. */
       homeData: string;
       trashDir: string;
-      deleteInBackground: (dir: string) => void;
+      /** Deletes a folder in the trash and answers what in it refused (`WorkspaceService.deleteInBackground`). */
+      deleteInBackground: (dir: string) => Promise<unknown[]>;
     },
   ) {}
 
@@ -185,26 +192,33 @@ export class SetAsideFolders {
     return (await Promise.all(folders)).flat().sort((a, b) => b.at - a.at);
   }
 
-  /** Removes one folder's parts for good; refused while anything still needs it, and nothing to do once it is gone. */
-  async remove(move: string): Promise<void> {
+  /**
+   * Removes one folder's parts for good; refused while anything still needs
+   * it, and nothing to do once it is gone. The answer is what refused, once
+   * the rest is deleted, since Remove says it; what refused in the trash
+   * stays there for the next start's sweep.
+   */
+  async remove(move: string): Promise<unknown[]> {
     const aside = join(this.options.homeData, MOVED_AWAY_DIR, setAsideMoveSchema.parse(move));
     if (await this.needed(move)) throw new Error(m.settingsGeneralSetAsideNeededError());
     const parts = await this.parts(move);
     this.sizes.delete(move);
-    if (parts.length === 0) return;
+    if (parts.length === 0) return [];
     const trash = join(this.options.trashDir, `${TRASH_PREFIX}${randomUUID().slice(0, 8)}`);
     await mkdir(trash, { recursive: true });
+    const refusals: unknown[] = [];
     try {
       for (const [index, part] of parts.entries()) {
         const from = join(aside, part);
         // Windows refuses to rename a folder holding an open file; what can go still goes.
-        await rename(from, join(trash, String(index))).catch(() =>
-          rm(from, { recursive: true, force: true }),
+        await rename(from, join(trash, String(index))).catch(async () =>
+          refusals.push(...(await removeUnlocking(from))),
         );
       }
     } finally {
-      this.options.deleteInBackground(trash);
+      refusals.push(...(await this.options.deleteInBackground(trash)));
     }
+    return refusals;
   }
 
   private needed(move: string): Promise<boolean> {
@@ -243,9 +257,10 @@ export function setAsideOnWork(options: {
   /** The work folder. */
   dataDir: string;
   homeKey: string;
-  deleteInBackground: (dir: string) => void;
+  /** Deletes a folder in the trash and answers what in it refused. */
+  deleteInBackground: (dir: string) => Promise<unknown[]>;
   log: (line: string) => void;
-}): (args: unknown) => Promise<{ folders: SetAsideThere[] }> {
+}): (args: unknown) => Promise<SetAsideAnswer> {
   const homeData = dirname(options.dataDir);
   const trashDir = join(options.dataDir, "worktree-trash");
   const folders = new SetAsideFolders({
@@ -258,7 +273,7 @@ export function setAsideOnWork(options: {
   // The work run sweeps its trash only once it loads a conversation, which a computer with none never does.
   void names(trashDir).then((left) => {
     for (const name of left)
-      if (name.startsWith(TRASH_PREFIX)) options.deleteInBackground(join(trashDir, name));
+      if (name.startsWith(TRASH_PREFIX)) void options.deleteInBackground(join(trashDir, name));
   });
   const tells = () => basename(options.dataDir) === WORK_DIR && !firstMateLivesIn(homeData);
   // A first mate that left before its own look at the clones leaves nobody else to take it, and
@@ -271,7 +286,11 @@ export function setAsideOnWork(options: {
   return async (args) => {
     const [{ remove }] = setAsideOrders[SET_ASIDE_ORDER].request.parse(args);
     if (!tells()) return { folders: [] };
-    if (remove !== undefined) await folders.remove(remove);
-    return { folders: await folders.list() };
+    const [refusal] = remove === undefined ? [] : await folders.remove(remove);
+    const said =
+      refusal === undefined
+        ? {}
+        : { refused: cutText(failureLine(refusal).text, SET_ASIDE_REFUSAL_CHARS) };
+    return { folders: await folders.list(), ...said };
   };
 }

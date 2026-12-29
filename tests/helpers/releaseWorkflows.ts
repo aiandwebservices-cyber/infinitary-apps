@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { compileFunction, constants } from "node:vm";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { expect } from "vitest";
+import { PARALLEL_GROUPS } from "../../scripts/check-lanes.mjs";
 import type { HookedClient } from "../../scripts/github-patience.mjs";
 import { SIGNING_TEAMS } from "../../scripts/release-signing-team.ts";
 import { laterParts, needsPart } from "../../scripts/unit-repeats.ts";
@@ -220,8 +221,8 @@ export function recordedWorkflowCall(
 
 /** verify.yml's full Mac e2e command: half the job's cores on the project's own Macs, whose
  * runner slots share a processor, and every core but one on GitHub's (scripts/job-cores.ts); the
- * job's group of the desktop lane alone, two groups there and nine on GitHub's, or the job's
- * group of the parallel lanes, seven parallel groups beside the mac job on GitHub's
+ * job's group of the desktop lane alone, or the job's group of the parallel lanes,
+ * including the mac job on GitHub's
  * (scripts/journey-groups.ts, INF-2987). */
 export const VERIFY_E2E_RUN = [
   "set -o pipefail",
@@ -243,7 +244,7 @@ export const VERIFY_E2E_RUN = [
   '  node scripts/journey-groups.ts --platform "$platform" --lane desktop --group "${LANE#desktop-}/$desktop" -- --no-deps --project=desktop "$workers" --pass-with-no-tests 2>&1 | tee "$RUNNER_TEMP/lane-tests.log"',
   "else",
   "  parallel=1",
-  '  [ "$LANE" = parallel ] || [ "$platform" = mac ] || parallel=7',
+  `  [ "$LANE" = parallel ] || [ "$platform" = mac ] || parallel=${PARALLEL_GROUPS.length}`,
   '  case "$LANE" in',
   "    parallel) index=1 ;;",
   '    parallel-*) index="${LANE#parallel-}" ;;',

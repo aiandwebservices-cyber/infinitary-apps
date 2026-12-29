@@ -51,6 +51,20 @@ describe("the author's own story in a description", () => {
     ]);
   });
 
+  // Intent: INF-15990's approved plan, "One story, one report": a short story's description says
+  // why and what changed once, so it holds no Before and After sentences to read back.
+  it.each(["github", "gitlab"] as const)("reads back a short story on %s", (host) => {
+    const text = authorDescription(host, { brief: true });
+    expect(text).not.toMatch(/\*\*(?:Before|After):\*\*/);
+    const story = readAuthorStory(text, host);
+    expect(story?.why).toEqual(readAuthorStory(authorDescription(host), host)?.why);
+    expect(story && authorStoryMedia(story).map(({ url }) => url)).toEqual([
+      AUTHOR_URLS[host].before,
+      AUTHOR_URLS[host].after,
+      AUTHOR_URLS[host].drag,
+    ]);
+  });
+
   it("reads a description GitHub's web editor saved with its own line ends", () => {
     const text = authorDescription();
     expect(readAuthorStory(text.replaceAll("\n", "\r\n"), "github")).toEqual(

@@ -22,6 +22,7 @@ import {
   DISCORD_ABOUT,
   DISCORD_ACTIONS,
   type DiscordActionContext,
+  sendScopeWords,
 } from "./discordActions";
 import { DISCORD_EVENTS, discordEventLooks } from "./discordEvents";
 import {
@@ -567,6 +568,11 @@ export function discordIntegration(options: DiscordIntegrationOptions): DiscordB
       // i18n-exempt: words served to the crew, which stay English
       if (!spec) return { text: `Discord has no action ${action}.`, refused: "invalid" };
       return spec.run(context(bot), input as never);
+    },
+    scopeWords: async (id, action, input) => {
+      if (action !== "send_message") return undefined;
+      await loaded;
+      return sendScopeWords(context(byId(id)), input);
     },
     look: async (id, event, cursor, filter) => {
       await loaded;

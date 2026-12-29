@@ -25,6 +25,7 @@ const REPORT_FACT: Record<keyof FactsOf<"report">, "now" | "waits" | "beside"> =
   stopped: "waits",
 
   filed: "now",
+  filedOnly: "now",
   waits: "now",
   captainWait: "now",
   cardOwed: "now",
@@ -61,6 +62,7 @@ const REPORT_FACT: Record<keyof FactsOf<"report">, "now" | "waits" | "beside"> =
   programBranches: "beside",
   ci: "beside",
   earlierPass: "beside",
+  heldPart: "beside",
 };
 
 function reportMayWait(facts: FactsOf<"report">): boolean {
@@ -82,7 +84,7 @@ function reportMayWait(facts: FactsOf<"report">): boolean {
 /** Whether a wake may wait for the next turn; every kind not named here goes at once. */
 export function mayWait(facts: InboxRow["facts"]): boolean {
   if (facts?.kind === "report") return reportMayWait(facts);
-  return facts?.kind === "review-unstated" && facts.afterVerdict === true;
+  return facts?.kind === "review-unstated" && facts.afterVerdict === true && !facts.filed?.length;
 }
 
 /** How long routine reports wait while the first mate is busy, in milliseconds. */

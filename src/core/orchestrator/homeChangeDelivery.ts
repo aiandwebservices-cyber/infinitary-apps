@@ -130,6 +130,8 @@ export function startHomeChangeDelivery({
     }),
     mergeDecision: (record, review, head) =>
       later.supervisor().mergeDirections?.current(record, review, head),
+    mergeOutdated: (record, review, head) =>
+      later.supervisor().mergeDirections?.outdated(record, review, head) ?? false,
     approvalsRead: () => later.supervisor().mergeDirections?.approvalsRead(),
     firstmate: () => later.firstmate(),
     note: (fact) => broadcastEvent({ type: "firstmate_note", ...saidLine(fact) }),

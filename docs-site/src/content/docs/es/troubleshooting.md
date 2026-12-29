@@ -9,6 +9,7 @@ Cada problema de abajo empieza con las palabras que te muestra Infinitary.
 
 Espera mientras el paso siga cambiando. Tras 30 segundos en un paso o 3 minutos en total, puedes intentar reiniciar. Si no funciona, prueba a iniciarlo aquí.
 Si la ventana indica que se rechazó la conexión local después del inicio, comprueba si el software de seguridad permite conexiones locales a Infinitary.
+En una Mac, si esta ventana dice que tu primer oficial no pudo seguir funcionando en segundo plano, presiona Iniciarlo aquí para ejecutarlo en esta ventana. Luego abre Configuración del Sistema › General › Ítems de inicio y activa Infinitary si está desactivado. Puede aparecer como Infinitary Labs, Inc.
 
 Copiar detalles incluye hasta 50 líneas de run.log. Informar de este problema abre un borrador para que lo revises y lo envíes con una cuenta de GitHub.
 Revisa los registros copiados antes de compartir datos privados. El borrador público de GitHub no incluye el registro.
@@ -40,7 +41,7 @@ Para seguir antes:
 - Pide a tu primer oficial que pase el trabajo a otro modelo, o [cambia tú mismo el modelo de la tarea](/es/tasks-and-crewmates/#switch-a-tasks-model).
 
 Configuración → **Inteligencia** muestra cuánto queda de la asignación de cada plan, y cuándo se renueva.
-Para Claude y Codex, **Seguir con créditos** deja que una cuenta continúe con créditos configurados con tu proveedor.
+Para Claude, Codex y OpenCode Go, **Seguir con créditos** deja que una cuenta continúe con créditos configurados con tu proveedor.
 
 ## Tu primer oficial no responde {#your-first-mate-is-not-answering}
 
@@ -145,6 +146,8 @@ Esto pasa cuando un programa que ejecuta un tripulante llega a archivos que macO
 El trabajo de Infinitary rara vez necesita datos de otras apps, así que **No permitir** suele estar bien para esa pregunta.
 
 El programa espera hasta que alguien en esa Mac responda.
+Si nadie está usando esa Mac, Infinitary termina el programa a los dos minutos o un poco más y le dice al tripulante por qué, para que siga por otro camino.
+El tripulante te pregunta en una tarjeta solo cuando su trabajo necesita esa carpeta.
 Su tarea dice «Esperando a macOS», con la Mac, el programa y lo que quiere leer.
 En la pestaña **Info** de la tarea, **Detener el comando** termina ese programa y no permite nada.
 En otra Mac, **Abrir Compartir Pantalla** abre la pantalla de esa Mac para que respondas, si esa Mac permite Compartir Pantalla.

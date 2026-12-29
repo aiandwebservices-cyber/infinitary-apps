@@ -90,18 +90,39 @@ extension PhoneJourney {
         try await readAtRest("a card")
         tab("Tasks")
         try await readAtRest("Tasks")
+        // INF-20376, the person's "it freezes the entire UI for a split second", once a minute with no touch: whole card
+        // lists arrive while panels run out of sight, for longer than the minute between the turns that hand them on.
+        _ = try await home("big-home-deciding", budget: 180)
+        let list = try await home("big-home-lists")
+        XCTAssertGreaterThanOrEqual(list["bytes"] as? Int ?? 0, 880_000)
+        _ = try await home("big-home-window", body: "{\"seconds\":10}")
+        let idle = Date().timeIntervalSince1970
+        let arrived = try await home("big-home-window", body: "{\"seconds\":75}", budget: 120)
+        XCTAssertGreaterThanOrEqual(arrived["lists"] as? Int ?? 0, 5, "The card lists arrived while the phone lay idle")
+        let idleHolds = try mainThreadHolds(holds, since: idle).sorted(by: >)
+        let idleWorst = idleHolds.first ?? 0
+        let idleLimit = max(Self.idleFloor, 3 * (idleHolds.dropFirst(7).first ?? 0))
+        _ = try await home("big-home-reading", body: "idle: longest holds \(idleHolds.prefix(8).map { Int($0) }) ms")
         _ = try await home("big-home-quiet")
 
         let readings = XCTAttachment(string: (opened.map { "open \($0.screen): \(Int($0.held)) ms" }
-            + resting.map { "updates on \($0.screen): \($0.percent)% of one core" }).joined(separator: "\n"))
+            + resting.map { "updates on \($0.screen): \($0.percent)% of one core" }
+            + ["idle: \(Int(idleWorst)) ms"]).joined(separator: "\n"))
         readings.name = "big-home-readings"
         readings.lifetime = .keepAlways
         add(readings)
         // Asserted together, after every reading, so one run names each screen past its limit.
         let slow = opened.filter { $0.held > 1_000 }.map { "\($0.screen) held the main thread for \(Int($0.held)) ms" }
         let hot = resting.filter { $0.percent > 35 }.map { "\($0.screen) used \($0.percent)% of one core under the updates" }
-        XCTAssertTrue((slow + hot).isEmpty, "Past the limit of 1,000 ms or 35%: \((slow + hot).joined(separator: "; "))")
+        let frozen = idleWorst > idleLimit ? ["the idle phone held the main thread for \(Int(idleWorst)) ms"] : []
+        XCTAssertTrue((slow + hot + frozen).isEmpty,
+                      "Past the limit of 1,000 ms, 35% or \(Int(idleLimit)) ms idle: \((slow + hot + frozen).joined(separator: "; "))")
     }
+
+    /// A hold is the freeze when it passes this and three times the run's own eighth longest, since a slow runner stretches
+    /// every hold and the freeze is one or two far above the rest: without the fix 389 ms over an eighth of 72, with it 240
+    /// over 171 on the slowest run.
+    private static let idleFloor = 250.0
 
     /// The main thread's holds that began at or after `since`, in its own processor milliseconds (`PhoneHoldProbe`).
     private func mainThreadHolds(_ file: String, since: TimeInterval) throws -> [Double] {

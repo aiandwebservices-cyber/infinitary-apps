@@ -133,6 +133,8 @@ export class PiRollingSession implements ModelSession {
   /** The provider refused that cut, and the running prompt goes again to the whole conversation. */
   private resending = false;
   private disposed = false;
+  /** `letGoNow` released it already, ahead of a `dispose` still waiting for the run. */
+  private letGo = false;
   /** Includes host-side prompt preparation before Pi itself becomes busy, and a cut being written. */
   private readonly promptFinishes = new Set<Promise<void>>();
   /** The app's own inputs that go before every queued steer (`steerFirst`). */
@@ -806,13 +808,29 @@ export class PiRollingSession implements ModelSession {
       .abort()
       .then(async () => {
         await Promise.all(this.promptFinishes);
-        this.unsubscribeTracking();
-        this.servedPrefix.release();
-        this.options.shellCalls?.close();
-        this.session.dispose();
-        this.markClosed();
+        if (!this.letGo) this.release();
       })
       .catch(this.failClosed);
+  }
+
+  /**
+   * Pi's own dispose disconnects the transcript's writer at once, so a run
+   * that ignores its signal writes nothing more, and its prompt may stay open.
+   */
+  letGoNow(): void {
+    this.disposed = true;
+    if (this.letGo) return;
+    this.letGo = true;
+    void this.session.abort().catch(() => {});
+    this.release();
+  }
+
+  private release(): void {
+    this.unsubscribeTracking();
+    this.servedPrefix.release();
+    this.options.shellCalls?.close();
+    this.session.dispose();
+    this.markClosed();
   }
 
   closed(): Promise<void> {

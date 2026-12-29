@@ -20,11 +20,17 @@ import { inTurns } from "../turnParts";
 import type { RepoRegistry } from "../workspace/repoRegistry";
 import { CrewTurnSpans } from "./crewTurnSpans";
 import type { startHomeCrewRecords } from "./homeCrewRecords";
+import { startHoldsOf } from "./startWaits";
 import { TaskProtocol } from "./taskProtocol";
 import type { TaskProtocolOptions } from "./taskProtocolOptions";
 import type { TaskReadAhead, TaskTimeRead } from "./taskQuery";
 import type { TaskService } from "./taskService";
-import { TIME_EVENT_KINDS, taskTimeFrom } from "./taskTimeRead";
+import {
+  type TaskTimeSources,
+  TIME_EVENT_KINDS,
+  taskTimeFrom,
+  unsplitTimeFrom,
+} from "./taskTimeRead";
 
 /**
  * What the task protocol reads from work built after it: each is filled in
@@ -111,22 +117,23 @@ export function startHomeTaskProtocol({
   // Where a task's time went, from what each owner keeps, read now; the
   // record's Timeline tab and the crew's tasks key read share it, and only a
   // close keeps its totals (docs/task-record.md, "A finished task's time, kept").
-  const timeOf = (
+  const timeSources = (
     record: TaskRecord,
     events: readonly TaskEvent[] = tasks.eventsOfKinds(record.id, TIME_EVENT_KINDS),
     observations: readonly CardObservation[] = cardStore.observationsForTask(record.id),
     turns: readonly TaskTimeSpan[] = crewTurns.of(record),
-  ) =>
-    taskTimeFrom({
-      record,
-      events,
-      children: tasks.graph.children(record.id),
-      observations,
-      turns,
-      runs: late.loadRuns?.(record) ?? [],
-      runningTurnFrom: late.turnStartedAt?.(record) ?? null,
-      now: Date.now(),
-    });
+  ): TaskTimeSources => ({
+    record,
+    events,
+    children: tasks.graph.children(record.id),
+    startHolds: startHoldsOf(tasks, record, events),
+    observations,
+    turns,
+    runs: late.loadRuns?.(record) ?? [],
+    runningTurnFrom: late.turnStartedAt?.(record) ?? null,
+    now: Date.now(),
+  });
+  const timeOf = (...read: Parameters<typeof timeSources>) => taskTimeFrom(timeSources(...read));
   // Each close keeps the totals of the same read, once, in its own commit.
   // Its crewmate's sessions, the long part of it, can be read ahead, and then
   // the whole read once: its totals are dropped, but the task's events and
@@ -151,6 +158,7 @@ export function startHomeTaskProtocol({
     repos,
     cards: {
       listOpen: () => (late.cardStack ? [...late.cardStack.cards.values()] : cardStore.listOpen()),
+      listPutOff: () => cardStore.listPutOff(),
       answerNoteForTask: (taskId) => late.cardStack?.cards.answerNoteForTask(taskId),
       shownAs: (cardId) => late.cardStack?.cards.shownAs(cardId) ?? cardId,
       snapshot: () => late.cardStack?.cards.taskSnapshot() ?? [],
@@ -177,15 +185,13 @@ export function startHomeTaskProtocol({
     // What a crewmate did, from its kept session.
     actions: (record) => crewActions.of(record),
     said: (record) => crewActions.said(record),
-    transcript: {
-      of: (record, events, closed, served) => crewTranscripts.of(record, events, closed, served),
-      result: (record, ref) => crewTranscripts.result(record, ref),
-      picture: (record, ref) => crewTranscripts.picture(record, ref),
-      tail: (transcript, base) => crewTranscripts.tail(transcript, base),
-    },
+    transcript: crewTranscripts,
     // And where a task runs, which the crew supervisor decides.
     cost: (record) => late.cost?.(record),
-    time: (record, events, evidence) => timeOf(record, events, evidence),
+    time: (record, events, evidence) => {
+      const sources = timeSources(record, events, evidence);
+      return { time: unsplitTimeFrom(sources), splitTime: taskTimeFrom(sources) };
+    },
     runsOn: (record) => late.runsOn?.(record),
     place: (record) => late.place?.(record),
     computerMove: (record) => late.computerMove?.(record) ?? {},

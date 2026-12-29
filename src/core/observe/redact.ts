@@ -1,11 +1,20 @@
 import { KEY_FORMATS } from "../../shared/keyFormats.ts";
 import {
   HIDDEN_PRIVATE_KEY,
-  hideSpacedValues,
   NAMED_FORMS,
   SENSITIVE_NAMES,
+  spacedValues,
   standsForNoValue,
+  type ValueRange,
 } from "../../shared/namedValues.ts";
+import {
+  type HiddenKind,
+  type HiddenPiece,
+  type HiddenText,
+  originalOf,
+  plainText,
+  sliceHidden,
+} from "./hiddenText.ts";
 
 const SYSTEM_PROMPT_MARKERS = [
   "You are the first mate aboard Infinitary, the user's calm desktop first officer",
@@ -38,20 +47,108 @@ const SECRET_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [KEY_FORMATS.googleApiKey, API_KEY],
 ];
 
+const KEY_PATTERNS: ReadonlySet<RegExp> = new Set(Object.values(KEY_FORMATS));
+
+/** The marks only a key in a known format gets. */
+const KEY_MARKS: ReadonlySet<string> = new Set(
+  SECRET_PATTERNS.flatMap(([pattern, mark]) => (KEY_PATTERNS.has(pattern) ? [mark] : [])),
+);
+
+/** The marks the redaction writes over a secret, as a text kept after it holds them. */
+const MARKS = new RegExp(
+  [...new Set([...SECRET_PATTERNS.map(([, mark]) => mark), CREDENTIAL])]
+    .map((mark) => mark.replace(/[[\]]/g, "\\$&"))
+    .join("|"),
+  "g",
+);
+
+/** Where a text that was kept already redacted holds a mark. Its words alone cannot say what a mark was written over. */
+export function marksIn(text: string): (ValueRange & { kind: HiddenKind })[] {
+  if (!text.includes("[redacted")) return [];
+  return Array.from(text.matchAll(MARKS), (match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    kind: KEY_MARKS.has(match[0]) ? "key" : "secret",
+  }));
+}
+
+/**
+ * `read` with `mark` over each of `ranges`, places in its text in order. A range over an earlier mark, or a part of
+ * one, makes one piece of both, whose value is the words the first redaction read there.
+ */
+function markOver(
+  read: HiddenText,
+  ranges: readonly ValueRange[],
+  mark: string,
+  kind: HiddenKind,
+): HiddenText {
+  if (ranges.length === 0) return read;
+  type Part = ValueRange & { piece?: HiddenPiece };
+  const parts: Part[] = [
+    ...ranges,
+    ...read.hidden.map((piece) => ({ start: piece.start, end: piece.end, piece })),
+  ].sort((a, b) => a.start - b.start || a.end - b.end);
+  const groups: { start: number; end: number; parts: Part[] }[] = [];
+  for (const part of parts) {
+    const last = groups.at(-1);
+    if (last && part.start < last.end) {
+      last.end = Math.max(last.end, part.end);
+      last.parts.push(part);
+    } else groups.push({ start: part.start, end: part.end, parts: [part] });
+  }
+  let text = "";
+  let at = 0;
+  const hidden: HiddenPiece[] = [];
+  for (const group of groups) {
+    text += read.text.slice(at, group.start);
+    const start = text.length;
+    let from = group.start;
+    for (const part of group.parts) {
+      if (part.piece) continue;
+      text += read.text.slice(from, part.start) + mark;
+      from = part.end;
+    }
+    text += read.text.slice(from, group.end);
+    at = group.end;
+    const only = group.parts.length === 1 ? group.parts[0] : undefined;
+    hidden.push({
+      start,
+      end: text.length,
+      kind: only ? (only.piece?.kind ?? kind) : "secret",
+      value: only?.piece?.value ?? originalOf(sliceHidden(read, group.start, group.end)),
+    });
+  }
+  return { text: text + read.text.slice(at), hidden };
+}
+
 /**
  * Strip secrets and system prompts before anything Observe-shaped crosses
- * IPC. In-place replacements keep surrounding transcript readable.
+ * IPC. In-place replacements keep surrounding transcript readable, and each
+ * one says what it was written over (`HiddenText`), for a reader that shows
+ * one secret to the person who asks for it (docs/private-details.md). A
+ * system prompt goes whole, and nothing says what it was.
  */
-export function redactObserveText(text: string): string {
-  if (!text) return text;
+export function hideObserveText(text: string): HiddenText {
+  if (!text) return plainText(text);
   for (const marker of SYSTEM_PROMPT_MARKERS) {
-    if (text.includes(marker)) return "[system prompt redacted]";
+    if (text.includes(marker)) return plainText("[system prompt redacted]");
   }
-  let out = text;
-  for (const [pattern, replacement] of SECRET_PATTERNS) {
-    out = out.replace(pattern, replacement);
+  let read = plainText(text);
+  for (const [pattern, mark] of SECRET_PATTERNS) {
+    const ranges = Array.from(read.text.matchAll(pattern), (match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+    }));
+    read = markOver(read, ranges, mark, KEY_PATTERNS.has(pattern) ? "key" : "secret");
   }
-  return hideSpacedValues(out, CREDENTIAL);
+  for (const form of NAMED_FORMS.spaced)
+    read = markOver(read, spacedValues(read.text, form), CREDENTIAL, "secret");
+  return read;
+}
+
+/** The text `hideObserveText` writes, for every reader that shows no secret. */
+export function redactObserveText(text: string): string {
+  return hideObserveText(text).text;
 }
 
 /**

@@ -11,8 +11,9 @@ import type { ProofAwaitingReader } from "@shared/liveValidation";
 import type { ReviewHandoffData, RoundLines } from "@shared/provenance";
 import type { recoveryWay, StallFact, WorkWait } from "@shared/recovery";
 import type { ReviewVerdict } from "@shared/rigor";
+import { taskPriorityGroupOf } from "@shared/taskPriority";
 import { roundLinesWords } from "@shared/vocabulary";
-import { type AppToolWordsMode, appTool, seatTool, seatWords } from "../axi/appToolWords";
+import { appTool, inSeatCommands, seatTool } from "../axi/appToolWords";
 import { formatServedLocalTime } from "../prompts/timeZone";
 import type { CardRefusal } from "../storage/taskRecords";
 import type { EndedHold } from "../storage/taskRecordTypes";
@@ -90,6 +91,17 @@ export type ReportFacts =
       /** The Automation rule whose run led to its task, while that rule is kept. */
       rule?: WakeRule;
       filed: WakeFiled[];
+      /**
+       * The app took the report itself - a review's verdict, a plan
+       * critique's, a repair assessment's or advice on a finding - so only its filings wake.
+       */
+      filedOnly?: true;
+      /**
+       * It answered its program's call and the sort left the part open for what
+       * else held it. Never in the words served: a replay after a quit reads it
+       * from the record, since what held the part may have moved on by then.
+       */
+      heldPart?: true;
       /** The work its task waits on that nobody has started (FI3-671). */
       waits?: WakeWait[];
       /**
@@ -202,6 +214,7 @@ export type ReportFacts =
       task: WakeTask;
       crewmate: string;
       excerpt: string;
+      filed?: WakeFiled[];
     }
   | {
       /** A reviewer reported with no typed review record, so no verdict was recorded. */
@@ -212,6 +225,7 @@ export type ReportFacts =
       excerpt: string;
       /** Its verdict on the version assigned to it is already kept, so it owes none. */
       afterVerdict?: true;
+      filed?: WakeFiled[];
     }
   | ReviewVerdictFacts;
 
@@ -228,7 +242,14 @@ export type WakeCard = { id: string; word: string; title: string };
 export type WakeWithdrawn = { id: string; title: string };
 
 /** A task a crewmate filed during its turn (cards/tasks/agents P0, WI-4). */
-export type WakeFiled = { key: string; title: string; blocks: boolean; program?: boolean };
+export type WakeFiled = {
+  key: string;
+  title: string;
+  blocks: boolean;
+  /** Absent on a wake saved before a filing carried one, which was normal. */
+  priority?: number;
+  program?: boolean;
+};
 
 /**
  * A task built on the woken one - its basis names it - open or closed, with
@@ -259,6 +280,7 @@ export type ReviewVerdictFacts = {
   excerpt: string;
   /** The typed findings the verdict rests on, one line each (INF-1875). */
   findings?: string[];
+  filed?: WakeFiled[];
   cards: WakeCard[];
   /** What was decided so far on the reviewed change, oldest first (INF-993). */
   history?: ReviewHistoryEntry[];
@@ -291,11 +313,7 @@ export function reviewFindingsNext(): string {
  * problem a person would see and answers replies under the card; the
  * finding as recorded folds, with its file and version.
  */
-export function reviewCardRules(mode?: AppToolWordsMode): string {
-  return `Put the findings above to the captain on ONE decision card for this round with ${appTool("emit_card", mode)}: the app labels it Review finding beside the builder's facts and sends the captain's choice straight to the builder. Leave off the card, and settle yourself, a finding the user's own words, the approved plan or the decisions above already answer; one whose recommended way is the approved plan or the user's words as written is settled too, so record it as auto-fix in a new review record at this head, which sends it to the builder as a fix, and raise no card this turn: the host's next handoff carries only the findings still left for the captain. Never settle that way a finding the builder's answer at the same version disputes, or says it cannot make: it stays on the card for the captain. A finding the builder already has as a fix from this version stays out of that new record until the builder answers it: the host refuses a record that sends it again. If your Review finding card from an earlier round is still open, revise it in place under its id, keeping each question still waiting on it, instead of raising a second card. Before asking a question an earlier round's card asked, read that card with ${appTool("tasks", mode)} card: the decisions above were written when this round started, so a later answer shows only there. If the captain answered it, that answer settles it: raise no card for it and report it settled by that answer. Start the title with Review of the builder's key. Open with a short paragraph, two sentences at most, reminding the captain what the builder's task set out to do and why, from the user's words and the builder's goal, for someone coming back to it from other work: its aim, not what this review found. Then one sentence says how many choices wait and whether people using the project will notice; nothing else comes before the first question. For each finding, a fieldset whose legend asks the question, beside a plain seriousness tag in <span class="inf-muted">: Serious for an error, Worth fixing for a warning, Minor otherwise. Under the legend, one figure of what happens now, drawn from the change you read on one concrete example a person using the project would see, with at most one sentence beside it. Then one option per way in a dozen words at most, its rough size after the words: one is what the code does now, marked data-inf-current - add Leave it as built when no listed way is - and data-inf-recommended marks your pick. Under the options, the tradeoff table of the card rules is required, with the as-built option's row and the headings your finding weighed; its pick line also gives your reason, the line in fifteen words or fewer; a question only the captain can approve is one yes or no with no table. A builder's view, only when the builder gave one, takes its own line under the builder's name. Last, a details whose summary is The finding as recorded, holding its seriousness, file, reviewed version and your finding's text as recorded. After the questions, when this round settled any finding a person would notice without asking, one details whose summary is Settled without asking you with their count lists each: what was found, what was done and why the captain was not asked. A reply under the card comes to you: answer it from the change you read. Once the card is up, report without a new review record, then stay idle.`;
-}
-
-export const REVIEW_CARD_RULES = reviewCardRules("tools");
+export const REVIEW_CARD_RULES = `Put the findings above to the captain on ONE decision card for this round with ${appTool("emit_card")}: the app labels it Review finding beside the builder's facts and sends the captain's choice straight to the builder. Leave off the card, and settle yourself, a finding the user's own words, the approved plan or the decisions above already answer; one whose recommended way is the approved plan or the user's words as written is settled too, so record it as auto-fix in a new review record at this head, which sends it to the builder as a fix, and raise no card this turn: the host's next handoff carries only the findings still left for the captain. Never settle that way a finding the builder's answer at the same version disputes, or says it cannot make: it stays on the card for the captain. A finding the builder already has as a fix from this version stays out of that new record until the builder answers it: the host refuses a record that sends it again. If your Review finding card from an earlier round is still open, revise it in place under its id, keeping each question still waiting on it, instead of raising a second card. Before asking a question an earlier round's card asked, read that card with ${appTool("tasks")} card: the decisions above were written when this round started, so a later answer shows only there. If the captain answered it, that answer settles it: raise no card for it and report it settled by that answer. Start the title with Review of the builder's key. Open with a short paragraph, two sentences at most, reminding the captain what the builder's task set out to do and why, from the user's words and the builder's goal, for someone coming back to it from other work: its aim, not what this review found. Then one sentence says how many choices wait and whether people using the project will notice; nothing else comes before the first question. For each finding, a fieldset whose legend asks the question, beside a plain seriousness tag in <span class="inf-muted">: Serious for an error, Worth fixing for a warning, Minor otherwise. Under the legend, one figure of what happens now, drawn from the change you read on one concrete example a person using the project would see, with at most one sentence beside it. Then one option per way in a dozen words at most, its rough size after the words: one is what the code does now, marked data-inf-current - add Leave it as built when no listed way is - and data-inf-recommended marks your pick. Under the options, the tradeoff table of the card rules is required, with the as-built option's row and the headings your finding weighed; its pick line also gives your reason, the line in fifteen words or fewer; a question only the captain can approve is one yes or no with no table, and never whether a live check may run: the builder asks that on its own check card. A builder's view, only when the builder gave one, takes its own line under the builder's name. Last, a details whose summary is The finding as recorded, holding its seriousness, file, reviewed version and your finding's text as recorded. After the questions, when this round settled any finding a person would notice without asking, one details whose summary is Settled without asking you with their count lists each: what was found, what was done and why the captain was not asked. A reply under the card comes to you: answer it from the change you read. Once the card is up, report without a new review record, then stay idle.`;
 
 /**
  * What the host did with a builder's report for its open review (INF-9867):
@@ -411,7 +429,7 @@ function finishedText(facts: { finished?: true; answerUp?: "saved" | "card" | "a
  * review cap row serves the one it rode without them.
  */
 export function renderReviewVerdict(facts: ReviewVerdictFacts, next = true): string {
-  return `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}" - the review of task ${facts.builder.id} "${facts.builder.title}" - with verdict ${facts.verdict}: ${facts.excerpt}${facts.findings?.length ? `\nFindings:\n${facts.findings.map((line) => `- ${line}`).join("\n")}` : ""}${facts.history?.length ? `\n${renderReviewHistory(facts.history)}\n` : ""}${cardsText(facts.cards)}${next ? ` ${reviewFindingsNext()}` : ""}`;
+  return `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}" - the review of task ${facts.builder.id} "${facts.builder.title}" - with verdict ${facts.verdict}: ${facts.excerpt}${facts.findings?.length ? `\nFindings:\n${facts.findings.map((line) => `- ${line}`).join("\n")}` : ""}${facts.history?.length ? `\n${renderReviewHistory(facts.history)}\n` : ""}${filedText(facts.filed)}${cardsText(facts.cards)}${next ? ` ${reviewFindingsNext()}` : ""}`;
 }
 
 export function earlierPassText(pass: { read: string; offered: string }): string {
@@ -457,13 +475,13 @@ export function openReviewText(review: WakeOpenReview): string {
  * WI-4): the keys, so the Firstmate triages them with the report - and
  * nothing when the turn filed nothing.
  */
-function filedText(filed: WakeFiled[]): string {
+function filedText(filed: WakeFiled[] = []): string {
   const followups = filed.filter((entry) => !entry.program);
   const programs = filed.filter((entry) => entry.program);
   const named = followups
     .map(
       (entry) =>
-        `${entry.key} "${entry.title}" (${entry.blocks ? "blocks this task" : "not blocking"})`,
+        `${entry.key} "${entry.title}" (${entry.priority === undefined ? "normal" : taskPriorityGroupOf(entry.priority)} priority, ${entry.blocks ? "blocks this task" : "not blocking"})`,
     )
     .join(", ");
   const started = programs.map((entry) => `${entry.key} "${entry.title}"`).join(", ");
@@ -478,6 +496,11 @@ function filedText(filed: WakeFiled[]): string {
       : []),
   ].join("");
 }
+
+/** What a wake says when only its filings are the first mate's (`filedOnly`). */
+// i18n-exempt: served to the first mate in a report wake, stays English
+const FILED_ONLY_WORDS =
+  " The app already acted on the report itself; only what it filed needs you.";
 
 /** The work built on a task, as a wake carries it (INF-976). */
 export function wakeBuiltOn(rows: readonly TaskQueryBuiltOn[]): WakeBuiltOn[] | undefined {
@@ -688,12 +711,12 @@ export function outgrownFixRule(first: RoundLines): string {
 }
 
 export const REVIEW_HANDOFF_NEXT = {
-  fix: `${REVIEW_FIX_RULES}. Repair only the auto-fix findings in this handoff. ${SETTLED_FINDINGS_RULES} The captain's latest decisions in the history govern. Commit and report the fix without pushing; the host returns a changed head, evidence revision or validation state directly to your reviewer, though not an effect's started, succeeded or failed record. Put progress in note_progress, never a report: a report without a check-back hands your newest version to your reviewer, so report the fix ready once it is committed, even while your own test run continues in the background. A report with no new commit, such as a dispute or a finding whose fix only the first mate can route, also returns to your reviewer, once per verdict, except while the captain decides: while the verdict that sent this fix holds an ask-user finding, or your reviewer's question card or your merge card is up, it returns to no reviewer, so restate that answer in your report after the captain answers. Once the captain's merge click came after that verdict, it returns to no reviewer either. Do not ask the first mate to relay either. Use needs_firstmate for work the first mate itself must route, such as steering another task, for a handoff you cannot complete, or to reach the first mate while your work runs; a report without a check-back still returns to your reviewer beside it. A report that names a check-back returns to no reviewer, even with a new commit, and your next report without one returns your newest version, so leave check_back off a fix or answer your reviewer must read; needs_firstmate beside a check-back reaches only the first mate, and without it that report wakes no one. A turn's closing words while your work still runs return to no one and wake no one. ${REVIEW_PAUSE_RULE}`,
+  fix: `${REVIEW_FIX_RULES}. Repair only the auto-fix findings in this handoff. ${SETTLED_FINDINGS_RULES} The captain's latest decisions in the history govern. Commit and report the fix without pushing; the host returns a changed head, evidence revision or validation state directly to your reviewer, though not an effect's started, succeeded or failed record. Put progress in ${appTool("note_progress")}, never a report: a report without a check-back hands your newest version to your reviewer, so report the fix ready once it is committed, even while your own test run continues in the background. A report with no new commit, such as a dispute or a finding whose fix only the first mate can route, also returns to your reviewer, once per verdict, except while the captain decides: while the verdict that sent this fix holds an ask-user finding, or your reviewer's question card or your merge card is up, it returns to no reviewer, so restate that answer in your report after the captain answers. Once the captain's merge click came after that verdict, it returns to no reviewer either. Do not ask the first mate to relay either. Use needs_firstmate for work the first mate itself must route, such as steering another task, for a handoff you cannot complete, or to reach the first mate while your work runs; a report without a check-back still returns to your reviewer beside it. A report that names a check-back returns to no reviewer, even with a new commit, and your next report without one returns your newest version, so leave check_back off a fix or answer your reviewer must read; needs_firstmate beside a check-back reaches only the first mate, and without it that report wakes no one. A turn's closing words while your work still runs return to no one and wake no one. ${REVIEW_PAUSE_RULE}`,
   proof: `The code passed. Run live proof once after this code review, then report without pushing. The host returns the proof to this reviewer. If this reviewer already read it and found it short, repair the reported gap and rerun only affected proof. If the only missing proof requires a pushed branch, push and finish it beside the checks before the merge card. Resource consent and every captain decision still apply. ${REVIEW_PAUSE_RULE}`,
   ship: `The review passed. Follow your brief's delivery for the reviewed version, then show its completion card. A local-only change needs no push or pull request. Do not bring it up to date merely because the default branch moved. Passing review grants no merge consent. ${SETTLED_FINDINGS_RULES}`,
   reread: `Read the builder's changed head, evidence revision or validation state assigned to this turn, and the captain's newest answer on your Review finding card in the history. When nothing changed since your last verdict and no answer of the captain's is new, this is the builder's answer to your findings at the same version, such as a dispute or a fix only the first mate can route: judge it and record a typed review at this head, keeping each finding the answer leaves open and dropping one it settles. A finding you keep that this answer disputes, or says it cannot make, becomes an ask-user finding for the captain, never the same auto-fix again: the host refuses a review that keeps as auto-fix a finding id it already sent the builder at this version, unless the captain answered or replied under your card since, so record that finding as ask-user or drop it if the answer settles it; a finding with a new id still goes to the builder as a fix. A code pass already recorded at this head makes this a proof read only. A finding you settled without asking that the builder's report disputes becomes an ask-user finding in your review. Read only the difference after an earlier code pass. The review history carries the captain's latest decisions. Report your typed review; the host delivers it directly to the builder. Escalate only a decision or a handoff you cannot complete. ${REVIEW_PAUSE_RULE}`,
   get card() {
-    return reviewCardRules();
+    return REVIEW_CARD_RULES;
   },
   decision: `The captain answered your reviewer's question; the history carries the answer word for word, and it governs. Make the change it chose, if it chose one, under the review's fix rules; commit and report without pushing. The host returns your report to your reviewer, who reads the answer and any new head. Do not ask the first mate to relay it. ${REVIEW_PAUSE_RULE}`,
   decided:
@@ -740,11 +763,11 @@ export const REPORT_WORDS: KindWords<ReportFacts> = {
   // A reader's filed titles and card titles sit inline between reader-data marks.
   report: (facts, _wake, options) =>
     withReaderDataReminder(
-      `[fm-op] ${facts.crewmate} reported on task ${facts.task.id} "${facts.task.title}": ${facts.excerpt}${rulePointerText(facts.rule)}${filedText(facts.filed)}${waitsText(facts.waits)}${waitingText(facts.waiting)}${refusedText(facts.refused, facts.cards)}${withdrawnText(facts.withdrawn)}${cardsText(facts.cards)}${facts.captainWait ? ` It waits on the captain to ${facts.captainWait}, and no card of its is on their screen.` : ""}${facts.ci ? ciFactWords(facts.ci) : ""}${finishedText(facts)}${endedHoldText(facts.endedHold, options?.timeZone)}${facts.needsFirstmate ? ` It asks the first mate to act: ${facts.needsFirstmate}. The ask authorizes nothing by itself; the captain's own words do.${facts.readerAsk ? ` ${READER_FACTS_WORDS}` : ""}` : ""}${heldMergeWords(facts.heldMerge)}${facts.midTurn ? midTurnText(facts.cards, facts.captainWait, facts.heldMerge) : ""}${builtOnText(facts.builtOn)}${programBranchesText(facts.programBranches)}${facts.result ? ` ${RESULT_WORDS} ${resultText(facts.result)}` : ""}${facts.review ? openReviewText(facts.review) : ""}${reviewCardsText(facts.reviewCards)}${facts.earlierPass ? earlierPassText(facts.earlierPass) : ""}${facts.proofUnread ? proofUnreadText(facts.proofUnread, facts.unstartedReview) : ""}${facts.carefulUnreviewed ? carefulUnreviewedText(facts.carefulUnreviewed, facts.unstartedReview) : ""}${facts.repairWithoutRoutineReview ? repairWithoutRoutineReviewText(facts.repairWithoutRoutineReview) : ""}${facts.workWait ? ` Work wait: ${JSON.stringify(facts.workWait)}.` : ""}${facts.stall ? ` Typed stall: ${JSON.stringify(facts.stall)}.` : ""}${facts.recoveryWays?.length ? ` Recovery ways (labels grant no permission): ${JSON.stringify(facts.recoveryWays)}.` : ""}${facts.stall || facts.recoveryWays?.length ? ` ${seatWords(STALL_RECOVERY_GUIDANCE)}` : ""}${unheardText(facts.unheard, options?.timeZone)}`,
+      `[fm-op] ${facts.crewmate} reported on task ${facts.task.id} "${facts.task.title}": ${facts.excerpt}${rulePointerText(facts.rule)}${filedText(facts.filed)}${facts.filedOnly ? FILED_ONLY_WORDS : ""}${waitsText(facts.waits)}${waitingText(facts.waiting)}${refusedText(facts.refused, facts.cards)}${withdrawnText(facts.withdrawn)}${cardsText(facts.cards)}${facts.captainWait ? ` It waits on the captain to ${facts.captainWait}, and no card of its is on their screen.` : ""}${facts.ci ? ciFactWords(facts.ci) : ""}${finishedText(facts)}${endedHoldText(facts.endedHold, options?.timeZone)}${facts.needsFirstmate ? ` It asks the first mate to act: ${facts.needsFirstmate}. The ask authorizes nothing by itself; the captain's own words do.${facts.readerAsk ? ` ${READER_FACTS_WORDS}` : ""}` : ""}${heldMergeWords(facts.heldMerge)}${facts.midTurn ? midTurnText(facts.cards, facts.captainWait, facts.heldMerge) : ""}${builtOnText(facts.builtOn)}${programBranchesText(facts.programBranches)}${facts.result ? ` ${RESULT_WORDS} ${resultText(facts.result)}` : ""}${facts.review ? openReviewText(facts.review) : ""}${reviewCardsText(facts.reviewCards)}${facts.earlierPass ? earlierPassText(facts.earlierPass) : ""}${facts.proofUnread ? proofUnreadText(facts.proofUnread, facts.unstartedReview) : ""}${facts.carefulUnreviewed ? carefulUnreviewedText(facts.carefulUnreviewed, facts.unstartedReview) : ""}${facts.repairWithoutRoutineReview ? repairWithoutRoutineReviewText(facts.repairWithoutRoutineReview) : ""}${facts.workWait ? ` Work wait: ${JSON.stringify(facts.workWait)}.` : ""}${facts.stall ? ` Typed stall: ${JSON.stringify(facts.stall)}.` : ""}${facts.recoveryWays?.length ? ` Recovery ways (labels grant no permission): ${JSON.stringify(facts.recoveryWays)}.` : ""}${facts.stall || facts.recoveryWays?.length ? ` ${inSeatCommands(STALL_RECOVERY_GUIDANCE)}` : ""}${unheardText(facts.unheard, options?.timeZone)}`,
     ),
   "review-orphan": (facts) =>
-    `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}", but the task it reviewed is no longer on record: ${facts.excerpt}`,
+    `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}", but the task it reviewed is no longer on record: ${facts.excerpt}${filedText(facts.filed)}`,
   "review-unstated": (facts) =>
-    `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}" - the review of task ${facts.builder.id} "${facts.builder.title}" - with no typed review record, so no verdict was recorded: ${facts.excerpt} ${REVIEWER_IDLE_NEXT}`,
+    `[fm-op] ${facts.crewmate} reported on review task ${facts.task.id} "${facts.task.title}" - the review of task ${facts.builder.id} "${facts.builder.title}" - with no typed review record, so no verdict was recorded: ${facts.excerpt}${filedText(facts.filed)} ${REVIEWER_IDLE_NEXT}`,
   "review-verdict": (facts) => renderReviewVerdict(facts),
 };

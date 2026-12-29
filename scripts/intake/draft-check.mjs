@@ -105,6 +105,18 @@ function templatesFrom(pagePath) {
   };
 }
 
+/**
+ * The page's replies write the item's author as `@author`. A drafter that copies them word for word
+ * can keep that placeholder, which would mention a stranger's account named "author", so a reply
+ * names the item's own login there. A longer login such as `@author-x` is not the placeholder, and
+ * the lookbehind matches `extractMentions`, so an address such as `me@author.org` is left alone.
+ */
+export function fillAuthor(body, author) {
+  const login = typeof author === "string" ? author.replace(/^@/, "") : "";
+  if (typeof body !== "string" || !login) return body;
+  return body.replace(/(^|[^A-Za-z0-9._+-])@author(?![A-Za-z0-9-])/g, (_, before) => `${before}@${login}`);
+}
+
 function fillRelease(template, author, release, releaseUrl) {
   return template
     .replace("@author", () => `@${author}`)
@@ -116,6 +128,16 @@ function readWelcomeReleaseTemplate(pagePath) {
   const section = markdown.split(/^### An offer still unanswered\r?$/m)[1]?.split(/^#{1,3} /m)[0];
   return section?.replace(/\r?\n {2}(?=\S)/g, " ")
     .match(/\bWhen that reply went out [^\r\n]+?word for word, "([^"\r\n]+)"/)?.[1];
+}
+
+/** The whole part-shipped reply from the page's template, or null when the page does not hold it as expected. */
+export function renderWelcomeRelease({ author, release, releaseUrl, prerelease, pagePath = DEFAULT_PAGE_PATH }) {
+  const templates = readMethodTemplates(pagePath);
+  const template = readWelcomeReleaseTemplate(pagePath);
+  const alpha = `[ ${templates.alphaSentence}]`;
+  if (!template?.startsWith("@author, ") || !template.includes("[release](release page)") || !template.includes(alpha)) return null;
+  const body = fillRelease(template.replace(alpha, prerelease ? alpha.slice(1, -1) : ""), author, release, releaseUrl);
+  return `${templates.crewmateLine}\n\n${body}`;
 }
 
 /** Renders the expected thank-you body paragraph from the page's template. */
@@ -539,17 +561,9 @@ export function checkDraft({
     } else if (itemKind !== "issue" || !author || !release || !releaseUrl || typeof prerelease !== "boolean") {
       refuse("--welcome-release requires --item-kind issue, --author, --release, --release-url and --prerelease true or false.");
     } else {
-      const template = readWelcomeReleaseTemplate(pagePath);
-      const alpha = `[ ${templates.alphaSentence}]`;
-      if (!template?.startsWith("@author, ") || !template.includes("[release](release page)") || !template.includes(alpha)) {
-        refuse("Could not read the unmarked release reply template from An offer still unanswered.");
-      } else {
-        const body = fillRelease(template.replace(alpha, prerelease ? alpha.slice(1, -1) : ""),
-          String(author).replace(/^@/, ""), release, releaseUrl);
-        if (normalized !== `${templates.crewmateLine}\n\n${body}`) {
-          refuse(`The unmarked release reply must match the template word for word. Expected body: ${body}`);
-        }
-      }
+      const expected = renderWelcomeRelease({ author: String(author).replace(/^@/, ""), release, releaseUrl, prerelease, pagePath });
+      if (expected === null) refuse("Could not read the unmarked release reply template from An offer still unanswered.");
+      else if (normalized !== expected) refuse(`The unmarked release reply must match the template word for word. Expected: ${expected}`);
     }
   }
 

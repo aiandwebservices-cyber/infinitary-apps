@@ -4,6 +4,8 @@ import { CARD_DRAG_MIN } from "../../cards/cardGeometry";
 import { useRestLabel } from "../../design";
 import { useCommandKeys } from "../keyHints";
 
+const EDGE_CORNER = "calc(2px * var(--corners, 1))";
+
 /**
  * The folded docks' edge tabs (the captain's tweak 2): a 4px accent strip
  * at each side whose panels gave up their width, saying they are one click
@@ -60,7 +62,10 @@ function RailTab({ side, onShow }: { side: "left" | "right"; onShow: () => void 
         cursor: "pointer",
         background: "var(--accent)",
         opacity: 0.5,
-        borderRadius: side === "left" ? "0 2px 2px 0" : "2px 0 0 2px",
+        borderRadius:
+          side === "left"
+            ? `0 ${EDGE_CORNER} ${EDGE_CORNER} 0`
+            : `${EDGE_CORNER} 0 0 ${EDGE_CORNER}`,
         pointerEvents: "auto",
       }}
     />

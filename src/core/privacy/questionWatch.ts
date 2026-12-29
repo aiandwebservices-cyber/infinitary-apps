@@ -7,8 +7,15 @@ import {
   macosQuestionOf,
   type PrivacyWaitState,
 } from "@shared/macosQuestions";
-import { readProcesses, readReceiptProcess } from "../placed/processResources";
+import {
+  descendsFrom,
+  type ProcessReading,
+  readProcesses,
+  readReceiptProcess,
+} from "../placed/processResources";
+import { type ProcessRoots, processRoots } from "../placed/processRoots";
 import type { ShellGroups } from "../placed/shellGroups";
+import { programsRunning } from "../programThread";
 import { ANSWER_WAIT_MS, bundleOf, startedHere, taskOfProgram } from "./captureWatch";
 import { heldInOpen } from "./heldInOpen";
 import {
@@ -32,6 +39,10 @@ import {
  * folder without a line naming the folder. So a question stands until macOS
  * logs its answer. A program held behind one is looked for after the line it
  * does have (`HELD_SERVICE`) and told only once its own stack shows it held.
+ *
+ * On a Mac nobody is using, nobody sees the question, so a crewmate's command
+ * it held for `UNSEEN_END_MS` is ended here, on the computer that holds it,
+ * and its crewmate hears why (`PrivacyWaitNotices`).
  */
 
 /** How long an ended wait stays in the readings, so a home that missed a few still reads its end. */
@@ -55,6 +66,8 @@ export const ENDED_CHECK_MS = 2_000;
  */
 export const STILL_HELD_CHECK_MS = 10_000;
 export const STILL_HELD_CHECK_MAX_MS = 2 * 60_000;
+/** How long a question holds a crewmate's command unanswered before it is ended, while nobody uses this Mac. */
+export const UNSEEN_END_MS = 2 * 60_000;
 
 const PROGRAM_NAME_MAX = 200;
 
@@ -65,6 +78,7 @@ type Request = {
   pid: number;
   program: string;
   question: Question;
+  at: number;
   /** macOS logged that it shows the question; one of an unlisted permission counts only then. */
   prompted: boolean;
   /** Runs until an answer from an earlier choice would have come; such a request is never told. */
@@ -85,7 +99,9 @@ type Wait = Found & {
   requests: Set<string>;
   /** For a program with no request of its own, those that stood when it was held. */
   behind?: Set<string>;
-  /** When the last look at the stack of a program of `behind` ended, and how long the next one waits. */
+  /** Since when nothing held a program of `behind` but what holds it now: an answer starts it again. */
+  behindSince?: number;
+  /** When the last look at the program, or the last try to end it, was over, and how long the next one waits. */
   looked?: { at: number; wait: number };
   at: number;
   endedAt?: number;
@@ -113,6 +129,10 @@ export type QuestionWatchOptions = {
   held: (pid: number) => Promise<boolean | undefined>;
   running?: (pid: number) => boolean;
   end?: (pid: number) => void;
+  /** Whether a person uses this Mac; anything but true counts as nobody there to see the question. */
+  someoneUsing: (() => boolean | undefined) | undefined;
+  /** Whether a program is no command of its task (`onlyShown`): shown, never ended by the watch. */
+  onlyShown: (pid: number) => Promise<boolean>;
   /** Hears that a wait began or ended, which nobody may be asking for. */
   changed?: () => void;
   now?: () => number;
@@ -149,26 +169,38 @@ export class QuestionWatch {
       }));
   }
 
+  /** Ends the program a person pressed Stop for. */
+  async stopCommand(taskId: string, id: string): Promise<boolean> {
+    const wait = this.waits.find((each) => each.id === id);
+    if (!wait || wait.taskId !== taskId) return false;
+    return this.endHeld(wait, "stopped", () => true);
+  }
+
   /**
    * Ends the program macOS holds, never a later one with its number and never
    * once it has its answer. It grants nothing, and leaves the question itself
-   * on that Mac's screen.
+   * on that Mac's screen. `still` is read last, right before the kill.
    */
-  async stopCommand(taskId: string, id: string): Promise<boolean> {
-    const wait = this.waits.find((each) => each.id === id);
-    if (!wait || wait.taskId !== taskId || !wait.started) return false;
-    const { pid, started } = wait;
+  private async endHeld(
+    wait: Wait,
+    state: "stopped" | "ended",
+    still: () => boolean,
+  ): Promise<boolean> {
+    const { pid, started, taskId } = wait;
+    if (!taskId || !started) return false;
     const [owner, now] = await Promise.all([
       this.options.taskOf(pid).catch(() => undefined),
       this.options.startedAt(pid).catch(() => undefined),
     ]);
-    if (owner !== taskId || now !== started || wait.state !== "waiting") return false;
+    if (owner !== taskId || now !== started || wait.state !== "waiting" || !still()) return false;
     try {
       (this.options.end ?? kill)(pid);
     } catch {
       return false;
     }
+    this.close(wait, state);
     this.endedProgram(pid);
+    this.told();
     return true;
   }
 
@@ -245,7 +277,7 @@ export class QuestionWatch {
       this.letGo(pid, "other");
       return;
     }
-    const request: Request = { pid, program, question, prompted: false };
+    const request: Request = { pid, program, question, at: this.now(), prompted: false };
     this.requests.set(line.request, request);
     request.answerWait = setTimeout(() => this.look(line.request, request), ANSWER_WAIT_MS);
     request.answerWait.unref();
@@ -290,6 +322,7 @@ export class QuestionWatch {
     if (held) {
       held.question = question;
       delete held.behind;
+      delete held.looked;
       held.requests.add(id);
       request.wait = held;
       this.told();
@@ -341,6 +374,7 @@ export class QuestionWatch {
       if (!each.behind?.has(id)) continue;
       each.behind.delete(id);
       delete each.looked;
+      each.behindSince = this.now();
       if (each.behind.size === 0)
         this.close(each, isMacosQuestion(each.question) ? answer : "other");
     }
@@ -401,6 +435,7 @@ export class QuestionWatch {
       new Set(),
     );
     wait.behind = new Set(standing.map(([id]) => id));
+    wait.behindSince = wait.at;
     wait.looked = { at: this.now(), wait: STILL_HELD_CHECK_MS };
     this.told();
   }
@@ -417,17 +452,40 @@ export class QuestionWatch {
     }
   }
 
-  /** Looks again at a program held behind a question, and closes its wait once it goes on. */
+  /**
+   * Looks again at a program held behind a question, and closes its wait once
+   * it goes on. A program that is held still is ended when nobody sees the
+   * question. macOS holds the program of a listed question by itself; one that
+   * asks for another permission may go on meanwhile, so its stack tells.
+   */
   private async lookAgain(wait: Wait): Promise<void> {
-    const held = await this.stack(wait.pid);
+    const known = !wait.behind && isMacosQuestion(wait.question);
+    const held = known || (await this.stack(wait.pid));
     // An answer that came meanwhile left no last look: the next one comes soon again.
     const next = wait.looked
       ? Math.min(wait.looked.wait * 2, STILL_HELD_CHECK_MAX_MS)
       : STILL_HELD_CHECK_MS;
     wait.looked = { at: this.now(), wait: next };
-    if (held !== false || !wait.behind || wait.state !== "waiting") return;
-    this.close(wait, "other");
-    this.told();
+    if (wait.state !== "waiting") return;
+    if (held === false && wait.behind) {
+      this.close(wait, "other");
+      this.told();
+    } else if (held && this.unseen(wait) && !(await this.options.onlyShown(wait.pid))) {
+      await this.endHeld(wait, "ended", () => this.unseen(wait));
+    }
+  }
+
+  /** Whether a crewmate's command waited its two minutes for an answer on a Mac nobody is using. */
+  private unseen(wait: Wait): boolean {
+    if (!wait.taskId || !wait.started) return false;
+    const asked = [...wait.requests].flatMap((id) => this.requests.get(id)?.at ?? []);
+    const since = wait.behind ? wait.behindSince : Math.min(...asked);
+    if (since === undefined || this.now() - since < UNSEEN_END_MS) return false;
+    try {
+      return this.options.someoneUsing?.() !== true;
+    } catch {
+      return true;
+    }
   }
 
   /** A line of the program's own shows that it is held behind another's question no longer. */
@@ -448,7 +506,8 @@ export class QuestionWatch {
     for (const wait of waiting) {
       if (this.running(wait.pid)) {
         const due = !wait.looked || this.now() - wait.looked.at >= wait.looked.wait;
-        if (wait.behind && due && !this.looking.has(wait.pid)) void this.lookAgain(wait);
+        if (due && !this.looking.has(wait.pid) && (wait.behind || this.unseen(wait)))
+          void this.lookAgain(wait);
         continue;
       }
       if (wait.gone) this.endedProgram(wait.pid);
@@ -506,6 +565,39 @@ function isRunning(pid: number): boolean {
   }
 }
 
+/**
+ * Whether a program named as a task's is no command of its crewmate: its own
+ * model client, or one the app runs for itself in the task's working copy, or
+ * a program that one started. A program whose parents cannot be read counts as
+ * the app's while the app runs such work: the next look reads them again.
+ */
+export function onlyShown(
+  pid: number,
+  rows: readonly ProcessReading[],
+  started: Pick<ProcessRoots, "sessions" | "readOwnWork">,
+): boolean {
+  const own = started.readOwnWork();
+  if (started.sessions().has(pid) || own.has(pid)) return true;
+  const byPid = new Map(rows.map((row) => [row.pid, row]));
+  return [...own].some((root) => descendsFrom(pid, root, byPid) !== false);
+}
+
+/**
+ * `onlyShown` as the app stands now. Its own work is what it marked
+ * (`processRoots.addOwnWork`) and what the programs' thread runs, such as its
+ * git; when that cannot be told, the program is only shown.
+ */
+export async function readOnlyShown(pid: number): Promise<boolean> {
+  const rows = await readProcesses();
+  const onThread = await programsRunning();
+  if (!rows || !onThread) return true;
+  const own = new Set([...processRoots.readOwnWork(), ...onThread]);
+  return onlyShown(pid, rows, {
+    sessions: () => processRoots.sessions(),
+    readOwnWork: () => own,
+  });
+}
+
 export type RunningQuestionWatch = Pick<QuestionWatch, "reading" | "stopCommand" | "stop">;
 
 /** The question watch of one computer, over the log every watch there hears. */
@@ -513,6 +605,8 @@ export function startQuestionWatch(options: {
   log: PrivacyLogRun;
   shellGroups: Pick<ShellGroups, "of">;
   places: () => readonly TaskPlace[];
+  /** Named also where a computer cannot tell, since nobody there then ends a held command. */
+  someoneUsing: (() => boolean | undefined) | undefined;
   changed?: () => void;
   execPath?: string;
 }): RunningQuestionWatch {
@@ -525,6 +619,8 @@ export function startQuestionWatch(options: {
       return process && !process.exited ? process.started : undefined;
     },
     held: heldInOpen,
+    someoneUsing: options.someoneUsing,
+    onlyShown: readOnlyShown,
     ...(options.changed ? { changed: options.changed } : {}),
   });
   const running = options.log({ line: (text) => watch.heard(text), ended: () => watch.unheard() });

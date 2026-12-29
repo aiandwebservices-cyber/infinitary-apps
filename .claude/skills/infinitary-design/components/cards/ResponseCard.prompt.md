@@ -6,7 +6,7 @@ A card the app writes about a task - a required action, a closing note, a stuck 
 An independent reviewer's own decision card on its review task carries that review task as `reviewTaskId`, which the host sets; the host draws a “Review finding” badge in `warn` beside the kind badge.
 Its foot keeps only the reference of its builder's task beside the buttons - the project, the change, its lines and the rigor level - with no status line states and nothing under them: the checks and the review verdict stay on the merge card, so they never pull the eye from the question.
 A working preview is a decision whose body is interactive, not a kind of its own.
-An ended card (chip "Ended", neutral) is a card its author ended after the user had seen it: it keeps its place, its body as last seen and its field, and its choices give way to one primary Close on ⌘1, where a note's button sits; the corner minus reads Close too, and its thread ends with the app's line saying who ended it and why (`CardThread.prompt.md`, "An ended card's line").
+An ended card (chip "Ended", neutral) is a card its author ended, or its task's close took down unanswered, after the user had seen it: it keeps its place, its body as last seen and its field, and its choices give way to one primary Close on ⌘1, where a note's button sits; the corner minus reads Close too, and its thread ends with the app's line saying who ended it and why (`CardThread.prompt.md`, "An ended card's line").
 Every agent card is the head of a thread with its author and carries one field above its buttons, with Chat after them (but the welcome, which takes none, `CardThread.prompt.md`); the thread's own rules are `CardThread.prompt.md`, and a card with a thread open is one column of a single container rather than a surface of its own.
 While a crewmate's turn runs on its card before anyone wrote under it, a working row stands between the hairline and the field, or above the buttons on a card with no field, where a collapsed thread's latest line would (`CardThread.prompt.md`, "Working before a thread").
 A card whose author ran on a model names it as the model chip (`ModelChip`, `../core/Badge.prompt.md`) right after the meta line: the meta line and the chip share the room between the kind chip and close, and the meta line is the one that gives way (ellipsis); the chip keeps its whole name, never cut and never pushed past close, wrapping inside itself only when the name is longer than all the room there is.
@@ -104,7 +104,7 @@ A fifth choice has no key.
 Notes, past cards and buttons inside the body show none.
 The drawn key is hidden from assistive technology; the button names it in `aria-keyshortcuts`.
 Hints follow the installed keys and this computer's key words.
-Critique on a ready plan card and Review carefully on a merge card are split buttons with a model menu (`Button.prompt.md`, "A split button"): the words half is the footer choice and keeps its key, and the chevron is a Tab stop after it.
+Critique on a ready plan card, Advise on a Review finding card and Review carefully on a merge card are split buttons with a model menu (`Button.prompt.md`, "A split button"): the words half is the footer choice and keeps its key, and the chevron is a Tab stop after it.
 A pick reads in the button, "Critique with" and the model's name in `--accent`; the button keeps its words whole, so a long name moves the footer to another row rather than splitting a word.
 Migration 73 removes saved non-closing actions from open cards and returns cards left streaming to ready.
 Every remaining footer action closes its card; changes come by reply.
@@ -140,6 +140,8 @@ No shape is prescribed.
 Give each SVG a `viewBox`, 750 units wide with `width="100%"` when it is full width, or its pixel width when it is smaller so the card only shrinks it; use theme tokens so it follows light and dark, `--accent` for the single most-current or lit element within each figure - one accent per figure, not one per card - non-accent tokens for everything else it draws, and `--ok`, `--warn`, or `--danger` only for real state.
 A picture never reaches past the body's width; one that would stand taller than 360 px shrinks to fit 360 px, whole, letterboxed on `--bg-1` - never cropped.
 Several in a `figure.inf-pictures` are a group, lead and strip: the first leads, the rest are 88 x 60 thumbnails cropped to their top, five shown and a mono `+N` tile for the rest, the `figcaption` under them; the frame stylesheet draws all of it, so a group of the body's own `data:` pictures looks the same.
+A `figcaption` stands `--space-1` under its picture or strip, and a captioned figure keeps `--space-5` after it, so words never read as the next picture's.
+A picture offered as an option is a `figure.inf-option`: a `--line-1` / `--radius-m` box, `--space-5` from the next, whose `figcaption` comes first as its heading row with the option's number in a 22 px `--bg-3` / `--line-2` square in `--font-mono` - neutral, since nothing is picked yet - and the picture centred under it.
 A click on any picture, or on a group's `+N` tile, opens the picture viewer over the window, paging every picture of the card (`PictureViewer.prompt.md`).
 
 **A Before and After pair.**

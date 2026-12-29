@@ -67,6 +67,19 @@ const AT_ONCE: [string, WakeFacts][] = [
   ["351 asks for the first mate", report({ needsFirstmate: "start its review" })],
   ["69 reports that filed follow-ups", report({ filed: FILED })],
   ["7 of them on a task other work waits on", report({ waiting: [HELD], filed: FILED })],
+  [
+    // The user's ask that a high follow-up always reaches the first mate, from a reviewer too.
+    "a reviewer's note after its verdict that filed a high follow-up",
+    {
+      kind: "review-unstated",
+      task: { id: "r1", title: "Review: Restructure the wakes file" },
+      builder: TASK,
+      crewmate: "crewmate 62",
+      excerpt: "Standing by for the new head.",
+      afterVerdict: true,
+      filed: [{ key: "INF-2761", title: "Fix the crash on save", blocks: false, priority: 1 }],
+    },
+  ],
   ["101 step results", report({ step: true })],
   ["10 of them on a task other work waits on", report({ waiting: [HELD], step: true })],
   ["7 with a proof nobody has read", report({ waiting: [HELD], proofUnread: PROOF })],

@@ -39,7 +39,7 @@ export function listedAdd({ listing, version }: ListedVersion) {
 /** What the fetched files are, against what their listing says: undefined when they agree, else why not. */
 export function notAsListed(
   { added, kind }: ListedAdd,
-  item: { id: string; kind: "panel" | "runbook"; version: string },
+  item: { id: string; kind: "panel" | "runbook"; version: string | null },
 ): string | undefined {
   if (item.id === added.id && item.kind === kind && item.version === added.version)
     return undefined;

@@ -9,6 +9,7 @@ import type { ComputerLoadReading } from "@shared/load";
 import { namesOffering, offeringKey } from "@shared/modelSlots";
 import {
   directionQuote,
+  MODEL_WAIT,
   ONE_TASK_ROOM_WAIT,
   PLACEMENT_FACT_MAX_AGE_MS,
   PLACEMENT_FACTS_ORDER,
@@ -29,16 +30,22 @@ import { type ComputerResourceReading, RESOURCE_READ_TIMEOUT_MS } from "@shared/
 import type { WorkShape } from "@shared/routingPolicy";
 import type { ComputerForges, ComputerSignIns } from "@shared/signIns";
 import type { WorkHours } from "@shared/workHours";
-import { type AccountSelectors, choiceThere } from "../computers/accountChoice";
+import {
+  type AccountSelectors,
+  choiceThere,
+  choiceWhateverUseOn,
+} from "../computers/accountChoice";
 import { narrowServedThere } from "../models/piAccountLists";
 import { thisDeviceSystem } from "../platform";
 import type { QuotaCatalogModel } from "../quota/auth";
-import { actualComputerPool } from "../routing/computerPool";
+import { actualComputerPool, type PoolChoice, withLeftOut } from "../routing/computerPool";
 import {
   evaluatePlacement,
   floorHold,
+  keptByUseOn,
   type LeftOut,
   leftOutComputers,
+  leftOutHold,
   type PlacementCandidate,
   pickable,
   resolvePlacementRequirements,
@@ -48,6 +55,7 @@ import {
 } from "../routing/placementEngine";
 import type { RouteResult, Router } from "../routing/router";
 import type { TaskRecord } from "../storage/taskRecords";
+import { runsInOf } from "../tasks/taskRunsIn";
 import type { TaskService } from "../tasks/taskService";
 import {
   type ComputerAnswer,
@@ -74,10 +82,12 @@ type Facts = {
   facts: PlacementFacts;
   /** What a computer that runs work said it is signed in to; absent for this computer. */
   signIns?: ComputerSignIns | null;
-  pool?: ReturnType<typeof actualComputerPool>;
+  /** What it serves one task, its accounts' Use on read for the task's project; absent for this computer. */
+  poolFor?: (taskId: string) => ReturnType<typeof actualComputerPool>;
   started: number;
   generation: number;
 };
+type TaskFacts = Omit<Facts, "poolFor"> & { pool?: ReturnType<typeof actualComputerPool> };
 type Read = { result: Promise<Facts | null>; started: number };
 
 /** The shortest processor window that may leave a computer short of processors for a start. */
@@ -123,6 +133,8 @@ export type AutomaticWait = {
    * as a start refused for it is held. `place` is the host in a person's words.
    */
   signIn?: { computerId: string | null; host: string; place: string };
+  /** Use on alone keeps the task from a model (`leftOutHold`): the start words the wait (`heldForUseOn`). */
+  useOnOnly?: true;
   leftOut?: NamedLeftOut[];
 };
 
@@ -365,7 +377,8 @@ export class AutomaticPlacement {
     if (existing && existing.reservation !== "ended") {
       // Reconcile the SAME preparation. Saved readings are never scheduling inputs.
       const id = existing.snapshot.computerId;
-      const facts = await this.facts(
+      const facts = await this.factsFor(
+        record.id,
         id,
         repo.path,
         existing.snapshot.requirements.tools ?? [],
@@ -414,6 +427,8 @@ export class AutomaticPlacement {
           !preview.named?.exact &&
           offeringKey(preview.result.choice) !== offeringKey(committed) &&
           namesOffering(preview.named?.model ?? "", committed);
+        if (preview && keptByUseOn(preview))
+          return { wait: MODEL_WAIT, useOnOnly: true } satisfies AutomaticWait;
         if (preview?.named && (!preview.named.served || swapped))
           return {
             wait: placementNamedModelWait(preview.named.model),
@@ -442,6 +457,7 @@ export class AutomaticPlacement {
       task: shape.placement_requirements,
       home,
       workingCopy: true,
+      runsIn: runsInOf(record, repo),
     });
     // The same round that views use, finished before the probes below start: a
     // quiet feed's first window is a quarter second, which the processes those
@@ -486,7 +502,7 @@ export class AutomaticPlacement {
       Promise.all(
         computers.map((computer) =>
           computer.inReach
-            ? this.facts(computer.computerId, repo.path, requirements.tools, origin)
+            ? this.factsFor(record.id, computer.computerId, repo.path, requirements.tools, origin)
             : null,
         ),
       ),
@@ -744,8 +760,11 @@ export class AutomaticPlacement {
           );
           // A wait for the level is held on that level's reset alone.
           const signIn = held ? undefined : signInHold(candidates, decision.candidates);
+          const useOnOnly =
+            shown.kind === "model" && !held && !signIn && leftOutHold(decision.candidates);
           wait = {
             wait: shown,
+            ...(useOnOnly ? { useOnOnly } : {}),
             ...(held ? { held } : {}),
             ...(signIn
               ? { signIn: { ...signIn, place: this.forgeWord(origin, signIn.host) } }
@@ -1094,8 +1113,27 @@ export class AutomaticPlacement {
           latest.origin,
           latest.runsOn,
           latest.placementRequirements,
-        ]) === JSON.stringify([repo.path, repo.origin, repo.runsOn, repo.placementRequirements]),
+          latest.runsIn,
+        ]) ===
+          JSON.stringify([
+            repo.path,
+            repo.origin,
+            repo.runsOn,
+            repo.placementRequirements,
+            repo.runsIn,
+          ]),
     );
+  }
+
+  /** The facts as one task reads them: tasks of many projects share a read, never its pool. */
+  private async factsFor(
+    taskId: string,
+    ...asked: Parameters<AutomaticPlacement["facts"]>
+  ): Promise<TaskFacts | null> {
+    const read = await this.facts(...asked);
+    if (!read) return null;
+    const { poolFor, ...facts } = read;
+    return { ...facts, ...(poolFor ? { pool: poolFor(taskId) } : {}) };
   }
 
   private facts(
@@ -1127,20 +1165,24 @@ export class AutomaticPlacement {
             this.options.laid ? this.options.laid(answer.signIns) : answer.signIns,
             this.options.protectedIds,
           );
-          const pool = actualComputerPool(
-            id,
-            signIns,
-            this.options.catalog(),
-            Date.now(),
-            choiceThere(
-              this.options.selectors().over(id, () => signIns),
-              signIns,
-            ),
-          );
+          const catalog = this.options.catalog();
+          const now = Date.now();
+          const poolFor = (taskId: string) => {
+            const selector = this.options.selectors().over(id, () => signIns);
+            const poolOf = (choice: PoolChoice) =>
+              actualComputerPool(id, signIns, catalog, now, choice);
+            const pool = poolOf(choiceThere(selector, signIns, taskId));
+            return (
+              pool && {
+                ...withLeftOut(pool, poolOf(choiceWhateverUseOn(selector))),
+                deviceId: id,
+              }
+            );
+          };
           return {
             facts: answer,
             signIns: answer.signIns,
-            pool: pool && { ...pool, deviceId: id },
+            poolFor,
             started,
             generation,
           };
@@ -1199,7 +1241,7 @@ export class AutomaticPlacement {
    * Undefined when nothing stops it.
    */
   async moveRefusal(
-    record: Pick<TaskRecord, "shape">,
+    record: Pick<TaskRecord, "shape" | "startedAt" | "runsIn">,
     repo: RepoView | undefined,
     computerId: string | null,
     name: string,
@@ -1211,6 +1253,7 @@ export class AutomaticPlacement {
         : {}),
       home: this.options.home?.() ?? thisDeviceSystem(),
       workingCopy: true,
+      runsIn: runsInOf(record, repo),
     });
     const there = computerId === null ? null : name;
     const origin = repo?.origin ? withoutSignIn(repo.origin) : undefined;

@@ -144,6 +144,14 @@ extraResources:
   # it ships here, outside the archive, with its links and executable mode.
   - from: resources/axi-bin
     to: axi-bin
+  # The container driver's exec face and the helpers it passes inside
+  # (docs/worker-environments.md): a shell reads them by path, so they ship
+  # outside the archive.
+  - from: worker-environments
+    to: worker-environments
+    filter:
+      - drivers/container/exec.sh
+      - helpers/*
 
 mac:
   minimumSystemVersion: "12.0"

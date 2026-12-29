@@ -1,15 +1,12 @@
 import { PANEL_READ_NAMES } from "@shared/personal/manifest";
 import { RISK_DIMENSIONS, RISK_WHY_MAX, RISK_WORDS } from "@shared/risk";
-import { type AppToolWordsMode, appTool } from "../axi/appToolWords";
+import { appTool } from "../axi/appToolWords";
 
 /** The acknowledgement clause shared by the report fields and card guidance. */
 export const ORDINARY_NOTE_READ_ACK =
   "Got it on an ordinary note acknowledges it, not task completion.";
 /** The full distinction lives in card guidance; report fields reuse its acknowledgement clause. */
-export function ordinaryNoteReadGuidance(mode?: AppToolWordsMode): string {
-  return `${ORDINARY_NOTE_READ_ACK} After Got it, ${appTool("report", mode)} finished if nothing remains. Aside is not acknowledgement; a marked saved answer waits for Done.`;
-}
-export const ORDINARY_NOTE_READ_GUIDANCE = ordinaryNoteReadGuidance("tools");
+export const ORDINARY_NOTE_READ_GUIDANCE = `${ORDINARY_NOTE_READ_ACK} After Got it, ${appTool("report")} finished if nothing remains. Aside is not acknowledgement; a marked saved answer waits for Done.`;
 
 /**
  * The card contract, re-homed BY KIND (orchestrator contract v3.6, captain
@@ -22,10 +19,10 @@ export const ORDINARY_NOTE_READ_GUIDANCE = ordinaryNoteReadGuidance("tools");
  * - `CARD_AUTHORING` - what a card IS and how it should look: orient first,
  *   then the answer and the next step, draw it, one figure per part, `<details>` for evidence, the
  *   design-system vocabulary, the voice rules. It lives in ONE constant every
- *   persona renders exactly once for its reader (`buildCrewmateSystemPrompt` on Pi and
- *   Claude; `buildFirstmateSystemPrompt`), because the system prompt is
- *   the only channel that arrives whole on every backend and it is where the
- *   deliverable is already defined.
+ *   persona is served exactly once for its reader: the first mate in its
+ *   prompt, a crewmate in its `cards` guide (`crewGuides.ts`), or in its
+ *   prompt where it can open none. Both arrive whole on every backend; a
+ *   tool description does not.
  * - `CARD_MECHANICS` - how to CALL the tool: the card's two shapes, actions,
  *   effects and settle semantics, the body's wire format, id reuse. It stays
  *   in the descriptor, under the 2,048-character cap the Claude transport
@@ -62,15 +59,24 @@ export const ORDINARY_NOTE_READ_GUIDANCE = ordinaryNoteReadGuidance("tools");
  * both directions. The captain approved keeping crew-only passages out of
  * the first mate (FI3-566).
  *
- * Who reads a part: the two system prompts, or one of two brief sections a
- * crewmate is served only when its task needs them - the answer-shape
- * section of an answer task (`renderAnswerShapeSection`) and the basis
- * section of a change built on an answer (`basisSectionParts`). A plain
- * string is both prompts' and no brief's. Rendered with no reader, the
+ * Who reads a part: `firstmate` is its prompt. `crewmate` is a crewmate's
+ * `cards` guide for the authoring text and its prompt for the hand-over
+ * text, and `crewmate-writing` is always its prompt. `answer` and `basis`
+ * are brief sections a crewmate is served only when its task needs them -
+ * the answer-shape section of an answer task (`renderAnswerShapeSection`)
+ * and the basis section of a change built on an answer
+ * (`basisSectionParts`). A plain string is `firstmate`'s and `crewmate`'s
+ * and no brief's. Rendered with no reader, the
  * parts are the full approved source the digests in `piResources.test.ts`
  * hold, so moving a part between readers never rewrites it.
  */
-type InstructionReader = "firstmate" | "crewmate" | "answer" | "basis" | FirstmateGuideReader;
+type InstructionReader =
+  | "firstmate"
+  | "crewmate"
+  | "crewmate-writing"
+  | "answer"
+  | "basis"
+  | FirstmateGuideReader;
 /**
  * A first mate guide a part is read in instead of the first mate's prompt
  * (INF-10098, `firstmateGuides.ts`): the first mate reads it whole when its
@@ -90,8 +96,14 @@ const readBy = (readers: readonly InstructionReader[], text: string): Instructio
   text,
 });
 const crewOnly = (text: string): InstructionPart => readBy(["crewmate"], text);
+/**
+ * A rule for a report, a reply, a commit or a comment as much as for a card, so a
+ * crewmate's prompt always carries it: its cards guide opens only before a card.
+ */
+const writing = (text: string, firstmate = true): InstructionPart =>
+  readBy(firstmate ? ["firstmate", "crewmate-writing"] : ["crewmate-writing"], text);
 const plansOnly = (text: string): InstructionPart => readBy(["plans"], text);
-/** A crewmate's prompt and the first mate's composition guide (INF-16652's plan, part cards-take-asked-form). */
+/** A crewmate's cards guide and the first mate's composition guide (INF-16652's plan, part cards-take-asked-form). */
 const composing = (text: string): InstructionPart => readBy(["crewmate", "composition"], text);
 
 function renderInstructions(parts: readonly InstructionPart[], reader?: InstructionReader): string {
@@ -187,7 +199,7 @@ const CARD_AUTHORING_PARTS: readonly InstructionPart[] = [
     "A full-width drawing is 750 units wide, one per pixel. Use app label sizes: unsized for 12.5px, 14px for the important one, 11px mono for micro labels; never exceed body text except for a display number. SVG type, including foreignObject, scales below 11px in narrow cards; text elements do not wrap, so shorten labels or use foreignObject for flowing text.",
   ),
   composing(
-    'A working-copy picture is an <img> whose src is its working-copy-relative path - a PNG, JPEG or WebP - and whose alt says what it proves, beside the sentence it illustrates; the host shows it fitted and whole. Pictures in one <figure class="inf-pictures"> are a group: the first large, the rest thumbnails, a <figcaption> as caption. A card holds up to 64 MB of pictures; never encode one into the body or name one by URL.',
+    'A working-copy picture is an <img> whose src is its working-copy-relative path - a PNG, JPEG or WebP - and whose alt says what it proves, beside the sentence it illustrates; the host shows it fitted and whole. Pictures in one <figure class="inf-pictures"> are a group: the first large, the rest thumbnails, a <figcaption> as caption. A card holds up to 64 MB of pictures; never encode one into the body or name one by URL. Pictures offered as options each sit in their own <figure class="inf-option">, opening with <figcaption><b>2</b> its words</figcaption>, numbered as in the question; the app draws each as one box.',
   ),
   // INF-16998's approved plan, scope "any marked pair": the bridge draws a
   // marked pair as one picture split by a line, and the card check refuses a
@@ -224,31 +236,41 @@ const CARD_AUTHORING_PARTS: readonly InstructionPart[] = [
   // for whatever I want, without us resorting to a few prescribed primitives".
   "The captain's ask for a card's look, layout, motion or interaction overrides core authoring guidance; consent, host effects, footer buttons and frame limits hold.",
   // INF-18915, from the outside report #2349: the captain approved this sentence word for word.
-  "Say they for any person, the captain included, whose pronouns are not stated, in cards, replies, reports and messages to other agents; use the stated ones otherwise, and never guess them from a name.",
+  writing(
+    "Say they for any person, the captain included, whose pronouns are not stated, in cards, replies, reports and messages to other agents; use the stated ones otherwise, and never guess them from a name.",
+  ),
   // INF-3674, the captain's answer: "Your language for anything written to
   // you; the project's own language for commits and pull requests".
-  "Write times on cards, replies and reports in the captain's context-named local time zone (9:05 AM), never UTC alone, and the text in their context-named language unless they ask otherwise; quotes keep theirs.",
+  writing(
+    "Write times on cards, replies and reports in the captain's context-named local time zone (9:05 AM), never UTC alone, and the text in their context-named language unless they ask otherwise; quotes keep theirs.",
+  ),
   // INF-14374's plan, part served-names: the captain may read one card on the
   // first mate's computer, another computer's window and a phone at once.
-  'Name a computer there by its own name, never this computer or here, since every window and the phone show the same words; before a name is known, write "the computer where your first mate lives". The captain\'s own device is the computer or phone whose window they used.',
-  crewOnly(
+  writing(
+    'Name a computer there by its own name, never this computer or here, since every window and the phone show the same words; before a name is known, write "the computer where your first mate lives". The captain\'s own device is the computer or phone whose window they used.',
+  ),
+  writing(
     "A change story is the exception: it is read where the project lives, so it carries no clock time or time zone.",
+    false,
   ),
   // Outside request #660 (INF-17072's plan, question plain-http): a card opens
   // plain http only to loopback and to names on the captain's Private sites list.
   crewOnly(
     "Link a page your computer serves for the captain's other devices as http://<name those devices resolve>:<port>/, listening only where they reach it; a card opens plain http only to loopback and to names on the captain's Private sites list, so name an unlisted one in your report and the first mate offers to allow it. A bare name:port stays words.",
   ),
-  crewOnly(
+  writing(
     "Commits, pull requests, change stories, code, comments and documents keep the project's own language.",
+    false,
   ),
   "A merge or settle card's body never repeats the strip the host adds after it: project, model, rigor level, pull request, checks and any hold.",
 ];
 
 /** The full approved authoring source, every reader's parts. */
 export const CARD_AUTHORING = renderInstructions(CARD_AUTHORING_PARTS);
-/** What both crewmate runtimes' prompts carry: everything but an answer's preview rules. */
+/** A crewmate's cards guide: everything but an answer's preview rules and `CREWMATE_WRITING`. */
 export const CREWMATE_CARD_AUTHORING = renderInstructions(CARD_AUTHORING_PARTS, "crewmate");
+/** The pronoun, language, time and computer-name rules of all a crewmate writes, in its prompt in every setup. */
+export const CREWMATE_WRITING = renderInstructions(CARD_AUTHORING_PARTS, "crewmate-writing");
 /** An answer task's preview rules, served in its answer-shape section. */
 export const ANSWER_CARD_AUTHORING = renderInstructions(CARD_AUTHORING_PARTS, "answer");
 /** What every first mate request carries; its composition guide holds scripts, motion, demos, pictures and previews. */
@@ -298,19 +320,15 @@ export const FIRSTMATE_COMPOSITION_GUIDE = [
  * - so the work comes first, the answer once, and an acknowledgement never.
  * A reply never moves the card (INF-770 direction A).
  */
-export function cardReply(mode?: AppToolWordsMode): string {
-  return [
-    "CARD REPLIES",
-    `Work first, then answer in-thread once, in one to three sentences of sentence-case prose: results, never acknowledgements, promises, actions or scripts. For changes, ${appTool("emit_card", mode)} with SAME id and answer as reply on every revision while answering; otherwise ${appTool("reply", mode)}.`,
-    "The thread line is the answer, which the card's body never repeats, and a reply never moves its card from its thread.",
-    "Replies resolve nothing but signs_off, settles and puts_off; buttons stay: a reply is not a closing choice and does not authorize merging; never close merely for a reply.",
-    "When the captain's words decide what your own decision asks, however put, answer naming answers_message with settles: what they decided, in a few words; its choices go and their message is its answer. The host refuses it on a card only their click answers (a merge, settle, write or host action, browser hand-off, allows or validation_request); there its choices stay for their click, so answer in the thread without settles.",
-    "When their words ask to continue this same work on another model, named or described, report them verbatim with needs_firstmate, naming the card's id, and leave the card up: a model switch keeps the task's cards and the captain's unsent picks.",
-    "For merging, discarding, a fresh try after they reject the result or unrelated work, close your card and report the captain's words verbatim with needs_firstmate, naming the card's id; the first mate acts.",
-  ].join(" ");
-}
-
-export const CARD_REPLY = cardReply("tools");
+export const CARD_REPLY = [
+  "CARD REPLIES",
+  `Work first, then answer in-thread once, in one to three sentences of sentence-case prose: results, never acknowledgements, promises, actions or scripts. For changes, ${appTool("emit_card")} with SAME id and answer as reply on every revision while answering; otherwise ${appTool("reply")}.`,
+  "The thread line is the answer, which the card's body never repeats, and a reply never moves its card from its thread.",
+  "Replies resolve nothing but signs_off, settles and puts_off; buttons stay: a reply is not a closing choice and does not authorize merging; never close merely for a reply.",
+  "When the captain's words decide what your own decision asks, however put, answer naming answers_message with settles: what they decided, in a few words; its choices go and their message is its answer. The host refuses it on a card only their click answers (a merge, settle, write or host action, browser hand-off, allows or validation_request); there its choices stay for their click, so answer in the thread without settles.",
+  "When their words ask to continue this same work on another model, named or described, report them verbatim with needs_firstmate, naming the card's id, and leave the card up: a model switch keeps the task's cards and the captain's unsent picks.",
+  "For merging, discarding, a fresh try after they reject the result or unrelated work, close your card and report the captain's words verbatim with needs_firstmate, naming the card's id; the first mate acts.",
+].join(" ");
 
 /** A product plan's default, as HANDOFF has a planner label it. */
 export const APPROVE_AND_BUILD = "Approve and build";
@@ -467,17 +485,13 @@ export const BASIS_HANDOFF = renderInstructions(HANDOFF_PARTS, "basis");
  * and no app tool describes a nested parameter, so anything a Claude crewmate
  * must read lives here or in a top-level parameter, never in a nested one.
  */
-export function cardMechanics(mode?: AppToolWordsMode): string {
-  return [
-    "Show the user a card: with actions it is a decision, without them a note.",
-    "A decision gives 2 or 3 actions and marks exactly one default, the step you would take; every action closes the card, and changes come by reply, never a revise button.",
-    "An action's effect is what the host does on the click; with no effect the click returns to you as a message. merge merges a PR or local-only branch, and its after closes or continues the task; settle discard drops the worktree unmerged; confirm true only when the body already says there are unmerged commits or uncommitted edits; open settings/subscriptions navigates; danger true renders a destructive choice.",
-    "body is a raw HTML fragment: send tags, never entity-escaped markup. A footer button is the one send and carries every named field in the body; a body button may name a declared action with data-inf-action.",
-    `Optional id: namespaced kebab-case. Reuse an open card's id to revise it in place when new information augments or overlaps it; a distinct finding is a new card, and an obsolete one closes with ${appTool("close_card", mode)}.`,
-  ].join(" ");
-}
-
-export const CARD_MECHANICS = cardMechanics("tools");
+export const CARD_MECHANICS = [
+  "Show the user a card: with actions it is a decision, without them a note.",
+  "A decision gives 2 or 3 actions and marks exactly one default, the step you would take; every action closes the card, and changes come by reply, never a revise button.",
+  "An action's effect is what the host does on the click; with no effect the click returns to you as a message. merge merges a PR or local-only branch, and its after closes or continues the task; settle discard drops the worktree unmerged; confirm true only when the body already says there are unmerged commits or uncommitted edits; open settings/subscriptions navigates; danger true renders a destructive choice.",
+  "body is a raw HTML fragment: send tags, never entity-escaped markup. A footer button is the one send and carries every named field in the body; a body button may name a declared action with data-inf-action.",
+  `Optional id: namespaced kebab-case. Reuse an open card's id to revise it in place when new information augments or overlaps it; a distinct finding is a new card, and an obsolete one closes with ${appTool("close_card")}.`,
+].join(" ");
 
 /**
  * What a crewmate's descriptor adds: the outcome card it emits when
@@ -520,11 +534,7 @@ export const FIRSTMATE_CARD_ADDENDUM = [
   "The host runs merge or settle effects and reports the outcome; a dismissed card does not wake you - the next context block lists it.",
 ].join(" ");
 
-export function crewmateEmitCardDescription(mode?: AppToolWordsMode): string {
-  return `${cardMechanics(mode)} ${CREWMATE_CARD_ADDENDUM}`;
-}
-
-export const CREWMATE_EMIT_CARD_DESCRIPTION = crewmateEmitCardDescription("tools");
+export const CREWMATE_EMIT_CARD_DESCRIPTION = `${CARD_MECHANICS} ${CREWMATE_CARD_ADDENDUM}`;
 
 export const FIRSTMATE_EMIT_CARD_DESCRIPTION = `${CARD_MECHANICS} ${FIRSTMATE_CARD_ADDENDUM}`;
 
@@ -565,14 +575,11 @@ const RISK_PARAM = [
  * `action`, `settle` and `open` has been carried by `actions` or by
  * `CARD_MECHANICS`; the nested copies a Pi seat also read
  * said nothing those do not, and they are gone. A row here states what the
- * description above it does not: `claudeToolSurface.test.ts` holds that no
- * app tool describes a nested parameter at all.
+ * description above it does not: `claudeToolSurface.test.ts` holds that none
+ * of the first mate's tools describes a nested parameter at all.
  */
 /** The effects every role's actions may declare, up to the open effect. */
-function actionsEffects(mode?: AppToolWordsMode): string {
-  return `Action buttons: id (stable, kebab-case), label (sentence case), default true on exactly one, optional effect, danger and declines. declines true marks your own way to say no to every choice, such as Not now or Abandon; without one the app adds Decline, reaching you as that no. effect is kind merge with after close (ends the task once nothing else is open) or continue, review (${appTool("check_change", mode)} pull's id; omit for your current change) and asks_first (why a standing direction leaves this merge to the captain); or kind settle with mode discard and confirm; proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it;`;
-}
-const ACTIONS_EFFECTS = actionsEffects("tools");
+const ACTIONS_EFFECTS = `Action buttons: id (stable, kebab-case), label (sentence case), default true on exactly one, optional effect, danger and declines. declines true marks your own way to say no to every choice, such as Not now or Abandon; without one the app adds Decline, reaching you as that no. effect is kind merge with after close (ends the task once nothing else is open) or continue, review (${appTool("check_change")} pull's id; omit for your current change) and asks_first (why a standing direction leaves this merge to the captain); or kind settle with mode discard and confirm; proceed_with_open true settles a task with open children, keeping them planned, when a refusal names it;`;
 const ACTIONS_OPEN_TARGETS =
   " or kind open with target settings|subscriptions|projects and sign_in naming the host whose sign-in the projects section starts, exactly as a not-signed-in refusal's way names it; section and item with target settings open one Settings row with its control ringed, such as integrations and inbox for the Infinitary command switch";
 /** A crewmate's reader for an account's allowance reader sheet (docs/quota.md, "Offering a reader"). */
@@ -590,8 +597,8 @@ const ACTIONS_OPEN_FOLDER = `${ACTIONS_OPEN_TARGETS}; folder true with target pr
 const ACTIONS_UNTIL =
   " until on an action with no effect offers Not until: kind close with task (a task key; back when that task closes, merged or not), date with at (an ISO time), event with integration, event and filter (any event an automation rule can wait for) or word (back when the captain asks). A rule raises the same card then; set no reminder.";
 
-export function crewCardActionsDescription(mode?: AppToolWordsMode): string {
-  return `${actionsEffects(mode)} or kind request_write with ask naming the id a ${appTool("github_write", mode)} answer said it kept;${ACTIONS_OPEN_READER}${ACTIONS_UNTIL}`;
+export function crewCardActionsDescription(): string {
+  return `${ACTIONS_EFFECTS} or kind request_write with ask naming the id a ${appTool("github_write")} answer said it kept;${ACTIONS_OPEN_READER}${ACTIONS_UNTIL}`;
 }
 
 export const CARD_PARAMS = {
@@ -605,10 +612,10 @@ export const CARD_PARAMS = {
    * writes under is the about line's; the refusal names it when missing.
    * It and `firstmateTitle` each fit `templatePlaceholder` word for word
    * (`TEMPLATE_PLACEHOLDER_MAX` characters, no quote or angle bracket), so
-   * emit's call template serves them to a first mate on commands, whose
+   * emit's call template serves them to the first mate, whose
    * prompt carries no field descriptions: worded past that limit as "Leave
    * it and title out to write only reply", it showed as `--body "<body>"`,
-   * and a Claude first mate on commands sent the card's body with every
+   * and a Claude first mate sent the card's body with every
    * sign-off and settle reply (INF-16635).
    */
   firstmateBody: "Leave it out to write only reply; the card stays as it is.",
@@ -672,7 +679,7 @@ export const CARD_PARAMS = {
   firstmateSql: "Published views its script may query through the sql read while open",
   firstmateFiles:
     "Files to save, by absolute path in the evidence folder of a task in task_id or related, as body pictures",
-  sql: `Optional: views of the app's record this card's script may query, v_feed_v1 or one \`${appTool("sql", "commands")} --help\` names, through inf.subscribe("sql", { sql, params }, onValue). Passed again on each revision, as reads.`,
+  sql: `Optional: views of the app's record this card's script may query, v_feed_v1 or one \`${appTool("sql")} --help\` names, through inf.subscribe("sql", { sql, params }, onValue). Passed again on each revision, as reads.`,
 } as const;
 
 function pinnableSentences(text: string): string[] {

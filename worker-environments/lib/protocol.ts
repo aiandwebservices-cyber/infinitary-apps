@@ -14,6 +14,7 @@ export type EnvironmentSpec = {
   isolation?: Isolation;
   network?: { egress?: Egress };
   workspace?: { mode: "shared" | "inside"; path?: string; source?: string };
+  folders?: { path: string; source: string }[];
   setup?: string[];
   lease?: { seconds: number };
   labels: { owner: string; [name: string]: string };
@@ -31,6 +32,7 @@ export type Environment = {
   size: { cpus: number; memoryMiB: number; diskMiB?: number };
   egress: Egress;
   workspace: { mode: "shared" | "inside"; path: string };
+  folders?: string[];
   leaseEndsAt?: string;
   labels: Record<string, string>;
   failure?: Failure;
@@ -40,6 +42,7 @@ export type Capabilities = {
   base: ("image" | "devcontainer" | "vmImage" | "template")[];
   exec: { liveInput: boolean };
   workspace: ("shared" | "inside")[];
+  folders?: boolean;
   egress: ("none" | "open" | "allow")[];
   lease: "none" | "driver" | "environment" | "provider";
   paid: boolean;
@@ -51,6 +54,8 @@ export type Capabilities = {
 export type DriverFacts = {
   protocolVersion: string;
   driver: { name: string; version: string };
+  /** Whose machines the environments run on, as a person knows them; null for the computer the driver runs on. */
+  provider: string | null;
   platforms: Platform[];
   isolation: Isolation;
   capabilities: Capabilities;
@@ -116,6 +121,7 @@ export function asked(spec: EnvironmentSpec) {
       mode: spec.workspace?.mode ?? "inside",
       path: spec.workspace?.path ?? "/workspace",
     },
+    folders: (spec.folders ?? []).map(({ path }) => path),
   } as const;
 }
 
@@ -170,6 +176,14 @@ export function refuseUnsupported(
   if (want.workspace.mode === "inside" && spec.workspace?.source !== undefined) {
     throw refused("workspace.source", "only a shared workspace has a host folder");
   }
+  if (want.folders.length > 0 && !capabilities.folders) {
+    throw refused("folders", "this driver shows no folder beside the workspace");
+  }
+  const taken = [want.workspace.path];
+  for (const [index, path] of want.folders.entries()) {
+    if (taken.includes(path)) throw refused(`folders.${index}.path`, "another folder is there");
+    taken.push(path);
+  }
   if (spec.setup?.length && !capabilities.setup)
     throw refused("setup", "this driver runs no setup commands");
   if (spec.lease && capabilities.lease === "none")
@@ -216,6 +230,7 @@ export function unmetField(
     ["network.egress", canonicalJson(environment.egress) === canonicalJson(want.egress)],
     ["workspace.mode", workspace.mode === want.workspace.mode],
     ["workspace.path", workspace.path === want.workspace.path],
+    ["folders", canonicalJson(environment.folders ?? []) === canonicalJson(want.folders)],
     ["lease", !spec.lease || environment.leaseEndsAt !== undefined],
   ];
   return met.find(([, holds]) => !holds)?.[0];

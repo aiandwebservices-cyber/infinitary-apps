@@ -25,6 +25,7 @@ import { registerFrameScheme } from "./frames/frameScheme";
 import { askNotification } from "./host/askNotification";
 import { createAxiProcessSpawner } from "./host/axiProcess";
 import { diskDiscovery } from "./host/diskDiscovery";
+import { createGraphicsProcessSpawner } from "./host/graphicsProcess";
 import { hostProbes } from "./host/hostProbes";
 import { createLocalDialProcessSpawner } from "./host/localDialProcess";
 import { keepServerUnpaused } from "./host/macPauseMark";
@@ -67,7 +68,9 @@ registerFrameScheme();
 /**
  * The notes the core's parts leave on the console - the search path it
  * found, a file it could not read - go to `work.log` in the data folder,
- * never to the Terminal the person reads; an error stays on stderr.
+ * never to the Terminal the person reads. An error goes to both, since Task
+ * Scheduler keeps nothing of stderr and one that nothing catches
+ * (./processErrors.ts) can leave the run going without its home.
  */
 function noteToLog(dataDir: () => string): void {
   const note =
@@ -87,6 +90,12 @@ function noteToLog(dataDir: () => string): void {
   console.info = note("info");
   console.debug = note("debug");
   console.warn = note("warn");
+  const toLog = note("error");
+  const toStderr = console.error;
+  console.error = (...parts: unknown[]) => {
+    toLog(...parts);
+    toStderr(...parts);
+  };
 }
 
 /**
@@ -346,6 +355,9 @@ export function runWorkMode(args: readonly string[], mainDir: string): void {
     // A file the home copies from here is set aside in a process of its
     // own, so the copy never drops this process's locks (docs/files.md).
     diskDiscovery: diskDiscovery(join(mainDir, "diskVolumeProcess.js")),
+    ...(hostPlatform() === "darwin"
+      ? { graphicsProcess: createGraphicsProcessSpawner(join(mainDir, "graphicsProcess.js")) }
+      : {}),
     setAsideProcess: createSetAsideProcessSpawner(join(mainDir, "setAsideProcess.js")),
     ...(guardHost ? { silenceGuard: { ...guardHost, ready: app.whenReady() } } : {}),
     env: process.env,
@@ -357,7 +369,7 @@ export function runWorkMode(args: readonly string[], mainDir: string): void {
     },
   })
     .catch((error: unknown) => {
-      process.stderr.write(`${errorText(error)}\n`);
+      console.error(errorText(error));
       return 1;
     })
     .then((code) => {

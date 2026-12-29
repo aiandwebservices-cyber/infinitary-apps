@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   rmdirSync,
   rmSync,
 } from "node:fs";
@@ -112,7 +113,7 @@ function openFolders(folder: string): void {
 }
 
 /**
- * Removes a run's root, and names one it cannot remove instead of throwing:
+ * Removes a run's root, and answers why when it cannot instead of throwing:
  * a throw here would stop every later run on the computer before its first test.
  *
  * A test that shuts a folder on purpose (mode 0500) and fails or is killed
@@ -120,23 +121,52 @@ function openFolders(folder: string): void {
  * `rmSync` reports that as ENOTEMPTY on the root, not as the EACCES it met
  * inside, so any failure is answered by opening the folders and trying again.
  */
-function removeRoot(root: string): void {
+function removeRoot(root: string): Error | undefined {
   try {
     rmSync(root, { recursive: true, force: true });
-    return;
+    return undefined;
   } catch {
     openFolders(root);
   }
   try {
     rmSync(root, { recursive: true, force: true });
+    return undefined;
   } catch (error) {
-    warnKept(root, error);
+    return error as Error;
   }
 }
 
 function warnKept(root: string, error: unknown): void {
   const why = (error as NodeJS.ErrnoException).code ?? String(error);
   console.warn(`Could not clear ${root} (${why}); kept it for the next run.`);
+}
+
+/** What a run puts before an ended run's folder name to take it: this word and its own process number. */
+const TAKEN = /^swept-\d+-/;
+
+/**
+ * Clears an ended run's root under a name of this run's own.
+ *
+ * Several runs started together sweep the same root, and each asks whatever
+ * holds a file open there to end. A run part-way through a removal holds the
+ * folders it is emptying, so it takes the root by renaming it first: the
+ * system lists its open files by the new name, which no other run reads while
+ * this process lives. One rename wins; the others find the root gone. A run
+ * killed part-way leaves a name with its own ended number for the next sweep.
+ */
+function clearAbandoned(runsDir: string, name: string): void {
+  const root = join(runsDir, name);
+  const taken = join(runsDir, `swept-${process.pid}-${name.replace(TAKEN, "")}`);
+  try {
+    renameSync(root, taken);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return;
+  }
+  const failed = removeRoot(taken);
+  if (!failed) return;
+  renameSync(taken, root);
+  warnKept(root, failed);
 }
 
 /** Removes run roots whose owning process no longer exists. */
@@ -153,10 +183,13 @@ async function sweepAbandonedRoots(runsDir: string): Promise<RunLeaks> {
     if (!Number.isInteger(pid) || pid <= 0 || ownerAlive(pid)) continue;
     const root = join(runsDir, name);
     try {
-      const found = await endPrograms(root);
+      // Another run sweeping this root holds its list of outside folders open
+      // for the length of one read, before it takes the root. Nothing else
+      // keeps that file open, so a program found by it alone is such a run.
+      const found = await endPrograms(root, [join(root, SCRATCH_FOLDERS_FILE)]);
       leaked.programs.push(...found.programs);
       leaked.unreadable.push(...found.unreadable);
-      if (canRemove(found)) removeRoot(root);
+      if (canRemove(found)) clearAbandoned(runsDir, name);
     } catch (error) {
       warnKept(root, error);
     }
@@ -247,7 +280,8 @@ export async function closeRunTempRoot(
       root,
       ignored.map((name) => join(root, name)),
     );
-    if (canRemove(found)) removeRoot(root);
+    const failed = canRemove(found) ? removeRoot(root) : undefined;
+    if (failed) warnKept(root, failed);
     const unreadable = [...abandoned.unreadable, ...found.unreadable];
     for (const { root: kept, why } of unreadable)
       console.warn(`Could not check programs holding ${kept} (${why}); kept it for the next run.`);

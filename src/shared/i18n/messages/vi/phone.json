@@ -373,6 +373,7 @@
   "phoneRecordDeliveryLocal": "Gộp cục bộ",
   "phoneRecordDeliveryPullRequest": "Pull request",
   "phoneRecordDeliveryRigor": "Độ kỹ lưỡng {care}",
+  "phoneRecordDropOpenCard": "Thẻ “{title}” của tác vụ vẫn đang chờ bạn trả lời và sẽ mất cùng tác vụ.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "other": "{count} phần của tác vụ này ({keys}) vẫn được giữ trong kế hoạch."

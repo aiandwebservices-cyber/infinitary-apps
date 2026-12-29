@@ -981,6 +981,27 @@ describe("local direct unit reach", () => {
     expect(directUnitReach(["src/shared/voice.ts"], readers, root)).toEqual([]);
   });
 
+  // docs/testing/workspace-watch.md: the panels service's workspace watch is in an owner only the service
+  // imports, and a module that owner imports and the service does not still selects the tests that start it.
+  it("keeps the tests that start the panels service selected for what only its workspace watch imports", () => {
+    const readers = [
+      "src/core/personal/panelRemoval.test.ts",
+      "src/core/personal/personalExtensions.lostEvent.test.ts",
+      "src/core/personal/personalExtensions.presses.test.ts",
+      "src/core/personal/personalExtensions.projectPanels.test.ts",
+      "src/core/personal/personalExtensions.startAsk.test.ts",
+      "src/core/personal/personalExtensions.stop.bounded.test.ts",
+      "src/core/personal/personalExtensions.test.ts",
+      "src/core/personal/personalExtensions.twoBuilds.test.ts",
+      "src/core/personal/personalExtensionsKeptFiles.test.ts",
+      "src/core/session/refusalSites.test.ts",
+    ];
+    const owner = "src/core/folderWatch.ts";
+    expect(directUnitReach([owner], readers, root)).toEqual(readers);
+    expect(selectLinuxReach([owner], root).run).toEqual(expect.arrayContaining(readers));
+    expect(directUnitReach(["src/shared/voice.ts"], readers, root)).toEqual([]);
+  });
+
   // The split of core.projects.test.ts keeps its project, panel and theme cases
   // selected for every action module that selected them in the one file: they
   // change settings through the started core's dispatcher, and only the
@@ -1117,6 +1138,46 @@ describe("local direct unit reach", () => {
       expect(selectLinuxReach([owner], root).run).toEqual(expect.arrayContaining(readers));
     }
     expect(directUnitReach(["src/shared/voice.ts"], readers, root)).toEqual([]);
+  });
+
+  // docs/testing.md, "The split tasks": the size warning's split of release-workflows-handoff.test.ts
+  // moved the publication job's fetch-back into a file of its own, and both stay selected for what
+  // both run.
+  it("keeps both files of the release handoff's tests selected for the files they run", () => {
+    const readers = [
+      "tests/release-workflows-fetch-back.test.ts",
+      "tests/release-workflows-handoff.test.ts",
+    ];
+    for (const owner of [
+      ".github/workflows/release.yml",
+      "packaging/linux/aur/PKGBUILD.in",
+      "packaging/linux/nix/package.nix.in",
+      "packaging/release-source.json",
+      "scripts/linux-recipes.ts",
+      "tests/helpers/publicationCheckout.ts",
+      "tests/helpers/releaseWorkflows.ts",
+    ]) {
+      expect(directUnitReach([owner], readers, root)).toEqual(readers);
+      expect(selectLinuxReach([owner], root).run).toEqual(expect.arrayContaining(readers));
+    }
+    expect(directUnitReach(["src/shared/voice.ts"], readers, root)).toEqual([]);
+  });
+
+  // docs/testing.md, "What a task branch requests": the release handoff and fetch-back tests run
+  // the fetch-back and patience scripts from copies they place, never naming them in their text.
+  it("selects the release handoff and fetch-back tests for the release scripts they run", () => {
+    const fetchBack = "tests/release-workflows-fetch-back.test.ts";
+    const handoff = "tests/release-workflows-handoff.test.ts";
+    const readers = [fetchBack, handoff];
+    const selections: Array<[string, string[]]> = [
+      ["scripts/fetch-back-copies.sh", [fetchBack, handoff]],
+      ["scripts/fetch-without-credential.sh", [fetchBack, handoff]],
+      ["scripts/gh-patience.sh", [handoff]],
+    ];
+    for (const [owner, selected] of selections) {
+      expect(directUnitReach([owner], readers, root)).toEqual(selected);
+      expect(selectLinuxReach([owner], root).run).toEqual(expect.arrayContaining(selected));
+    }
   });
 
   // docs/testing.md, "What a task branch requests": the owners the protected Secrets owner keeps
@@ -1325,7 +1386,11 @@ describe("local direct unit reach", () => {
   // INF-16309 turned commands on for one more first mate and INF-17177 added a Settings section:
   // each passed its branch check, and merge batch #2794 failed a test that pins the changed words.
   it.each([
-    { folder: "src/core/axi", name: "appToolSwitch.ts", broke: "src/core/core.lineWait.test.ts" },
+    {
+      folder: "src/core/axi",
+      name: "servedAppCommands.ts",
+      broke: "src/core/core.lineWait.test.ts",
+    },
     { folder: "src/shared", name: "showActions.ts", broke: "src/core/pi/cardTool.test.ts" },
     { folder: "src/shared", name: "settingsPlaces.ts", broke: "src/core/pi/cardTool.test.ts" },
   ])("routes $name to $broke, which failed in the merge batch", ({ folder, name, broke }) => {
@@ -1573,6 +1638,82 @@ describe("the read ledger", () => {
     expect(
       directUnitReach(["src/core/orchestrator/computerMoves.ts"], readers, root, "", empty),
     ).not.toContain("src/core/storage/cardStore.test.ts");
+  });
+});
+
+// A browser test reaches a browser command's helper by the command's name, never by an import:
+// INF-20641's change to tests/helpers/pageGuardMedia.ts alone passed a branch check that ran
+// neither page guard test calling it.
+describe("browser command reach", () => {
+  it("selects the browser tests that call a command when only its helper changes", () => {
+    const browserTests = [
+      "tests/browser/crew-idle-helper.test.ts",
+      "tests/browser/layout-invariants.test.ts",
+      "tests/browser/page-guard-captures.test.ts",
+      "tests/browser/page-guard-copy.test.ts",
+      "tests/browser/page-guard-media.test.ts",
+    ];
+    const noReads = ledgerFromReports([], undefined, () => true, unitFiles(root));
+    const reach = (changed: string) => directUnitReach([changed], browserTests, root, "", noReads);
+    expect(reach("tests/helpers/pageGuardMedia.ts")).toEqual([
+      "tests/browser/page-guard-captures.test.ts",
+      "tests/browser/page-guard-media.test.ts",
+    ]);
+    expect(reach("tests/helpers/pageGuardCopies.ts")).toEqual([
+      "tests/browser/page-guard-copy.test.ts",
+    ]);
+    expect(reach("tests/helpers/journeyHelperPages.ts")).toEqual([
+      "tests/browser/crew-idle-helper.test.ts",
+      "tests/browser/layout-invariants.test.ts",
+    ]);
+  });
+
+  it("follows a command written in the table's file and a module that calls a command", () => {
+    const fixture = mkdtempSync(join(tmpdir(), "browser-command-reach-"));
+    const write = (file: string, text: string) => {
+      mkdirSync(join(fixture, file, ".."), { recursive: true });
+      writeFileSync(join(fixture, file), text);
+    };
+    try {
+      write("tsconfig.node.json", "{}");
+      write("tsconfig.web.json", "{}");
+      write("src/index.ts", "export {};\n");
+      write("tests/helpers/mediaHelper.ts", "export const media = () => 1;\n");
+      write("tests/helpers/shots.ts", "export const shotOf = () => 2;\n");
+      write("tests/helpers/unused.ts", "export const unused = () => 3;\n");
+      write(
+        "tests/helpers/browserCommands.ts",
+        [
+          'import { media } from "./mediaHelper";',
+          'import { shotOf } from "./shots";',
+          'import type { unused } from "./unused";',
+          "const read = () => shotOf();",
+          "function tick() { return read(); }",
+          "const plain = (value: typeof unused) => value;",
+          "export const browserCommands = { media, tick, plain };",
+        ].join("\n"),
+      );
+      const calls = (name: string) =>
+        `import { commands } from "vitest/browser";\nawait commands.${name}();\n`;
+      write("tests/browser/media.test.ts", calls("media"));
+      write("tests/browser/tick.test.ts", calls("tick"));
+      write("tests/browser/plain.test.ts", calls("plain"));
+      write("tests/browser/clock.ts", calls("tick"));
+      write("tests/browser/beat.test.ts", 'import "./clock";\n');
+      // A `commands` of its own is no browser command.
+      write("tests/browser/own.test.ts", "const commands = { media() {} };\ncommands.media();\n");
+      const files = unitFiles(fixture);
+      const noReads = ledgerFromReports([], undefined, () => true, files);
+      const reach = (changed: string) => directUnitReach([changed], files, fixture, "", noReads);
+      expect(reach("tests/helpers/mediaHelper.ts")).toEqual(["tests/browser/media.test.ts"]);
+      expect(reach("tests/helpers/shots.ts")).toEqual([
+        "tests/browser/beat.test.ts",
+        "tests/browser/tick.test.ts",
+      ]);
+      expect(reach("tests/helpers/unused.ts")).toEqual([]);
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
   });
 });
 

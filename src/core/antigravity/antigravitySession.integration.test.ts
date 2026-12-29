@@ -387,6 +387,8 @@ describe("an Antigravity crewmate", () => {
     const kept = () => [...processRoots.read()].filter(([pid]) => !before.has(pid));
     const session = await run.start();
     expect(kept()).toEqual([[expect.any(Number), run.spec.owner]]);
+    // INF-18541's approved plan ends a held command, and the program itself is its crewmate's session.
+    expect(kept().map(([pid]) => processRoots.sessions().has(pid))).toEqual([true]);
     session.dispose();
     await session.closed();
     expect(kept()).toEqual([]);

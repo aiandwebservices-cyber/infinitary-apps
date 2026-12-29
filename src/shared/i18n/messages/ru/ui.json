@@ -218,6 +218,7 @@
     "other": "Программа завершилась на этом компьютере · осталось {processes} процесса"
   },
   "uiTaskResourceRunReadingsUnavailable": "показания недоступны",
+  "uiTaskResourceRunRebuild": "вне очереди: пересборка одобренного изменения",
   "uiTaskResourceRunRunning": "Выполняется на компьютере {computer}",
   "uiTaskResourceRunRunningHere": "Выполняется на этом компьютере",
   "uiTaskResourceRunUnavailable": "Состояние запуска недоступно на компьютере {computer}",

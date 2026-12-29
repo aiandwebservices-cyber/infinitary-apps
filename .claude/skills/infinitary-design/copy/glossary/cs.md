@@ -27,6 +27,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | address (where a computer or host answers) | adresa | "k adrese {host}". |
 | administrative template (Windows) | šablona pro správu | Windows' own Czech word; the Group Policy editor's folder is „Šablony pro správu“. |
 | administrator password | Heslo správce | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | rada | The Advise button: "Poradit". |
 | agent plugins | pluginy agenta | Only the plugins turned on in the person's coding agent; a panel stays "panel". |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | agent s umělou inteligencí | "agenti AI" for AI agents in general. |
 | Allow (secrets approval button) | „Povolit“ |  |
@@ -63,6 +64,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | branch | větev | Feminine; "main branch" is "hlavní větev". |
 | brief (a crewmate's) | zadání | |
 | bring up to date | aktualizovat | Replaces rebase and conflict; "koliduje s novější prací" says what happened. |
+| browser (a web browser paired with the first mate) | prohlížeč | Masculine; the button that pairs one is „Ovládat z webového prohlížeče“, the feature's one name. |
 | build (of the app, from its code) | sestavení, sestavit | |
 | builder (the crewmate whose change a review reads) | autor změny | "poskytovatel autora změny". |
 | built in place | sestaveno přímo ve složce | Says where the work happened without "in place" jargon. |
@@ -77,6 +79,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | captain | kapitán | Vocative "kapitáne"; masculine default, see the register. |
 | card | karta | |
 | certificate | certifikát | "certifikát CA" for an organization certificate. |
+| certificate log (public, where certificates are recorded) | protokol certifikátů | "veřejné protokoly certifikátů". |
 | Chat (card button) | Chat | Masculine; pages name it as the button shows. |
 | choice (on a card) | volba | "Vaše volba: {label}" keeps the person's past tense out. |
 | CI's queue (where a check run waits) | fronta svého CI | As the app says it: „čeká ve frontě svého CI“; CI stays as written. |
@@ -212,6 +215,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | message box | pole pro zprávu | |
 | microphone | mikrofon | Masculine. |
 | middle half (Usage, Cost per task) | prostřední polovina | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | Moje | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | model | |
 | Models board | Tabule modelů | The board of models under Inteligence in the settings. |
 | mount (a FUSE file system's, on Linux) | připojení | Neuter, the Linux sense; "limit připojení" for FUSE's limit. |
@@ -229,6 +233,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | out of reach | mimo dosah | Replaces offline and unreachable. |
 | Override (a merge card's state where your words pass a hold) | Výjimka | An exception your words make to a hold. |
 | Overruled (the Wrapped number) | Přehlasováno | The share of decisions where the recommendation was changed. |
+| pair / paired (a device) | spárovat / spárovaný | "Spárovat prohlížeč", "spárovaná zařízení". |
 | panel | panel | Masculine, plural "panely". |
 | part (of a task) | část | Plural "části", as in "Sbalit všechny části". |
 | passcode (iOS) | kód | iOS Czech says "Face ID a kód". |
@@ -247,6 +252,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | practice version (of the next batch) | zkušební verze | |
 | preset (keyboard) | předvolba | |
 | priority: urgent / high / normal / low (a task's) | Naléhavá / Vysoká / Běžná / Nízká | Agrees with "priorita"; the record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
+| private window (a browser's) | anonymní okno | "mimo anonymní okno", as Czech browsers name it. |
 | Progress | Průběh | Kept apart from "postup", a runbook. |
 | project | projekt | |
 | project files (a repository's `.infinitary` folder) | soubory projektu | The docs page and glossary entry for the folder. |
@@ -304,6 +310,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | server (a Discord server) | server | Masculine, „na serveru“. |
 | Set by your organization (Settings → General) | Nastaveno vaší organizací | |
 | Settings | Nastavení | Neuter. |
+| sign (a commit), signing key | podepsat, podpisový klíč | "podepsané commity". |
 | sign-in / sign in | přihlášení / přihlásit se | "znovu se přihlásit". |
 | skill | dovednost | |
 | skill (a runbook's, for crewmates) | dovednost | The same word as any skill. |
@@ -324,6 +331,8 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | tablet | tablet | Masculine, plural "tablety"; an iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | tag | Git's own word, masculine ("tag v1.2.0"); "dosažen tagem" for work a tag holds. |
 | tag (a project's name for a kind of task) | štítek | Plural "štítky"; tagging a task is "označit štítkem". |
+| tailnet (a person's Tailscale network) | vaše síť Tailscale | Never "tailnet". |
+| Take back (a listing the person shared) | Stáhnout zpět | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | take over | převzít, převzetí | |
 | task | úkol | Masculine. |
 | task board | nástěnka úkolů | "nástěnka" for the board itself. |
@@ -340,8 +349,9 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | the project's host | hostitel projektu | |
 | the record (a task's record) | záznam, záznam úkolu | A record of every task. |
 | the task's lane (where its guidance waits) | fronta úkolu | |
+| Theme look: corners, lines, glow, quiet text, scroll bar | rohy, čáry, záře, tlumený text, posuvník | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | Motiv: Zařízení / Tmavý / Světlý | Kept apart from "Vzhled" (Appearance). |
-| this computer | tento počítač | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). A blank it fills stands where the nominative or accusative reads ("Programy, které spouští {computer}", "nic neposílá mimo {here}", "přesunul na {computer}"), since a computer's name fills the same blank. |
+| this computer | tento počítač | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). A blank it fills stands where the nominative or accusative reads ("Programy, které spouští {computer}", "nic neposílá mimo {here}", "přesunul na {computer}"), after "na" only as a goal, never as where something is ("Běží na {computer}" becomes "Spouští ho {computer}"); a blank that leads a sentence holds "Tento počítač", since a computer's name fills the same blank. |
 | This phone, This iPad (the phone's Settings side) | Tento telefon; Tento iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
 | thread (a card's replies) | vlákno | |
 | time zone | časové pásmo | As Settings → Automation names it. |
@@ -357,6 +367,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | „Use this client for an AI-powered agent“ | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | uživatel | "as {user}" is "jako {user}"; "Běží jako {user}". |
 | version (replaces SHA, hash) | verze | |
+| video generation, video (Settings > Intelligence list) | generování videí, video | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | hlas, hlasovat | "hlasy", "hlasů"; voting is "hlasování". |
 | waiting on others (sub-line under Working) | čeká na ostatní | |
 | Waiting on you (board lane) | Čeká na vás | |

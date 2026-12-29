@@ -94,6 +94,14 @@ const FIELDS: Value[][] = [
       refused: "workspace.source",
     },
   ],
+  [
+    { spec: {} },
+    { spec: { folders: [{ path: "/more", source: folder }] } },
+    {
+      spec: { folders: [{ path: "/more", source: join(folder, "absent") }] },
+      refused: "folders.0.source",
+    },
+  ],
   [{ spec: {} }, { spec: { lease: { seconds: 600 } } }],
 ];
 
@@ -148,7 +156,13 @@ describe("the container driver's create, for every combination of fields", () =>
         memory: container !== undefined && container.memoryMiB >= memoryMiB,
         "told memory": environment.size.memoryMiB === container?.memoryMiB,
         isolation: environment.isolation === kind.isolation,
-        mount: container?.mount?.source === asked.workspace?.source,
+        mounts:
+          JSON.stringify(container?.mounts.map(({ source }) => source)) ===
+          JSON.stringify([
+            ...(asked.workspace?.source ? [folder] : []),
+            ...(asked.folders ? [folder] : []),
+          ]),
+        "told folders": environment.folders?.[0] === asked.folders?.[0]?.path,
         path: environment.workspace.path === (asked.workspace?.path ?? "/workspace"),
         lease: container?.args[0] === String(asked.lease?.seconds ?? 0),
         "told lease": (environment.leaseEndsAt !== undefined) === (asked.lease !== undefined),
@@ -157,6 +171,6 @@ describe("the container driver's create, for every combination of fields", () =>
         if (!held) throw new Error(`${said} was weakened: ${what}`);
       }
     }
-    expect(cases).toBe(4 * 4 * 4 * 4 * 6 * 5 * 2);
+    expect(cases).toBe(4 * 4 * 4 * 4 * 6 * 5 * 3 * 2);
   });
 });

@@ -15,6 +15,7 @@ import {
   type PluginCapabilities,
 } from "@shared/plugins/manifest";
 import { readsSaid } from "@shared/vocabulary";
+import { originWords, type PanelOrigin } from "../personal/panelLines";
 import type { ChangedFile } from "./changedFiles";
 
 /**
@@ -27,13 +28,17 @@ import type { ChangedFile } from "./changedFiles";
  */
 
 /** The consent card's title: adding a panel, or a newer version that asks for something different. */
-export function panelConsentTitle(title: string, name: string, update = false): string {
-  return update ? `Update the ${title} panel?` : `Add the ${title} panel by ${name}?`;
+export function panelConsentTitle(title: string, origin: PanelOrigin, update = false): string {
+  const from = originWords(origin);
+  return update ? `Update the ${title} panel?` : `Add the ${title} panel${from && ` ${from}`}?`;
 }
 
 /** Where the added thing comes from: its author, then the whole source with a folder's own name lit. */
 export type ConsentSource = {
-  author: string;
+  /** Null for a folder's panel whose manifest names no maker. */
+  author: string | null;
+  /** The author is the project whose own folder brings it, which it is from, never by. */
+  project?: true;
   spec: string;
   folder: boolean;
   /** The page showing exactly these files, where the place's own words open none. */
@@ -228,6 +233,30 @@ export function savedWords(fact: Said): string {
   return saidLine(fact).text;
 }
 
+/** What a newer version changes, which its card opens with. */
+export type PanelUpdate = {
+  title: string;
+  version: string | null;
+  /** The maker the added version names, when this one names none. */
+  dropsMaker?: string;
+  /** It asks for exactly what was agreed to; without it, for something different. */
+  sameGrants?: true;
+};
+
+/** An update's opening sentences: that it stops naming its maker, and that it asks for something else. */
+function updateWords(update: PanelUpdate, source: ConsentSource): string {
+  const { title, dropsMaker } = update;
+  if (source.author !== null && update.version !== null)
+    return `<p>A new version of <b>${escapeHtml(title)}</b>, a panel ${escapeHtml(originWords(source.project ? { project: source.author } : source.author))}, asks for something different from what you agreed to. Version ${escapeHtml(update.version)}.</p>`;
+  const words = [
+    ...(dropsMaker === undefined
+      ? []
+      : [saidMark(said("cardConsentUpdateDropsMaker", { title, maker: dropsMaker }))]),
+    ...(update.sameGrants ? [] : [saidMark(said("cardConsentUpdateAsks", { title }))]),
+  ];
+  return `<p>${words.join(" ")}</p>`;
+}
+
 /**
  * A panel's own card: the rows of what it reads, uses, moves and changes, the quiet
  * line and Full details. An update keeps its opening sentence above the rows.
@@ -235,7 +264,7 @@ export function savedWords(fact: Said): string {
 export function panelConsentBody(input: {
   source: ConsentSource;
   capabilities: PluginCapabilities;
-  update?: { title: string; version: string };
+  update?: PanelUpdate;
 }): string {
   const summary = consentSummary(input.capabilities);
   const reads = readList(summary);
@@ -272,16 +301,14 @@ export function panelConsentBody(input: {
     ? said("cardConsentPanelNoteThrough", { here: PLACE_SAID.this })
     : said("cardConsentPanelNote", { here: PLACE_SAID.this });
   return (
-    (input.update
-      ? `<p>A new version of <b>${escapeHtml(input.update.title)}</b>, a panel by ${escapeHtml(input.source.author)}, asks for something different from what you agreed to. Version ${escapeHtml(input.update.version)}.</p>`
-      : "") +
+    (input.update ? updateWords(input.update, input.source) : "") +
     `<dl class="inf-grants">${rows.join("")}</dl>` +
     saidMark(note, "p", 'class="inf-grants-note"') +
     fullDetails(detailRows(summary))
   );
 }
 
-/** The From row: the author, then the whole source, a folder's own name lit. */
+/** The From row: the author, then the whole source, a folder's own name lit; with no maker, what that means. */
 function fromRow(source: ConsentSource): string {
   const cut = source.folder ? source.spec.replace(/[\\/]+$/, "").search(/[^\\/]*$/) : -1;
   const spec =
@@ -292,7 +319,11 @@ function fromRow(source: ConsentSource): string {
         : escapeHtml(source.spec);
   return row(
     said("cardConsentFrom"),
-    `<dd><b>${escapeHtml(source.author)}</b> <code class="inf-grants-source">${spec}</code>${
+    `<dd>${source.author === null ? "" : `<b>${escapeHtml(source.author)}</b> `}<code class="inf-grants-source">${spec}</code>${
+      source.author === null
+        ? saidMark(said("cardConsentNoMaker"), "span", 'class="inf-grants-quiet"')
+        : ""
+    }${
       source.listing
         ? saidMark(
             said("cardConsentListed", {

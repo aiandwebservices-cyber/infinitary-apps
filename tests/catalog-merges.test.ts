@@ -122,6 +122,9 @@ const PHONE_CARD_FILES = [
   "tsconfig*.json",
   "src",
   "ios/Infinitary/CardRuntime",
+];
+/** The folders the card generator writes each phone's hosts and fonts into. */
+const PHONE_ASSET_FOLDERS = [
   "ios/Infinitary/InfinitaryApp/CardAssets",
   "android/app/src/main/assets/cards",
 ];
@@ -129,10 +132,7 @@ const PHONE_CARD_FILES = [
  * The catalog file the card generator writes for each phone, which bundles the whole compiled catalog for both hosts
  * (scripts/generate-phone-cards.ts).
  */
-const PHONE_CATALOGS = [
-  "ios/Infinitary/InfinitaryApp/CardAssets",
-  "android/app/src/main/assets/cards",
-].map((folder) => `${folder}/${PHONE_CARD_CATALOG}`);
+const PHONE_CATALOGS = PHONE_ASSET_FOLDERS.map((folder) => `${folder}/${PHONE_CARD_CATALOG}`);
 
 /**
  * A catalog file as regenerating it with one more message leaves the list of every
@@ -161,9 +161,12 @@ function withMessage(catalog: string, id: string, beside: string): string {
 function project({ phoneCards = false } = {}): string {
   const root = scratchDir("catalog-merges-");
   if (phoneCards)
-    for (const path of git(REPO, "ls-files", "-z", "--", ...PHONE_CARD_FILES)
-      .split("\0")
-      .filter(Boolean)) {
+    for (const path of [
+      ...git(REPO, "ls-files", "-z", "--", ...PHONE_CARD_FILES).split("\0"),
+      // The hosts and fonts are written at install, never committed. Untracked files elsewhere stay behind: the
+      // scratch project would commit the desktop's compiled modules, which a rebuild then changes.
+      ...git(REPO, "ls-files", "-z", "--others", "--", ...PHONE_ASSET_FOLDERS).split("\0"),
+    ].filter(Boolean)) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
       copyFileSync(join(REPO, path), join(root, path));
     }
@@ -184,7 +187,7 @@ function project({ phoneCards = false } = {}): string {
   const i18n = "src/shared/i18n";
   mkdirSync(join(root, i18n), { recursive: true });
   for (const name of readdirSync(join(REPO, i18n)))
-    if (/^[a-z]+\.ts$/.test(name)) copyFileSync(join(REPO, i18n, name), join(root, i18n, name));
+    if (/^[a-z]+\.ts$/i.test(name)) copyFileSync(join(REPO, i18n, name), join(root, i18n, name));
   cpSync(join(REPO, CATALOG_DIR), join(root, CATALOG_DIR), { recursive: true });
   cpSync(join(REPO, GLOSSARY_DIR), join(root, GLOSSARY_DIR), { recursive: true });
   symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
@@ -331,11 +334,14 @@ describe("two changes adding different messages", () => {
     expect(combined.stdout).not.toContain("CONFLICT");
     expect(combined.status).toBe(0);
 
-    // The combined catalog files are what the generator builds from the combined catalog.
     expect(node(root, "scripts/generate-messages.ts", "--check").stderr).toBe("");
     const check = node(root, "scripts/generate-phone-cards.ts", "--check");
     expect(check.stderr).toBe("");
     expect(check.status).toBe(0);
+    // The combined catalog files are what the generators build from the combined catalog: building again changes nothing.
+    expect(node(root, "scripts/generate-messages.ts", "--phone").stderr).toBe("");
+    expect(node(root, "scripts/generate-phone-cards.ts", "--files-only").stderr).toBe("");
+    expect(git(root, "status", "--porcelain")).toBe("");
     for (const catalog of PHONE_CATALOGS) {
       const text = read(root, catalog);
       expect(text).toContain("function settingsAppearanceTextSize()");
@@ -392,10 +398,6 @@ describe("a change built before the Android message generator", () => {
       `${ANDROID_KIT_RESOURCES}/PhoneMessageFills.generated.tsv`,
       `${ANDROID_APP_FIXTURES}/PhoneWords.generated.json`,
     ];
-    const before = node(root, "scripts/generate-messages.ts", "--check");
-    expect(before.status).toBe(1);
-    for (const path of stale) expect(before.stderr).toContain(`${path} is out of step`);
-
     const regenerated = node(root, ...BATCH_MESSAGES);
     expect(regenerated.stderr).toBe("");
     expect(regenerated.status).toBe(0);
@@ -409,7 +411,6 @@ describe("a change built before the Android message generator", () => {
 
     // What the batch's check names now is the layout the change carried, which is its own to fix.
     const after = node(root, "scripts/generate-messages.ts", "--check");
-    expect(after.stderr).not.toContain("is out of step");
     expect(after.stderr).toContain(`${catalogFile("en", id)}: keep its messages in name order`);
     expect(after.stderr).toContain(`${glossary}: keep the Terms rows in name order`);
   });
@@ -560,6 +561,30 @@ describe("a change written before the move", () => {
     const check = node(root, "scripts/generate-phone-cards.ts", "--check");
     expect(check.stderr).toBe("");
     expect(check.status).toBe(0);
+    expect(node(root, "scripts/generate-phone-cards.ts", "--files-only").stderr).toBe("");
+    expect(git(root, "status", "--porcelain")).toBe("");
+  });
+
+  // The captain's approved plan: git holds no generated phone file, so a waiting change must not put one back.
+  it("drops a phone file main no longer holds, which the change edited", {
+    timeout: BUDGET_MS,
+  }, () => {
+    const root = project();
+    beforeTheMove(root);
+    waitingChange(root);
+    mainMoves(root, () => {
+      write(root, ".gitignore", `${read(root, ".gitignore")}/${STRINGS}\n`);
+      git(root, "rm", "--quiet", "--cached", STRINGS);
+    });
+    rebaseStops(root);
+    expect(unmerged(root)).toContain(STRINGS);
+
+    const resolved = node(root, "scripts/move-catalogs.ts", "resolve");
+    expect(resolved.stderr).toBe("");
+    expect(resolved.status).toBe(0);
+    continueRebase(root);
+
+    expect(git(root, "ls-files", "--", STRINGS)).toBe("");
     expect(git(root, "status", "--porcelain")).toBe("");
   });
 

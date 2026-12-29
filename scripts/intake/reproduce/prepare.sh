@@ -15,5 +15,6 @@ if [[ "$RUNNER_OS" == Linux ]]; then
   export NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR="$root"
 fi
 
-pnpm install --frozen-lockfile
+# The lab drives only the desktop (docs/testing/phone-files.md).
+INFINITARY_PHONE_FILES=skip pnpm install --frozen-lockfile
 [[ "${BUILD:-true}" != true ]] || pnpm build

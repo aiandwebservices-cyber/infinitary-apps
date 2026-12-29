@@ -139,7 +139,7 @@
   "panelReadsActivity": "kanał aktywności",
   "panelReadsAllowance": "limity twoich planów subskrypcji",
   "panelReadsAutomations": "twoje automatyzacje i to, kiedy działają",
-  "panelReadsClosedTasks": "twoje zamknięte zadania, wyszukiwane po numerze lub tytule",
+  "panelReadsClosedTasks": "twoje zamknięte zadania, wyszukiwane po słowach w nich, i pasujące słowa",
   "panelReadsDirectionHistory": "stałą wytyczną i historię jej zmian",
   "panelReadsDirections": "twoje stałe wytyczne",
   "panelReadsKeptJobs": "procesy działające dalej po zamknięciu zadania",

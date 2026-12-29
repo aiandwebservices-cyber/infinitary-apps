@@ -27,6 +27,7 @@ import {
   streamCapture,
   withinCapture,
 } from "../pageProtocol";
+import { besideStill, stillDone } from "../pageStill";
 import type { CdpPipe } from "./cdpPipe";
 import { PageFrameIds } from "./pageFrameIds";
 import { RequestMakers } from "./requestMakers";
@@ -101,13 +102,15 @@ function resolved(location: string, base: string): string {
  * A paused request's headers as `Fetch.continueRequest` takes them, with the
  * organization's added (`HostBrowserOpen.headers`), each replacing one of the
  * same name in any case. Chrome attaches cookies after this stage, so they
- * are never among the headers replaced.
+ * are never among the headers replaced. `Referer` is left for Chrome to
+ * send: one named here goes on whole when the request is redirected to
+ * another site, past the page's referrer policy.
  */
-function withHeaders(
+export function withHeaders(
   sent: Record<string, string>,
   added: readonly { name: string; value: string }[],
 ): { name: string; value: string }[] {
-  const names = new Set(added.map((header) => header.name.toLowerCase()));
+  const names = new Set(["referer", ...added.map((header) => header.name.toLowerCase())]);
   return [
     ...Object.entries(sent)
       .filter(([name]) => !names.has(name.toLowerCase()))
@@ -128,6 +131,8 @@ export type ChromePageInput = {
   events: HostPageEvents;
   /** The browser's policy, proxy and refusals: its first page's open. */
   open: HostBrowserOpen;
+  /** What Chrome's browser session knows a paused call the core let on by (`computerCalls.ts`). */
+  mark?: (params: Record<string, unknown>) => { name: string; value: string }[];
   viewport: HostBrowserViewport;
   cookies: HostBrowserCookies;
   clipboard: PageClipboard;
@@ -312,12 +317,13 @@ export async function driveChromePage(input: ChromePageInput): Promise<ChromePag
     }
     if (asked.topLevel) documentMethod = request.method;
     const added = open.headers?.(request.url) ?? [];
+    const set = [...added, ...(input.mark?.(params) ?? [])];
     void pipe
       .send(
         "Fetch.continueRequest",
-        added.length === 0
+        set.length === 0
           ? { requestId }
-          : { requestId, headers: withHeaders(request.headers ?? {}, added) },
+          : { requestId, headers: withHeaders(request.headers ?? {}, set) },
         from,
       )
       .catch(() => undefined);
@@ -806,11 +812,15 @@ export async function driveChromePage(input: ChromePageInput): Promise<ChromePag
     },
     ...commands,
     capture: (options) =>
-      withinCapture((signal) =>
-        input.pictureFromStream
-          ? streamCapture(send, state, commands.box, options, signal)
-          : commands.capture(options),
+      besideStill(state, () =>
+        withinCapture((signal) =>
+          input.pictureFromStream
+            ? streamCapture(send, state, commands.box, options, signal)
+            : commands.capture(options),
+        ),
       ),
+    // Where the browser may never answer a screenshot of a hidden window, nothing asks for one.
+    still: async () => (input.pictureFromStream ? undefined : commands.still()),
     // Chrome drops a pointer event that reaches a new document before its
     // first frame, so pointer input waits for the page to draw.
     click: async (point) => {
@@ -849,6 +859,8 @@ export async function driveChromePage(input: ChromePageInput): Promise<ChromePag
       };
     },
     resize: async (next) => {
+      const still = stillDone(state);
+      if (still) await still;
       if (closed) return;
       if (next.width === state.size.width && next.height === state.size.height) return;
       // Chrome's own bars take part of its window, so the page is sized, never the window.

@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { GOOGLE_DATA_KEPT } from "@shared/integrations";
 import { fencedAnswer, GOOGLE_DATA_FENCE } from "@shared/outsideData";
@@ -149,6 +157,68 @@ describe("words from outside saved apart from a conversation on a computer that 
     expect(readFileSync(file, "utf8")).not.toContain("Lena");
   });
 
+  // INF-19921: a first mate that took over may know of no file saved here before it did, so its
+  // order lists none and the answer that saved one is all that says it is there.
+  it("take along the saved file they name, or wait with it", async () => {
+    const at = await rested();
+    const handover = join(rootOf(at), "temp", "handover");
+    const file = written(join(handover, "0123456789abcdef-invoice-2214.pdf"), "made-up bytes");
+    const brief = written(join(handover, "00112233445566aa-brief.pdf"), "made-up bytes");
+    const answer = fencedAnswer(
+      JSON.stringify({ name: "00112233445566aa-brief.pdf", path: file }),
+      {
+        label: GOOGLE_DATA_FENCE,
+        value: "8c70499a67b71008",
+        at: READ,
+      },
+    );
+    const said = written(join(rootOf(at), "temp", "answers", "tasks-7f3a.txt"), `${answer}\n`);
+    // Stands in on every system for a file another program holds open: a folder with something in it is not removed.
+    rmSync(file);
+    written(join(file, "held"), "made-up bytes");
+    await expect(deleteOutside(at, READ + 31 * DAY, 1)).rejects.toThrow();
+    expect(readFileSync(said, "utf8")).toContain("invoice-2214.pdf");
+
+    rmSync(file, { recursive: true });
+    written(file, "made-up bytes");
+    await deleteOutside(at, READ + 31 * DAY, 2);
+    expect(readFileSync(said, "utf8")).toBe(`${NOTE}\n`);
+    expect(existsSync(file)).toBe(false);
+    expect(existsSync(brief)).toBe(true);
+  });
+
+  // INF-19921: the same file saved again keeps its one name, and its days start over.
+  it.each([
+    { newer: "a newer answer", from: 0 },
+    // As a shell leaves a long output, which is then dated by its file.
+    { newer: "the end of a newer answer", from: 40 },
+  ])("leave the saved file they name while $newer names it too", async ({ from }) => {
+    const at = await rested();
+    const file = written(
+      join(rootOf(at), "temp", "handover", "0123456789abcdef-invoice-2214.pdf"),
+      "made-up bytes",
+    );
+    const saved = (name: string, read: number, cut = 0) => {
+      const fence = { label: GOOGLE_DATA_FENCE, value: "8c70499a67b71008", at: read };
+      const answer = fencedAnswer(JSON.stringify({ path: file }), fence);
+      const text = cut ? answer.slice(answer.indexOf("[[") + cut) : answer;
+      const path = written(join(rootOf(at), "temp", "answers", name), text);
+      utimesSync(path, new Date(read), new Date(read));
+      return path;
+    };
+    const first = saved("tasks-7f3a.txt", READ);
+    const second = saved("tasks-9c1d.txt", READ + 24 * DAY, from);
+
+    await deleteOutside(at, READ + 31 * DAY, 1);
+    expect(readFileSync(first, "utf8")).toBe(NOTE);
+    expect(readFileSync(second, "utf8")).toContain("invoice-2214.pdf");
+    expect(existsSync(file)).toBe(true);
+
+    await deleteOutside(at, READ + 55 * DAY, 2);
+    expect(readFileSync(second, "utf8")).toBe(NOTE);
+    expect(existsSync(file)).toBe(false);
+  });
+
   // The first mate: "a running command may still write them. Wait until the
   // task has no turn and no background work."
   it("stay in a running command's output, which its home hears, and go once it ends", async () => {
@@ -178,8 +248,14 @@ describe("words from outside saved apart from a conversation on a computer that 
     await at.order("inf:session:abort", [{ orderId: "stop:1", task: TASK }]);
     await at.ended(1);
     const outbox = join(rootOf(at), "outbox.jsonl");
-    await expect.poll(() => readFileSync(outbox, "utf8").trimEnd().split("\n").length).toBe(1);
-    const saved = readFileSync(outbox, "utf8");
+    // The state a trim's rewrite carries, before the events, is no event.
+    const events = () =>
+      readFileSync(outbox, "utf8")
+        .trimEnd()
+        .split("\n")
+        .filter((line) => (JSON.parse(line) as { seq?: number }).seq !== undefined);
+    await expect.poll(() => events().length).toBe(1);
+    const [saved = ""] = events();
     expect(saved).toContain("Payment is due by Nov 4");
 
     await deleteOutside(at, READ + 29 * DAY, 1);
@@ -187,10 +263,12 @@ describe("words from outside saved apart from a conversation on a computer that 
 
     await deleteOutside(at, READ + 31 * DAY, 2);
     const event = JSON.parse(saved);
-    expect(JSON.parse(readFileSync(outbox, "utf8"))).toEqual({
-      ...event,
-      event: { ...event.event, undelivered: [`${BEFORE}\n${NOTE}\n${AFTER}\n`] },
-    });
+    expect(events().map((line) => JSON.parse(line))).toEqual([
+      {
+        ...event,
+        event: { ...event.event, undelivered: [`${BEFORE}\n${NOTE}\n${AFTER}\n`] },
+      },
+    ]);
   });
 
   it("go once due from an ended command's row in jobs.json, which its home has not answered", async () => {

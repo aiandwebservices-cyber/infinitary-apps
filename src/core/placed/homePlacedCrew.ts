@@ -28,7 +28,6 @@ export function servePlacedToCrew({
     jobExit: (_taskId, exit) => void supervisor.watch.deliverJobEnd(exit),
     reopened: (taskId) => supervisor.placedReopened(taskId),
     toolsNow: (taskId) => supervisor.toolsNow(taskId),
-    appToolWordsOf: (taskId) => supervisor.appToolWordsOf(taskId),
     taskCommandFacts: (taskId, command) => supervisor.toolHooks.appCommandHome(taskId, command),
     reportHeard: (taskId) => supervisor.reportHeard(taskId),
     reportReplayed: (taskId, heard) => supervisor.reportReplayed(taskId, heard),

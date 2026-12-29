@@ -380,6 +380,7 @@
   "phoneRecordDeliveryLocal": "Lokal zusammengeführt",
   "phoneRecordDeliveryPullRequest": "Pull Request",
   "phoneRecordDeliveryRigor": "Sorgfalt: {care}",
+  "phoneRecordDropOpenCard": "Ihre Karte „{title}“ wartet noch auf deine Antwort und verschwindet mit ihr.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "Ihr Teil {keys} bleibt geplant.",

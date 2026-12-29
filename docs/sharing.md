@@ -69,6 +69,17 @@ Days and months are Pacific, the stats page's own day, so a copy counts at most 
 
 Settings → General → Sharing says it in a line under the switches, and the alpha notice and the privacy policy say it too.
 
+### An update from GitHub's copy
+
+A direct Mac copy,
+a .deb,
+.rpm or AppImage copy and a Windows copy fetch an update's file from GitHub when our download host crawls,
+breaks off or cannot be reached (`docs/alpha.md`,
+"An update that crawls").
+GitHub then sees the network address the request comes from, as our download host otherwise does, and the file asked for, which names the version and the kind of computer.
+It happens only inside an update the person started, or one that follows the version of the computer they control, and it covers the test of GitHub's speed, which reads the start of the file.
+The request carries no ID, no active mark and no content; no switch covers it, since it is part of the update.
+
 ### The events
 
 Every event also carries `version` (the app version) and the install ID.
@@ -162,8 +173,9 @@ The published privacy policy should say this in the person's words (a gap those 
 
 The public list of shared panels and runbooks is one static file GitHub serves from this project's `registry` branch (`docs/public-ci.md`, "The registry").
 The first mate's computer asks for it once a day, and when a person opens it in Settings, Community, looks at an item there or adds from it (`docs/personal-panels.md`, "Adding a listed one").
-The request is a plain GET, the same from every install: no account, no sign-in, no identifier, no count and nothing of the search, whose words are matched on this computer.
-Its one header of the app's own is `User-Agent: infinitary`.
+The request is a plain GET: no account, no sign-in, no identifier, no count and nothing of the search, whose words are matched on this computer.
+Its headers of the app's own are `User-Agent: infinitary` and, once a list was read, `If-None-Match` with the version GitHub gave that list, so an unchanged list is not sent again.
+That version is of the file, the same for every install that read it.
 GitHub sees the address it comes from; nothing reaches a service of ours, and no switch covers it.
 `src/core/plugins/listingIndex.test.ts` holds the request to that.
 

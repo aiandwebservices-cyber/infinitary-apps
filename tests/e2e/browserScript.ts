@@ -99,10 +99,10 @@ export function browserShellMessages(messages: ReturnType<typeof providerMessage
     for (const wake of wakes) {
       const ended = endedJob(wake);
       if (ended === undefined || !pending.delete(ended)) continue;
-      const output = wake.indexOf(". Output tail:\n");
+      const output = wake.indexOf(OUTPUT_LEAD);
       return {
         role: "tool" as const,
-        text: output < 0 ? wake : wake.slice(output + ". Output tail:\n".length),
+        text: output < 0 ? wake : wake.slice(output + OUTPUT_LEAD.length),
       };
     }
     return message;
@@ -112,6 +112,9 @@ export function browserShellMessages(messages: ReturnType<typeof providerMessage
 
 /** Stands for the part of a composer's words a reader looks for around them. */
 const HOLE = "\u0000";
+
+/** What comes before a job's output in the wake for its end. */
+const OUTPUT_LEAD = ". Output tail:\n";
 
 /**
  * The job a crewmate's wake says ended, read in the wake renderer's own
@@ -139,14 +142,14 @@ function endedJob(wake: string): string | undefined {
 }
 
 /** The job a bash answer says is still running, read in the bash tool's own words; none when it finished. */
-function receiptJob(answer: string): string | undefined {
+export function receiptJob(answer: string): string | undefined {
   const [before, after] = backgroundJobReceipt(HOLE).split(HOLE) as [string, string];
   const end = answer.startsWith(before) ? answer.indexOf(after, before.length) : -1;
   return end < 0 ? undefined : answer.slice(before.length, end);
 }
 
-/** Whether `wake` is job `id`'s exit, read in the wake renderer's own words. */
-function exitOf(wake: string, id: string): boolean {
+/** How the wake for job `id`'s exit opens, in the wake renderer's own words. */
+function exitOpening(id: string): string {
   const exit = renderWake({
     facts: {
       kind: "job-exit",
@@ -157,7 +160,30 @@ function exitOf(wake: string, id: string): boolean {
       durationMs: 0,
     },
   });
-  return wake.startsWith(exit.slice(0, exit.indexOf(HOLE)));
+  return exit.slice(0, exit.indexOf(HOLE));
+}
+
+/**
+ * Where a message says job `id` ended, and what the job printed: nothing for
+ * one a quit or crash cut off, which gave no answer. A lane's rows due
+ * together ride one message, a paragraph each (`laneTurnText`), and an app
+ * command prints no blank line, so its end is one paragraph.
+ */
+export function jobEnd(
+  said: string,
+  id: string,
+): { from: number; to: number; printed: string | undefined } | undefined {
+  let from = 0;
+  for (const told of said.split("\n\n")) {
+    const to = from + told.length;
+    if (endedJob(told) === id) {
+      const at = told.indexOf(OUTPUT_LEAD);
+      const printed = at < 0 ? "" : told.slice(at + OUTPUT_LEAD.length);
+      return { from, to, printed: told.startsWith(exitOpening(id)) ? printed : undefined };
+    }
+    from = to + "\n\n".length;
+  }
+  return undefined;
 }
 
 /**
@@ -175,7 +201,8 @@ export function shellJobsRunning(body: string): boolean {
     const wakes = parseServedInput(message.text)
       ?.filter((part) => part.kind === "wake")
       .map((part) => part.body) ?? [message.text];
-    for (const id of running) if (wakes.some((wake) => exitOf(wake, id))) running.delete(id);
+    for (const id of running)
+      if (wakes.some((wake) => wake.startsWith(exitOpening(id)))) running.delete(id);
   }
   return running.size > 0;
 }

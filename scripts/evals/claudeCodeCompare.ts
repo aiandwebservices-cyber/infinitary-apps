@@ -11,7 +11,7 @@ import { atServedTime, drewNumberLikeId, volatile } from "./firstmateSignOff.ts"
 import { approvalHost, refuseOverlap } from "./host.ts";
 import { artifact, hash, type EvaluationModule, type WorkspaceHost } from "./runner.ts";
 import { sourceSeat } from "./sourceSeat.ts";
-import { caseFolders, caseFor, comparisonProjectEnv, type RestartCase, type RestartState, restartBrief, restartHost } from "./taskRestart.ts";
+import { acceptedStory, caseFolders, caseFor, comparisonProjectEnv, type RestartCase, type RestartState, restartBrief, restartHost } from "./taskRestart.ts";
 
 const absolute = z.string().refine(isAbsolute, "Use an absolute path");
 const sha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
@@ -317,7 +317,7 @@ export function comparisonEvaluation(plan: Plan, manifest: string): EvaluationMo
           const state = (host.state() as { restart?: RestartState }).restart;
           try {
             if (state?.prepared && existsSync(folders.copy)) {
-              const accepted = state.stories.find((call) => call.accepted && call.story);
+              const accepted = acceptedStory(state.stories);
               grade(row, plan.root, keep, accepted?.head);
             }
           } finally { await host.cleanup?.(keep); }

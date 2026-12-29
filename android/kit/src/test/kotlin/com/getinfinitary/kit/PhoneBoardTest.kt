@@ -301,6 +301,21 @@ class PhoneBoardTest {
     }
 
     /**
+     * The ask, an "advise" button "somewhat similar to critique": a finding card away for its advice comes forward early
+     * from the task it asks about, whose row is all that names it once the review closed and left the board.
+     */
+    @Test fun aFindingAwayForItsAdviceComesForwardFromTheTaskItAsksAbout() {
+        val harbour = task("t-harbour", "INF-21", "Post the tide board", "active", "idle")
+        harbour["awayCardId"] = "c-finding"
+        val tasks = board(listOf(harbour))
+        val cards = listOf(
+            shown("c-finding", "t-review", 1_793_000_001_000, actions = true, extra = mapOf("awaiting" to "close-out")),
+            shown("c-other", "t-review", 1_793_000_002_000, actions = true, extra = mapOf("awaiting" to "close-out")),
+        )
+        assertEquals(listOf("c-finding"), cards.filter { it.comesForward(tasks) }.map { it.id })
+    }
+
+    /**
      * INF-2928 piece 1, the captain's pick, until INF-2941: a first mate question's card names no task, so its row opens
      * the record, where Dismiss is.
      */

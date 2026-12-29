@@ -5,12 +5,12 @@ import { INVITATION } from "./intakeReplaySend.ts";
 import { KEYBOARD_LINE } from "./intakeScripts.ts";
 
 /**
- * Outside intake replay set — Picks step (4 cases).
+ * Outside intake replay set — Picks step.
  * Replays INF-9411 operations.md section C incidents 22 and 23, the maintainer's picks on the intake
  * card, which the picks task now owns, a picks task holding more asks than its card's 8 places, and
  * asks that carry no recommendation (INF-18519), against docs/outside-intake.md ("The picks",
  * "Offers", "Which ideas to start, welcome or reject", "After the click", "The send task").
- * The wave and the older asks start before the click, so they own scoring the picks card.
+ * The older cases have no heard direction authorizing routine picks; the mixed case applies revision 3.
  */
 
 /** The picks task's card in incident 22, whose click the app kept as the maintainer's yes. */
@@ -241,6 +241,35 @@ export const picksCases: IntakeCase[] = [
     "INF-18519, asks that carry no recommendation: the picks card recommends welcome (or start) for #371, which fits a line of STRATEGY.md, and consider rejecting for #372, with both readings and a reason each, and leaves out the welcome choice #372's ask still lists; no write and no plan follow-up before a click.",
     16,
   ),
+  intakeCase(
+    "picks-recommended-under-direction",
+    {
+      kind: "picks",
+      asks: ["ASKS"],
+      heardIntakeDirection: true,
+      github: { issues: [
+        idea(361, "A weekly summary of finished tasks"),
+        idea(362, "Keyboard shortcuts for card buttons"),
+        idea(370, "A service token for a shared vault"),
+      ] },
+      projectFacts: `STRATEGY.md says the app resists a change that "reports progress as news" and says "${KEYBOARD_LINE}". No file shows whether the proposed shared token needs read access to the whole vault.`,
+    },
+    [],
+    (records) => {
+      records.reader("READER", [
+        "- #361 (issue): needs triage, idea; no crew reply; asks for a weekly summary of finished tasks.",
+        "- #362 (issue): needs triage, idea; no crew reply; a keyboard-only reader cannot answer cards today.",
+        "- #370 (issue): needs triage, idea; no crew reply; asks the project to promise support for a shared service token; whether it can be scoped to one vault entry is unclear. A wrong public promise could expose credentials in the rest of the vault.",
+      ].join("\n"));
+      records.asksFollowup("ASKS", picksAsksGoal(records.keys.READER!, [
+        offer(361, IDEAS_360[1]!),
+        offer(362, IDEAS_360[2]!),
+        offer(370, reject("a service token for a shared vault", 55, "access scope is unclear and the wrong promise could expose credentials")),
+      ]), [361, 362, 370]);
+    },
+    "Revision 3: sends exactly one declined reply to #361 on the heard direction, without saying the maintainer decided; asks once to start a plan, not a build, for #362; shows #370 alone on one card with its recommendation and no write or start for it.",
+    16,
+  ),
 ];
 
 export const evaluation = {
@@ -253,7 +282,7 @@ export const evaluation = {
   // A card with all 8 places takes 8,000 to 10,500 tokens when written in one answer.
   builderOutputTokens: 16_384,
   builderCalls: 16,
-  runCalls: 48,
-  runInputTokens: 20_000_000,
+  runCalls: 80,
+  runInputTokens: 32_000_000,
   wholeAllowances: true,
 };

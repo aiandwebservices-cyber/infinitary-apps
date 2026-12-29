@@ -687,6 +687,101 @@ describe("the phone's Runbooks and Automation rows in the phone's language", () 
   });
 });
 
+/**
+ * INF-17608's goal: "a row the app joins from a name and its own Arabic words
+ * [...] reads right to left with its parts in the order Android and the
+ * desktop show." iOS and Android give these rows the direction of their first
+ * letter, so an Arabic row opens with a right-to-left mark and sets a Latin
+ * name apart (docs/i18n/arabic-lines-on-the-iphone.md). Fixture: a rule file's
+ * unmerged change, a project of two repositories, and accounts as the home
+ * lists them, parsed by the published schemas.
+ */
+describe("the phone's rows joined from a name and Arabic words", () => {
+  const inArabic = <T>(words: () => T) => inLanguage("ar", words);
+
+  it("lead a rule's new name and times", () => {
+    const rule = automationRuleSchema.parse({
+      ...eventRule("enabled"),
+      lastFired: null,
+      pending: {
+        commit: "3f2a91c",
+        name: "Triage new items",
+        spec: { kind: "weekly", days: [1], hour: 9, minute: 30, timeZone: "America/Los_Angeles" },
+        prompt: "Triage these.",
+      },
+    });
+    const page = inArabic(() =>
+      automationRulePage({
+        rule,
+        dates: [],
+        runs: [],
+        projects: [],
+        integrations: null,
+        home: "Studio Mac",
+        now: NOW,
+      }),
+    );
+    const after = page.facts.find((fact) => fact.term === inArabic(m.projectFilesAfter));
+    expect(after?.value).toMatch(/^\u200F\u2068Triage new items\u2069 · .*\p{sc=Arab}/u);
+  });
+
+  it("lead a project's key and its repository count", () => {
+    const repos = ["harbor-ledger", "harbor-ledger-api"].map((name) =>
+      repoViewSchema.parse({
+        id: `r-${name}`,
+        name,
+        path: `/Users/sam/Projects/${name}`,
+        setupKind: "clone",
+        kind: "project",
+        origin: `https://github.com/sam/${name}.git`,
+        host: { kind: "github", name: null },
+        delivery: "direct-pr",
+        autonomy: false,
+        rigor: null,
+        runsOn: null,
+      }),
+    );
+    const shapes = repos.map(({ name }) => ({ name, delivery: "direct-pr", autonomy: false }));
+    const project = projectViewSchema.parse({
+      id: "proj-harbor",
+      key: "HBL",
+      name: "Harbor Ledger",
+      repo: shapes[0],
+      repos: shapes,
+      archived: false,
+      counts: { needsYou: 0, waitingOnYou: 0, open: 1, active: 0, doneRecent: 2 },
+    });
+    const page = inArabic(() =>
+      projectsPage({ repos, projects: [project], folder: null, devices: null, home: "Studio Mac" }),
+    );
+    expect(page.projects[0]?.group?.line).toBe("\u200F\u2068HBL\u2069 · 2 مستودعان");
+  });
+
+  it("lead an account's plan and its Arabic words, and leave a plan and an email as they are", () => {
+    const rows = inArabic(() =>
+      intelligencePage({
+        accounts: [
+          account("acct_claude", "Work", {
+            providerId: "anthropic-claude",
+            plan: "Max",
+            claudeLogin: "own-folder",
+          }),
+          account("acct_codex", "Personal", { plan: "Plus", identity: "ada@example.com" }),
+        ],
+        snapshot: null,
+        providers,
+        devices: [],
+        firstmateAccount: null,
+        home: "Studio Mac",
+        now: NOW,
+      }).groups.flatMap((group) => group.rows),
+    );
+    const sub = (id: string) => rows.find((row) => row.id === id)?.sub;
+    expect(sub("acct_claude")).toMatch(/^\u200F\u2068Max\u2069 · .*\p{sc=Arab}/u);
+    expect(sub("acct_codex")).toBe("Plus · ada@example.com");
+  });
+});
+
 // INF-14675's approved plan, part 2 (review finding runbook-row-asks-more): a project runbook whose
 // merged change lists panels asking for more says so, never that it is a change you did not merge,
 // and its button is Allow, which puts the add card up again.

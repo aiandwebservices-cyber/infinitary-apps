@@ -22,19 +22,28 @@ export const setAsideThereSchema = z.object({
 });
 export type SetAsideThere = z.infer<typeof setAsideThereSchema>;
 
+/** The most of a computer's own words for why a removal left something that it sends. */
+export const SET_ASIDE_REFUSAL_CHARS = 4000;
+
 /**
  * The order the home sends a computer that runs work (`set-aside-records.md`):
  * remove one set-aside folder when `remove` names it, then answer what is
- * left. It refuses one something still needs.
+ * left. It refuses one something still needs. When something in the folder
+ * could not be deleted, `refused` says why in that computer's words, once the
+ * rest is gone (`set-aside-refused.md`).
  */
 export const SET_ASIDE_ORDER = "inf:computer:set-aside";
 export const setAsideOrders = {
   [SET_ASIDE_ORDER]: {
     effect: "change",
     request: z.tuple([z.object({ remove: setAsideMoveSchema.optional() })]),
-    response: z.object({ folders: z.array(setAsideThereSchema) }),
+    response: z.object({
+      folders: z.array(setAsideThereSchema),
+      refused: z.string().max(SET_ASIDE_REFUSAL_CHARS).optional(),
+    }),
   },
 } as const;
+export type SetAsideAnswer = z.infer<(typeof setAsideOrders)[typeof SET_ASIDE_ORDER]["response"]>;
 
 /** One set-aside folder and its computer, for the Settings row; no `deviceId` on the first mate's own computer. */
 export const setAsidePlaceSchema = setAsideThereSchema.extend({

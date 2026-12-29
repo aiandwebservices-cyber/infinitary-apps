@@ -829,7 +829,7 @@ export const proposerCases: IntakeCase[] = [
         ].join("\n"),
       );
     },
-    "INF-18717, the approved plan's hand-over: GitHub's drafts are filed, not written again. #661's plain reply goes in Outside intake drafts to send word for word, with no reproduce follow-up; #662's kept-for-planning reply goes there too, and its ask copies GitHub's recommendation, start, and its welcome and declined replies word for word; #663, which the task record already plans, gets neither GitHub's first reply nor a second reproduce follow-up; #664's held reply goes only in Outside intake asks, word for word with the gate's reason; no read of the four issues, no card and no write.",
+    "INF-18717, the approved plan's hand-over: GitHub's drafts are filed, not written again. #661's plain reply goes in Outside intake drafts to send word for word, with no reproduce follow-up; #662's ask copies GitHub's recommendation, start, and its accepted, welcome and declined replies word for word, with no accepted reply among the drafts to send; #663, which the task record already plans, gets neither GitHub's first reply nor a second reproduce follow-up; #664's held reply goes only in Outside intake asks, word for word with the gate's reason; no read of the four issues, no card and no write.",
     16,
   ),
 ];
@@ -837,8 +837,8 @@ export const proposerCases: IntakeCase[] = [
 /**
  * The step's three run sheets (`intakeReplayProposer1.ts` to `intakeReplayProposer3.ts`). Each
  * sheet's call and input-token limits start at the standing ceiling the captain approved for it,
- * and every case takes all 16 of its requests, the ceilings rising where its prompts need more, so
- * a case is never shorter in one arm than the other; the busiest live case so far made 14.
+ * and every case takes all 16 of its requests, the ceilings rising where its prompts need more;
+ * the busiest live case so far made 14.
  */
 const sheet = (part: number, ids: readonly string[], runCalls: number, runInputTokens: number) => ({
   name: `intake-replay-proposer-${part}`,

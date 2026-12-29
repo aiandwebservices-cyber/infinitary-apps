@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, новый и публичный, создаётся вашим нажатием",
   "listingStripWhere": "Указывается в",
   "listingTakeBackButton": "Отозвать",
+  "listingTakeBackTitle": "Отозвать: {name}",
   "listingTaskTitle": "Поделиться: {name}"
 }

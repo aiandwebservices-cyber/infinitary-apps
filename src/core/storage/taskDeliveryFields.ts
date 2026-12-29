@@ -45,6 +45,7 @@ const TURN_FIELDS = new Set([
   "finishedAt",
   "needsFirstmate",
   "checkBack",
+  "jobLeftAt",
   "reportCalls",
   "endedHold",
 ]);

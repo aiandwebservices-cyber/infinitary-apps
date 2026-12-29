@@ -7,6 +7,7 @@ import { type LaunchedApp, launchApp } from "./launch";
 import { SPAWN_PROMPT_MARKER } from "./mockProvider";
 import { promptInput } from "./prompt";
 import { activityFrame } from "./rails";
+import { joinByLink } from "./replacedPage";
 import {
   cardLibraries,
   ENGINE_REPORT,
@@ -87,10 +88,7 @@ test("a window on another computer offers Retry while the home cannot hand the l
     const { page } = air;
     // Taken away before the window joins, since it may prepare a card's page before showing it.
     const giveBack = withholdCardLibraries(launched.userDataDir);
-    // Joining starts the window over as the other computer's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

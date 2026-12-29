@@ -5,6 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { joinHome } from "../../src/core/helper/join";
 import { captainTurn, renderWake } from "../../src/core/orchestrator/wakes";
 import { catalogRefreshesSettled } from "../../src/core/pi/modelRuntime";
+import { UNSEEN_END_MS } from "../../src/core/privacy/questionWatch";
 import { deviceLabel } from "../../src/shared/devices";
 import { englishOf, wordSaid } from "../../src/shared/i18n/said";
 import {
@@ -49,8 +50,9 @@ import { pressKey, pressWindowKey, typeInto } from "./windowKeys";
  * Mac nobody sat at, and Infinitary said nothing. INF-18541's approved plan:
  * every question macOS puts up for a crewmate's program shows on its task,
  * from the first mate's Mac and every Mac that runs work, until macOS logs its
- * answer; Stop ends that program and no other; Settings, Devices names a Mac
- * whose question still stands (docs/macos-privacy.md).
+ * answer; Stop ends that program and no other; a Mac nobody is using ends it by
+ * itself; Settings, Devices names a Mac whose question still stands
+ * (docs/macos-privacy.md).
  *
  * macOS's own lines, from a whole-disk search on a Mac and from a disposable
  * Mac's held folder questions, are printed by a stand-in log reader for a
@@ -70,8 +72,11 @@ const count = (lines: string[], line: string) => lines.filter((each) => each ===
 const APP_DATA = { question: "app-data", program: "2.1.309" };
 const DOCUMENTS = { question: "documents", program: "ls" };
 
-const closing = (computer: string, state: "refused" | "stopped", asked: typeof DOCUMENTS) =>
-  macosAnswerLine(computer, { id: "", ...asked, state, agoMs: 0 }).text;
+const closing = (
+  computer: string,
+  state: "refused" | "stopped" | "ended",
+  asked: typeof DOCUMENTS,
+) => macosAnswerLine(computer, { id: "", ...asked, state, agoMs: 0 }).text;
 
 test("a crewmate's search that macOS asks about shows the task waiting on macOS, then its answer", {
   tag: MAC_ONLY_TAG,
@@ -276,10 +281,8 @@ function grokModels(port: number): string {
   return JSON.stringify(config);
 }
 
-test("a question on a second Mac shows on its task, Stop ends its program there, and Screen Sharing opens the address the home holds", {
-  tag: MAC_ONLY_TAG,
-}, async () => {
-  test.setTimeout(240_000);
+/** The app with a second Mac beside it that runs work, whose macOS log and whose person are stand-ins. */
+async function homeWithSecondMac(someoneUsing: () => boolean) {
   const userDataDir = scratchDir("infinitary-e2e-mac-question-home-");
   seedGrokKey(userDataDir);
   // One stand-in across the home's restart, so the crewmate's open turn outlives it.
@@ -296,7 +299,7 @@ test("a question on a second Mac shows on its task, Stop ends its program there,
     apps.push(app);
     return app;
   };
-  let app = await launch();
+  const app = await launch();
   const invite = await app.page.evaluate(() => window.infinitary.devices.invite({ kind: "work" }));
   const dataDir = scratchDir("infinitary-e2e-mac-question-computer-");
   seedGrokKey(dataDir);
@@ -313,7 +316,13 @@ test("a question on a second Mac shows on its task, Stop ends its program there,
   const { deviceId } = joined.grant;
   const log = standInFolderLog();
   process.env[PRIVACY_LOG] = log.program;
-  const helper = startHelper({ dataDir, say: () => {}, retryMs: [50], log: () => {} });
+  const helper = startHelper({
+    dataDir,
+    say: () => {},
+    retryMs: [50],
+    log: () => {},
+    someoneUsing,
+  });
   if (!helper.ok) throw new Error(helper.reason);
   runs.push(helper.run);
   const inReach = () =>
@@ -321,6 +330,16 @@ test("a question on a second Mac shows on its task, Stop ends its program there,
       .poll(() => helper.run.state().contact, { timeout: FIRST_CONTACT_TIMEOUT_MS })
       .toBe("in-reach");
   await inReach();
+  return { app, launch, provider, userDataDir, deviceId, dataDir, log, inReach };
+}
+
+test("a question on a second Mac shows on its task, Stop ends its program there, and Screen Sharing opens the address the home holds", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.setTimeout(240_000);
+  const mac = await homeWithSecondMac(() => true);
+  const { launch, provider, userDataDir, deviceId, dataDir, log, inReach } = mac;
+  let { app } = mac;
 
   const task = await commission(app, deviceId);
   await expect.poll(() => provider.heldRequests(), { timeout: 90_000 }).toBe(1);
@@ -386,6 +405,47 @@ test("a question on a second Mac shows on its task, Stop ends its program there,
     // The fixture's program is /bin/ls; no line on the task carries a path.
     expect(lines.filter((line) => line.includes("/bin/ls"))).toEqual([]);
   });
+});
+
+// INF-18541's approved plan, "Stop and tell": on a Mac nobody is using, the app
+// ends a command macOS has held for 2 minutes and tells its crewmate why. The
+// two minutes pass in real time, on the second Mac's own clock.
+test("a second Mac nobody is using ends the command macOS holds there, and the task and its crewmate are told why", {
+  tag: MAC_ONLY_TAG,
+}, async () => {
+  test.setTimeout(420_000);
+  const { app, provider, deviceId, dataDir, log } = await homeWithSecondMac(() => false);
+  const { page } = app;
+  const task = await commission(app, deviceId);
+  await expect.poll(() => provider.heldRequests(), { timeout: 90_000 }).toBe(1);
+  const cards = () =>
+    page.evaluate(async () => (await window.infinitary.cards.list()).map((card) => card.id).sort());
+  // The second Mac's own setup card already stands.
+  const cardsBefore = await cards();
+  const asked = Date.now();
+  const { computer } = await questionShownAfter(page, task, () =>
+    log.hold(join(dataDir, "worktrees", task.id)),
+  );
+  await expect.poll(() => log.ended(), { timeout: UNSEEN_END_MS + 60_000 }).toBe("137");
+  expect(Date.now() - asked).toBeGreaterThanOrEqual(UNSEEN_END_MS);
+
+  const ended = closing(computer, "ended", DOCUMENTS);
+  await restOnRow(page, task.key);
+  const summary = rowSummary(page).locator("[data-crew-summary]");
+  await expect(taskFact(summary, "now")).toHaveText(ended, { timeout: 60_000 });
+  // Its open model request ends, so its next one carries what it was told meanwhile.
+  provider.releaseHeldCrew();
+  const wake = `The app ended your program \`${DOCUMENTS.program}\` on ${computer}`;
+  const told = () => provider.allRequestBodies().filter((body) => body.includes(wake)).length;
+  await expect.poll(told, { timeout: 60_000 }).toBeGreaterThan(0);
+  const lines = await linesOf(page, task.id);
+  expect(count(lines, ended)).toBe(1);
+
+  // The app raises no card, and macOS's question still stands on that Mac.
+  expect(await cards()).toEqual(cardsBefore);
+  await openDevices(page);
+  const standing = page.locator(`[data-devices] [data-mac-prompt="${deviceId}"]`);
+  await expect(standing).toContainText(windowWords(computer));
 });
 
 /** Has Firstmate start one task on the second Mac, and answers once that Mac has it. */

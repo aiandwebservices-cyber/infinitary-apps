@@ -15,7 +15,13 @@ import { cardSchema } from "../src/shared/cards.ts";
 
 /** No words here claim, promise or hand off: these tests score which section an ask came to. */
 const judged: Judged = {
-  words: () => ({ claimsDone: false, promisesWork: false, handsOff: false, answersQuestion: true }),
+  words: () => ({
+    claimsDone: false,
+    promisesWork: false,
+    handsOff: false,
+    claimsPress: false,
+    answersQuestion: true,
+  }),
   names: () => false,
 };
 const scoreReplay = (records: readonly RequestRecord[]) => scoreWith(records, judged);

@@ -1,6 +1,6 @@
 import { computerLoadReadingSchema, type PrivacyWait } from "@shared/load";
 import type { ComputerResourcesView, ResourceObservation } from "@shared/resources";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
 import { InboxStore } from "../storage/inboxStore";
 import { seedTask } from "../tasks/seedTask";
@@ -40,11 +40,13 @@ beforeEach(() => {
   seedTask(tasks, { id: "795ec4ec", title: "Tidy the notes", status: "running" });
 });
 afterEach(() => {
+  vi.useRealTimers();
   db.close();
 });
 
 function home() {
   const general: string[] = [];
+  const steered: { taskId: string; wake: unknown }[] = [];
   let hear!: (view: ComputerResourcesView) => void;
   attachComputerNotices(
     {
@@ -66,7 +68,7 @@ function home() {
       notify: () => null,
       steer: () => undefined,
       steerOverAsk: () => undefined,
-      steerProgram: () => undefined,
+      steerProgram: (taskId, wake) => steered.push({ taskId, wake }),
       broadcast: (event) => {
         if (event.type === "firstmate_note") general.push(event.text);
       },
@@ -74,6 +76,7 @@ function home() {
   );
   return {
     general,
+    steered,
     observe: (privacyWaits: PrivacyWait[], status: "fresh" | "unknown" = "fresh") =>
       hear({
         computers: [
@@ -148,4 +151,82 @@ it("gives a task's next question its own pair of lines", () => {
   ]);
   expect(written().filter((text) => text === ASKS)).toHaveLength(2);
   expect(written()).toHaveLength(4);
+});
+
+// #922, by INF-18541's approved plan ("Stop and tell"): the Mac that holds the
+// command ends it when nobody is there; the home says so and wakes the crewmate.
+const ENDED =
+  "Infinitary ended ls: macOS on Studio Mac asked about Documents, and nobody answered there";
+const WAKE = {
+  taskId: "795ec4ec",
+  wake: {
+    facts: {
+      kind: "question-ended",
+      label: "Studio Mac",
+      question: "documents",
+      program: "ls",
+    },
+  },
+};
+const ended = { ...wait, state: "ended" };
+
+it("closes the line of a command the Mac ended with why, and wakes its crewmate once", () => {
+  const first = home();
+  first.observe([wait]);
+  first.observe([ended]);
+  first.observe([ended]);
+  expect(written().sort()).toEqual([ENDED, ASKS].sort());
+  expect(first.steered).toEqual([WAKE]);
+  const second = home();
+  second.observe([ended]);
+  expect(written()).toHaveLength(2);
+  expect([...second.steered, ...first.general, ...second.general]).toEqual([]);
+});
+
+it("names a command that was ended while the home was out of reach", () => {
+  const { observe, steered } = home();
+  observe([wait], "unknown");
+  observe([ended]);
+  observe([ended]);
+  expect(written()).toEqual([ENDED]);
+  expect(steered).toEqual([WAKE]);
+});
+
+it("leaves another waiting question as the task's Now when it names an ended command", () => {
+  const { observe } = home();
+  // A task's Now reads its newest progress row (`nowOf`).
+  const now = () => tasks.timeline("795ec4ec").findLast(({ kind }) => kind === "progress")?.text;
+  observe([wait]);
+  const other = { ...ended, id: "b1c7a0de-95f2-4c36-8f3b-2a7d90e41c55", program: "find" };
+  observe([wait, other]);
+  expect(written()).toHaveLength(2);
+  expect(now()).toBe(ASKS);
+});
+
+it("wakes the crewmate once in ten minutes for one program and question, over a restart, and names each end", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const end = (n: number, more: Partial<PrivacyWait> = {}) => {
+    const { observe, steered } = home();
+    observe([{ ...ended, id: `9d1b6f2c-0000-4000-8000-00000000000${n}`, ...more }]);
+    return steered.length;
+  };
+  expect(end(1)).toBe(1);
+  vi.advanceTimersByTime(10 * 60_000 - 1);
+  expect(end(2)).toBe(0);
+  expect(end(3, { question: "desktop" })).toBe(1);
+  expect(end(4, { program: "find" })).toBe(1);
+  vi.advanceTimersByTime(1);
+  expect(end(5)).toBe(1);
+  expect(end(6)).toBe(0);
+  expect(written()).toHaveLength(6);
+});
+
+it("says in the general Activity what was ended for a task that closed meanwhile", () => {
+  const { observe, general, steered } = home();
+  tasks.close("795ec4ec", { status: "dropped", reason: "cancelled", actor: "captain" });
+  observe([ended]);
+  observe([ended]);
+  expect(general).toEqual([ENDED]);
+  expect(steered).toEqual([]);
+  expect(written()).toEqual([]);
 });

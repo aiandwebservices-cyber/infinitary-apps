@@ -188,6 +188,7 @@
     "other": "Chương trình đã kết thúc trên máy tính này · còn {processes} tiến trình"
   },
   "uiTaskResourceRunReadingsUnavailable": "không có số đo",
+  "uiTaskResourceRunRebuild": "được ưu tiên: xây dựng lại một thay đổi đã duyệt",
   "uiTaskResourceRunRunning": "Đang chạy trên {computer}",
   "uiTaskResourceRunRunningHere": "Đang chạy trên máy tính này",
   "uiTaskResourceRunUnavailable": "Không có trạng thái lượt chạy trên {computer}",

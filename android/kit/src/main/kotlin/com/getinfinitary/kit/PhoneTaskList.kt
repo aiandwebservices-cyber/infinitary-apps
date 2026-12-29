@@ -295,15 +295,10 @@ class PhoneTaskList(
                 parts += Part(Section.group(group), rows, aside, leftOut = leftOut)
             }
         }
-        // A search's older closed work from the computer, minus what the groups list, newest closed first.
+        // A search's older closed work from the computer, minus what the groups list, in the computer's own order.
         if (words.isNotEmpty()) {
             val shown = parts.flatMap { part -> part.rows.map { it.id } }.toSet()
-            val older = earlier.filter { it.id !in shown && inFocus(it) && carries(it, tag) }.withIndex()
-                .sortedWith { a, b ->
-                    val p = a.value.closedAt ?: 0.0; val q = b.value.closedAt ?: 0.0
-                    if (p != q) q.compareTo(p) else a.index.compareTo(b.index)
-                }
-                .map { Row(it.value, 0) }
+            val older = earlier.filter { it.id !in shown && inFocus(it) && carries(it, tag) }.map { Row(it, 0) }
             if (older.isNotEmpty()) parts += Part(Section.earlier, older, emptyList())
         }
         this.parts = parts
@@ -337,11 +332,33 @@ class PhoneTaskList(
         )
     }
 
+    data class MatchLine(val place: String, val snippet: String)
+
     companion object {
         /** The No tag chip's value, the Mac's `NO_TAG`; a tag's id is never this. */
         const val noTag = "none"
 
         const val maxDepth = 3
+
+        /**
+         * The line under a found row, the Mac's `taskMatchLine` (src/shared/taskMatch.ts): where the typed words matched
+         * and a snippet of them. Null for a match in the key or title, which the row shows, and for a place this app
+         * cannot name.
+         */
+        fun matchLine(task: PhoneTask): MatchLine? {
+            val match = task.match ?: return null
+            val snippet = match.snippet?.ifEmpty { null } ?: return null
+            val place = when (match.place) {
+                "goal" -> PhoneMessages.taskMatchGoal()
+                "report" -> PhoneMessages.taskMatchReport()
+                "card" -> PhoneMessages.taskMatchCard()
+                "card answer" -> PhoneMessages.taskMatchAnswer()
+                "captain's message" -> PhoneMessages.taskMatchMessage()
+                "thread reply" -> PhoneMessages.taskMatchReply()
+                else -> return null
+            }
+            return MatchLine(place, snippet)
+        }
 
         /** The Mac's `workingRestOf`: only an active task the host reads idle rests, never a timed wait. */
         fun rest(task: PhoneTask): Rest? {

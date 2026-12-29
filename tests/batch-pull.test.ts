@@ -297,8 +297,8 @@ describe("batch-checks.yml", () => {
     );
     // The phone-only decision depends on the same batch version as the confirms.
     for (const id of ["sweep", "critical-path", "startup"])
-      expect(checks.jobs[id]?.needs, id).toBe("android-paths");
-    expect(checks.jobs["android-paths"]?.needs).toBe("batch");
+      expect(checks.jobs[id]?.needs, id).toBe("desktop-paths");
+    expect(checks.jobs["desktop-paths"]?.needs).toBe("batch");
     const readsFailures = new Set(checks.jobs.failures?.needs);
     expect(readsFailures.has("mac-retry")).toBe(true);
     expect(readsFailures.has("sweep")).toBe(true);

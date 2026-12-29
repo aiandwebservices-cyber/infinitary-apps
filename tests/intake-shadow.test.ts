@@ -619,6 +619,20 @@ describe("the digest's schema", () => {
     expect(digest.unread).toEqual([{ number: 413, reason: "not in the digest" }]);
   });
 
+  it("carries the reader's reason for an item it could not read, unless the reason breaks the schema", () => {
+    const answer = {
+      items: [],
+      unread: [
+        { number: 412, reason: "only a picture" },
+        { number: 413, reason: "see https://x.io" },
+      ],
+    };
+    expect(checkDigest(answer, [412, 413]).unread).toEqual([
+      { number: 412, reason: "the reader could not read it: only a picture" },
+      { number: 413, reason: "not in the digest" },
+    ]);
+  });
+
   it("leaves out an item with a link, a reading or platform off the list or a number outside the batch", () => {
     const digest = checkDigest(
       {
@@ -960,6 +974,21 @@ describe("the gate", () => {
     expect(decide({ ...base(), meta }).reasons).toContain(
       "the draft calls a pull request an issue",
     );
+  });
+
+  it("names GitHub's author where a reply kept the page's @author, in the body it passes", () => {
+    const body = answeredBody.replace("@octo-reporter", "@author");
+    const [decision] = gateBatch({
+      batch: [412],
+      digest: { items: [digestItem({ actAt: "2026-12-19T09:10:00Z" })] },
+      drafts: { drafts: [{ ...plainDraft(), body }] },
+      answers: { items: judgedAnswered() },
+      verdicts: { verdicts: [holdsVerdict()] },
+      metas: { 412: openMeta() },
+      releases: [],
+      strategyFile: STRATEGY,
+    });
+    expect(decision).toMatchObject({ decision: "would-send", body: answeredBody });
   });
 
   it("refuses a draft holding a token shape and keeps no body of it", () => {

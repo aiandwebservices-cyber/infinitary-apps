@@ -88,6 +88,7 @@ import {
   removePlaced,
   restoreAside,
   setAsideRecord,
+  signInStays,
 } from "./record";
 import { keepSignInsToAsk } from "./signInAgain";
 import { type FreeBytes, freeAt, oneDisk } from "./space";
@@ -1207,7 +1208,8 @@ export class IncomingHomeMove {
     const step: HomeArriveStep = { phase: "check", done: 0, total };
     this.steps.set(order.move, step);
     for (const file of reader.files()) {
-      if (!(await this.whole(order.move, files, file)))
+      // No sign-in is placed below, and a start may have cleared one from here (`clearArrivingSignIns`).
+      if (!signInStays(file.path) && !(await this.whole(order.move, files, file)))
         throw new Error(`${file.path} did not arrive whole.`);
       step.done = (step.done ?? 0) + 1;
       await turn();
@@ -1248,6 +1250,7 @@ export class IncomingHomeMove {
       this.steps.set(order.move, placing);
       for (const file of reader.files()) {
         placing.done = (placing.done ?? 0) + 1;
+        if (signInStays(file.path)) continue;
         const landing = landingOf(file.path, homeData, claudeDir ?? join(homeDir, ".claude"));
         if (!landing || (file.path.startsWith("claude/") && !claudeDir)) continue;
         place(join(files, ...file.path.split("/")), landing);

@@ -66,6 +66,7 @@ export type FirstmateWakeKind =
   | "connection-back"
   | "provider-stuck"
   | "crash-held"
+  | "unasked-stop"
   | "claude-disconnected"
   | "provider-cut-off"
   | "provider-back"

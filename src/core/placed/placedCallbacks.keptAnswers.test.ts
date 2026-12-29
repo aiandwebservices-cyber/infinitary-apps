@@ -88,11 +88,13 @@ describe("a task that runs on a computer that runs work", () => {
     expect(kept.trim().split("\n")).toHaveLength(1);
     expect(JSON.parse(kept)).toMatchObject({
       callId: request.callId,
-      error: expect.stringContaining("Read your task with tasks"),
+      error: expect.stringContaining("Read your task with infinitary-task-axi tasks"),
     });
     expect(JSON.parse(kept).report).toBeUndefined();
-    expect(JSON.parse(kept).error).toContain("Read your task with tasks before continuing");
-    expect(JSON.parse(kept).error).not.toContain("timeline with tasks");
+    expect(JSON.parse(kept).error).toContain(
+      "Read your task with infinitary-task-axi tasks before continuing",
+    );
+    expect(JSON.parse(kept).error).not.toContain("timeline with infinitary-task-axi tasks");
     expect(JSON.parse(kept).error).not.toMatch(/inf:work:|the destination/);
     await expect(
       home.placed.answer(at.deviceId, "inf:work:report", {

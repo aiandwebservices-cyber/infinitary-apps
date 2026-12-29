@@ -655,9 +655,17 @@ import SwiftUI
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-        let url = navigationAction.request.url?.absoluteString ?? ""
-        // Only the initial parent and its one srcdoc child. Even a meta refresh cannot leave the page.
-        decisionHandler((url == "about:blank" || url == "about:srcdoc") && navigationAction.navigationType == .other ? .allow : .cancel)
+        decisionHandler(Self.allows(url: navigationAction.request.url?.absoluteString ?? "", type: navigationAction.navigationType,
+                                    bodyFrame: navigationAction.targetFrame?.isMainFrame == false) ? .allow : .cancel)
+    }
+    /// Only the initial parent and its one srcdoc child, which the body's own code may reload, as a Restart button does: the
+    /// same document again, under the same rules. Even a meta refresh cannot leave the page.
+    static func allows(url: String, type: WKNavigationType, bodyFrame: Bool) -> Bool {
+        switch (url, type) {
+        case ("about:blank", .other), ("about:srcdoc", .other): true
+        case ("about:srcdoc", .reload): bodyFrame
+        default: false
+        }
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail() }
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,

@@ -33,7 +33,7 @@
   "nowPanelBoardDragStarted": "列までドラッグしてください。各列に、ドロップしたときの動作が表示されます。",
   "nowPanelBoardDropAsks": "「タスクを取りやめ」は一度だけ確認します。キャンセルしても何も書き込まれません。",
   "nowPanelBoardDropChanged": "{key} が変更されました。ドロップする前にもう一度確認してください。",
-  "nowPanelBoardEarlierCapped": "検索は最新の一致で止まります。キーやタイトルをもっと入力して絞り込んでください。",
+  "nowPanelBoardEarlierCapped": "検索は最初の一致で止まります。単語を追加して絞り込んでください。",
   "nowPanelBoardEarlierReading": "以前のタスクを探しています…",
   "nowPanelBoardEarlierUnavailable": "以前の結果は現在利用できません。「完了 · 7日」には今週の分が引き続き表示されます。",
   "nowPanelBoardEmptyAsks": "ボードに作業があるメッセージはありません",

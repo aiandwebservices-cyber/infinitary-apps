@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
+import { statementsDuring } from "../../../tests/helpers/statementRuns";
 import { seedTask } from "../tasks/seedTask";
 import { duePage } from "./heartbeatHandoffs";
-import { fixture } from "./standingWork.fixture";
+import { fixture, HOUR, T0 } from "./standingWork.fixture";
 import { FIRST_LOOK_MS } from "./standstill";
 
 // The approved Heartbeat plan requires fair rotation even when a high-impact row stays unresolved.
@@ -44,4 +45,53 @@ it("serves every due row before repeating one across all three-row arrival order
         expect(observed.size).toBe(3);
       }
     }
+});
+
+// INF-19716: while no row is due, each minute's tick read what every filed task was built on and
+// its stop lines, a stall that grew with the backlog.
+it("reads nothing filed task by filed task until a beat's text needs it", () => {
+  const f = fixture();
+  try {
+    seedTask(f.tasks, {
+      id: "plan",
+      title: "Plan the export",
+      status: "completed",
+      shape: { kind: "research", deliverable: "answer" },
+      createdAt: T0,
+    });
+    f.merge("plan");
+    for (let i = 0; i < 12; i++) {
+      const id = `filed-${i}`;
+      seedTask(f.tasks, {
+        id,
+        title: `Export step ${i}`,
+        status: "queued",
+        startPolicy: "on-request",
+        createdAt: T0,
+      });
+      // Every other task builds the plan's answer, so both counts have work to show.
+      if (i % 2) f.tasks.updateFields(id, { basis: "plan" }, "firstmate");
+    }
+    f.at(HOUR);
+    // One at a time: the task list reads its own rows' references in one set, however many.
+    const lookups = (read: () => unknown) => {
+      const sources = statementsDuring(f.db, read)
+        .runs.filter((run) => String(run.args[0]).startsWith("filed-"))
+        .map((run) => run.source);
+      return {
+        builtOn: sources.filter((sql) => /FROM task_references WHERE task_id = \?/.test(sql))
+          .length,
+        stopLines: sources.filter((sql) => /FROM task_events .*task_events_stop_line/.test(sql))
+          .length,
+      };
+    };
+    let beat: ReturnType<typeof f.beat> | undefined;
+    expect(lookups(() => (beat = f.beat()))).toEqual({ builtOn: 0, stopLines: 0 });
+    let text = "";
+    expect(lookups(() => (text = beat!.text())).builtOn).toBe(12);
+    expect(text).toContain("under_3_days: 6");
+    expect(text).toMatch(/saved_plans_not_built:\s+count: 6/);
+  } finally {
+    f.db.close();
+  }
 });

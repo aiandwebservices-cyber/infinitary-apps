@@ -198,6 +198,7 @@
     "other": "Program ended on this computer · {processes} processes left"
   },
   "uiTaskResourceRunReadingsUnavailable": "readings unavailable",
+  "uiTaskResourceRunRebuild": "goes ahead: rebuilds an approved change",
   "uiTaskResourceRunRunning": "Running on {computer}",
   "uiTaskResourceRunRunningHere": "Running on this computer",
   "uiTaskResourceRunUnavailable": "Run status unavailable on {computer}",

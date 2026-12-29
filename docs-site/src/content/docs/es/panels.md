@@ -116,10 +116,28 @@ En un campo de una línea, presiona Enter.
 En un cuadro de varias líneas, Enter añade una línea, y ⌘Enter (Ctrl+Enter en Linux y Windows) envía.
 Si un panel creado antes no envía así, pide a tu primer oficial que lo actualice.
 
+## Agregar un panel desde tu propia carpeta {#add-a-panel-from-your-own-folder}
+
+Puedes agregar un panel cuyos archivos están en una carpeta de la computadora donde trabaja tu primer oficial, como uno que escribiste tú.
+La carpeta contiene los archivos `manifest.json` y `panel.tsx` del panel.
+
+1. Pide a tu primer oficial que agregue el panel desde esa carpeta y dale la ruta completa de la carpeta, como `D:\panels\my-clock`.
+2. Lee la tarjeta.
+   Nombra la carpeta completa y lo que el panel puede leer.
+3. Haz clic en **Agregar**.
+
+Si `manifest.json` no tiene `name`, el panel se ve como los que pediste: nada sigue a su título.
+Si indica su autor, el nombre del autor sigue al título.
+Para que un panel que agregaste así se vea como tuyo, borra la línea `name`, agrega la carpeta otra vez y acepta en la tarjeta que te pregunta.
+
+Infinitary guarda su propia copia, así que agrega la carpeta otra vez después de cambiar sus archivos.
+La versión nueva entra sin tarjeta, a menos que haya cambiado lo que pide leer o hacer, o que ya no indique su autor.
+
 ## Actualizar o quitar lo que agregaste {#update-or-remove-what-you-added}
 
 Un panel que agregaste aparece en **Agregados**, en **Configuración**, **Paneles**, y un manual que agregaste tiene su propia fila en **Configuración**, **Manuales**.
 Cada fila nombra al autor, de dónde vino y su versión, con **Quitar**.
+Si un panel de tu propia carpeta no nombra autor o versión, la fila lo omite.
 
 Infinitary busca una vez al día versiones más nuevas de lo que agregaste desde la lista pública.
 Cuando hay una, Actividad lo dice una vez y la fila muestra **Actualizar**.

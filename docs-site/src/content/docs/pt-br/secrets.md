@@ -98,6 +98,8 @@ O cartão diz exatamente o que o receberia:
 
 - **Segredo**: cada segredo, e o nome com que o programa o recebe.
 - **Executa**: o comando exato.
+- **Roda em**: o contêiner próprio da tarefa, quando os comandos dela [rodam em um](/pt-br/projects/#working-copies).
+  O programa inicia ali, e o segredo não fica protegido dos outros programas desse contêiner enquanto ele roda.
 - **Motivo do tripulante**: o motivo do tripulante, com as próprias palavras.
 
 **Tudo o que foi verificado** lista o que o Infinitary verificou sobre o programa, e o que não conseguiu verificar.

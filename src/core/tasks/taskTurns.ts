@@ -19,6 +19,7 @@ import type { TaskEvent, TaskEventActor, TurnEnd } from "../storage/taskEventSto
 import type { AppUpdateWait, TaskActivity, TaskRecord } from "../storage/taskRecords";
 import type { TaskSession } from "../storage/taskSessionStore";
 import { promptDigest } from "./crewTranscript";
+import { RECOVERY_DETAILS } from "./hiddenSecrets";
 import { eventStartWait, gateAfterEventWait, waitingStep } from "./queueWait";
 import { declaredWorkWait, type WholeAsks } from "./reportEntry";
 import { liveGate, liveGates, matchesTimedHold } from "./taskHolds";
@@ -267,6 +268,20 @@ export class TaskTurns {
     return this.writer.events.latestCardAnswer(id);
   }
 
+  /** The captain's newest answer to a card of `askerId` that named the task (`captainAnswers.ts`). */
+  latestAnswerNaming(
+    askerId: string,
+    id: string,
+    kind: "status" | "card_resolved",
+  ): { at: number; text: string } | undefined {
+    return this.writer.events.latestAnswerNaming(askerId, id, kind);
+  }
+
+  /** The first mate's newest steer of the task at or after a moment. */
+  latestFirstmateSteer(id: string, since: number): { at: number; text: string } | undefined {
+    return this.writer.events.latestFirstmateSteer(id, since);
+  }
+
   /**
    * When the task's turn first ended at or after a moment, such as a
    * follow-up it filed: its report, or the failure a provider-failed turn
@@ -301,6 +316,17 @@ export class TaskTurns {
         recoveryRung: options.providerFailed ? 1 : 0,
         recoveryCount: 0,
         recoveryAt: null,
+      });
+    });
+    run();
+  }
+
+  /** A turn ended with a job running and no word of when its crewmate looks again (`jobLeftAt`). */
+  leaveJobRunning(id: string): void {
+    const run = this.writer.write(() => {
+      const record = this.writer.mustGet(id);
+      this.writer.patch(id, {
+        delivery: this.writer.mergeDelivery(record, { jobLeftAt: this.writer.now() }),
       });
     });
     run();
@@ -434,9 +460,7 @@ export class TaskTurns {
     const words = redactObserveText(input.text);
     const summary = redactObserveText(input.summary?.trim() ?? "") || reportSummary(words) || null;
     const recovery = reportRecoveryOf(input.declared);
-    const text = recovery.overflow
-      ? `${words}\n\nFull recovery details: ${recovery.overflow}`
-      : words;
+    const text = recovery.overflow ? `${words}${RECOVERY_DETAILS}${recovery.overflow}` : words;
     const wait = input.declared?.wait;
     const finished = input.declared?.finished === true;
     const request = input.declared?.needsFirstmate;
@@ -533,7 +557,8 @@ export class TaskTurns {
       // which never call here (`CrewTurns.beginTurn`): the task is moving again, so the
       // wait no longer stands and the idle reminders count from this turn (INF-5145).
       const { continuation, declared } = waitsOf(record);
-      if (!declared && continuation === null) return false;
+      const jobLeft = record.delivery?.jobLeftAt !== undefined;
+      if (!declared && continuation === null && !jobLeft) return false;
       const endedHold =
         continuation?.until !== undefined && this.holdSetAt(record) !== undefined
           ? {
@@ -543,13 +568,14 @@ export class TaskTurns {
             }
           : undefined;
       this.writer.patch(id, {
-        ...(declared || endedHold
+        ...(declared || endedHold || jobLeft
           ? {
               delivery: this.writer.mergeDelivery(record, {
                 captainWait: undefined,
                 finishedAt: undefined,
                 needsFirstmate: undefined,
                 checkBack: undefined,
+                jobLeftAt: undefined,
                 ...(endedHold ? { endedHold } : {}),
               }),
             }
@@ -725,6 +751,8 @@ export class TaskTurns {
           ...(typed?.refused ? { refused: typed.refused } : {}),
           ...(typed?.bypassWithheld ? { bypassWithheld: true } : {}),
           ...(typed?.contextOverflow ? { contextOverflow: true } : {}),
+          ...(typed?.startShortage ? { startShortage: true } : {}),
+          ...(typed?.replyRefused ? { replyRefused: typed.replyRefused } : {}),
           ...(serverReason ? { serverReason } : {}),
           ...(retry ? { retry, feedOnce: providerOutageFold(retry.since) } : {}),
         },

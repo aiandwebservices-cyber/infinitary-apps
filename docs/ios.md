@@ -140,7 +140,12 @@ Each line is one row: its dot, its task key, its words on two lines at most and 
 Tapping a row opens the line's summary with the whole words and its exact time; tapping a key on the board opens that task's record.
 The list opens at the bottom and follows a new line while the reader is at the bottom, as a chat does; a reader scrolled up stays where they are.
 The native contract constants are generated from `docs/contract.json` with `node scripts/generate-phone-contract.ts`.
-`pnpm generate:contract` updates them together, and `pnpm check` refuses stale native constants, theme values or bundled card code and fonts.
+These and the other generated files under `ios/` are not committed,
+so before opening `ios/Infinitary/Infinitary.xcodeproj` in a fresh clone,
+or running `swift test` in `InfinitaryKit`,
+run `pnpm install` at the repository's root,
+which writes them (`docs/testing/phone-files.md`).
+After changing what they are written from, run `node scripts/phone-files.ts` again before building.
 Generation also verifies the required native fields in cards, Activity, task boards, records, search, last turns and crewmate transcripts, including the pushed card and task snapshots.
 The shown card reads its thread once and follows numbered `inf:cards:thread` pushes; a newer push supersedes an older thread read.
 It reads its thread again each time the computer comes back in reach, so a thread read a dropped connection fails puts no line on the card; only the reach line and the Settings button's value say whether the computer is in reach.
@@ -354,14 +359,16 @@ the home's own one among them,
 sends five of each arrival,
 swipes twelve cards toward their main choice,
 four of them with a card arriving under the finger and two begun before the next card is prepared,
-and comes back from another app three times.
+comes back from another app three times,
+and lies idle for two minutes,
+in which an activity line arrives each second and the whole card list every 12 seconds while panels that decide for themselves run out of sight.
 It reads each swipe in parts by the app's own marks (`PhoneDraws`): the touch, the move, the landing, the next card's preparation and the choice sent.
 For each it prints the longest unbroken hold of the main thread,
 in the thread's own processor time,
 which a busy Mac does not stretch,
 and how often the shown card drew;
 the bar is 8.3 ms while a finger or a card moves,
-and 16.7 ms for a landing, the next card's preparation, a new card at rest and a sent choice.
+and 16.7 ms for a landing, the next card's preparation, a new card at rest, a sent choice and the idle minutes, whose holds over it are counted.
 The readings come from the app itself, in a simulator build started for the run only (`PhoneHoldProbe`).
 A simulator's times compare two builds, never a real phone's frame budget.
 
@@ -384,7 +391,15 @@ and reads the longest stretch each held the main thread,
 in the thread's own processor time (`PhoneHoldProbe` on the iPhone,
 the looper's messages on Android).
 Then, with Panels opened once, it sends 70 task updates a minute and reads the processor time of the app and its web pages for 20 seconds with a card open and again on Tasks.
-It fails when one screen's opening holds the main thread for more than 1 second, app start not counted, or when the updates take more than 35% of one core.
+Last it adds four panels that decide for themselves whether they show,
+sends five whole card lists of 0.9 MB a minute beside the updates,
+and reads the main thread's holds over 75 idle seconds,
+longer than the minute between the turns that hand panels out of sight what they missed ("Panels").
+It fails when one screen's opening holds the main thread for more than 1 second,
+app start not counted,
+when the updates take more than 35% of one core,
+or when one hold of the idle stretch passes both 250 ms and three times that stretch's eighth longest hold,
+since a slow runner stretches every hold alike while the freeze is one far above the rest.
 
 It runs on the iPhone and the iPad in the daily run on main and before each TestFlight,
 and on a branch only where the nearby-parts rule reaches it (`docs/testing/nearby-phone-parts.md`);
@@ -460,16 +475,80 @@ leaving the front or turning the switch off flushes it at once,
 and Undo,
 a changed or closed card,
 or losing reach drops it unsent and returns the card.
-The host's Discard beside Merge is an exception: picking its menu row opens the same inline question as tapping its button instead of holding a choice for Undo.
+What counts as a changed card is one value, `PhoneSwipeCardVersion`:
+its offer,
+an author's own story joining or changing on someone else's merge card (`theirs.story`),
+its lifecycle,
+its current update or its buttons,
+and its body only when it has no offer.
+The computer rewriting the card's fact strip under the same offer,
+such as how long ago its checks finished,
+changes none of them,
+so the held choice still goes.
+The same value closes the swipe menu and the question before Discard or Review carefully, and returns a card still flying off.
+The open question's buttons stay in view when the card loses room (`PhoneQuestionHold`),
+as when a new card's count takes the pager from beside the message box to a row of its own at a large text size,
+and they rest at the card's end once the top bar and the bottom row are back after reading;
+a fold opened, a body still growing or a scroll leaves what the captain reads where it is, as on Android (`docs/android/swipe-changed-card.md`).
+A button that discards the task is an exception: picking its menu row opens the same inline question as tapping its button instead of holding a choice for Undo.
 Cancel takes focus; Enter never confirms, and only a separate Discard press sends the choice.
 Undo flies the card back in from the side it was thrown to; a held card dropped because it changed, closed or lost reach comes back the same way once no finger or flight holds the deck, and the count's place says for 4 seconds that it was not sent and why.
 A card whose choice went to be sent stays out of the deck (`PhoneSwipeHold.leaving`) until the stack drops it or its send settles, so it never shows again for a frame; a refusal brings it back with the session's notice.
 A tapped button in deck mode sends the card off the same way before removing it: main choice toward the main side, non-danger no toward the other side, and any other choice or corner put-aside downward.
 Each throw and tapped fly-off carries a token (`PhoneSwipeFlights`): Undo, a chevron, the count's menu, turning the switch off and the shown card closing cancel it, and a flight that lands cancelled neither holds nor sends its choice, nor presses a tapped button.
 A throw on a card that cannot take a press right now resists with words in the reason pill (`PhoneSwipeWait`): still loading, sending, or out of reach; an undrawn note still takes the throw that puts it aside, as its minus does.
-Critique on a ready plan card (#426) answers nothing, as on the Mac: no throw or menu offers it (`PhoneSwipeDecision.isCritique`), and its tap, in either mode, sends it with no choice intent and flies the card off like any tapped button; the computer sends the card away and brings it back once the critique is in (`docs/delivery-rigor.md`, "Critiquing a plan").
+Critique on a ready plan card (#426) and Advise on a Review finding card answer nothing,
+as on the Mac:
+no throw or menu offers either (`PhoneSwipeDecision.asksSecondRead`),
+and the tap,
+in either mode,
+sends the press with no choice intent and flies the card off like any tapped button;
+the computer sends the card away and brings it back once the critique or advice is in (`docs/delivery-rigor.md`,
+"Critiquing a plan" and "Advising on review findings").
 Under Reduce Motion the card stays still and darkens while a side pill chip carries the label and the reason, with no bookmark, and cards trade with a 160 ms fade.
-`PhoneSwipeToDecideTests` holds the pure resolver, real card fixtures and bounded checks for both safety rules, `PhoneCardDeckOrderTests` a bounded check, over stacks of 1 to 7 cards, each shown card and an earlier throw held on any other card or none, that the card that comes up after a throw is the card drawn underneath, never a held or leaving card, and stays shown when the earlier send, the hold's end and the thrown card leaving change the stack, with examples for a close elsewhere, and that a cancelled flight never lands, `PhoneSwipeBookmarkTests` a bounded check that the bookmark stays tucked and on screen through every pose, and `PhoneCardDeckPlaceTests` reads from a window's pixels that a 60-point drag each way, in either layout direction, moves the card's foot with the finger, leans its top the same way and shows the bookmark beyond the edge it moves away from; the `cards-swipe` part (`PhoneJourney+CardsSwipe.swift`) drives the switch, deck, throw, Undo, popover menu, red menu, required question and note, then the card that comes up after the last card, past an unread card elsewhere and after two throws within the hold, a diagram opened during the hold staying open past its end, a tapped choice, a card arriving while a throw's menu is parked, which leaves the card drawn underneath to come up, a held card changed on the computer, which comes back with the not-sent line and sends nothing, a ready plan card's Critique tap, which sends the critique and takes the card off the deck unanswered so the card behind it comes up, then, once the critique ends and the plan is back, a throw to the plan's default, and a note held undrawn, whose button takes no tap and no throw until its body draws, then one whose body stopped, which a throw still closes, on iPhone and iPad.
+`PhoneSwipeToDecideTests` holds the pure resolver,
+real card fixtures and bounded checks for both safety rules,
+`PhoneCardDeckOrderTests` a bounded check,
+over stacks of 1 to 7 cards,
+each shown card and an earlier throw held on any other card or none,
+that the card that comes up after a throw is the card drawn underneath,
+never a held or leaving card,
+and stays shown when the earlier send,
+the hold's end and the thrown card leaving change the stack,
+with examples for a close elsewhere,
+and that a cancelled flight never lands,
+`PhoneSwipeBookmarkTests` a bounded check that the bookmark stays tucked and on screen through every pose,
+and `PhoneCardDeckPlaceTests` reads from a window's pixels that a 60-point drag each way,
+in either layout direction,
+moves the card's foot with the finger,
+leans its top the same way and shows the bookmark beyond the edge it moves away from;
+the `cards-swipe` part (`PhoneJourney+CardsSwipe.swift`) drives the switch,
+deck,
+throw,
+Undo,
+popover menu,
+red menu,
+required question and note,
+then the card that comes up after the last card,
+past an unread card elsewhere and after two throws within the hold,
+a diagram opened during the hold staying open past its end,
+a tapped choice,
+a card arriving while a throw's menu is parked,
+which leaves the card drawn underneath to come up,
+a held card changed on the computer,
+which comes back with the not-sent line and sends nothing,
+a merge card whose checks line alone the computer rewrites,
+whose held choice still goes and whose Discard question stays open,
+a ready plan card's Critique tap,
+which sends the critique and takes the card off the deck unanswered so the card behind it comes up,
+then,
+once the critique ends and the plan is back,
+a throw to the plan's default,
+and a note held undrawn,
+whose button takes no tap and no throw until its body draws,
+then one whose body stopped,
+which a throw still closes,
+on iPhone and iPad.
 The body tells the app where its own sideways controls sit, so a swipe starting on one stays the body's: a script in its own content world, injected into every frame of the card's page and invisible to the body's scripts, reports from the body's own frame the rectangles of sliders, canvases, draggable elements, elements whose `touch-action` keeps sideways panning or whose cursor grabs, and sideways scrollers (`CardClaims`), and the swipe ignores a touch that lands inside one.
 A frame nested inside the body reports nothing, as on Android, since its rectangles are not the body's and its report would replace the body's.
 Elsewhere on the card the swipe runs alongside its other touch handling, the web view's own and the pull that puts the keyboard away, rather than giving way to it, since on an iPad either otherwise takes a sideways drag first; the card's scroller still waits for the swipe to decide.
@@ -489,6 +568,12 @@ The page itself never hides the body: on iOS 27.0, a frame hidden from accessibi
 Native code reveals the body from the web view's own layout once its bounds hold the drawn height, never from the SwiftUI update that reads it, which runs before that layout; the footer choices and a note's one button enable at the same moment (INF-1574, INF-14163).
 The shown pane publishes `frame-drawn` for journeys from `CardWebHost.cardReady`, the same value its buttons, answers count and swipes read.
 `waitForShownBodyRevealed` requires that marker, or the separate facts host's `facts-drawn` for a merge card's strip.
+A revision of the card being read,
+such as another row joining an approval card,
+builds its pane again,
+which goes back to where the last version was being read once its body is that tall,
+the words staying put when the head above them grew (`PhoneReadPlace`),
+unless a finger moves it first (`PhoneCardPane.keepPlace`).
 In an isolated simulator run the pane also publishes `card-settled` while its scroll phase is idle and the keyboard is between frame changes.
 The keyboard journeys check that signal alongside the field's position and keyboard visibility.
 The marker sits beside the card so it cannot replace `card-frame` or `card-scroll`, takes no touches and stays out of the accessibility tree while VoiceOver runs.
@@ -648,7 +733,14 @@ and Don't save is sent like any other choice (`docs/secrets.md`,
 "Asking to keep a secret").
 A bring from another tool draws one tick row per secret between the body and the buttons (`PhoneSecretBring`, `PhoneCardBring.swift`), each with its name, its place and why a row is unticked or cannot be ticked, then one line saying what the crewmate gets, as the Mac draws them: Bring into Secrets waits for a tick and sends only its pass and the ticked rows' ids in their own request (`inf:secrets:bring`), and a Bring the computer cannot finish says why beside the buttons; a bring that hands kept keys to its program adds a line under the rows saying Bring asks for Face ID, as Only this time does, and its Bring carries the phone's signed Allow, or, on a phone not set up to approve, says where to turn that on and sends nothing; while the computer cannot confirm the person, that line and a Bring name the devices set up to approve there instead, and with none the line is left out; on an iPad's keyboard Tab reaches the rows, the arrows move between them, Space ticks and Return brings (`docs/secrets.md`, "Bringing secrets from another tool").
 The host’s saved-sign-in choice needs no local browser page and is sent like any other choice.
-A card its author ended after the captain had seen it stays on Home as the Mac draws it (INF-3071): its chip reads Ended, its thread carries the computer's app line among the messages by when it ended, worded in the phone's language from the fact saved beside it (`PhoneCard.endedLine`), and its one button and the minus both read Close, which the computer sends as the note's button and the card's close.
+A card its author ended,
+or its task's close took down unanswered,
+after the captain had seen it stays on Home as the Mac draws it (INF-3071):
+its chip reads Ended,
+its thread carries the computer's app line among the messages by when it ended,
+worded in the phone's language from the fact saved beside it (`PhoneCard.endedLine`),
+and its one button and the minus both read Close,
+which the computer sends as the note's button and the card's close.
 A phone from before ended cards draws the same card as a note whose one button reads Close.
 The phone keeps recently closed cards in memory through `inf:cards:past` and also opens a past card the Mac points to with `past_card_shown`.
 A past card has its last-seen body, saved answers, inert choices with the chosen one at full contrast and an accent edge, the words sent with that choice, the notes that went with it, its pictures as thumbnails that open in the viewer and its text files as rows (`PhoneSentRows.swift`; photos by name when the card kept no link to them), its thread and Hide; it has no reply or mutation path.
@@ -663,6 +755,12 @@ Each inline body script runs by its hash under `default-src 'none'`, opening wit
 A card's code gets no camera or microphone on a phone:
 the page is loaded with no address, so WebKit gives the body no `navigator.mediaDevices` and there is no `getUserMedia` to call (`docs/card-authoring.md`).
 Native WebKit messages are admitted from the trusted main frame alone, never from the body’s child frame.
+A body's own code may reload its frame,
+as a Restart button running `location.reload()` does:
+`CardWebHost.allows` lets the body frame's `about:srcdoc` reload through and refuses every other navigation,
+and the parent page takes the new document as the one that answers,
+as the Mac's frame controller does,
+ending the old document's reads and filling the new one with the picks the body last reported (`tests/browser/phone-card-reload.test.ts`).
 The parent checks source identity, document identity, shared message schemas and declared action ids; native code checks effect-free action ids again and stamps every such request as `frame`, never `chrome`.
 A body's `inf.data(src)` reaches native code only for a data file the body names; native code checks the minted name again and reads the Mac's copy as text (`inf:cards:data`, `docs/card-authoring.md`, "Data by reference").
 A card's code library and binary files (`docs/card-authoring.md`,
@@ -795,6 +893,27 @@ Its hello lists the `card-drafts` change; a computer whose welcome does not list
 - A part changed while the computer is out of reach keeps the revision the phone had then, in memory only, so it goes on return unless another screen changed the same part meanwhile; a draft is never written to the phone's saved connection file, so a phone that quits first loses what it had not sent.
 - A change refused as `closed` lets the card's draft go, and one refused as `too-large` goes again only once it changes, as on the Mac.
 
+### The review button's model menu
+
+Critique, Advise and Review carefully carry the model menu the Mac's buttons do (`docs/delivery-rigor.md`,
+"Choosing the model that reviews"),
+on Android too,
+while the computer's welcome lists `review-model-menu`;
+with an older computer they are plain buttons and press as Auto.
+
+- `PhoneReviewSplit` draws one pill whose border wraps the words and a chevron.
+  A tap on the words presses the button.
+  A tap on the chevron, or a long press on the words, opens the menu: Auto, then each level, which opens its own Auto and its models.
+- The levels are read from the computer (`inf:cards:review-models`) each time the menu opens, and `PhoneReviewModels.listing` in the kit words them for both the row and what stands under it.
+  A model that cannot take the run is dim with its reason, and a menu the computer cannot list says why in the levels' place.
+- A pick starts nothing: it shows in the button, "Critique with" and the model's name in the accent color, and Auto clears it.
+  It is a part of the card's draft beside the answers ("Unsent picks on the phone" above), so it shows on every other screen a moment later and goes with the card.
+- The press carries it as `reviewModel` beside the answers (`PhoneReviewModels.pick`), only when it was made on that button and the computer reads picks.
+- The menu is a UIKit one (`PhoneMenuPress`), since SwiftUI rebuilds an open menu with the views around it.
+  With an iPad's keyboard ⌥⌘2 opens the shown card's menu.
+
+The `cards-swipe` part picks a model on each of the three buttons and reads the pick on the computer, and on the iPad opens the menu with ⌥⌘2, picks with ↓ and Return and closes it with Escape.
+
 ### Text size
 
 Infinitary's words on the phone follow the device's Text Size, cards and panels included, with no size of its own (the captain's Approve and build on INF-4713).
@@ -850,7 +969,16 @@ An iPad on its side moves the box to the top of the stage column beside the side
 The placement is held only while the app runs, never saved or sent to the computer.
 Settings is this phone's own sheet, `PhoneSettingsSheet`, which shows one of two sides at a time under a switch at its top (INF-14041, the captain's approved plan): **First mate**, the computer's settings, and **This phone** (**This iPad** on a tablet), this device's own.
 The switch, like every segmented choice on the phone (the tab strip, the wide layout's sidebar, the Conversation's Show and the pills on Settings' pages), is Apple's segmented control drawn through UIKit (`PhoneSegmentedControl`), never SwiftUI's segmented Picker, which reports a press a moment after the finger lifts: a redraw anywhere in the window in that moment, such as a computer's cards arriving behind Settings, makes the Picker report the choice already shown, and the press is lost (INF-15275, INF-16280).
-First mate opens first: the computer's row (`PhoneComputerPage`, "Several computers"), then Projects, Intelligence, Runbooks, Usage, Automation and Integrations, the desktop's names in the desktop's order.
+First mate opens first:
+the computer's row (`PhoneComputerPage`,
+"Several computers"),
+then Projects,
+Intelligence,
+Runbooks,
+Usage,
+Automation,
+Integrations and Community,
+the desktop's names in the desktop's order.
 This phone holds Notifications, Appearance, Secrets approvals and About.
 The left and right arrows move between the sides, mirrored in a right-to-left language, and put the ring on the side's first row.
 The names, the sheet's own Settings title and Back are the catalog's messages, never words typed into the sheet (`docs/i18n.md`, "On the phone").
@@ -863,7 +991,13 @@ Each row has its name, one current-state line and a chevron, with no icon save t
 The computer's row says its reach and, while the phone keeps other computers, how many (`phoneSettingsMoreComputers`); Notifications says On or Off, and Secrets approvals On, Off, Confirm on the computer or Set up approvals again.
 The computer's page holds, under its computers, what this phone can do there and that the conversation stays on the computer, then Infinitary on the computer with its update, then Tailscale in this app.
 Appearance holds Theme, Text size, Language, Swipe to decide, Group crew animation and, on a device that folds, Split at the fold, each this device's own; Integrations holds Google on the computer it controls (below); Secrets approvals holds the existing Approves secret uses switch while the computer offers it.
-Projects, Intelligence, Runbooks, Usage and Automation are the computer's own pages ("Settings pages in the computer's words", below).
+Projects,
+Intelligence,
+Runbooks,
+Usage and Automation are the computer's own pages ("Settings pages in the computer's words",
+below),
+and Community is the shared list and the project's links ("Community",
+below).
 Back goes one page back, from a page under a section to that section and from a section to the list on that section's side, Command-[ presses Back, Done closes from any page, and Command-Comma opens the list.
 The sheet keeps its own Command-Comma, since the bar's behind it does not answer while the sheet shows.
 A request that reaches Settings while it shows or slides in, such as a held Command-Comma's repeat, moves the open sheet to the list, the asked page or Your computer in place (`PhoneSettingsRequest`), since a new sheet would slide the open one away first and a tap made during that slide is lost.
@@ -991,7 +1125,7 @@ It works them out again only when a board read brings a new `Cast` or a crewmate
 A new board fact the scene draws belongs in the `Cast`, never in the frame's own step.
 The clock advances by elapsed time, excludes hidden/background time and stops callbacks while hidden, inactive or under Reduce Motion, which shows a settled pose without emotes.
 The character's own clock (`CharacterDisplayClock`) ticks with the display its window is on, read from the window's scene, and moves to the other display when an iPhone Duo folds or opens; it never reads the main screen, which on a Duo is the outer display even while the inner one is lit.
-`scripts/generate-phone-scene.ts` generates native geometry, targets, timing and reply comparison traces from the desktop owners; the phone gate checks that they are current.
+`scripts/generate-phone-scene.ts` generates native geometry, targets, timing and reply comparison traces from the desktop owners; `pnpm install` and every phone build write them.
 Simulator callback timings measure that run, not physical ProMotion delivery, battery use or thermal behavior.
 The DEBUG-only cadence observer identifies its target drawing and records its mode, warmed heat and rotation so another window cannot contaminate a sample.
 The same display-tick sample measures the isolated first mate and the production crowded scene with its real task roster, retaining drawing work, interval tails and the delivered display intervals separately.
@@ -1058,7 +1192,7 @@ the box takes the whole row,
 and the glyph,
 the full placeholder and the last turn come back while the card's pinned foot tucks away,
 the draft kept.
-A send keeps the box focused there, so the message stands as the last turn above it; during a live call the call's words stay above the box at rest too.
+A send keeps the box focused there, so the message stands as the last turn above it; during a live call its newest exchange stays above the box at rest too.
 Reading steps the chrome aside (`PhoneChrome`,
 one pure rule the Android app keeps too):
 40 points of unbroken downward scroll in the shown card hides the top bar with the focus row and the sample's line,
@@ -1197,6 +1331,10 @@ The details sheet names the connected view's ability to answer cards, send messa
 The captain's panels show on the phone on a fourth tab, Panels (INF-3830's plan, the captain's answers entry=tab, computer=stay and layout=column).
 The tab shows while the computer serves panels to a phone, which major 16 or later implies and an older welcome says with `panels-on-the-phone`, and has one its rails would draw; with no panel or with an older computer the bar is as it was, and a tab that loses its last panel gives way to Home.
 With panels switched off on the computer the captain's own panels leave, while the app's own it shows stay, as on its rails.
+A new link that joins the computer already joined keeps its workspace and hands it a new connection:
+the panels' run follows the connection,
+not the computer (`PhonePanelsRun`),
+so every panel's page and the shown panel card's page close and draw again on the new one.
 It draws every panel a rail on the computer would draw - present, built and not hidden - one under another in one scrolling column at the reading column's width, in the order the computer's rails hold them read left top, left bottom, right top, right bottom.
 The phone keeps no arrangement of its own, so `PhonePanelOrder` reads the desktop's `arrangePanels` over the computer's layout (`inf:shell:preferences`), and `PhonePanelsTests` replays the desktop's own reading of the same layouts, which `scripts/generate-phone-scene.ts` records.
 The column also draws the app's own panels the computer shows (INF-6295, `PhoneAppPanelList`; `docs/view.md`, "The app's own panels on the phone"): Knowledge, Automation and a built-in runbook's panel such as Batches, each while its gate on the computer is open, from the desktop's own panel code; the Tasks panel and the Activity panel stay out, since the phone draws them as its Tasks and Activity tabs.
@@ -1218,10 +1356,30 @@ so a button or card the phone has no words for keeps the computer's English,
 and a panel of the captain's that took an app panel's ids keeps its own words.
 The panel's own header buttons sit in that row beside the chevron, drawn with the system symbol nearest each desktop icon (`PhonePanelHeaderButton.symbols`), as the desktop's rail draws them (INF-3830 piece 3).
 A button that names a card puts that card up at the front of Home, whether the panel is folded or not; a button that asks the panel itself shows only while the panel shows its body, and its page hears each press as the desktop's view state counts it.
+A folded panel's header says what its page gives with `rail.summarize`,
+as the desktop's collapsed header does (`docs/ui-plugins.md`,
+"A collapsed panel speaks for itself");
+an open one is its title alone.
+The parent page reads the parts by the desktop's own rule (`panelSummaryOf`,
+`src/shared/plugins/panelSummary.ts`) and hands them to native code,
+which draws them in `PhonePanelHeader` with `PhonePanelSummary`:
+whole parts only, in order, a strong part in the primary color, an age counted on each minute, and a line with its tone's dot and lead in the title's place.
+The parts stand before the panel's own buttons;
+where the first of them does not fit there, as at a large text size, the parts take a line of their own under the title, and only a part wider than that whole line is cut (`PhonePanelPartsFit`).
+VoiceOver reads the row by the panel's name and then every part as one element, those left out and those said on rest included.
+A folded panel's page runs on in a view that UIKit hides, so VoiceOver, touches and the keyboard's focus pass from one header to the next.
+As the panel opens, its page draws one frame: WebKit gives VoiceOver the place a page's words had at the page's last frame, and the out-of-reach line can move the column while the view is hidden.
+A change of words is a cut: the phone draws none of the desktop's moves between lines.
+A folded header never shows words more than 45 seconds older than what the computer has (`PhonePanelSaid`, which Android keeps too).
+Words show only once the page has answered that it drew everything it was handed (`window.phonePanel.settle`,
+`ios/Infinitary/CardRuntime/panelSettling.ts`),
+asked each time a turn catches the page up and behind the updates still being written for it (`PhonePanelHandover.then`),
+and stay for 45 seconds after the last word from the computer that answer covers;
+so with the computer in reach they lag it by at most about 15 seconds, and out of reach, or once a page stops answering, the header is its title alone until a page answers again.
 A content panel is as tall as it draws; a fill panel takes most of the column's height and scrolls inside itself.
 A panel whose own code decides whether it shows (`rail.show`) runs out of sight until it says so, and the tab counts it only once it says it shows, so the tab never opens on an empty column; one that later says it does not leaves the column, and the tab with it when it was the last.
 The phone's own project filter (below, "The project filter") takes panels off the column by the desktop's rule (`docs/project-focus.md`, "Panels and the focus"): while the phone is focused on a project, a panel the computer's layout sets to other projects (`panelProjects`, read with the rest of the layout from `inf:shell:preferences`) leaves the column, and a panel on All projects stays.
-Its page runs on out of sight, as a folded panel's does, so All projects brings it back in its place with its fold; a tab left with no panel gives way to Home.
+Its page runs on out of sight, so All projects brings it back in its place with its fold; a tab left with no panel gives way to Home.
 `PhonePanelOrder.showsIn`, `offForFocus` and `inFocus` port `panelShowsIn` and `offForFocus` (`src/shared/panelProjects.ts`), and `PhonePanelsTests` replays the desktop's own reading of every case and of one layout under each focus (`PhonePanelProjects.generated.json`, from `scripts/generate-phone-scene.ts`).
 The status mark is the desktop's (design skill `Panel.prompt.md`, "The status mark"; `PhonePanelStatusMark.swift`): one small dot on the title's line, open or folded, in the desktop's tone and order, for background work the computer stopped or paused, reads that keep failing (`docs/personal-panels.md`, "Reads that keep failing"), an integration call waiting on the captain or turned down, or a newer version of a project's panel that asks for more (`PhonePanel.statusSections`).
 VoiceOver reads its most urgent line, and a tap opens the desktop's details as a popover: each section's sentence and its button, Retry, Update panel, Allow, Ask the first mate or Ask again, which native code sends once on the desktop's own channel; the panel's page can ask none of them.
@@ -1234,7 +1392,7 @@ which draws it afresh;
 and a panel whose files could not be used says it could not be opened,
 and why.
 To save memory,
-iOS ends web processes while a panel is folded or on a tab that is not showing,
+iOS ends web processes while a panel is on a tab that is not showing,
 or while the app is away,
 so an end then is no failure of the panel's:
 it never counts toward Retry,
@@ -1243,6 +1401,7 @@ and the panel draws afresh when it next shows (`PhonePanelStops`,
 which Android keeps too).
 The app can hear of that end only once it is back, so an end before the page has answered since the panel showed again draws it afresh and is not counted either.
 A panel that decides for itself whether it shows must run out of sight to say so, so it draws afresh there once per return, then waits like the others.
+So does a folded panel whose header is in view, once each time it is folded or its tab comes back, since its page gives the header its words; it is mounted under its header with no height for that.
 
 Each panel is one nonpersistent web process (`PanelWebHost`, `PanelWebView.swift`).
 Its trusted parent page runs only the bundled catalog file `CardCatalog.generated.js` and `PanelHost.generated.js`,
@@ -1260,10 +1419,11 @@ Neither realm reaches the network or the app.
 The pushes a page hears (`PhonePanelRequest.pagePushes`:
 what the reads a panel or card may declare re-read on,
 and its store's,
-cards' and feed's) reach every panel in view as they land,
+cards' and feed's) reach a panel in view as they land,
+each panel only those the reads it declares and its own store hear (`PhonePanel.hears`,
+from the `PhonePanelRequest.readPushes` the generator derives from the read catalog),
 and a reload of what the phone held runs its reads again.
-A panel out of sight - folded,
-on a tab that is not showing,
+A panel out of sight - on a tab that is not showing,
 off for the project focus,
 or while the app is away - hears none of them until it shows (`PhonePanelHold`,
 which Android keeps too):
@@ -1281,7 +1441,18 @@ keeps what it missed and is handed it in one call,
 as it shows and once a minute until then,
 so such a card comes up to a minute late;
 one whose own code keeps it off the column is handed it every 15 seconds,
-since a person waits for its tab;
+since a person waits for its tab,
+and so is every folded panel whose header is in view (`PhonePanelStops.Sight.header`),
+since a person reads its words,
+and saying again what it last said of itself brings no hand-over sooner;
+what it keeps is the newest of each whole list (`PhonePanelRequest.replacing`:
+a whole board replaces the boards and board changes before it),
+one notice for each store change,
+and every event and later board change in order,
+so it ends where it would had it heard each push as it came;
+every push is written as JSON off the main thread,
+once for all the panels that hear it (`PhonePanelHandover`),
+since writing five card lists of 0.9 MB for each panel on the main thread froze the app for up to half a second once a minute;
 until a panel that decides for itself first says whether it shows,
 it hears each push as it lands.
 A page asks for the cards before it runs its reads again, since a board is drawn against them and no read of the board's brings them (`phoneReads`).
@@ -1289,7 +1460,13 @@ The panel list's own pushes, `inf:plugins:personal` and `inf:plugins:app-panels`
 A reload also catches each drawn panel and shown panel card up on its store, whose changes come only as pushes the reload did not replay.
 The pages hear the reload once the phone is back in reach (`resyncOnReach` in `ReadOnlySession`), since the store channel is sent once and never waits for reach.
 Each page's frame controller then lists the panel's slice (`phonePanelStore`) and tells the frame each key whose value differs from what the frame last read and each key it knew of that is gone, once each, so a panel already current reads nothing and one that missed its server's writes draws the computer's data at once.
-A welcome's replayed pushes are held with the catch-up instead (INF-6817 piece 2): once the replay is read, or the connection ends first, each drawn panel hears them all in order in one call (`window.phonePanel.pushes`), so its reads run once for the replay rather than once an update; a live push still reaches it alone.
+A welcome's replayed pushes are held with the catch-up instead (INF-6817 piece 2):
+once the replay is read,
+or the connection ends first,
+each drawn panel hears them all in order in one call (`window.phonePanel.pushes`),
+so its reads run once for the replay rather than once an update;
+a live push reaches it by the same call,
+alone.
 A panel's own cards show on Home after the computer's cards (`PhonePanelCards`, `PhonePanelCardPane.swift`), held on the phone only, with the desktop's rules from `src/renderer/src/app/stackActions.ts`: a card put up from the captain's own tap comes to the front, one put up otherwise waits behind the card being read and counts as new, an open id is revised in place keeping its kept place, and a panel has at most the desktop's number of cards open.
 Each card shows its title, its owner word and a Hide minus (Shift-Command-M) over the panel's own card view (`cards/<view>.mjs`), which the same parent page frames with the card's data, revision and kept place; only the shown card runs a page, and a card's panel leaving the computer's list takes its cards with it.
 The shown card's page hears the same pushes and reloads as a panel in view,
@@ -1333,9 +1510,23 @@ INF-6337):
 the captain's words in a grey bubble on the right,
 each reply beside the first mate's mark on the left,
 the older round at half strength and only the newest while a card is up or the box stands at the top for Apple Pencil;
-on Home's bottom row the box shows its rounds only while focused.
-A round is a message to the first mate, the captain's press of a card's own button, or a line typed under a card; the strip reads the newest two from the computer's paged conversation (`inf:conversation:thread`, limit 2) on reach, after each message or reply, when the cards or a card's thread change, and when the phone's project focus moves, and takes each message's reply line from the last turn, which a live reply reaches first (`PhoneConversation.strip` in the kit, its test `PhoneConversationTests`).
+on Home's bottom row the box shows its rounds only while focused,
+a live call's newest exchange aside (`PhoneConversation.besideCard`).
+A round is a message to the first mate,
+the captain's press of a card's own button,
+or a line typed under a card;
+the strip reads the newest twelve from the computer's paged conversation (`inf:conversation:thread`,
+`PhoneConversation.roundsRead`),
+since one turn of a call can hold several of them,
+on reach,
+after each message or reply,
+when the cards or a card's thread change,
+and when the phone's project focus moves,
+and takes each message's reply line from the last turn,
+which a live reply reaches first (`PhoneConversation.strip` in the kit,
+its test `PhoneConversationTests`).
 A computer from before the conversation refuses that read, and the strip then shows the last turn's two messages as before.
+A turn of a call is one round here and in the Conversation, during the call and later (`docs/live-voice/the-words.md`, "On the phones"; `PhoneCallTurns.swift`, `PhoneCallTurnViews.swift`).
 A card round is one row drawn as the Mac's (INF-8555's plan): at the row's trailing edge the Mac's card mark with two lines, 14 points at the default text size and growing with the text, in the title's secondary colour and silent to VoiceOver, 6 points, the card's title, 8 points, then Chose “…” for a pressed button or the typed words, both in the filled bubble (INF-9586's plan) (`CardRoundRow`, `CardMark`).
 The row's first 24 points are the first mate's logo column and hold only its mark, so the card mark never stands where the logo does; the bubble keeps its words up to 55% of the row, the name takes the room left after the logo column and the gap, and each cuts on a whole word.
 A line typed under the first mate's own card was also a message and keeps its reply line under the row.
@@ -1413,7 +1604,7 @@ shows the home’s dated `queueWait` line below its title (the Mac's `rowWaitLin
 so a Backlog row says why its start failed,
 without deciding readiness on the phone;
 a wait for a set time (`starts`) says when the task starts in the phone’s language,
-a wait the Mac saved with its fact (`said`) is worded in it with when the wait began,
+a wait the Mac saved with its fact (`said`) is worded in it with when the wait began, its date included as on the Mac,
 and any other keeps the Mac’s line.
 The row words come from `src/panels/now/words.ts` through the generated `PhoneTaskRowWords`, and `PhoneTaskListTests` replays the desktop panel's own reading of one board, recorded by `scripts/generate-phone-scene.ts`.
 A card put aside on the Mac lists its task under Waiting on you by the Mac's `presentTask` rule, which `PhoneBoard.presenting` follows; a card with no task gets its own row titled by the card.
@@ -1422,7 +1613,11 @@ Then it shows on Home the first of these: the decision the task waits on; the ca
 A row with none of these opens the task's record.
 While the phone cannot make changes, it brings nothing back and shows again no step put off, so a row shows only a card already on the stack.
 A first mate question is the one exception: its card shows no task key and the phone's cards have no Info tab, so its row opens its record, where Decline is.
-A search keeps the groups, opens every one, matches the title or the key as the Mac's does, and adds Earlier with the Mac's older closed matches, newest closed first.
+A search keeps the groups,
+opens every one,
+matches the title or the key as the Mac's does,
+and adds Earlier with the Mac's older closed matches in the Mac's own order,
+each row found outside its key and title saying under its title where the words matched (`PhoneTaskList.matchLine`).
 Under the field sits the Mac's tag row: the focused project's tags, or with no focus those of the only project with tags that is not archived (`docs/task-tags.md`): All tags, each of its tags with how many open tasks pressing it would list, then No tag (`PhoneTaskList.tagChips`, the Mac's `tagChipsOf`).
 One chip is pressed at a time; it narrows every group, Pinned and Earlier included, opens the folded ones as words do, and keeps the search shown; closing the search, or the project losing that tag, lets go of it.
 `PhoneTaskListTests` replays the Mac panel's own readings of the tag row and of a pressed tag.
@@ -1458,9 +1653,22 @@ wraps inside the row on a line of its own, and the facts after it start a new li
 At the accessibility text sizes the age beside Now and beside a finished plan item goes under its words, which the wider labels leave no room for beside it.
 Cards lists every card the task showed, newest first: an open card shows on Home, one put aside comes back first, and a closed one shows as a past card.
 A closed card's row says how it ended in the phone's language, worded from the fact the Mac saved beside its English (`endingSaid`, read as `PhoneTask.CardRow` decodes it), or in that English from an older Mac.
-Timeline draws the detail read's `time` as the Mac's Timeline tab does (`docs/task-card-tabs.md`, "The Timeline tab"): the whole's length, the clock's two ends, then one row per lane in the Mac's order on one shared track with its total in mono, and the line saying lanes can overlap.
+Timeline draws the detail read's `splitTime`,
+or `time` from a home that sends no split,
+as the Mac's Timeline tab does (`docs/task-card-tabs.md`,
+"The Timeline tab"):
+the whole's length,
+the clock's two ends,
+then one row per lane in the Mac's order on one shared track with its total in mono,
+and the line saying lanes can overlap.
 Each lane is a button that reads its name and total; pressing it picks it and lists its stretches under the lanes, as resting the pointer on a lane does on the Mac.
-A home that sends no `time`, such as an older app's, or one whose `time` the phone cannot read, shows no Timeline tab, and a lane the phone does not know is left out; `PhoneTaskTime` in the shared package reads it, and `PhoneRecordRulesTests` replays the Mac's own words for its lengths and lanes.
+A home that sends neither,
+such as an older app's,
+or one whose clock the phone cannot read,
+shows no Timeline tab,
+and a lane the phone does not know is left out;
+`PhoneTaskTime` in the shared package reads it,
+and `PhoneRecordRulesTests` replays the Mac's own words for its lengths and lanes.
 Files lists what the Mac's Files tab lists, read from the same detail read and in its order (`docs/task-card-tabs.md`, "The Files tab"): one group per card, newest first, under a link with the card's title that shows it as its Cards row does.
 A group's files are the card's own rows with Open ("Files on a card" above), with no Save all; its pictures and recordings are thumbnails read by their served names, and a picture opens the picture viewer, whose arrows step through every picture in the list, while a recording opens playing.
 A sound clip is a row with its caption, its length and Listen, which plays it in a strip under the row; showing another tab or closing the record stops it.
@@ -1547,7 +1755,20 @@ A snapshot that holds the change retires its intent with nothing moving.
 A reply or a steer is held once the thread or transcript has more of the captain's messages than it showed at the tap, and a message once the last turn follows the one shown at the tap, since the computer writes the words its own way (trimmed, with a line for each picture).
 A snapshot whose card or task changed under the intent, such as a revised offer or a closed task, voids it quietly.
 A refusal takes the change back: the card returns to its place in the stack, the draft returns, and a short notice where the captain is says the computer's words, a pill at the top of the tab or a line at the record's foot, leaving after eight seconds or on a tap.
-An iPhone on its side has no room for the pill, so the same words stay on the place's own line until that place's next change or the upright pill shows them, as a refusal's did before: a card's line, whether or not it is the card up, the Tasks list's line for a card put aside again, and the composer's line for a message.
+A change the computer made,
+though its disk did not confirm the save (`unconfirmed`,
+`docs/connection.md`,
+"Requests"),
+stays made,
+and the same notice says that a power cut could undo it,
+as it does for work a press started (`inf:save:unconfirmed`).
+An iPhone on its side has no room for the pill,
+so a refusal's words stay on the place's own line until that place's next change or the upright pill shows them,
+as a refusal's did before:
+a card's line,
+whether or not it is the card up,
+the Tasks list's line for a card put aside again,
+and the composer's line for a message.
 An accepted change waits up to 15 seconds for the snapshot that shows it, then goes quietly, even when the phone reconnected meanwhile.
 A change whose answer was lost to a disconnect stays shown until the first snapshot after reconnecting, which retires it or takes it back with "Could not confirm the change.
 Check your computer before sending it again."
@@ -1723,7 +1944,7 @@ The phone asks what the computer's own Settings asks, over channels a paired vie
 `node scripts/generate-phone-settings.ts` bundles that script from `src/renderer/src/settings/phonePages.ts`, whose pure functions build each page's rows from the computer's own row rules and word owners: `rowView`, `accountsSummary` and `awayNote` (`accountRows.ts`), `quotaMicroMeterLook`, and the automation, usage, project and runbook words.
 The app runs it in JavaScriptCore (`PhoneSettingsWords`) with no page, network or timer, and draws the rows it answers, so no allowance rule, verdict or sentence is written a second time in Swift; `src/shared/quotaSignals.ts` stays the one home of quota math.
 A sentence the computer's own Settings says too has one owner both read, and the pages' own sentences are catalog messages (`settingsPhone…` in `docs/i18n.md`'s catalog); the phone sets the script's language to its own as it loads it, so the pages speak the phone's language, as the rest of the phone does.
-`pnpm check` refuses a script that is not current (`generate-phone-settings.ts --check`), so a change to a rule or a word on the computer reaches the phone in the same pull request.
+`pnpm install` and every phone build write the script from the current sources, so a change to a rule or a word on the computer reaches the phone with no file to commit.
 Where the computer's sentence says this computer, the phone's names the computer, as a computer that controls a first mate does (`docs/view.md`, "Settings on a view").
 `PhoneSettings` holds the pages: Settings reads all five as it opens, a page the computer refuses stays off the list, and out of reach each keeps its last reading.
 The open page reads again when the computer comes into reach and once the computer's words about accounts, allowance, projects or runbooks settle (`ReadOnlySession.settingsRevision`); Intelligence also reads every ten seconds and Automation every thirty.
@@ -1778,7 +1999,37 @@ a card an Update raises comes to the phone as any card does.
 Writing a runbook and opening its folder stay on the computer.
 
 Every row and control on these pages is a keyboard stop (`PhoneStopsPage`): the up and down arrows and Tab walk them and keep the one under the ring in view, Return or Space presses it, the left and right arrows step a choice, and Esc or Command-[ goes back one page.
-`tests/phone-settings-pages.test.ts` builds every page from a stand-in computer's answers, read as a paired phone reads them, with the committed script; `phonePages.test.ts` owns the grouping by computer; and the settings-pages part of the phone check drives the pages on a home that holds accounts, rules, usage, projects and runbooks (`tests/helpers/phoneSettings.ts`).
+`tests/phone-settings-pages.test.ts` builds every page from a stand-in computer's answers,
+read as a paired phone reads them,
+with the written script;
+`phonePages.test.ts` owns the grouping by computer;
+and the settings-pages part of the phone check drives the pages on a home that holds accounts,
+rules,
+usage,
+projects and runbooks (`tests/helpers/phoneSettings.ts`).
+
+## Community
+
+Community is the last row under First mate: the runbooks and panels people share, then GitHub, Discord and X (`docs/personal-panels.md`, "In Community").
+Its rows and words come from the same script as the pages above (`communityPage`, `phonePages.ts`), which reads them from the computer's own word owner, `communityWords.ts`.
+The page answers each part whole and on its own: one section for each kind, a notice and the links, so a view may place them anywhere (`PhoneSharedSection`, `PhoneCommunityLinks`).
+`PhoneCommunity` (the kit) holds it:
+it asks for the list only once the page opens,
+since that ask reaches the public list on GitHub from the computer,
+and reads the computer's kept copy again when what it holds changes.
+A row says the item's name, author, version and one line, with Add, or Added, or that the organization blocks it.
+Add sends `inf:settings:listings:add`, and the computer raises the consent card every add raises; Settings closes on that card on Home, unless the person left the page first.
+An add the computer refuses says why on its row.
+An item's files,
+licence,
+repository and report stay in a computer's window,
+and so do Update and Remove for a panel the person added,
+since the phone's Settings has no Panels page;
+the first mate does both when asked.
+A computer older than `community-lists` in its welcome is asked for neither the list nor an add, and the page says to update it.
+Out of reach the rows last read stay under a line that says why nothing can be added, and a phone the computer lets only read shows them with Add off; neither sends an add (`PhoneCommunityTests`).
+The links are fixed addresses the phone opens in its own browser, so they need no computer and show on the sample too.
+The GitHub row reads the star (`inf:star:get`) and a press there records nothing, as What's new's ask on a phone records nothing (`docs/release-notes.md`, "The star ask").
 
 ## Installing on a phone
 
@@ -2013,6 +2264,10 @@ It writes nothing to Apple, opens no journal and grants each job only `contents:
 Its first job holds no release secrets and uses only the built-in GitHub token with `issues: read` to read the public submission journals, marked `infinitary-app-store-submission`.
 It trusts only issues and matching events written by the GitHub Actions bot, and picks the highest version number whose last submission event is `submission_completed`.
 A read error fails the first job instead of arming the watch.
+The first job also lists the open records of finished versions, journals and review issues alike, and a second job with no release secrets and only `issues: write` closes them.
+A version is finished once a higher version's submission completed, or once a review issue newer than its last `submission_completed` says it was approved or otherwise left review.
+A rejection does not finish it, since App Review can still approve that submission; the watched version's records stay open until then.
+Records the GitHub Actions bot did not write are never closed, and closing loses nothing, since the tool searches open and closed issues and a resumed submission finds its journal.
 When there is no eligible version, the job that holds the release secrets skips.
 Otherwise that job checks out the same pinned tool with the same read-only deploy key and passes the selected version as `APP_STORE_REVIEW_VERSION`.
 The tool reads Apple's review of that version with GET requests only.
@@ -2071,8 +2326,12 @@ The gate presses the key once, with a keyboard attached for the press alone as X
 It reads that line from its own log subscription and from the simulator's kept log, and the first source that names a key for the press answers (`PhoneKeyEvents`): the subscription can drop a line the kept log holds, and a busy simulator's kept log can take longer than the window to read.
 The two are never added together, since one line read from both would count as two presses.
 Each read of the simulator's kept log ends when the press's own ten-second window does, so a key neither source names is answered as unknown while the journey's request still waits.
-Inside a part the journey asks its test home to move the hinge (`POST hinge-open`, `POST hinge-closed`, `GET hinge`), turn the open Duo (`POST turn-book`, `POST turn-side-left`, `POST turn-side-right`) or press a key on it (`POST key-tab`, `POST key-return`, `POST key-escape`), which does it the same way; a device with no hinge answers none.
+Inside a part the journey asks its test home, which does it the same way, and a device with no hinge answers none.
+`POST hinge-open`, `POST hinge-closed` and `GET hinge` move or read the hinge.
+`POST turn-book`, `POST turn-side-left` and `POST turn-side-right` turn the open Duo.
+`POST key-tab`, `POST key-return`, `POST key-down` and `POST key-escape` press a key.
 On any device XCTest's typist sends no key event for Escape, so a part whose row in `PHONE_PARTS` is marked `keys` gets the same key route on the iPhone and the iPad, and the gate builds the helper for it too; the `project-filter`, `talk-compose`, `talk-tasks` and `cards-carried` parts press Escape that way (`pressKeyThroughHome`).
+An open UIKit menu ignores the arrows and Return that typist sends and takes them from the key route, so on the iPad `cards-swipe` walks, picks from and closes the review button's model menu that way.
 The `fold` part (`testLayoutFollowsTheFold`) checks INF-4210's promises: closed, the one column under the tab strip, upright and on its side alike, since the closed Duo's outer screen keeps the app upright as it turns, and open like a book the sidebar beside the stage reaching the fold with the card beside it.
 With panels shown, the open Duo turns onto its side and back like a book four times, each side twice, and Home's card comes back to the place and width it had like a book each time (INF-4539): TestFlight 0.16.0 narrowed the card from 338 to 239 points on each turn back, since the column kept a fold inset read in the middle of the turn.
 The message box under the sidebar keeps its place and width through the same turns (INF-4838), where it had shrunk to about half the sidebar after each turn back.
@@ -2171,6 +2430,13 @@ and a text box in one of its cards typed in with the keyboard up,
 INF-4350,
 and on an iPhone on its side with the card's title row scrolled away,
 INF-6926),
+`panels-folded` (two collapsed panels' headers saying their pages' short parts,
+after a relaunch,
+at the largest text size,
+in Arabic,
+with a line in the title's place,
+and their titles alone once the computer is out of reach,
+INF-19387),
 `move-reach` (a move's reach check the test home's real core asks the phone,
 then Reach it at another address out of reach,
 refused at another key and a closed port and kept where the home answers,
@@ -2450,7 +2716,13 @@ SpringBoard decides whether each touch is a system gesture before the app's own 
 The talk-tasks part therefore opens a task row's actions with a slow drag that rests before the lift, which is still touching when SpringBoard decides and opens the row by its distance (INF-6073).
 A list's pull counts only from SpringBoard's decision, so even a handed-over swipe can leave Tasks too little of its 200 points to pass the 48 that open search; the talk-tasks and fold parts pull Tasks down to its search with `pullDownOnPhone`, a slow drag across 40% of the list that rests before the lift (INF-6231).
 The card row's pan gets no action until SpringBoard has decided, so the cards parts swipe the row with `swipeRowLeft`, a fast drag across 55% of the card's title held 1.2 seconds before the lift; the row slides on by the distance it reads from the finger's own samples (INF-12059).
-A switch sends no action for a touch whose touch-down and lift both reach a busy app before SpringBoard has decided, as Tailscale in this app's switch did in the tailscale part, so a journey turns a switch with `toggleOnPhone`, a press held 0.4 seconds, still touching when SpringBoard decides.
+A switch sends no action for a touch whose touch-down and lift a busy app handles one right after the other,
+however soon SpringBoard decides,
+as Tailscale in this app's switch did in the tailscale part and a runbook's switch in the settings-pages part.
+A journey therefore turns a switch with `toggleOnPhone`,
+a press held 0.4 seconds,
+which gives the app that long to come free before the lift.
+A button that XCTest lists as a switch, such as a card's tick row or a call's Mute, takes a plain tap (INF-19731).
 The app's gestures act on a still touch outside a popover only once SpringBoard lets it go,
 on the iPhone 0.1 to 0.2 seconds after the touch-down,
 later than a tap's lift,
@@ -2465,7 +2737,9 @@ The cards-swipe part drags on the empty stage below the cards,
 since a drag on the tab strip would also open a tab;
 the cards-files and panels-files parts drag down the viewer's page at its top;
 the cards-share part drags across Share's margin,
-since a drag down it on the iPad would also scroll Share.
+since a drag down it on the iPad would also scroll Share;
+the settings-pages part drags across a project page's words,
+since a drag down them would scroll the page.
 On the open Duo the fold part's Tab, Return and Escape go through the test home instead ("The Duo's hinge"), and each must come back with backboardd naming Infinitary's process as its keyboard-focus destination before the journey reads what the app did with it.
 A key-command registration, typed text or a key with no destination does not prove delivery.
 As for crew browsing's unmodified keys, BackBoard publishes no registration to wait for, so the journey reads Show panels' own selection before each press that expects a command and its result on screen after.
@@ -2625,7 +2899,7 @@ a part it only reaches runs on the iPhone,
 and a change to a hand-written Swift file in the app's own folder adds the nearby parts' iPad and Duo passes (`docs/testing.md`,
 "The phone check on request").
 Shared modules, connection/device code, general packages and the lockfile alone do not select it; a changed generated Swift file does, unless it changes only its `public static let version` line, which includes a new first number: the phone and the computer come from the same pull request, so they always agree on it, and `docs/contract.json` alone never selects the gate.
-Every pull request still checks on Linux that the generated file is current, through `pnpm check` (`node scripts/generate-phone-contract.ts --check`).
+The generated file is not committed: `pnpm install` and every phone build write it from the published contract.
 A request's Linux `request` job runs the chooser, `scripts/affected-phone.ts`, before any phone Mac is taken; an unreadable comparison runs the gate, and a change it selects no gate for starts no job on a phone Mac.
 The chooser deals the request's passes into jobs of at most 20 recorded minutes, each device past a job's first counted as 3, each on its own phone Mac, side by side (`docs/testing.md`, "Native phone checks").
 A default run on request (`workflow_dispatch`) runs every part on every device, dealt the same way, and starts no release step (`docs/testing.md`, "The phone check on request"); the phone release is dealt into jobs the same way.
@@ -2639,7 +2913,16 @@ A third artifact, `phone-pictures`, holds only the pictures the journeys took, e
 A failed part adds to its command logs what the app, its card pages and Photos logged on its simulator, and names its failing lines in the job log.
 It also keeps, in a log of its own, what the simulator's system logged from the part's first test: SpringBoard, backboardd, the accessibility server, the keyboard and the test runner, which answer XCUITest's check for interrupting elements.
 Its package install also uses a scratch HOME and an empty local-signing directory, so the install-time signature check never reads this Mac's signing material.
-`phone.yml` has no run-level group, so no run waits behind another: its first job, `replace-older-request`, cancels the older run of a newer request on the same task branch with the same selection, and never replaces a request on `main`, a rerun or the phone release's call (INF-3380; `docs/testing.md`, "What a task branch requests").
+`phone.yml` has no run-level group,
+so no run waits behind another:
+its first job,
+`replace-older-request`,
+cancels the older run of a newer request on the same task branch with the same selection,
+its `replace-older-version` job cancels one for an older version that a newer request with another `base` or `last_pass` covers,
+and neither replaces a request on `main`,
+a rerun or the phone release's call (INF-3380;
+`docs/testing.md`,
+"What a task branch requests").
 Each run and attempt waits only for a free phone guest, and a device gate that started finishes and deletes the simulator it started for each device.
 Every native phone job takes a per-run, per-attempt concurrency group, with `queue: max` and cancellation disabled.
 Phone checks run side by side, one per free place serving the phone queues ("A phone check the placement service puts in a virtual Mac").

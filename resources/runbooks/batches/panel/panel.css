@@ -326,7 +326,7 @@
 }
 
 .fm-batches-details-table tr:focus-visible {
-  outline: 1px solid var(--line-2);
+  outline: 1px solid var(--focus-line, var(--line-2));
   outline-offset: -1px;
   box-shadow: none;
 }

@@ -26,7 +26,6 @@ import { hostedPresentation } from "@shared/presentationDestination";
 import { opensPullRequest, type RepoDelivery } from "@shared/repos";
 import type { Rigor } from "@shared/rigor";
 import type { RiskAssessment } from "@shared/risk";
-import { mergeQuestionDecides, startSetDirection } from "@shared/taskPolicies";
 import {
   failedChecksMergeWords,
   MERGE_NOT_NOW_WORDS,
@@ -75,7 +74,14 @@ import { crewmateCardId, ownCardId, ownCardShown } from "./cardEmit";
 import type { CardService } from "./cardService";
 import { checkStepsNow, stepsAnswerWords } from "./cardSteps";
 import type { CardCaller } from "./cardThreads";
-import { allowsStop, standingAction, standingRefusal, standingStrip, yesStrip } from "./cardYeses";
+import {
+  allowsStop,
+  reviewYesRefusal,
+  standingAction,
+  standingRefusal,
+  standingStrip,
+  yesStrip,
+} from "./cardYeses";
 import { type CardChecksDeps, pendingCiGate } from "./crewmateCardChecks";
 import { CrewmateCardMerges, mergeOf } from "./crewmateCardMerges";
 import type { TaskRuntime } from "./crewRuntime";
@@ -88,12 +94,13 @@ import {
   keptApprovalLine,
   mergeHold,
 } from "./mergeAuthorization";
-import { type MergeCardWalk, mergeCardAnswer } from "./mergeCardSteps";
+import { type MergeCardShown, type MergeCardWalk, mergeCardShown } from "./mergeCardSteps";
 import { mergeAnswerWords, SupersededMergeOffer } from "./mergeDirections";
 import { keepPlanShown, withPlanCritique } from "./planCritiques";
 import { planCardBody } from "./planPartsStrip";
 import { checkPlanDeclaration, keepPlanSteps, type PlanEventCheck } from "./planStarts";
 import { skipRulesStrip, writeAskStrip } from "./requestStrips";
+import { keepFindingShown, withReviewAdvice } from "./reviewAdvices";
 import type { MergeBehind } from "./settleCardFacts";
 import type { SettleOwners } from "./settleOwners";
 import { contributionStatusLine } from "./settleWords";
@@ -318,14 +325,14 @@ export class CrewmateCards {
     task: TaskRuntime,
     walk: MergeCardWalk,
     request: MergeCardRequest,
-  ): Promise<string> {
-    if (walk.stop || !walk.ready) return mergeCardAnswer(walk);
+  ): Promise<MergeCardShown> {
+    if (walk.stop || !walk.ready) return mergeCardShown(walk);
     const { did } = walk;
     const stop = (
       step: "checks" | "waits" | "card",
       missing: string,
       by: "checks" | "first-mate" | "crewmate",
-    ) => mergeCardAnswer({ did, stop: { step, missing, by } });
+    ) => mergeCardShown({ did, stop: { step, missing, by } });
     // Checks still running are a step not yet true, whose finish wakes the
     // crewmate. Failed checks, an empty reading, an unreadable change or a
     // review gate are the crewmate's, with the refusal's whole guidance,
@@ -338,7 +345,7 @@ export class CrewmateCards {
     // A version the captain's approval already covers takes no new card
     // (INF-4018): the answer says so, and nothing is recorded as refused.
     const covered = this.coveredMergeRefusal(task.id, undefined, walk.ready.head);
-    if (covered) return mergeCardAnswer(walk, covered);
+    if (covered) return mergeCardShown(walk, covered);
     let stableId: string;
     try {
       stableId = parseStableCardId(request.id) ?? "";
@@ -421,7 +428,7 @@ export class CrewmateCards {
         ...(request.sinceSeen?.trim() ? { sinceSeen: request.sinceSeen.trim() } : {}),
       });
       const said = ownCardShown(shown);
-      return mergeCardAnswer(
+      return mergeCardShown(
         walk,
         `Showed the merge card from story revision ${walk.ready.revision}${said ? ` (${said})` : ""}.`,
       );
@@ -614,6 +621,7 @@ export class CrewmateCards {
       return shareStrip(share).then((drawn) =>
         this.addCrewmateCard(task, input, checkedHead, presentationChecked, drawn),
       );
+    reviewYesRefusal(input, this.options.tasks.get(task.id));
     const stopped = allowsStop(input, () => this.options.tasks.timeline(task.id));
     const asked = mergeOf(input.actions);
     // The version a card shows: its saved story's, once the story is read
@@ -869,7 +877,7 @@ export class CrewmateCards {
       const waiting = this.options.tasks.graph.blockerRefusal(task.id);
       if (waiting) {
         throw new Error(
-          `Card refused: this task still waits on open work, so the merge would be refused. ${waiting.text} Report under the five headings with report instead; the first mate clears the wait and tells you when to emit the merge card. ${softHoldWords("waits", "crewmate")}`,
+          `Card refused: this task still waits on open work, so the merge would be refused. ${waiting.text} Report that wait with report instead; the first mate clears the wait and tells you when to emit the merge card. ${softHoldWords("waits", "crewmate")}`,
         );
       }
     }
@@ -988,7 +996,7 @@ export class CrewmateCards {
           )
         : "") +
       (input.standing ? standingStrip(input.standing.covers) : "") +
-      (input.allows ? yesStrip(shown.actions, input.allows, stopped) : "");
+      (input.allows ? yesStrip(shown.actions, input.allows, stopped, input.body) : "");
     // What changed since the captain's last merge card (INF-3715): the app
     // hands the crewmate the facts in the answer, and draws its label naming
     // the captain's last act there, with the crewmate's own summary under
@@ -1074,11 +1082,17 @@ export class CrewmateCards {
         : card;
       const id = this.host.cards.emitCrewmateCard(
         task.id,
-        withPlanCritique(
+        withReviewAdvice(
           this.options.tasks,
           task.id,
+          input.id ? crewmateCardId(task.id, input.id) : undefined,
           input,
-          risk ? { ...withReason, risk } : withReason,
+          withPlanCritique(
+            this.options.tasks,
+            task.id,
+            input,
+            risk ? { ...withReason, risk } : withReason,
+          ),
         ),
         task.title,
         task.session?.modelLabel() ?? task.session?.modelRef()?.id ?? "Unknown model",
@@ -1086,6 +1100,7 @@ export class CrewmateCards {
         this.takesChange(task.id, CARD_ASKS_AGAIN),
       );
       keepPlanShown(this.options.tasks, task.id, id, input);
+      keepFindingShown(this.options.tasks, this.host.cards, task.id, id, input);
       // An older computer's steps were taken with no moment, so the first mate hears which.
       if (unsaidSteps.length)
         this.host.notifyOp(
@@ -1182,6 +1197,7 @@ export class CrewmateCards {
         ) {
           this.merges.showMerging(task.id, shownCard, grant);
         }
+        if (!appMerges) this.merges.mergeOnceHeard(task.id, declaredMerge);
       } else
         stepsWords = stepsAnswerWords(
           card.requiredActions ?? [],
@@ -1238,10 +1254,7 @@ export class CrewmateCards {
         !current ||
         !declaredMerge ||
         !owner ||
-        !(
-          mergeQuestionDecides(this.options.tasks.policiesOf(current), owner.enabled()) ||
-          startSetDirection(this.options.tasks.policiesOf(current), owner.enabled())
-        ) ||
+        !owner.decides(current) ||
         declaredMerge.asksFirst ||
         (!declaredMerge.review && mergeHandoff(current.delivery)) ||
         mergeHold(current.delivery) ||
@@ -1272,8 +1285,8 @@ export class CrewmateCards {
   }
 
   /** The cards the app merges from itself once a task merges on its own (`CrewmateCardMerges`). */
-  mergeOpenCards(taskId: string): string[] {
-    return this.merges.mergeOpenCards(taskId);
+  mergeOpenCards(taskId: string): void {
+    this.merges.mergeOpenCards(taskId);
   }
 
   /**
@@ -1288,10 +1301,11 @@ export class CrewmateCards {
    *
    * `confirm` is deliberately NOT host-set. It means "the body already says
    * this branch has unlanded commits or uncommitted edits", which is a claim
-   * about the body, not a fact the host holds - and setting it would discard
-   * real work without the captain choosing. Left off, a discard that would
-   * destroy something returns the structured `unlanded-work` refusal and its
-   * ways out, which is the captain's confirmation (WI-12).
+   * about the body, not a fact the host holds. It asks the captain nothing:
+   * the `unlanded-work` refusal it passes holds only the first mate's own
+   * discard, never a card's press (`taskDrop.ts`). What asks the captain is
+   * the `confirmDiscard` mark every discard gets as its card is written
+   * (`discardsAsk`).
    *
    * The crewmate declares the merge without a label, as it is told
    * (FI3-249): every action the host keeps as declared needs words of its
@@ -1463,7 +1477,6 @@ export class CrewmateCards {
           {
             id: "discard",
             label: "Discard",
-            confirmDiscard: true,
             danger: true,
             effect: { kind: "settle", mode: "discard" },
           },

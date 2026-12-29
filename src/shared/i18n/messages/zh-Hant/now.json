@@ -33,7 +33,7 @@
   "nowPanelBoardDragStarted": "拖曳到某一欄。每一欄都會說明放下後會發生什麼。",
   "nowPanelBoardDropAsks": "「放棄任務」會詢問一次。取消不會寫入任何內容。",
   "nowPanelBoardDropChanged": "{key} 已有變動。放下之前請再看一次。",
-  "nowPanelBoardEarlierCapped": "搜尋只會顯示最新的相符項目。多輸入一些編號或標題來縮小範圍。",
+  "nowPanelBoardEarlierCapped": "搜尋只會顯示最前面的相符項目。再輸入一個詞來縮小範圍。",
   "nowPanelBoardEarlierReading": "正在尋找較早的任務…",
   "nowPanelBoardEarlierUnavailable": "目前無法取得較早的結果。「已完成 · 7 天」仍會列出本週的任務。",
   "nowPanelBoardEmptyAsks": "你的訊息在看板上都沒有工作",

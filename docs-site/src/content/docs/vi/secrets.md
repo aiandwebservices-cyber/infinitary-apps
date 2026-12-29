@@ -98,6 +98,8 @@ Thẻ cho biết chính xác cái gì sẽ nhận được bí mật:
 
 - **Bí mật**: từng bí mật, và tên mà chương trình nhận nó.
 - **Chạy**: lệnh chính xác.
+- **Chạy trong**: container riêng của tác vụ, khi các lệnh của tác vụ [chạy trong container](/vi/projects/#working-copies).
+  Chương trình khởi động ở đó, và trong lúc nó chạy, bí mật không được che khỏi các chương trình khác trong container ấy.
 - **Lý do của thủy thủ**: lý do của thủy thủ, bằng lời của chính nó.
 
 **Mọi thứ đã được kiểm tra** liệt kê những gì Infinitary đã kiểm tra về chương trình, và những gì nó không thể kiểm tra.

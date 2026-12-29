@@ -1,16 +1,19 @@
 import { WRITE_ANSWERED_LEAD } from "../../../src/core/orchestrator/deliveryWakes";
 import { SHARE_COMMAND } from "../../../src/shared/listingShare";
 import type { ScriptedCall } from "../../helpers/scriptedCalls";
+import { shellJobsRunning } from "../browserScript";
 import type { Scenario, ScenarioAnswer } from "../mockProvider";
 import { sinceLastUser } from "../providerRequest";
 
 /**
  * The crewmate of a share started from Settings (docs/listing-share.md).
  * Hermetic replay of the host's part, not a claim that a live model follows
- * the Share runbook: the stand-in copies the item from the folder its brief
- * names, adds what every share needs, drafts it, and puts what the app
- * answered on a card - the kept share, the reason it was stopped, or the
- * sign-in it lacks. After the click it follows the listing until it is live.
+ * the Share runbook: the stand-in copies the item from the folder its brief or
+ * the share command's list names, adds what every share needs, drafts it, and
+ * puts what the app answered on a card - the kept share, the reason it was
+ * stopped, or the sign-in it lacks. After the click it follows the listing
+ * until it is live. One started by Take back in Community asks to take the
+ * listing back, and finishes once it is.
  */
 export const SHARE_ASKED = "share my tokyo clock panel so anyone can add it";
 const ASKED_GOAL = `Share the captain's panel "Tokyo" for others to add, with the share-item skill.`;
@@ -20,6 +23,7 @@ export const cardTitles = {
   blocked: (name: string) => `${name} is not ready to share`,
   signIn: (name: string) => `Sign in to GitHub to share ${name}`,
   live: (name: string) => `${name} is live`,
+  takeBack: (name: string) => `Take ${name} back?`,
 };
 
 const call = (scripted: ScriptedCall): ScenarioAnswer => ({ calls: [scripted] });
@@ -41,15 +45,18 @@ export const shareItem: Scenario =
         });
       return { text: "Share Tokyo is started; its card shows everything before it is public." };
     }
-    const item = /Share the captain's (panel|runbook) \\?"([^"\\]+)\\?"/.exec(body);
+    const back = /Take back the listing of the captain's (panel|runbook) \\?"([^"\\]+)\\?"/.exec(
+      body,
+    );
+    const listed = new RegExp(`Run ${SHARE_COMMAND} withdraw ([a-z0-9-]+)`).exec(body)?.[1];
+    const item = back ?? /Share the captain's (panel|runbook) \\?"([^"\\]+)\\?"/.exec(body);
     // Settings names the folder; asked in words, the crewmate reads it from the command's list.
-    const folder =
-      /its folder on this computer is ([^"\\]+?)\. Copy it before/.exec(body)?.[1] ??
-      (body.includes(SHARE_ASKED) ? "tokyo-clock" : undefined);
-    if (!item || !folder) return undefined;
+    const told = /its folder on this computer is ([^"\\]+?)\. Copy it before/.exec(body)?.[1];
+    if (!item || !(back ? listed : told || body.includes(SHARE_ASKED))) return undefined;
     const [, kind, name = ""] = item;
     // An answer past the shell's limit is kept for the task's next share command, which reads it.
-    const late = (one: string) => /running: (?:draft|status)|is still running, so this/.test(one);
+    const late = (one: string) =>
+      /running: (?:draft|list|status|withdraw)|is still running, so this/.test(one);
     const said = sinceLastUser(body).results;
     if (late(said.at(-1) ?? "")) return bash(`${SHARE_COMMAND} status`);
     const results = said.filter((one) => !late(one));
@@ -63,6 +70,10 @@ export const shareItem: Scenario =
     }
     if (body.includes(WRITE_ANSWERED_LEAD)) {
       if (results.length === 0) return bash(`${SHARE_COMMAND} status`);
+      if (back)
+        return /state: \W*taken back/.test(last)
+          ? report(`${name} is taken back.`, { finished: true })
+          : { text: `${name} is not taken back yet.` };
       if (results.length === 1 && last.includes("state: listed"))
         return call({
           name: "emit_card",
@@ -76,16 +87,24 @@ export const shareItem: Scenario =
       if (results.length <= 2) return report(`${name} is live.`);
       return { text: "Done." };
     }
+    let folder = told;
+    if (!back && !folder) {
+      const list = results.shift();
+      if (list === undefined) return bash(`${SHARE_COMMAND} list`);
+      folder = new RegExp(`^\\s*${kind},[^,]+,${name},"?([^"\\n]+)`, "m").exec(list)?.[1];
+      // A list that became a background job is read again on the turn its end starts.
+      if (!folder && shellJobsRunning(body)) return { text: "" };
+      if (!folder) throw new Error(`The list names no folder for ${name}: ${list}`);
+    }
     if (results.length === 0) {
+      if (back || !folder) return bash(`${SHARE_COMMAND} withdraw ${listed}`);
       const id = folder.split("/").at(-1);
       const manifest = kind === "panel" ? "manifest.json" : "runbook.json";
       const license = kind === "panel" ? "LICENSE" : "LICENSE.txt";
       const edit = `const f=process.argv[1],fs=require("fs"),j=JSON.parse(fs.readFileSync(f));${kind === "panel" ? 'j.name="octo";' : ""}j.version="1.0.0";fs.writeFileSync(f,JSON.stringify(j,null,2)+"\\n")`;
       return bash(
         [
-          folder.includes("/")
-            ? `cp -R '${folder}' ./${id}`
-            : `cp -R "$(${SHARE_COMMAND} list | sed -n 's/^.*,${id},[^,]*,//p' | tr -d '"')" ./${id}`,
+          `cp -R '${folder}' ./${id}`,
           `node -e '${edit}' ./${id}/${manifest}`,
           `printf '%s' '${LICENSE}' > ./${id}/${license}`,
           `${SHARE_COMMAND} draft --folder "$PWD/${id}" --name "${name}" --description "${kind === "panel" ? "Shows the time in Tokyo." : "Keeps a reading list beside your work."}" --license MIT`,
@@ -102,8 +121,10 @@ export const shareItem: Scenario =
         name: "emit_card",
         args: {
           id: "share-review",
-          title: cardTitles.ask(name),
-          body: `<p>Others get ${name} as it works here. I added a version and the MIT license.</p>`,
+          title: back ? cardTitles.takeBack(name) : cardTitles.ask(name),
+          body: back
+            ? `<p>Nobody can add ${name} any more. People who added it keep their copy.</p>`
+            : `<p>Others get ${name} as it works here. I added a version and the MIT license.</p>`,
           actions: [{ id: "publish", effect: { kind: "request_write", ask } }, notNow],
         },
       });

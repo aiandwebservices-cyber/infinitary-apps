@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, nový a veřejný, vytvoří ho vaše kliknutí",
   "listingStripWhere": "Zapsáno v",
   "listingTakeBackButton": "Stáhnout",
+  "listingTakeBackTitle": "Stáhnout zpět {name}",
   "listingTaskTitle": "Sdílet {name}"
 }

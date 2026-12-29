@@ -4,12 +4,13 @@ import { type Said, said, wordSaid } from "@shared/i18n/said";
 import { directionQuote } from "@shared/placement";
 import type { WorkHours } from "@shared/workHours";
 import { describe, expect, it } from "vitest";
-import { hoursMoveAskedLine, hoursMovedLine } from "./hoursEnd";
+import { type ComputerSaid, hoursMoveAskedLine, hoursMovedLine } from "./hoursEnd";
 import { hoursHost, hoursTask, MACBOOK, MINI } from "./hoursEndTestKit";
+import { waitMoveLine } from "./waitingMoves";
 
 /**
- * INF-17148: the Czech lines for a task moved, paused or resumed by hours
- * read correctly when the computer is the one being used. The catalog gives
+ * INF-17148: the Czech lines for a task moved, paused or resumed by hours,
+ * or moved because its heavy run waited, read correctly when the computer is the one being used. The catalog gives
  * Czech one form of this computer, "tento počítač", so a line may name it
  * only where that form is right, never after "z počítače" or "na počítači".
  * Records an earlier version saved still show the lines about a direction's
@@ -69,6 +70,19 @@ describe("the hours lines in Czech, on the computer they speak of", () => {
     ]);
     expect(inCzech([hoursMovedLine({}, MINI.name, PLACE_SAID.this).said])).toEqual([
       "Opustil Kun's Mac mini a přesunul se na tento počítač: vaše trvalé zásady teď už Kun's Mac mini nepovolují.",
+    ]);
+  });
+
+  it("says a move for a wait off this computer, and one onto it", () => {
+    const lines = (from: ComputerSaid, to: ComputerSaid) =>
+      inCzech([waitMoveLine(31, from, to, "asked").said, waitMoveLine(31, from, to, "moved").said]);
+    expect(lines(PLACE_SAID.this, MINI.name)).toEqual([
+      "Na konci svého kola opustí tento počítač a přesune se na Kun's Mac mini: tento počítač drží jeho náročný běh ve frontě už 31 min.",
+      "Opustil tento počítač a přesunul se na Kun's Mac mini: tento počítač držel jeho náročný běh ve frontě 31 min.",
+    ]);
+    expect(lines(MINI.name, PLACE_SAID.this)).toEqual([
+      "Na konci svého kola opustí Kun's Mac mini a přesune se na tento počítač: Kun's Mac mini drží jeho náročný běh ve frontě už 31 min.",
+      "Opustil Kun's Mac mini a přesunul se na tento počítač: Kun's Mac mini držel jeho náročný běh ve frontě 31 min.",
     ]);
   });
 

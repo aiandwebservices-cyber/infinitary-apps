@@ -1,3 +1,4 @@
+import { previewRefusals } from "../../../scripts/registry/inside.mjs";
 import { readFiles } from "../../../scripts/registry/rules.mjs";
 import { guardMatches, type HeldIdentifier } from "../feedback/guard";
 import {
@@ -75,6 +76,8 @@ export async function checkShare(
   }
   const readable = readFiles(files);
   if ("why" in readable) refusals.push({ why: readable.why });
+  if (verdict.pass && verdict.kind === "panel")
+    refusals.push(...previewRefusals(files).map((why) => ({ why })));
   const found = await personalDetails(files, options);
   refusals.push(...found.refusals);
   if (!verdict.pass || refusals.length > 0) return { pass: false, refusals };

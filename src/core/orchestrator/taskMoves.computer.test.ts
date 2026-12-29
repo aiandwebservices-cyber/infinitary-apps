@@ -495,6 +495,32 @@ describe("a started task moves to another computer (INF-1713, real git)", {
     await h.supervisor.disposeAll();
   });
 
+  // INF-18976's goal: "Close runs the task's stops inside, then destroys only its own container",
+  // for the container a task leaves here as it moves.
+  it("ends the container it left here once, and tells the crewmate there how its stops went", async () => {
+    const leave = vi.fn(async () => ({
+      stops: [{ label: "the dev server", outcome: "ran" as const }],
+      programs: [],
+      holders: "checked" as const,
+    }));
+    const h = await startedHere({ leave });
+    await h.supervisor.moves.requestComputerMove(h.taskId, "Kun's Mac mini", "captain");
+    h.crewmate.finishPrompt();
+    await vi.waitFor(() => {
+      expect(h.tasks.get(h.taskId)?.deviceId).toBe(MINI);
+      expect(h.tasks.get(h.taskId)?.shape?.computer_move).toBeUndefined();
+    }, REAL_GIT_WAIT);
+    expect(leave.mock.calls).toEqual([[h.taskId]]);
+    const heard = () =>
+      [...h.boot.promptCalls, ...h.boot.steer.mock.calls.map(([words]) => String(words))].join(
+        "\n",
+      );
+    await h.supervisor.steer.steerCrewmate(h.taskId, "How is the server?");
+    await vi.waitFor(() => expect(heard()).toContain('stop "the dev server" ran.'), REAL_GIT_WAIT);
+    expect(heard()).toContain("or in your container there before it goes");
+    await h.supervisor.disposeAll();
+  });
+
   it("carries the ignored files the move names to keep", async () => {
     // R7, the captain: "Build the planned way to name ignored files that must move".
     const h = await startedHere();

@@ -266,7 +266,7 @@ La misma pregunta puede aparecer cuando permites la cámara a un sitio web en el
 Ese sí vale para todos los programas que inicia Infinitary, así que Infinitary detiene el programa de un tripulante que abre la cámara o el micrófono y lo nombra en la Actividad de la tarea.
 Actúa justo después de que el programa los abre, no antes, y solo en una cuenta de administrador.
 
-Una tarjeta en tu teléfono, una tarjeta anterior y una tarjeta compartida como enlace no pueden usar ninguno de los dos.
+Una tarjeta en tu teléfono, una tarjeta en un navegador, una tarjeta anterior y una tarjeta compartida como enlace no pueden usar ninguno de los dos.
 
 ## Compartir una tarjeta {#sharing-a-card}
 
@@ -333,9 +333,20 @@ Una línea de crítica al final de la tarjeta, justo encima de sus botones, dice
 Después de que el plan cambie, el botón dice **Criticar de nuevo**.
 Decidir automáticamente y deslizar nunca lo pulsan.
 
-**Criticar** y **Revisar con cuidado** tienen cada uno una pequeña flecha junto a sus palabras que elige el modelo que hace la revisión.
+**Criticar**, **Aconsejar** y **Revisar con cuidado** tienen cada uno una pequeña flecha junto a sus palabras que elige el modelo que hace la revisión.
 **Auto**, el valor por defecto, deja que la app elija como antes; un nivel o un modelo que elijas aparece en el botón, como **Criticar con Grok 5 Heavy**, y no inicia nada hasta que pulses el botón.
 Elige **Auto** otra vez, o pulsa Suprimir sobre la flecha, para borrarlo.
+
+## Pedir consejo sobre los hallazgos de una revisión {#get-advice-on-a-reviews-findings}
+
+Cuando una revisión independiente necesita tu elección, su tarjeta **Hallazgo de la revisión** tiene un botón **Aconsejar** a la izquierda de su botón principal.
+Púlsalo para que otro modelo sopese los hallazgos antes de que respondas: lee el cambio, la tarjeta, tus palabras y los informes, nunca la conversación del revisor ni la de quien construyó el cambio, y dice para cada pregunta si el hallazgo es correcto, qué opción elegiría y si falta una mejor.
+No se responde ni se cierra nada.
+La tarjeta sale de tu pila y vuelve cuando el revisor ha respondido al consejo, o al instante si el consejo no pudo hacerse; puedes abrirla antes de las mismas formas que un plan que está fuera por su crítica.
+El revisor revisa la misma tarjeta: mueve su recomendación, añade una opción o retira un hallazgo donde está de acuerdo, dice por qué donde no lo está y pliega el consejo en la tarjeta.
+Si la revisión ya se cerró, la tarjeta muestra el consejo tal como se dio.
+Después de que la tarjeta cambie, el botón dice **Aconsejar de nuevo**.
+Decidir automáticamente y deslizar nunca lo pulsan.
 
 ## Cosas que solo tú puedes hacer {#things-only-you-can-do}
 

@@ -31,6 +31,16 @@ Une tâche que vous avez fait attendre derrière une autre revient à votre seco
 Cliquez sur une ligne pour ouvrir la tâche.
 Si une carte de la tâche vous attend, cette carte passe d’abord au premier plan.
 
+### Retrouver un travail antérieur {#find-earlier-work}
+
+Appuyez sur **Rechercher des tâches** dans l’en-tête de Tâches et tapez une clé ou quelques mots.
+Les groupes se limitent aux tâches dont la clé ou le titre contient ce que vous avez tapé.
+Sous **plus tôt**, vous retrouvez aussi le travail terminé ou écarté par des mots situés n’importe où dans sa fiche : son objectif, un rapport, une carte, vos réponses, vos messages et les réponses sur ses cartes.
+Une ligne sous le titre indique où se trouvaient les mots, par exemple « Dans un rapport », avec les mots qui les entourent.
+La recherche trouve des mots, pas des sens : « login » ne trouve donc pas « connexion ».
+Mettez des mots entre guillemets droits ("") pour les trouver côte à côte.
+**Rechercher des tâches** sur votre téléphone retrouve le même travail.
+
 ### La marque à côté de chaque tâche {#the-mark-beside-each-task}
 
 Chaque ligne de Tâches commence par une petite marque.
@@ -86,7 +96,7 @@ Le tableau affiche En attente de vous en haut, puis trois colonnes : Réserve, 
 Ses vues listent aussi toute la réserve, Terminées · 7 j et le travail écarté cette semaine.
 **Vos demandes** liste chacun de vos messages qui a lancé du travail sur le tableau, le plus récent d'abord, avec les tâches qu'il a lancées.
 Une tâche fusionnée dit si votre app l'a déjà, et les tâches terminées se replient en une ligne que vous pouvez ouvrir.
-Tapez une clé ou un titre dans **Rechercher une tâche** pour restreindre chaque colonne, y compris le travail terminé plus ancien.
+Tapez des mots dans **Rechercher une tâche** pour restreindre chaque colonne par clé ou par titre ; **Résultats plus anciens** liste le travail terminé plus ancien qui contient ces mots n’importe où dans sa fiche.
 Quand votre projet a des étiquettes, le tableau en affiche une rangée, et appuyer sur l’une d’elles restreint le tableau à ses tâches ; voir [Étiquettes](#tags).
 
 Pour déplacer une tâche, faites glisser sa vignette vers une autre colonne, ou utilisez son menu ⋯ :
@@ -111,7 +121,7 @@ Ouvrez une tâche pour voir sa carte.
 Sous son titre se trouve une rangée d’onglets :
 
 - **Infos** : ce que vous avez demandé, où elle en est, ses étiquettes et comment elle est livrée.
-- **Chronologie** : où est passé le temps de la tâche, de sa création à sa clôture, ou jusqu’à maintenant. Chaque piste - Au travail, Vérifications, Revue, En attente de vous, En file d’attente, Fusion et Rien d’enregistré - montre ses périodes sur une même horloge et son total. Les pistes peuvent se chevaucher, donc leurs totaux peuvent dépasser l’ensemble. Passez d’une piste à l’autre avec les flèches haut et bas pour entendre le total de chacune et voir ses périodes. Quand une tâche se clôt, l’app garde son temps total et le total de chaque piste : vous pouvez demander au second où est passé le temps des tâches d’une semaine, ou le représenter dans un panneau à vous.
+- **Chronologie** : où est passé le temps de la tâche, de sa création à sa clôture, ou jusqu’à maintenant. Chaque piste - Au travail, Vérifications, Revue, En attente de vous, En attente d’autres travaux, En attente de Démarrer, En file d’attente, Fusion et Rien d’enregistré - montre ses périodes sur une même horloge et son total. Les attentes avant le démarrage disent pourquoi la tâche n’avait pas commencé : elle avait d’abord besoin d’autres travaux, personne n’avait encore demandé son démarrage, ou elle attendait son tour. Les pistes peuvent se chevaucher, donc leurs totaux peuvent dépasser l’ensemble. Passez d’une piste à l’autre avec les flèches haut et bas pour entendre le total de chacune et voir ses périodes. Quand une tâche se clôt, l’app garde son temps total et le total de chaque piste : vous pouvez demander au second où est passé le temps des tâches d’une semaine, ou le représenter dans un panneau à vous.
 - **Cartes** : les cartes que la tâche vous a montrées, avec leur nombre.
 - **Fichiers** : chaque fichier, image, enregistrement et extrait sonore des cartes de la tâche, chacun une seule fois, avec leur nombre. Enregistrez ou ouvrez les fichiers, enregistrez-les tous d’un coup, et ouvrez les images et les enregistrements dans la visionneuse d’images. Un fichier qui est un PDF, un enregistrement, une image ou un son a **Voir**, qui l’ouvre dans la visionneuse de l’app.
 - **Activité** : chaque ligne qu’a écrite la tâche, dans l’ordre.

@@ -27,6 +27,7 @@ import { type RunbookRule, runbookRuleId } from "@shared/runbookRules";
 import { runbookName } from "@shared/runbookWords";
 import {
   crewSectionsOf,
+  guideMoment,
   projectRunbookOf,
   type RunbookFacts,
   type RunbookManifest,
@@ -48,7 +49,7 @@ import type { SettingsStore } from "../storage/settingsStore";
 import { readRunbookPiece, runbookFiles } from "./browse";
 import { type CardSectionDefinition, readCardSections } from "./cardSections";
 import { type ReaderOfferDefinition, readReaderOffers } from "./readerOffers";
-import { checkRunbookFiles, runbookRulesOf } from "./runbookFiles";
+import { checkRunbookFiles, panelTitle, runbookRulesOf } from "./runbookFiles";
 
 /**
  * How the runbook guide index opens. It names the read the first mate's
@@ -633,7 +634,7 @@ export class Runbooks {
           ? {
               panels: manifest.panels.map((folder) => ({
                 id: runbookPanelId(manifest, folder),
-                title: panelTitle(dir, folder),
+                title: panelTitle(contained(dir, folder)),
               })),
             }
           : {}),
@@ -866,12 +867,12 @@ export class Runbooks {
       const { manifest } = entry;
       if (entry.source === "project")
         // i18n-exempt: served to the first mate, a model, never shown
-        return `${runbookIndexEntry(manifest)}for project ${entry.project.name}${manifest.replaces && this.projectMayReplace(manifest.replaces) ? `, in place of ${manifest.replaces} there` : ""}; ${manifest.firstmateWhen ?? manifest.description}`;
+        return `${runbookIndexEntry(manifest)}for project ${entry.project.name}${manifest.replaces && this.projectMayReplace(manifest.replaces) ? `, in place of ${manifest.replaces} there` : ""}; ${guideMoment(manifest)}`;
       // A read of the replaced id answers the copy only while the replaced runbook is off; with both on it answers the built-in.
       const stands =
         manifest.replaces && !on.has(manifest.replaces) ? manifest.replaces : undefined;
       // i18n-exempt: served to the first mate, a model, never shown
-      return `${runbookIndexEntry(manifest)}${stands ? `in place of ${stands}, so a read of ${stands} answers it; ` : ""}${manifest.firstmateWhen ?? manifest.description}`;
+      return `${runbookIndexEntry(manifest)}${stands ? `in place of ${stands}, so a read of ${stands} answers it; ` : ""}${guideMoment(manifest)}`;
     });
     const text = lines.length > 0 ? [RUNBOOK_GUIDES_LEAD, ...lines].join("\n") : "";
     return { text, sha: createHash("sha256").update(text).digest("hex") };
@@ -1255,19 +1256,6 @@ export function offerInUse(offer: RunbookOffer, projects: string[]): string {
 /** The zone of the computer that reads a rule file, which a daily or weekly rule naming none takes. */
 function zone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
-/** A runbook panel's title as its manifest names it, or its folder's name. */
-function panelTitle(dir: string, folder: string): string {
-  try {
-    const raw = JSON.parse(readFileSync(join(contained(dir, folder), "manifest.json"), "utf8")) as {
-      title?: unknown;
-    };
-    if (typeof raw.title === "string" && raw.title) return raw.title;
-  } catch {
-    // An unreadable manifest is named by its folder; the panel says why it does not show.
-  }
-  return basename(folder);
 }
 
 function contained(root: string, file: string): string {

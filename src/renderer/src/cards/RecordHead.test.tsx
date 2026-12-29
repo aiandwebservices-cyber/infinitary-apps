@@ -139,6 +139,16 @@ describe("the goal and the fold under it", () => {
     ).toBe(undefined);
   });
 
+  // INF-17646's plan, part followup-priority: a normal filing asks the first mate for no verdict,
+  // so once started its record does not say they have yet to give one.
+  it("leaves the first mate's line out of a started filing with no verdict", () => {
+    const html = goal(
+      task({ filing: { why: "The names repeat the date", originKey: "FI3-1", verdict: null } }),
+    );
+    expect(textOf(find(html, "data-record-filed-why"))).toBe("The names repeat the date");
+    expect(find(html, "data-record-filed-verdict")).toBeUndefined();
+  });
+
   it("keeps the first mate's declared plan-skip reason in the fold", () => {
     const html = goal(task({ skippedPlanBecause: "One title; inspect it" }));
     expect(textOf(find(html, "data-record-plan-skip"))).toBe("One title; inspect it");
@@ -170,12 +180,31 @@ describe("the head above the goal", () => {
     };
     const html = renderToStaticMarkup(
       <RecordAttention
-        detail={task({ status: "open", activity: null, filing })}
+        detail={task({ status: "open", activity: null, filing, crewFiling: { state: "unread" } })}
         onOpenChange={() => {}}
       />,
     );
     expect(textOf(find(html, "data-record-why"))).toBe(filing.why);
     expect(textOf(find(html, "data-record-verdict"))).toBe("Your first mate has not said yet.");
+  });
+
+  // INF-17646's plan, part followup-priority: nobody asks the first mate to
+  // judge a normal filing, so its record does not say they have yet to.
+  it("leaves the first mate's line out of a filing that waits for the captain's Start with no verdict", () => {
+    const filing = { why: "The names repeat the date", originKey: "FI3-1", verdict: null };
+    const html = renderToStaticMarkup(
+      <RecordAttention
+        detail={task({
+          status: "open",
+          activity: null,
+          filing,
+          crewFiling: { state: "yours" },
+        })}
+        onOpenChange={() => {}}
+      />,
+    );
+    expect(textOf(find(html, "data-record-why"))).toBe(filing.why);
+    expect(find(html, "data-record-verdict")).toBeUndefined();
   });
 
   it("puts a failure's sentence first and says nothing when nothing needs saying", () => {

@@ -2,7 +2,7 @@ import { ElementType, parseDocument } from "htmlparser2";
 import { cardBodyHtml, cardBodyMarkup } from "./cardBodyMarkup";
 import { ELEMENT_TYPES, HEADING_TAGS, NON_COPY } from "./cardHeadings";
 import { BODY_PART_START, type CardNote, type NoteWhere } from "./cardNotes";
-import { notePartIn } from "./cardNoteTargets";
+import { notePartIn, withoutQuestionWords } from "./cardNoteTargets";
 import { cardNoteParts } from "./cardParts";
 import { wordSaidBody } from "./i18n/said";
 
@@ -111,9 +111,13 @@ export function noteWhere(card: NoteWhereBody, note: CardNote): NoteWhere | unde
   return Object.keys(words).length ? { found: true, ...words } : undefined;
 }
 
-/** Each note with its place stamped from the body shown, a stamp it arrived with replaced. */
+/**
+ * Each note as it is kept and sent: with none of a place's own words, and its place stamped from
+ * the body shown, a stamp it arrived with replaced.
+ */
 export function withNoteWhere(card: NoteWhereBody, notes: readonly CardNote[]): CardNote[] {
-  return notes.map(({ where: _sent, ...note }) => {
+  return notes.map((sent) => {
+    const { where: _sent, ...note } = withoutQuestionWords(card.body, sent);
     const where = noteWhere(card, note);
     return where ? { ...note, where } : note;
   });

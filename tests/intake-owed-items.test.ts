@@ -27,6 +27,7 @@ import {
   splitDigests,
 } from "../scripts/intake/owed-items.mjs";
 import { directionMismatches } from "../scripts/intake/rule-text.mjs";
+import { WHY } from "../scripts/intake/whose-turn.mjs";
 import { renderAppToolReply } from "../src/core/axi/appToolCommands.ts";
 
 const OWED_CLI = fileURLToPath(new URL("../scripts/intake/owed-items.mjs", import.meta.url));
@@ -108,16 +109,18 @@ function saveEmpty(dir: string, files: string[]): void {
   for (const file of files) writeFileSync(join(dir, file), printedRead(`/${file}`, ["number"], []));
 }
 
-/** What the hand-off reads answer before GitHub's side ever handed an issue over. */
-function saveNoHandoff(dir: string) {
-  writeFileSync(
-    join(dir, "handoff-run"),
-    printedRead("/handoff-run", ["workflow_runs.id"], { total_count: 0, workflow_runs: [] }),
-  );
-  writeFileSync(
-    join(dir, "handoff-artifact"),
-    printedRead("/handoff-artifact", ["artifacts.id"], { total_count: 0, artifacts: [] }),
-  );
+/** What the reads of GitHub's two indexes answer before its side ever handed an issue over or rechecked a turn. */
+function saveNoIndexes(dir: string) {
+  for (const kind of ["handoff", "turns"]) {
+    writeFileSync(
+      join(dir, `${kind}-run`),
+      printedRead(`/${kind}-run`, ["workflow_runs.id"], { total_count: 0, workflow_runs: [] }),
+    );
+    writeFileSync(
+      join(dir, `${kind}-artifact`),
+      printedRead(`/${kind}-artifact`, ["artifacts.id"], { total_count: 0, artifacts: [] }),
+    );
+  }
 }
 
 /** A pushes read that found no run, as infinitary-forge-axi read saves it. */
@@ -397,7 +400,7 @@ describe("owed-items.mjs, what a round lists", () => {
     saveNoneInFlight(dir);
     saveEmpty(dir, ["closed-1", "pulls-1"]);
     saveNoPushes(dir);
-    saveNoHandoff(dir);
+    saveNoIndexes(dir);
     const logins = execFileSync(process.execPath, [OWED_CLI, "logins", "--dir", dir], {
       encoding: "utf8",
     });
@@ -424,6 +427,7 @@ describe("owed-items.mjs, what a round lists", () => {
     );
     expect(out).toContain("Listed 1 (1 with no crew reply) in 1 batches");
     expect(out).toContain("Batch 1: 99");
+    expect(out).not.toContain("Accepted items");
     writeFileSync(join(dir, "pulls-1"), "status: 403\nok: false\nerror: rate limited\n");
     const failed = spawnSync(
       process.execPath,
@@ -495,7 +499,7 @@ describe("owed-items.mjs, what a round lists", () => {
     expect(inFlight()).toBe("In flight: 2 items from 1 live tasks; news on 0.\n");
     saveEmpty(dir, ["closed-1", "comments-1", "pulls-1"]);
     saveNoPushes(dir);
-    saveNoHandoff(dir);
+    saveNoIndexes(dir);
     const out = execFileSync(
       process.execPath,
       [OWED_CLI, "batches", "--dir", dir, "--since", "none today"],
@@ -504,6 +508,45 @@ describe("owed-items.mjs, what a round lists", () => {
     expect(out).toContain("Listed 2 (2 with no crew reply) in 1 batches;");
     expect(out).toContain(" 1 in flight,");
     expect(out).toContain("Batch 1: 1539, 1542\n");
+  });
+
+  // The approved plan's part for whose turn it is.
+  it("names the accepted items no open task holds in the day's first round, and in no later one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "owed-items-unheld-"));
+    dirs.push(dir);
+    const accepted = (number: number, ...labels: string[]) =>
+      item(number, "2026-12-14T10:00:00Z", { labels: ["accepted", ...labels] });
+    writeFileSync(
+      join(dir, "open-1"),
+      printedRead(
+        "/issues",
+        ["number"],
+        [
+          accepted(371),
+          accepted(413, "waiting on author"),
+          accepted(509),
+          item(510, "2026-12-14T10:00:00Z"),
+        ],
+      ),
+    );
+    const run = (command: string, since: string) =>
+      execFileSync(process.execPath, [OWED_CLI, command, "--dir", dir, "--since", since], {
+        encoding: "utf8",
+      });
+    // One waiting on its author is the author's to move, so no task is missing.
+    expect(run("in-flight", "none today")).toContain("json_each('[371,509]')");
+    const later = "2026-12-14T12:00:00Z";
+    expect(run("in-flight", later)).not.toContain("tasks-unheld");
+    saveNoneInFlight(dir);
+    writeFileSync(
+      join(dir, "tasks-unheld-1"),
+      "columns[1]: item\nrow_count: 1\nrows[1]{item}:\n  371\n",
+    );
+    saveEmpty(dir, ["closed-1", "comments-1", "pulls-1"]);
+    saveNoPushes(dir);
+    saveNoIndexes(dir);
+    expect(run("batches", "none today")).toContain("Accepted items no open task holds (1): 371\n");
+    expect(run("batches", later)).not.toContain("Accepted items");
   });
 
   // INF-15873: the list seat never prints a saved file, so it could not learn the oldest open item's
@@ -551,12 +594,17 @@ describe("owed-items.mjs, what a round lists", () => {
     expect(first.status).toBe(0);
     expect(existsSync(dir)).toBe(true);
     // Comments wait for the first open page, which names the oldest open item. The hand-off's two
-    // reads are named while GitHub's side hands issues over ("The hand-off").
-    const handoff = ["handoff-run", "handoff-artifact"];
+    // reads are named while GitHub's side hands issues over ("The hand-off"), and the recheck's two
+    // always ("Whose turn it is").
+    const indexes = ["handoff-run", "handoff-artifact", "turns-run", "turns-artifact"];
     expect(files(first.stdout)).toEqual(
-      ["open-1", "closed-1", "pulls-1", "pushes-1", ...handoff].map((f) => join(dir, f)),
+      ["open-1", "closed-1", "pulls-1", "pushes-1", ...indexes].map((f) => join(dir, f)),
     );
-    saveNoHandoff(dir);
+    // A recheck that passed over a refused item fails with its index saved, so its failed runs count.
+    expect(first.stdout).toContain(
+      `infinitary-forge-axi read --path '/repos/example-org/infinitary/actions/workflows/whose-turn.yml/runs?branch=main&event=schedule&status=completed&per_page=100' --fields workflow_runs.id > ${join(dir, "turns-run")}\n`,
+    );
+    saveNoIndexes(dir);
     expect(first.stdout.split("\n")[0]).toBe(
       `infinitary-forge-axi read --path '${open}&page=1' ${itemFields.map((f) => `--fields ${f}`).join(" ")} > ${join(dir, "open-1")}`,
     );
@@ -614,7 +662,7 @@ describe("owed-items.mjs, what a round lists", () => {
       join(dir, "permission-maintainer-1"),
       printedRead("/permission", ["permission"], { permission: "admin" }),
     );
-    expect(reads().stdout).toBe("All 9 GitHub reads are saved.\n");
+    expect(reads().stdout).toBe("All 11 GitHub reads are saved.\n");
 
     saveNoneInFlight(dir);
     const out = execFileSync(
@@ -697,6 +745,128 @@ describe("owed-items.mjs, what a round lists", () => {
     );
     expect(() => readSaved(dir)).toThrow(
       /pushes-1 holds no list \(Nothing in the answer matched head_sha, created_at\.\)/,
+    );
+  });
+});
+
+describe("what GitHub's recheck of whose turn it is changes in the list", () => {
+  // The approved plan's part for whose turn it is: a reply made while a required check fails was
+  // listed and then skipped by its reader (docs/outside-intake.md, "What a round lists").
+  const sha = "a".repeat(40);
+  const replied = "2026-12-05T10:00:00Z";
+  const pullRequest = {
+    since: "2026-12-05T08:00:00Z",
+    open: [item(2050, "2026-12-02T08:00:00Z", { pull: true, comments: 2 })],
+    comments: [comment(2050, replied, "reporter-2050")],
+    permissions: PERMISSIONS,
+    pulls: [{ number: 2050, head: { sha } }],
+  };
+  const entry = {
+    number: 2050,
+    turn: "author" as const,
+    why: WHY.requiredFails,
+    since: "2026-12-04T08:00:00.000Z",
+    head: sha,
+    actAt: "2026-12-05T10:00:00.000Z" as string | null,
+  };
+  const index = (change: Partial<typeof entry> = {}, readAt = "2026-12-05T11:11:00.000Z") => ({
+    readAt,
+    items: [{ ...entry, ...change }],
+  });
+
+  it("leaves out a reply on a pull request whose check fails, as waiting on its author", () => {
+    expect(owedItems(pullRequest).batches).toEqual([[2050]]);
+    for (const why of [WHY.requiredFails, WHY.checksFailed]) {
+      const listed = owedItems({ ...pullRequest, turns: index({ why }) });
+      expect(listed.batches, why).toEqual([]);
+      expect(listed.skipped.waitingOnAuthor, why).toBe(1);
+    }
+  });
+
+  it("reads an index up to 3 hours old, and lists as it does without one past that", () => {
+    const dir = mkdtempSync(join(tmpdir(), "owed-items-turns-"));
+    dirs.push(dir);
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    writeFileSync(
+      join(dir, "open-1"),
+      printedRead("/issues", ["number"], [item(2050, minutesAgo(3 * 24 * 60), { pull: true })]),
+    );
+    writeFileSync(
+      join(dir, "pulls-1"),
+      printedRead("/pulls", ["number"], [{ number: 2050, head: { sha } }]),
+    );
+    saveEmpty(dir, ["closed-1", "comments-1"]);
+    saveNoPushes(dir);
+    saveNoneInFlight(dir);
+    saveNoIndexes(dir);
+    writeFileSync(
+      join(dir, "turns-run"),
+      printedRead("/runs", ["workflow_runs.id"], { total_count: 1, workflow_runs: [{ id: 81 }] }),
+    );
+    writeFileSync(
+      join(dir, "turns-artifact"),
+      printedRead("/artifacts", ["artifacts.id"], {
+        total_count: 1,
+        artifacts: [
+          { id: 91, expired: false, created_at: minutesAgo(5), workflow_run: { id: 81 } },
+        ],
+      }),
+    );
+    writeFileSync(join(dir, "turns-index"), JSON.stringify({ path: join(dir, "turns.json") }));
+    const batches = (readAt: string) => {
+      writeFileSync(join(dir, "turns.json"), JSON.stringify(index({ actAt: null }, readAt)));
+      return execFileSync(
+        process.execPath,
+        [OWED_CLI, "batches", "--dir", dir, "--since", "none today"],
+        { encoding: "utf8" },
+      );
+    };
+    expect(batches(minutesAgo(170))).toContain("1 waiting on author");
+    const stale = batches(minutesAgo(190));
+    expect(stale).toContain("0 waiting on author");
+    expect(stale).toContain("Batch 1: 2050\n");
+  });
+
+  it("still lists it for a newer version, for words the recheck had not read, and when only an answer was owed", () => {
+    for (const turns of [
+      index({ head: "b".repeat(40) }),
+      index({}, "2026-12-05T09:41:00.000Z"),
+      index({ why: WHY.asked }),
+    ])
+      expect(owedItems({ ...pullRequest, turns }).batches).toEqual([[2050]]);
+  });
+
+  it("lists an item its author answered by an edit, which no other saved read shows, until the crew replies", () => {
+    const asked = "2026-12-04T10:00:00Z";
+    const edited = "2026-12-05T09:30:00.000Z";
+    const input = {
+      since: null,
+      open: [item(891, "2026-12-02T08:00:00Z", { comments: 1 })],
+      comments: [crew(891, asked)],
+      permissions: PERMISSIONS,
+      turns: {
+        readAt: "2026-12-05T11:11:00.000Z",
+        items: [
+          {
+            number: 891,
+            turn: "us" as const,
+            why: WHY.answered,
+            since: edited,
+            head: null,
+            actAt: edited,
+          },
+        ],
+      },
+    };
+    const listed = owedItems(input);
+    expect(listed.batches).toEqual([[891]]);
+    expect(listed.acts[891]).toBe(edited);
+    expect(owedItems({ ...input, turns: null }).batches).toEqual([]);
+    const answered = [...input.comments, crew(891, "2026-12-05T10:00:00Z")];
+    expect(owedItems({ ...input, comments: answered }).batches).toEqual([]);
+    // A round after the one that listed it sees only what happened since.
+    expect(owedItems({ ...input, since: "2026-12-05T10:30:00Z", comments: [] }).batches).toEqual(
+      [],
     );
   });
 });
@@ -841,7 +1011,7 @@ describe("what a local round lists beside GitHub's side", () => {
     ]);
     saveEmpty(dir, ["closed-1", "pulls-1"]);
     saveNoPushes(dir);
-    saveNoHandoff(dir);
+    saveNoIndexes(dir);
     saveNoneInFlight(dir);
     const run = (command: string, ...extra: string[]) =>
       spawnSync(
@@ -864,7 +1034,7 @@ describe("what a local round lists beside GitHub's side", () => {
     expect(refusal.stderr).toContain("1 GitHub read is not saved, such as botcomment-4");
 
     save("botcomment-4", { body: "A check's note, in no reply's words." });
-    expect(files()).toEqual(["All 9 GitHub reads are saved."]);
+    expect(files()).toEqual(["All 11 GitHub reads are saved."]);
     expect(run("batches").stdout).toContain("Batch 1: 1756, 1754");
     save("botcomment-4", { body: `${readMethodTemplates().crewmateLine}\n\nThanks.` });
     expect(run("batches").stdout).toContain("Batch 1: 1754");
@@ -1259,6 +1429,7 @@ describe("owed-items.mjs reads, bounded: following it saves every page the round
                 permissions: {},
                 pages: {},
                 handoff: {},
+                turns: {},
               };
               let rounds = 0;
               for (;;) {
@@ -1404,15 +1575,16 @@ describe("rule-text.mjs, the intake prompts' one home", () => {
       spawnSync(process.execPath, [RULE_CLI, "--check", "--directions", directions], {
         encoding: "utf8",
       });
-    expect(check("d:d-iv2d2b 1, d:d-m261wr 3").status).toBe(0);
+    expect(check("d:d-iv2d2b 4, d:d-m261wr 4").status).toBe(0);
     expect(check("none").status).toBe(0);
     // The page has the list step pass the brief's whole line.
-    expect(check("Intake directions: d:d-iv2d2b 1, d:d-m261wr 3").status).toBe(0);
+    expect(check("Intake directions: d:d-iv2d2b 4, d:d-m261wr 4").status).toBe(0);
     expect(check("Intake directions: none").status).toBe(0);
-    const behind = check("d:d-iv2d2b 1, d:d-m261wr 4, d:d-zz9999 1");
+    const behind = check("d:d-iv2d2b 5, d:d-m261wr 5, d:d-zz9999 1");
     expect(behind.status).toBe(1);
     expect(behind.stdout.trim().split("\n")).toEqual([
-      "Direction mismatch: d:d-m261wr is at revision 4, and the page holds 3.",
+      "Direction mismatch: d:d-iv2d2b is at revision 5, and the page holds 4.",
+      "Direction mismatch: d:d-m261wr is at revision 5, and the page holds 4.",
       "Direction mismatch: the page does not list d:d-zz9999 (revision 1).",
     ]);
     const unread = check("d:d-m261wr revision 4");

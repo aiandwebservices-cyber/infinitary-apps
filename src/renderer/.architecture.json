@@ -71,6 +71,11 @@
       "name": "attachments",
       "path": "src/renderer/src/attachments",
       "about": "Files dropped or pasted into the composer and threads"
+    },
+    {
+      "name": "phone",
+      "path": "src/renderer/src/phone",
+      "about": "The iPhone app's screens as a paired browser draws them on a phone's width"
     }
   ],
   "outside": [
@@ -575,6 +580,71 @@
       "from": "capture",
       "to": "preload",
       "why": "tells the app a capture begins or ends"
+    },
+    {
+      "from": "app",
+      "to": "phone",
+      "why": "draws the phone layout in a narrow paired browser"
+    },
+    {
+      "from": "cards",
+      "to": "phone",
+      "why": "shows a card's risk as the phone does"
+    },
+    {
+      "from": "design",
+      "to": "phone",
+      "why": "leaves key caps out on a phone"
+    },
+    {
+      "from": "plugins",
+      "to": "phone",
+      "why": "passes a card body's swipes on"
+    },
+    {
+      "from": "phone",
+      "to": "app",
+      "why": "draws the home's stage, scene and message box and reads the store"
+    },
+    {
+      "from": "phone",
+      "to": "character",
+      "why": "reads the crew board"
+    },
+    {
+      "from": "phone",
+      "to": "design",
+      "why": "draws with the design library"
+    },
+    {
+      "from": "phone",
+      "to": "devices",
+      "why": "words the first mate's computer and its reach"
+    },
+    {
+      "from": "phone",
+      "to": "panels",
+      "why": "reads Activity's rows"
+    },
+    {
+      "from": "phone",
+      "to": "plugins",
+      "why": "mounts panels in its column and reads Settings pages"
+    },
+    {
+      "from": "phone",
+      "to": "settings",
+      "why": "shows the Settings pages the phone apps show"
+    },
+    {
+      "from": "phone",
+      "to": "shared",
+      "why": "reads shapes and words"
+    },
+    {
+      "from": "phone",
+      "to": "preload",
+      "why": "reads and changes settings"
     }
   ],
   "machines": [

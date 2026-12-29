@@ -116,10 +116,28 @@ Em um campo de uma linha, pressione Enter.
 Em uma caixa de várias linhas, Enter adiciona uma linha, e ⌘Enter (Ctrl+Enter no Linux e no Windows) envia.
 Se um painel feito antes não envia assim, peça ao seu imediato que o atualize.
 
+## Adicionar um painel da sua própria pasta {#add-a-panel-from-your-own-folder}
+
+Você pode adicionar um painel cujos arquivos estão em uma pasta no computador onde seu imediato trabalha, como um que você mesmo escreveu.
+A pasta contém os arquivos `manifest.json` e `panel.tsx` do painel.
+
+1. Peça ao seu imediato para adicionar o painel dessa pasta e informe o caminho completo da pasta, como `D:\panels\my-clock`.
+2. Leia o cartão.
+   Ele mostra a pasta inteira e o que o painel pode ler.
+3. Clique em **Adicionar**.
+
+Se o `manifest.json` não tem `name`, o painel fica como os que você pediu: nada vem depois do título.
+Se ele indica o autor, o nome do autor vem depois do título.
+Para que um painel adicionado assim fique como um dos seus, apague a linha `name`, adicione a pasta de novo e aceite no cartão que pergunta.
+
+O Infinitary guarda a própria cópia, então adicione a pasta de novo depois de mudar os arquivos dela.
+A nova versão entra sem cartão, a não ser que tenha mudado o que ela pede para ler ou fazer, ou que ela não indique mais o autor.
+
 ## Atualizar ou remover o que você adicionou {#update-or-remove-what-you-added}
 
 Um painel que você adicionou aparece em **Adicionados**, em **Ajustes**, **Painéis**, e um manual que você adicionou tem a própria linha em **Ajustes**, **Manuais**.
 Cada linha diz o autor, de onde veio e a versão, com **Remover**.
+Se um painel da sua própria pasta não nomeia autor ou versão, a linha deixa isso de fora.
 
 O Infinitary verifica uma vez por dia se há versões mais novas do que você adicionou da lista pública.
 Quando há uma, Atividade diz isso uma vez, e a linha mostra **Atualizar**.

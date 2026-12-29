@@ -16,6 +16,7 @@ import {
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import releaseIdentity from "../packaging/release-identity.json" with { type: "json" };
 import {
   buildFolderWatchHelper,
   buildFseventsdRestartHelper,
@@ -36,6 +37,7 @@ import {
 import { packagedFlavor } from "../src/main/userDataDir";
 import { isPseudoLanguage } from "../src/shared/i18n/languages";
 import { CATALOG_LANGUAGES } from "../src/shared/i18n/messages.generated";
+import { RELEASE_DESIGNATED_REQUIREMENT } from "../src/shared/releaseRequirement";
 import { unfenced } from "./helpers/closedRun";
 import { electronBinary } from "./helpers/electronBundle";
 import { loadYamlFile } from "./helpers/releaseWorkflows";
@@ -1038,6 +1040,96 @@ describe("verify-app single-arch allowance is mac.x64ArchFiles", () => {
       ]);
     },
   );
+
+  /** What `codesign -dvvv` printed for a released alpha's app, its signer and team read from the release identity. */
+  const SIGNED_APP = `Executable=/Applications/Infinitary.app/Contents/MacOS/Infinitary
+Identifier=com.getinfinitary.infinitary
+Format=app bundle with Mach-O universal (x86_64 arm64)
+CodeDirectory v=20500 size=488 flags=0x10000(runtime) hashes=4+7 location=embedded
+Hash type=sha256 size=32
+CandidateCDHash sha256=0f3173bb60fd82bb0226fc6636cbc740fe7363d4
+CandidateCDHashFull sha256=0f3173bb60fd82bb0226fc6636cbc740fe7363d42505a6cc829c8ad4fadc11f2
+Hash choices=sha256
+CMSDigest=0f3173bb60fd82bb0226fc6636cbc740fe7363d42505a6cc829c8ad4fadc11f2
+CMSDigestType=2
+CDHash=0f3173bb60fd82bb0226fc6636cbc740fe7363d4
+Signature size=9062
+Authority=Developer ID Application: ${releaseIdentity.signer} (${releaseIdentity.teamId})
+Authority=Developer ID Certification Authority
+Authority=Apple Root CA
+Timestamp=Dec 26, 2026 at 3:54:09 PM
+Notarization Ticket=stapled
+Info.plist entries=34
+TeamIdentifier=${releaseIdentity.teamId}
+Runtime Version=26.5.0
+Sealed Resources version=2 rules=13 files=23687
+Internal requirements count=1 size=236
+Total signatures=1
+Chosen signature=1
+`;
+
+  /** Runs the signed and Gatekeeper gate with Apple's signature readers standing in: `app` is what codesign prints for every file, `plugin` for the Plugin helper. */
+  function verifySigned({ app = SIGNED_APP, plugin = app }: { app?: string; plugin?: string }) {
+    const bundle = fixtureApp();
+    mkdirSync(join(bundle, "Contents/Frameworks/Infinitary Helper (Plugin).app"), {
+      recursive: true,
+    });
+    const said = scratchDir("infinitary-verify-signed-");
+    writeFileSync(join(said, "app"), app);
+    writeFileSync(join(said, "plugin"), plugin);
+    writeFileSync(join(said, "requirement"), `${RELEASE_DESIGNATED_REQUIREMENT}\n`);
+    const tool = (name: string, body: string) =>
+      writeFileSync(join(said, name), `#!/bin/bash\nset -eu\n${body}\n`, { mode: 0o755 });
+    tool(
+      "codesign",
+      `said="$(dirname "$0")"
+case "$*" in
+  "--verify "* | "-d --entitlements "*) ;;
+  "-d -r- "*) /usr/bin/csreq -r "=$(cat "$said/requirement")" -t ;;
+  "-dvvv "*"Helper (Plugin).app") cat "$said/plugin" >&2 ;;
+  "-dvvv "*) cat "$said/app" >&2 ;;
+  *) exit 64 ;;
+esac`,
+    );
+    tool("xcrun", '[[ "$1 $2" == "stapler validate" ]]');
+    tool("spctl", 'printf "Infinitary.app: accepted\\nsource=Notarized Developer ID\\n" >&2');
+    return spawnSync(join(root, "scripts", "verify-app.sh"), [bundle, "--signed", "--gatekeeper"], {
+      encoding: "utf8",
+      env: { ...hostEnv(), PATH: `${said}:${hostEnv().PATH}` },
+    });
+  }
+
+  // INF-19892: alpha run 276 refused a properly signed copy as "missing hardened runtime". A busy
+  // Mac stops the text's writer between two lines; text longer than a pipe holds stops it every time.
+  it.skipIf(!darwin)(
+    "passes a properly signed app however slowly its signature is read out",
+    () => {
+      const pipeHolds = 64 * 1024;
+      const app = SIGNED_APP.repeat(Math.ceil((4 * pipeHolds) / SIGNED_APP.length));
+      const result = verifySigned({ app });
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("verify-app: signatures OK");
+      expect(result.stdout).toContain("verify-app: Gatekeeper OK");
+    },
+  );
+
+  it.skipIf(!darwin).each([
+    ["hardened runtime", /flags=0x10000\(runtime\)/, "flags=0x0(none)", "missing hardened runtime"],
+    [
+      "release signer",
+      /^Authority=Developer ID Application.*$/m,
+      "Authority=Infinitary Local Dev",
+      "not signed by the expected Developer ID identity",
+    ],
+    ["release team", /^TeamIdentifier=.*$/m, "TeamIdentifier=not set", "has wrong Team ID"],
+    ["secure timestamp", /^Timestamp=/m, "Signed Time=", "missing secure timestamp"],
+  ])("refuses an app with one helper that lacks the %s", (_fact, signed, lacking, refusal) => {
+    const result = verifySigned({ plugin: SIGNED_APP.replace(signed, lacking) });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^verify-app: FAIL: .*Infinitary Helper \(Plugin\)\.app /);
+    expect(result.stderr).toContain(refusal);
+  });
 });
 
 describe("verify-app and the git helper", () => {

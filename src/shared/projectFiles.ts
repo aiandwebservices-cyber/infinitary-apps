@@ -101,6 +101,7 @@ export const PROJECT_FILE_GRANTS = [
   "alwaysAllow",
   "permissions",
   "runsOn",
+  "runsIn",
   "computer",
   "folder",
   "path",

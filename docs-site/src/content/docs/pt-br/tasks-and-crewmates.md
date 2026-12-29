@@ -31,6 +31,16 @@ Uma tarefa que você pediu para esperar atrás de outra volta ao seu imediato, q
 Clique em uma linha para abrir a tarefa.
 Se um cartão dela estiver esperando por você, esse cartão aparece primeiro.
 
+### Encontrar trabalhos anteriores {#find-earlier-work}
+
+Pressione **Buscar tarefas** no topo de Tarefas e digite uma chave ou algumas palavras.
+Os grupos passam a mostrar só as tarefas cuja chave ou título contém o que você digitou.
+Em **anteriores**, você também encontra trabalhos concluídos e abandonados por palavras em qualquer parte do registro: o objetivo, um relatório, um cartão, suas respostas, suas mensagens e as respostas nos cartões.
+Uma linha abaixo do título diz onde as palavras estavam, como “Em um relatório”, com as palavras ao redor.
+A busca encontra palavras, não significados, então “login” não encontra “entrada”.
+Coloque palavras entre aspas retas ("") para encontrá-las lado a lado.
+**Buscar tarefas** no seu celular encontra os mesmos trabalhos.
+
 ### A marca ao lado de cada tarefa {#the-mark-beside-each-task}
 
 Cada linha em Tarefas começa com uma pequena marca.
@@ -86,7 +96,7 @@ O quadro mostra Aguardando você no alto e depois três colunas: Backlog, Na fil
 As visualizações dele também listam o backlog inteiro, Concluídas · 7 d e o trabalho abandonado nesta semana.
 **Seus pedidos** lista cada mensagem sua que iniciou trabalho no quadro, a mais recente primeiro, com as tarefas que ela iniciou.
 Uma tarefa mesclada diz se o seu app já a tem, e as tarefas concluídas ficam recolhidas em uma linha que você pode abrir.
-Digite uma chave ou um título em **Buscar uma tarefa** para filtrar todas as faixas, inclusive trabalhos concluídos mais antigos.
+Digite palavras em **Buscar uma tarefa** para filtrar todas as faixas por chave ou título; **Resultados anteriores** lista trabalhos concluídos mais antigos que contêm as palavras em qualquer parte do registro.
 Quando seu projeto tem etiquetas, o quadro mostra uma fileira com elas, e pressionar uma delas deixa no quadro só as tarefas que a levam; veja [Etiquetas](#tags).
 
 Para mover uma tarefa, arraste o bloco dela para outra coluna ou use o menu ⋯ dela:
@@ -111,7 +121,7 @@ Abra uma tarefa para ver o cartão dela.
 Embaixo do título fica uma fileira de abas:
 
 - **Info**: o que você pediu, onde ela está, as etiquetas dela e como ela é entregue.
-- **Linha do tempo**: para onde foi o tempo da tarefa, de quando ela foi criada até quando foi fechada, ou até agora. Cada faixa - Trabalhando, Verificações, Revisão, Aguardando você, Esperando na fila, Mesclagem e Nada registrado - mostra seus trechos em um mesmo relógio e seu total. As faixas podem se sobrepor, então os totais podem somar mais que o todo. Passe de uma faixa para outra com as setas para cima e para baixo para ouvir o total de cada uma e ver seus trechos. Quando uma tarefa é fechada, o app guarda o tempo total dela e o total de cada faixa, então você pode perguntar ao imediato para onde foi o tempo das tarefas de uma semana, ou mostrá-lo em um painel seu.
+- **Linha do tempo**: para onde foi o tempo da tarefa, de quando ela foi criada até quando foi fechada, ou até agora. Cada faixa - Trabalhando, Verificações, Revisão, Aguardando você, Aguardando outro trabalho, Aguardando Iniciar, Esperando na fila, Mesclagem e Nada registrado - mostra seus trechos em um mesmo relógio e seu total. As esperas antes do início dizem por que a tarefa ainda não tinha começado: precisava antes de outro trabalho, ninguém tinha pedido o início dela ou ela esperava a vez na fila. As faixas podem se sobrepor, então os totais podem somar mais que o todo. Passe de uma faixa para outra com as setas para cima e para baixo para ouvir o total de cada uma e ver seus trechos. Quando uma tarefa é fechada, o app guarda o tempo total dela e o total de cada faixa, então você pode perguntar ao imediato para onde foi o tempo das tarefas de uma semana, ou mostrá-lo em um painel seu.
 - **Cartões**: os cartões que a tarefa mostrou a você, com a quantidade.
 - **Arquivos**: cada arquivo, imagem, gravação e clipe de som dos cartões da tarefa, cada um uma vez, com a quantidade. Salve ou abra os arquivos, salve todos de uma vez e abra as imagens e gravações no visualizador de imagens. Um arquivo que é um PDF, uma gravação, uma imagem ou um som tem **Ver**, que o abre no visualizador do próprio app.
 - **Atividade**: cada linha que a tarefa escreveu, em ordem.

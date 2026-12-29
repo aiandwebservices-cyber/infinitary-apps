@@ -23,6 +23,8 @@ type Entry = { path: string; mode: string; sha: string };
  * holding anything else was edited meanwhile and stays as it is.
  */
 export class MergeUndo {
+  private staged: string | undefined;
+
   private constructor(
     private readonly root: string,
     /** In the git folder, so no status or merge sees it. */
@@ -90,6 +92,15 @@ export class MergeUndo {
     return merging === this.head;
   }
 
+  /**
+   * The tree a merge by a git before 2.38 left staged, for the undo of one
+   * git no longer knows of: switching to a new branch forgets the merge and
+   * keeps its files.
+   */
+  wrote(tree: string): void {
+    this.staged = tree;
+  }
+
   /** `conflicted` when the merge left unmerged paths, which only git's own abort clears. */
   async run(conflicted: boolean): Promise<void> {
     const merging = await this.merging();
@@ -99,7 +110,8 @@ export class MergeUndo {
       await git(this.root, ["merge", this.tree && !conflicted ? "--quit" : "--abort"], {
         env: GIT_SAYS_ENGLISH,
       });
-    if (this.tree) await this.putBack(this.tree);
+    const wrote = this.tree ?? (merging ? undefined : this.staged);
+    if (wrote) await this.putBack(wrote);
     // Without a tree nothing tells the merge's files from the person's, so none is touched.
     else if ((await statusOf(this.root)) !== this.status || (!merging && this.ignored.length > 0))
       // i18n-exempt: part of the first mate's settle result; Activity uses the catalog.

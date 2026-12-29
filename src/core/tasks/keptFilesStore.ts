@@ -59,10 +59,10 @@ export type KeptFilesRequest = { closedBy: number | null; keptBy?: number };
  * for its own files and sends it as `inf:computer:kept-files` to the others,
  * so one rule ends kept files everywhere.
  *
- * The folder may have two writers in one process - a computer's own orders
- * and its conversations' - so each change reads the index from disk and
- * writes it back in the same turn of the event loop, and nothing is held in
- * memory between calls.
+ * The folder may have more writers in one process - a computer's own orders,
+ * its conversations' and the files a hand-over brings (`bringKeptFiles`) - so
+ * each change reads the index from disk and writes it back in the same turn
+ * of the event loop, and nothing is held in memory between calls.
  */
 export class KeptFilesStore {
   constructor(

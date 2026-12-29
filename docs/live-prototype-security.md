@@ -87,7 +87,10 @@ What changed is where a script-bearing body is served, not what the frame may do
   The same as the bridge: `inf.action(id, value)` for the card's declared ids (undeclared ids refused, values bounded), `inf.onTheme`, `inf.subscribe` against the reads its author, the crewmate or the first mate, declared while the card is open, and an empty declaration otherwise (always `read_not_declared`; Live reads on a card, below), `inf.fetch` (refused, no grant), resize, link, picture, task-key and draft notifications - minus the card's effect-bearing actions, which are never declared to the frame.
 - Words for the message box (FI3-1164).
   A `data-inf-draft` button's press posts the `draft` message: one line of at most 500 characters, from the document the frame shows.
-  The window takes it only from the card on screen whose frame holds its focus - the captain's own click or key, which a script cannot give - and only while the message box is not held, then puts the words at the start of the box with the caret after them.
+  The window takes it only from the card on screen whose frame holds its focus - the captain's own click or key,
+  which a script cannot give where the focus rule holds ("Containment model",
+  below) - and only while the message box is not held,
+  then puts the words at the start of the box with the caret after them.
   It sends nothing: the worst a body can do is put words in front of the captain, who reads them in the box before anything leaves, as with text the captain pastes.
   No `window.infinitary`, no parent DOM, no storage, no network, no top-level navigation, no popups, no forms.
 
@@ -406,10 +409,28 @@ Electron's default autoplay policy lets every frame start all three as it loads.
 - The window's own page is given a press before its first script runs (`webFrame.executeJavaScript` with a user gesture, `src/preload/index.ts`), so its own sound starts with no press: the ambient music, a call's audio and a demo the captain asked for.
   The press is spent at once with empty share data, as `guardFrameActivation` spends the captain's own, so `windowGesture` and a demo's start at once never take it for the captain's; both app windows, the main window and the card overlay, turn on `WebShare` for it.
   A reload gives the page its press again.
+  Chromium tells a frame's process of that press only when the process is running as the press is given,
+  or starts while the press is still unspent,
+  so a process that starts after the page's own press was spent counts none.
 - The file viewer's frame, which runs only the app's own code, carries `FRAME_ALLOW_WITH_SOUND`: `FRAME_ALLOW`'s focus rule, with `autoplay` handed down, since the captain presses Play in the window's chrome and the viewer plays only on the window's word ("The file viewer's frame", below).
 - A panel the captain has pressed in carries `FRAME_ALLOW_WITH_SOUND` too, from its next page on, so its pages count the window's own press.
+  Each of its pages runs in a process of its own that starts after the page's first press was spent,
+  so the window presses its page again (`plugins.pressForSound`,
+  `pressPageForSound`) as each such page says it was born,
+  before it sends that page anything.
+  The press and the window's messages reach the page's process in the order the window sent them,
+  and the page loads the panel's code only once the window's first view state is there (`sound` in its config,
+  `bootPanel`),
+  so the code's first line may already start sound,
+  however busy the window was.
   A frame the panel's script makes still counts only presses inside itself: it has an origin of its own, which the policy's default allowlist does not name.
-  The window counts a press in a panel's page as it counts every gesture of a frame's: the frame's bridge says a press began, by pointer or key, and the window believes it only while that frame holds the window's focus, which the panel's own script cannot take (`usePressed`, `src/renderer/src/personal/FramedPanelBody.tsx`).
+  The window counts a press in a panel's page as it counts every gesture of a frame's:
+  the frame's bridge says a press began,
+  by pointer or key,
+  and the window believes it only while that frame holds the window's focus,
+  which the panel's own script cannot take where the rule below holds ("Containment model";
+  `usePressed`,
+  `src/renderer/src/personal/FramedPanelBody.tsx`).
   It sends the panel's first such press to the core (`inf:plugins:pressed`), which keeps it in the home's record by the panel's key (`PanelPresses`, the `pressed-panels` settings row) and serves it as `pressed` on the panel's snapshot entry, so every window draws that panel's later pages with sound handed down.
   Removing the panel (`removePanel`), removing the project or the added runbook that brings it (`PluginInstaller`), or the panels' purge forgets the press, so a new panel under the same name waits for a press of its own.
   The app's own panels, a panel's cards and a draft a crewmate is building keep the press rule on every load.
@@ -421,8 +442,12 @@ Electron's default autoplay policy lets every frame start all three as it loads.
 
 A card's scripts try each sound as it arrives, in the card's frame and in a `srcdoc` frame they make, and every one is held; a press on the card's own button then starts a context (`tests/e2e/card-containment.spec.ts`, `tests/e2e/scenarios/cardSound.ts`, with the attempts in `tests/e2e/frameSound.ts`).
 `tests/e2e/installed-panel-containment.spec.ts` asks the same of an added panel's module as it loads and of that module run again in a `srcdoc` frame, reading the outcome from the panel's own store slice before anything reads its frame, since Playwright reads a frame with a user gesture.
+It reads that slice through the main process, since Playwright's read of the window's page is a press there too, which a panel handed sound would count.
 The card journey also reads the app's own page after a reload, with no press from the test: it has had its press, holds none now, and its context runs.
 The panel journey then has the panel's script claim a press while the window's focus rests on the main message, which the core does not keep; the test's key in the panel is kept, and after a reload, and again after the app restarts on the same home, each of the panel's own sound attempts runs.
+`tests/browser/panel-sound-press-order.test.ts` boots a pressed panel's page at every point of the window's first messages to it,
+over the app's own bridge,
+and its code runs only once the window's press has arrived.
 On the phones, the panels part reads the fixture panel's own play as its page mounts (`tests/fixtures/phone-panels/phone-tally/sound.ts`): before any tap the panel's page is refused, the tap on its button reaches the computer as the panel's press, and after a relaunch the panel's new page is let through with no tap while its note on Home is still refused (`PhoneJourney+Panels.swift`, `PanelsTabJourney.kt`).
 `src/core/personal/personalExtensions.presses.test.ts` starts the panels' service again over the same record, which still serves the press, and removes the panel, after which a new panel under its name is not pressed; `src/core/plugins/pluginInstaller.test.ts` removes an added runbook whose panel was pressed and adds it again, and its panel is not pressed.
 
@@ -467,7 +492,7 @@ The window reads nothing from the pictures or the sound but how loud the microph
 
 **Who may ask.**
 An open card in front in the main window, from the first mate or a crewmate.
-A past or ended card, a card shared as a link, the card panel over other apps, a part of a card opened full screen, a panel, and a card on a phone are offered none.
+A past or ended card, a card shared as a link, the card panel over other apps, a part of a card opened full screen, a panel, a card in a paired browser, and a card on a phone are offered none.
 Allow counts only from the captain's own press or key in the window, spent as it is used, and not in the row's first half second, so a press already under way as the row arrives allows nothing.
 Not now refuses the card until it is opened again.
 
@@ -646,9 +671,28 @@ A PDF's embedded fonts load through `FontFace` from its own bytes, which the pol
 - Host: `<iframe sandbox="allow-scripts">`, never `allow-same-origin`.
   The frame runs with an opaque origin: no DOM access to the parent, no `window.infinitary` bridge, no storage, no cookies.
 - Focus: every frame's `allow` (`FRAME_ALLOW`) also carries `focus-without-user-activation 'none'`, which Chromium honours because the main process turns on `BlockingFocusWithoutUserActivation` (`docs/ui-plugins.md`, "Focus and the frames").
-  A script cannot take focus from the main message, so the captain's typing cannot be pulled into a frame.
-  Chromium lets a frame's script take focus for about five seconds after the captain's own click or key inside it, so the shell spends the page's user activation, which spends every frame's, each time focus comes back to the window's own page, while a frame holds focus each time the pointer moves over the page's own content, and each time it sees focus move from one frame to another (`guardFrameActivation`); `tests/e2e/frame-focus.spec.ts` proves it for the main message and for a panel's field.
-  Where the pointer never crossed the page (frames that touch, a pointer already resting on the frame clicked into, Tab from one frame straight into the next), a script may still take focus back in the task right after its frame lost it; the shell then gives focus back to the frame the captain moved to, unless a click or key of the captain's holds the page again by then.
+  There, a script cannot take focus from the main message, so the captain's typing cannot be pulled into a frame.
+  In every paired browser,
+  whether it honours the rule or not,
+  the window counts a frame's focus only with proof of a press,
+  a Tab or its own move,
+  and gives back focus a script takes (`docs/browser-door.md`,
+  "Focus in a browser").
+  Chromium lets a frame's script take focus for about five seconds after the captain's own click or key inside it,
+  so in the app the shell spends the page's user activation,
+  which spends every frame's,
+  each time focus comes back to the window's own page,
+  while a frame holds focus each time the pointer moves over the page's own content,
+  and each time it sees focus move from one frame to another (`guardFrameActivation`);
+  `tests/e2e/frame-focus.spec.ts` proves it for the main message and for a panel's field.
+  In a paired browser that click stays unspent, because the page opens links with it, so there a script in Chrome or Edge can take focus in those five seconds, and the window gives it back.
+  In the app,
+  where the pointer never crossed the page (frames that touch,
+  a pointer already resting on the frame clicked into,
+  Tab from one frame straight into the next),
+  a script may still take focus back in the task right after its frame lost it;
+  the shell then gives focus back to the frame the captain moved to,
+  unless a click or key of the captain's holds the page again by then.
   Residual: on that path, a script that keeps its frame's thread busy until the captain has clicked or typed again, and only then takes focus back, keeps it.
 - Sound: `FRAME_ALLOW` also carries `autoplay 'none'`, and every app window holds the `document-user-activation-required` autoplay policy, so a frame's script starts no Web Audio, media or speech until the captain presses inside that frame, and a panel's until the captain has pressed in that panel once ("Sound", above).
 - Frame CSP:

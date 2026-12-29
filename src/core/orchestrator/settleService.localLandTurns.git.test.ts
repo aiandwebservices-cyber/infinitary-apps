@@ -18,7 +18,7 @@ import {
   setup,
   tick,
 } from "../../../tests/helpers/crewHarness";
-import { gitRepo } from "../../../tests/helpers/crewHarnessGit";
+import { closedCopiesParked, gitRepo } from "../../../tests/helpers/crewHarnessGit";
 import { KeyedTurns } from "../keyedTurns";
 import * as gitCommands from "../workspace/git";
 
@@ -120,5 +120,6 @@ it.each(["main", "notes"])(
     expect(git(dir, "show", "main:tides.md")).toBe("The tides at noon.");
     expect(git(dir, "show", "main:winds.md")).toBe("The winds at noon.");
     expect(git(dir, "status", "--porcelain")).toBe("");
+    await closedCopiesParked(h);
   },
 );

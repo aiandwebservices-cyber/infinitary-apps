@@ -157,8 +157,8 @@ when `files.show` answers `false`.
 `reads` in `manifest.json` names the app data the panel is served: `quota.snapshot` (the
 latest quota reading across signed-in accounts, or `null` before the first), `tasks.board`
 (open, underway and recently closed work with the projects' counts), `tasks.detail` (one
-task in full, by id), `tasks.search` (every task a key or title finds, closed ones
-included), `feed.recent` (the activity log, oldest first), `forge.changes` (the
+task in full, by id), `tasks.search` (closed tasks the board no longer lists, found by words
+anywhere in their record, best first, each with a `match` that `taskMatchLine` words), `feed.recent` (the activity log, oldest first), `forge.changes` (the
 captain's open pull requests) and `automation.list` (his automations - the prompts the first mate
 gets on a schedule - with each one's state and next run). In the panel, `reads.subscribe(name, listener)` - or
 `reads.subscribe("tasks.detail", { id }, listener)`, `reads.subscribe("tasks.search", { query },

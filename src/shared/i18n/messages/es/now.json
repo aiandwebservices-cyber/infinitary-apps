@@ -37,7 +37,7 @@
   "nowPanelBoardDragStarted": "Arrastra a una columna. Cada una dice qué haría al soltarla ahí.",
   "nowPanelBoardDropAsks": "Abandonar tarea pregunta una vez. Cancelar no escribe nada.",
   "nowPanelBoardDropChanged": "{key} cambió. Vuelve a mirarla antes de soltarla.",
-  "nowPanelBoardEarlierCapped": "La búsqueda se detiene en sus coincidencias más recientes. Escribe más de una clave o un título para acotarlas.",
+  "nowPanelBoardEarlierCapped": "La búsqueda se detiene en sus primeras coincidencias. Escribe otra palabra para acotarlas.",
   "nowPanelBoardEarlierReading": "Buscando tareas anteriores…",
   "nowPanelBoardEarlierUnavailable": "Los resultados anteriores no están disponibles ahora. Terminadas · 7 d sigue listando las de esta semana.",
   "nowPanelBoardEmptyAsks": "Ninguno de tus mensajes tiene trabajo en el tablero",

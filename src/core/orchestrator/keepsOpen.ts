@@ -1,11 +1,11 @@
 import { type Card, keepsTaskOpen, mergeEffectOf } from "@shared/cards";
 import { softHoldWords } from "@shared/holds";
 import type { WriteAsk } from "@shared/writeAsk";
-import { seatWords } from "../axi/appToolWords";
+import { inSeatCommands } from "../axi/appToolWords";
 import type { TaskRecord } from "../storage/taskRecords";
 import { taskHolds } from "../tasks/taskHolds";
 import type { TaskService } from "../tasks/taskService";
-import { asksOnlyPages, listedOn, waitingOnCards } from "./integrationAsks";
+import { acts, asksOnlyPages, listedOn, waitingOnCards } from "./integrationAsks";
 import { asksAbout, reviewedTaskOf } from "./reviewCard";
 
 /** The card that keeps a task open, as its crewmate and the first mate are told of it. */
@@ -23,16 +23,6 @@ export function stillAskingOf(close: AnswerClose): CardStillAsking | undefined {
 }
 
 type Tasks = Pick<TaskService, "get" | "listedTasks">;
-
-/**
- * Whether an app approval's row would change or send something on the
- * captain's yes. A page to open and a call that only reads never do; a kept
- * ask that names no effect is taken as one that does.
- */
-function acts(ask: WriteAsk): boolean {
-  if (ask.kind === "web") return false;
-  return ask.kind !== "integration" || ask.effect !== "reads";
-}
 
 /**
  * Whether the app's approval card asks the captain to let something change or
@@ -119,5 +109,5 @@ export function dropHeldByCard(
   );
   if (!asking) return undefined;
   // i18n-exempt: served to the first mate, never shown to a person
-  return `Cannot drop task ${record.key || record.id} "${record.title}": its card "${asking.title}" (${asking.id}) still asks the captain, and a drop takes it away unanswered. Pass confirm true after the captain chose to drop it. ${seatWords(softHoldWords("decisions", "firstmate"))}`;
+  return `Cannot drop task ${record.key || record.id} "${record.title}": its card "${asking.title}" (${asking.id}) still asks the captain, and a drop takes it away unanswered. Pass confirm true after the captain chose to drop it. ${inSeatCommands(softHoldWords("decisions", "firstmate"))}`;
 }

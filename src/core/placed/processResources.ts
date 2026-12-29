@@ -4,11 +4,11 @@ import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import type { ProcessResources } from "@shared/resources";
 import { hostEnv } from "../hostEnv";
 import { hostPlatform } from "../platform";
+import { programOutput } from "../programThread";
 import { execFailure } from "./execFailure";
 import { addProgram, type MemorySize } from "./heldMemory";
 import { readProcTable } from "./linuxProcesses";
 import { addMacFootprints } from "./macFootprints";
-import { addMacGraphics } from "./macGraphics";
 import type { ProcessGroupOwner } from "./processRoots";
 import { SharedPass } from "./sharedPass";
 import { readWindowsProcesses } from "./windowsProcesses";
@@ -41,7 +41,7 @@ export type ProcessReading = {
   footprintBytes?: number;
   /**
    * On a Mac with an Apple chip, the time the graphics chip has spent on it
-   * (`addMacGraphics`); absent where the chip does not answer.
+   * (`ResourceSampler`); absent where the chip does not answer, and from every other reader.
    */
   graphicsMs?: number;
   /** A zombie retains its identity but cannot witness a living payload launch. */
@@ -136,16 +136,16 @@ export function processesFromPs(text: string): ProcessReading[] | null {
 export async function readReceiptProcess(pid: number): Promise<ProcessReading | undefined> {
   if (hostPlatform() !== "darwin") return undefined;
   try {
-    const { stdout } = await exec(
-      "/bin/ps",
-      ["-p", String(pid), "-o", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
+    const listed = await programOutput(
       {
+        file: "/bin/ps",
+        args: ["-p", String(pid), "-o", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
         env: hostEnv({ LC_ALL: "C", TZ: "UTC" }),
-        encoding: "utf8",
-        timeout: RESOURCE_READ_TIMEOUT_MS,
+        maxBuffer: 1024 * 1024,
       },
+      RESOURCE_READ_TIMEOUT_MS,
     );
-    return processesFromPs(stdout)?.find((row) => row.pid === pid);
+    return processesFromPs(listed)?.find((row) => row.pid === pid);
   } catch {
     return undefined;
   }
@@ -343,23 +343,20 @@ async function linuxPass(): Promise<ProcessPass> {
 async function psPass(): Promise<{ rows: ProcessReading[] | null; failed?: string }> {
   const began = performance.now();
   try {
-    const { stdout } = await exec(
-      "/bin/ps",
-      ["-axo", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
+    const listed = await programOutput(
       {
+        file: "/bin/ps",
+        args: ["-axo", "pid=,ppid=,pgid=,time=,rss=,lstart=,stat="],
         env: hostEnv({ LC_ALL: "C" }),
-        encoding: "utf8",
-        // A unit test counts this limit on its load clock (`requestDeadlinesOnLoadClock`).
-        signal: AbortSignal.timeout(RESOURCE_READ_TIMEOUT_MS),
         // Metadata for large process tables; an oversized table stays unknown.
         maxBuffer: 16 * 1024 * 1024,
       },
+      RESOURCE_READ_TIMEOUT_MS,
     );
-    const rows = processesFromPs(stdout);
+    const rows = processesFromPs(listed);
     // i18n-exempt: a reading's cause, printed only by this repository's test runs
     if (!rows) return { rows, failed: "ps listed a table it could not read" };
     addMacFootprints(rows);
-    addMacGraphics(rows);
     return { rows };
   } catch (caught) {
     return {

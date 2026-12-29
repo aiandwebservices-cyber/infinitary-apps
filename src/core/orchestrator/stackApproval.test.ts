@@ -196,7 +196,11 @@ it.each(["unchanged", "changed", "clash"] as const)(
         inbox,
         forgeFor: () => forge,
         ticker: { now: () => AT, register: () => () => {} },
-        presentations: { batchRegion: vi.fn(), batchSubject: () => undefined },
+        presentations: {
+          batchRegion: vi.fn(),
+          batchSubject: () => undefined,
+          confirmedOnBranch: () => undefined,
+        },
         firstmate: () => undefined,
         note: () => {},
         late: () => ({

@@ -104,6 +104,7 @@ describe("the Claude crewmate's coding session", () => {
       type: "preset",
       preset: "claude_code",
       append: "You are a crewmate.",
+      excludeDynamicSections: true,
     });
     expect("tools" in options).toBe(false);
     expect(options.permissionMode).toBe("bypassPermissions");
@@ -735,6 +736,37 @@ describe("the Claude crewmate's coding session", () => {
     expect(asked).toEqual(["waiting", "windows"]);
     answer = () => Promise.reject(new Error("no such request"));
     expect(await session.backgroundCommands?.()).toBe(false);
+    closes(harness().emit, result({ cost: 0.02, input: 140, output: 9 }, "done"));
+    await turn;
+    session.dispose();
+  });
+
+  // Outside request #1246's approved plan: "where the client honors the setting let the nudge wait
+  // for the client's own move", since the app's move leaves a 3-day run 30 minutes.
+  it("asks nothing of a client that moves a waiting command by itself", async () => {
+    const { factory, harness } = scriptedQuery({
+      onInput: (message, emit) => {
+        opens(emit, message);
+        emit(says.toolCall("waiting", "Bash"));
+      },
+    });
+    const session = await createClaudeSession({ ...baseSpec, clientVersion: "2.1.354" }, factory);
+    const waiting = new Promise<void>((resolve) => {
+      session.subscribe((event) => {
+        if (event.type === "tool_start") resolve();
+      });
+    });
+    const turn = session.prompt("run the checks");
+    await waiting;
+    const asked: (string | undefined)[] = [];
+    Object.assign(harness().query, {
+      backgroundTasks: async (id?: string) => {
+        asked.push(id);
+        return true;
+      },
+    });
+    expect(await session.backgroundCommands?.()).toBe(false);
+    expect(asked).toEqual([]);
     closes(harness().emit, result({ cost: 0.02, input: 140, output: 9 }, "done"));
     await turn;
     session.dispose();

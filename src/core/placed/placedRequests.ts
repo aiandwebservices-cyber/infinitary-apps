@@ -63,7 +63,7 @@ export class PlacedRequests {
   constructor(
     private readonly options: Pick<
       PlacedSessionsOptions,
-      "tasks" | "devices" | "browsers" | "refreshSignIns" | "beforeKept" | "now"
+      "tasks" | "devices" | "browsers" | "refreshSignIns" | "beforeKept" | "onDisk" | "now"
     >,
     private readonly reach: RequestsReach,
   ) {}
@@ -106,8 +106,8 @@ export class PlacedRequests {
       return { ok: true } as InvokeResponse<C>;
     }
     if (channel === "inf:work:browser-frame") {
-      const { frame } = request as InvokeRequest<"inf:work:browser-frame">[0];
-      this.options.browsers?.()?.heardFrame(asked.task, frame);
+      const { frame, paced } = request as InvokeRequest<"inf:work:browser-frame">[0];
+      this.options.browsers?.()?.heardFrame(asked.task, frame, paced);
       return { ok: true } as InvokeResponse<C>;
     }
     // An audit event is never kept in the call ledger: each one would cost
@@ -219,6 +219,9 @@ export class PlacedRequests {
     const answering = (async () => {
       try {
         const answer = await work;
+        // Before its line, which outlives a power cut: a change lost there
+        // after its answer was kept would be answered as done ever after.
+        await this.options.onDisk?.();
         await placed.ledger.keep({
           callId,
           channel,
@@ -299,8 +302,7 @@ export class PlacedRequests {
         first,
         !records.some((record) => record.seq > placed.through),
       );
-    if (!records.some((record) => record.seq > placed.through))
-      return { through: placed.through, kept: placed.kept };
+    if (!records.some((record) => record.seq > placed.through)) return this.taken(placed);
     const session = await this.live(placed);
     await placed.replaying;
     await placed.taking;
@@ -310,6 +312,27 @@ export class PlacedRequests {
     // while it is being saved (`keepCounted`).
     if (placed.placeFrom === "count") await placed.ledger.written();
     const keptBefore = placed.kept;
+    // Each is started at its turn's end and none is waited for before the next
+    // event is taken: a long catch-up would wait for the disk at every turn in it.
+    const saves: Promise<void>[] = [];
+    try {
+      await this.take(placed, session, records, saves);
+    } finally {
+      await Promise.all(saves);
+    }
+    if (!placed.released) this.reach.release(placed.deviceId);
+    // What the computer forgets once told it was kept is in every copy in reach first.
+    if (placed.kept > keptBefore) await this.options.beforeKept?.();
+    return this.taken(placed);
+  }
+
+  /** Takes each event that follows on from the place, starting a save of the place (`saves`) at each turn's end. */
+  private async take(
+    placed: Placed,
+    session: PlacedSession,
+    records: readonly PlacedEventRecord[],
+    saves: Promise<void>[],
+  ): Promise<void> {
     for (const record of records) {
       if (record.seq <= placed.through) continue;
       // A gap: the computer sends on from the number after `through`.
@@ -357,15 +380,27 @@ export class PlacedRequests {
           placed.ended = placed.through;
           placed.replays = [];
         }
-        await this.savePlace(placed);
+        saves.push(this.savePlace(placed));
       }
       for (const line of placed.replays.filter((replay) => replay.after === placed.through))
         await replayReport(session, line, placed.task, this.reach.host());
     }
-    if (!placed.released) this.reach.release(placed.deviceId);
-    // What the computer forgets once told it was kept is in every copy in reach first.
-    if (placed.kept > keptBefore) await this.options.beforeKept?.();
-    return { through: placed.through, kept: placed.kept };
+  }
+
+  /**
+   * What a batch is answered with. That computer lets go of every event it is
+   * told is kept, so it is told of none whose place is not on the disk; one the
+   * disk does not say so of stays there until a later batch's answer.
+   */
+  private async taken(placed: Placed): Promise<{ through: number; kept: number }> {
+    let onDisk = 0;
+    try {
+      onDisk = await placed.ledger.keptOnDisk();
+    } catch (caught) {
+      // i18n-exempt: a log line, never shown to a person
+      this.reach.log(`could not read ${placed.task}'s place back: ${errorText(caught)}`);
+    }
+    return { through: placed.through, kept: Math.min(placed.kept, onDisk) };
   }
 
   /**
@@ -378,7 +413,7 @@ export class PlacedRequests {
   }
 
   /**
-   * The place counts as kept only once it is in the file: that computer is told
+   * The place counts as kept only once it is on the disk: that computer is told
    * so and lets go of the events, which a restart here would then never hear.
    * After a save that failed they stay there until a later one works.
    */

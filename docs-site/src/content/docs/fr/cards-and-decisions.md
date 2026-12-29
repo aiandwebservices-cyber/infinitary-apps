@@ -266,7 +266,7 @@ La même question peut apparaître quand vous autorisez la caméra à un site we
 Ce oui vaut pour tous les programmes que lance Infinitary : Infinitary arrête donc le programme d’un équipier qui ouvre la caméra ou le micro et le nomme dans l’Activité de la tâche.
 Il agit juste après l’ouverture, pas avant, et seulement sur un compte administrateur.
 
-Une carte sur votre téléphone, une carte passée et une carte partagée sous forme de lien ne peuvent utiliser ni l'un ni l'autre.
+Une carte sur votre téléphone, une carte dans un navigateur, une carte passée et une carte partagée sous forme de lien ne peuvent utiliser ni l'un ni l'autre.
 
 ## Partager une carte {#sharing-a-card}
 
@@ -333,9 +333,20 @@ Une ligne Critique en bas de la carte, juste au-dessus de ses boutons, dit où e
 Une fois le plan changé, le bouton devient **Critiquer à nouveau**.
 Décider automatiquement et le balayage ne l’appuient jamais.
 
-**Critiquer** et **Revoir minutieusement** ont chacun une petite flèche à côté de leurs mots qui choisit le modèle qui fait la revue.
+**Critiquer**, **Conseiller** et **Revoir minutieusement** ont chacun une petite flèche à côté de leurs mots qui choisit le modèle qui fait la revue.
 **Auto**, le réglage par défaut, laisse l’app choisir comme avant ; un niveau ou un modèle que tu choisis s’affiche dans le bouton, comme **Critiquer avec Grok 5 Heavy**, et ne lance rien tant que tu n’appuies pas sur le bouton.
 Choisis de nouveau **Auto**, ou appuie sur Suppr sur la flèche, pour l’effacer.
+
+## Demander conseil sur les constats d’une revue {#get-advice-on-a-reviews-findings}
+
+Quand une revue indépendante a besoin de ton choix, sa carte **Constat de la revue** a un bouton **Conseiller** à gauche de son bouton principal.
+Appuie dessus pour qu’un autre modèle pèse les constats avant que tu répondes : il lit le changement, la carte, tes mots et les rapports, jamais la conversation du relecteur ni celle de qui a construit le changement, et dit pour chaque question si le constat est exact, quelle option il choisirait et s’il en manque une meilleure.
+Rien n’est répondu ni fermé.
+La carte quitte ta pile et revient une fois que le relecteur a répondu au conseil, ou tout de suite si le conseil n’a pas pu se faire ; tu peux l’ouvrir plus tôt des mêmes façons qu’un plan parti pour sa critique.
+Le relecteur révise la même carte : il déplace sa recommandation, ajoute une option ou retire un constat là où il est d’accord, dit pourquoi là où il ne l’est pas, et replie le conseil dans la carte.
+Si la revue est déjà fermée, la carte montre le conseil tel qu’il a été donné.
+Une fois la carte changée, le bouton devient **Conseiller à nouveau**.
+Décider automatiquement et le balayage ne l’appuient jamais.
 
 ## Ce que vous seul pouvez faire {#things-only-you-can-do}
 

@@ -30,6 +30,7 @@ import type { PanelFailingRead } from "@shared/personal/manifest";
 import type { PlanCritiqueFinding } from "@shared/planCritique";
 import { formatDurationShort } from "@shared/quotaSignals";
 import type { FseventsdReading } from "@shared/resources";
+import type { AdvisedQuestion } from "@shared/reviewAdvice";
 import type { EffectiveTaskPolicies } from "@shared/taskPolicies";
 import { appTool, seatTool } from "../axi/appToolWords";
 import type { CorrectionInput, CorrectionReview } from "../decisions/correctionTypes";
@@ -54,6 +55,7 @@ import type {
 import { type SentBackFacts, sentBackLine } from "./deliveryWakes";
 import { critiqueFindingsWords } from "./planCritiqueWords";
 import { readerSavedAnswer } from "./readerData";
+import { reviewAdviceWords } from "./reviewAdviceWords";
 import type { SeatPauseClass } from "./seat";
 import type { SeatDigestTurn } from "./seatDigest";
 import type { KindWords, WakeFacts, WakeKeyedTask } from "./wakes";
@@ -490,6 +492,22 @@ export type NoticeFacts =
     }
   | {
       /**
+       * The advice on a reviewer's Review finding card, told to that reviewer
+       * once (docs/delivery-rigor.md "Advising on review findings"): the
+       * advisor's typed answers, the model it ran on, the words the captain
+       * sent with the press, and whether it read an earlier version than the
+       * card shows.
+       */
+      kind: "review-advice";
+      task: { id: string; key: string; title: string };
+      cardId: string;
+      earlier: boolean;
+      questions: AdvisedQuestion[];
+      model?: string;
+      words?: string;
+    }
+  | {
+      /**
        * The captain's standing override on the task changed (INF-1216): the
        * one now standing, or the one he took back. Guidance for the next
        * turn, like a policy notice, never a turn of its own.
@@ -911,7 +929,7 @@ export const BATCH_NO_CHECKS_OPENING =
 
 function renderBatchNoChecks(facts: Extract<WakeFacts, { kind: "batch-no-checks" }>): string {
   // i18n-exempt: a wake served to the first mate, never shown to a person
-  return `${BATCH_NO_CHECKS_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head}, carrying ${facts.members.join(", ")}, has waited ${formatDurationShort(facts.waitedMs)} since the app pushed it, and nothing counts its empty reading as no checks, so it never merges as it stands. A change's absentChecks declaration covers only its own pushed branch: the batch pull request runs the project's pull request checks. Offer the captain on one card the way that fits what you can find out: 1. if the project's pull requests run no checks, the captain turns off Require pull request checks for it (${seatTool("app_change")}'s project-settings requireChecks false, on their words), and the batch merges at the app's next look; 2. if a change's crewmate holds evidence that the project's pull requests run none, steer it to declare that with check_change absentChecks project true; 3. if the project's pull request checks exist and the host never started them, as in a host outage, stop the batch with ${seatTool("app_change")}'s project-batch-control stop once the host runs again, which closes this pull request and puts its changes back in line, then start-now. You hear this once for this version.`;
+  return `${BATCH_NO_CHECKS_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head}, carrying ${facts.members.join(", ")}, has waited ${formatDurationShort(facts.waitedMs)} since the app pushed it, and nothing counts its empty reading as no checks, so it never merges as it stands. A change's absentChecks declaration covers only its own pushed branch: the batch pull request runs the project's pull request checks. Offer the captain on one card the way that fits what you can find out: 1. if the project's pull requests run no checks, the captain turns off Require pull request checks for it (${seatTool("app_change")}'s project-settings requireChecks false, on their words), and the batch merges at the app's next look; 2. if a change's crewmate holds evidence that the project's pull requests run none, steer it to declare that with ${appTool("check_change")} absentChecks project true; 3. if the project's pull request checks exist and the host never started them, as in a host outage, stop the batch with ${seatTool("app_change")}'s project-batch-control stop once the host runs again, which closes this pull request and puts its changes back in line, then start-now. You hear this once for this version.`;
 }
 
 export const BATCH_START_FAILED_OPENING = "[fm-op] your start-now started no batch in project";
@@ -1008,6 +1026,8 @@ function renderSeatMovedHead(facts: Extract<WakeFacts, { kind: "seat-moved" }>):
       turn.tools.length > 0 ? `you used ${turn.tools.join(", ")}` : "you used no tool",
       ...(turn.said ? [`you said "${turn.said}"`] : []),
       ...(turn.failed ? ["the turn failed"] : []),
+      // i18n-exempt: a wake served to the first mate, not shown to a person
+      ...(turn.interrupted ? ["the captain interrupted the turn"] : []),
     ];
     return `- ${parts.join("; ")}`;
   });
@@ -1125,7 +1145,7 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
   "left-computer-leftovers": (facts) => leftComputerWords(facts),
   "work-handed-over": ({ running }) =>
     // i18n-exempt: a notice served to a crewmate, never shown to a person
-    `Your first mate moved to the computer your task already ran on and took over the work that computer ran for it. Your conversation reopened here as it was. Your working copy stays at the same path, and your evidence, your card bodies and your handed files were moved into the folders your instructions name now. Paths in your earlier messages that name your task's folders name the old ones, so use the ones your instructions name now. ${running ? "Your turn was under way when the work was handed over, and it stopped where nothing was lost: read your task's record, then carry on from where it stopped." : "Keep working without restarting; this notice changes nothing else."}`,
+    `Your first mate moved to the computer your task already ran on and took over the work that computer ran for it. Your conversation reopened here as it was. Your working copy stays at the same path, and your evidence, your card bodies and your handed files were moved into the folders your messages name now. Paths in your earlier messages that name your task's folders name the old ones, so use the ones your messages name now. ${running ? "Your turn was under way when the work was handed over, and it stopped where nothing was lost: read your task's record, then carry on from where it stopped." : "Keep working without restarting; this notice changes nothing else."}`,
   "task-policies-changed": (facts) =>
     `Current policies for ${facts.task.key || facts.task.id}: ${JSON.stringify(facts.policies)}. These replace earlier delivery/care/merging instructions, not scope. Keep working without restarting; never start queued work from this notice. Before the next push or merge, perform any validation/review the new care requires. Retain published work, the existing pull request, evidence, repair counts and all unrelated holds. A lower care removes only policy-owned requirements. Explicit self-merging permission can release an already-ready result: the first mate rechecks every requirement and uses the existing settle path, without another approval click. It grants no permission past other decisions, explicit withdrawal holds, dependencies, caps or failed checks. Ask-first cancels unsent merges; a merge already sent cannot be stopped. Read the current record before acting.${facts.guidance?.length ? `\n\n${POLICY_GUIDANCE_HEADING}\n\n${facts.guidance.join("\n\n")}` : ""}`,
   "review-from-card": ({ review, undone }) =>
@@ -1134,6 +1154,7 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
       ? `The captain pressed Review carefully on your merge card, and the app started review ${review.key} of your committed version ${review.head.slice(0, 7)}${review.offered ? `, newer than ${review.offered.slice(0, 7)} on that card` : ""}${review.uncommitted ? "; edits you have not committed are not in it" : ""}. Do not ask the first mate to start a review of this version: its findings and verdict reach you as any review's do.`
       : `The captain pressed Review carefully on your merge card, and the app could not start its review: ${undone?.trim() || "no reason was given."} The first mate heard this with the reason and starts the review or tells the captain what stops it, so do not ask it again.`,
   "plan-critique-findings": (facts) => critiqueFindingsWords(facts),
+  "review-advice": (facts) => reviewAdviceWords(facts),
   "task-override-changed": ({ override, withdrawn, directionChanged }) => {
     const direction = override.direction;
     if (withdrawn)

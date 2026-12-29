@@ -167,6 +167,36 @@ describe("toolCallbacks", () => {
     expect(asked).toEqual([{ channel: "inf:work:prepare-change", input: story }]);
   });
 
+  // short-story.md (INF-15990's plan, "One story, one report"): an older home's strict story
+  // schema refuses the short form's mark, so it gets the same story without it.
+  it("sends the short story's mark only to a home that reads it", async () => {
+    const tasks = new PlacedTasks(scratchDir("infinitary-tool-callbacks-"));
+    const folders = tasks.ensure(TASK);
+    const sent: unknown[] = [];
+    const asks: TaskAsks = {
+      task: TASK,
+      call: async (_channel, fields) => {
+        sent.push((fields as { input: { story: unknown } }).input.story);
+        return { text: "shown" };
+      },
+      withDeadline: (_channel, run, toolSignal) => run(toolSignal ?? new AbortController().signal),
+      log: () => {},
+    };
+    const plain = { title: "fix: link the turn to its cards", views: [], pictures: [], assets: [] };
+    const story = { ...plain, brief: true } as unknown as Parameters<
+      NonNullable<ReturnType<typeof toolCallbacks>["onPrepareChange"]>
+    >[0];
+    for (const homeChanges of [["story-map-packing"], ["story-map-packing", "short-story"]])
+      await toolCallbacks(asks, folders, {
+        tasks,
+        homeChanges: () => homeChanges,
+      }).onShowMergeCard?.({
+        story,
+        card: { id: "merge-turn-links" },
+      });
+    expect(sent).toEqual([plain, { ...plain, brief: true }]);
+  });
+
   // INF-17658's plan, section 3: a card carries its own code library and binary files, and a merge
   // card draws a story's markup, so that markup's files reach the home before the story does.
   it("sends a story's code library and engine before the story, only to a home that keeps them", async () => {
@@ -437,5 +467,44 @@ describe("asking ahead from a computer that runs work", () => {
       expect(answer?.refused).toBe("refused");
       expect(asked).toEqual([]);
     }
+  });
+});
+
+// integration-call-replaces.md: an older home would keep both versions of a
+// changed call and could run the old one, so a change goes only to a home
+// that lists it.
+describe("changing a waiting call from a computer that runs work", () => {
+  it("sends replaces only to a home that lists the change, and refuses without asking otherwise", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const asks: TaskAsks = {
+      task: TASK,
+      call: async (_channel, fields) => {
+        asked.push(fields as Record<string, unknown>);
+        return { text: "Not run: it waits on its approval card.", refused: "refused" };
+      },
+      withDeadline: (_channel, run, toolSignal) => run(toolSignal ?? new AbortController().signal),
+      log: () => {},
+    };
+    const change = (changes: () => readonly string[] | null) =>
+      integrationsCommand(asks, changes).call(
+        "Studio mail",
+        "send_email",
+        { to: ["guest4@example.com"], subject: "Recording 4, corrected" },
+        undefined,
+        "Guest 4 asked for the recording details.",
+        "ia-mail-4",
+      );
+    for (const older of [() => [] as string[], () => null]) {
+      const answer = await change(older);
+      expect(answer.refused).toBe("refused");
+      expect(answer.text).toContain("too old");
+    }
+    expect(asked).toEqual([]);
+
+    await change(() => ["integration-call-replaces"]);
+    const [request] = workRequests["inf:work:use-integration"].request.parse([
+      { task: TASK, ...asked[0] },
+    ]);
+    expect(request.input).toMatchObject({ action: "send_email", replaces: "ia-mail-4" });
   });
 });

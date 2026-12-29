@@ -8,8 +8,6 @@ Toute personne qui a le lien voit la carte sur une page web, dessinée comme Inf
 Elle peut voter sur ses options et ses boutons et laisser des notes sur ses mots et ses images, en direct avec tous ceux qui ont le lien, et vous voyez ce qu’on y a dit sur la carte dans Infinitary.
 Il n’y a ni comptes ni autorisations : le lien est l’accès.
 
-Le partage fonctionne dans les versions alpha et stables à partir de 0.8.20.
-
 ## Partager une carte {#share-a-card}
 
 Ouvrez le menu **⋯** de la carte, dans son coin supérieur, et choisissez **Partager…**, juste après **Rechercher dans cette carte**.

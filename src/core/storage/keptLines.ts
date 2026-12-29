@@ -32,8 +32,8 @@ export type LastingKind = Exclude<TaskEventKind, FoldingKind>;
 
 /** Keys whose every line stays, by the folding kind that carries them. */
 export const KEPT_KEYS = {
-  // Why a crewmate filed it (`taskDetailOf`).
-  created: ["why"],
+  // Why a crewmate filed it (`taskDetailOf`), and the start policy it was filed with (`filedPolicy`).
+  created: ["why", "startPolicy"],
   note: [
     // A reworked merge card held for its new version's checks (`CardRelease`).
     "reworkHeld",
@@ -57,6 +57,9 @@ export const KEPT_KEYS = {
     "rerouted",
     // Why main's checks could not be read for a waiting task (`MainCheckWatcher`).
     "mainCheckReadProblem",
+    // A question a close took down unanswered, one line for each: a stronger
+    // model's restart reads them back for its brief (`questionsLostBy`).
+    "lostQuestion",
     // Where a closed task's unmerged work was saved: each save, since a
     // reopened task can save again (`savedWorkPage`, `keptRefOf`).
     "saved",

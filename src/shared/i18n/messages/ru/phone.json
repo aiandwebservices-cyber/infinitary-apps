@@ -394,6 +394,7 @@
   "phoneRecordDeliveryLocal": "Слито локально",
   "phoneRecordDeliveryPullRequest": "Пул-реквест",
   "phoneRecordDeliveryRigor": "Тщательность: {care}",
+  "phoneRecordDropOpenCard": "Её карточка «{title}» всё ещё ждёт вашего ответа и исчезнет вместе с ней.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "Её {count} часть ({keys}) остаётся запланированной.",

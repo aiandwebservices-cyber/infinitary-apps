@@ -202,7 +202,18 @@ The project chip and a tag keep a message while one of its tasks passes them, an
 ### Find and the earlier matches
 
 Find narrows every lane by a task's key or title.
-While it has words, it also asks the app for done work from before the board's seven days (`tasks.search`, the panel read), and Earlier matches lists what came back: work only, done only, in the chosen project, matching the key or title, each task once and never one the board already lists, newest first.
+While it has words,
+it also asks the app for done work from before the board's seven days (`tasks.search`,
+the panel read),
+and Earlier matches lists what came back:
+work only,
+done only,
+in the chosen project,
+each task once and never one the board already lists,
+in the search's own order,
+best first (`docs/task-record.md`,
+"The window's search of earlier work").
+A row found outside its key and title says where the words matched and shows them on a line under its title (`data-board-match`).
 These never count toward Done · 7d.
 The search answers at most 50; an answer that long may have been cut before the board narrowed it, so the count carries a plus ("12+") and the list asks for narrower words: these are partial results, never a total.
 With no answer in five seconds the list says earlier results are unavailable, never that nothing matches.
@@ -287,7 +298,18 @@ Back to backlog on started work (INF-2062), from the board, the stall card (INF-
 The task stays active: `TaskService.starts.setQueued` records when it went (`backlogSince`, on its running work's row) and who moved it with one sentence why, and its idle ladder starts over.
 Its running turn stops, as an interrupt does; its working copy, branch, conversation, pull request and background jobs stay.
 A kept merge approval stays (INF-2114, the captain's choice): a merge needs no turn, so it goes ahead while the task waits there, once its checks allow.
-While it waits there, the host's own rows - a job's end, a check's result, a timed wait's end, a closed dependency - wait on its lane, and the first of them in each stay wakes the first mate once (`backlog-news`, `CrewSteer.tellBacklogNews`) to start it or leave it; no rung of the idle ladder nudges, wakes or raises a card for it, a report wakes the first mate only to act on it, to close it or to triage what it filed, and a reopen does not carry its turn on.
+While it waits there,
+the host's own rows - a job's end,
+a check's result,
+a timed wait's end,
+a closed dependency - wait on its lane,
+and the first of them in each stay wakes the first mate once (`backlog-news`,
+`CrewSteer.tellBacklogNews`) to start it or leave it;
+no rung of the idle ladder nudges,
+wakes or raises a card for it,
+a report wakes the first mate only to act on it,
+to close it or to triage a filing they read unasked,
+and a reopen does not carry its turn on.
 Words the captain or the first mate send still reach it, with a line that it waits in the backlog and stays there; that turn carries whatever waited on its lane with it, except a review handoff to a change its crew stopped (below).
 `Reviews.returnToReview` returns none of its versions to its reviewer while it waits, and the builder's report wake says so (`backlog`).
 Unless the captain moved it there, the first mate recorded that the captain asked for the wait, or the captain put off a card of it until a moment, it is begun work with no next move: the next-move check wakes the first mate, again each time a wake goes unanswered, and shows the captain one card only after two unanswered wakes on a wait nobody else owns (`docs/report-sort.md`, "The next-move check" and "Who owns a wait").
@@ -419,9 +441,9 @@ A tile whose one wait is a task whose line goes further or ends in a hold shows 
 The Tasks list and board list rows retain their existing presentation.
 Kanban columns keep their existing minimum and expand to the recorded event’s intrinsic width, using horizontal scrolling rather than clipping the time or shrinking text; where a line stops wraps instead, so a long key never widens the column.
 The task card reconciles every structured wait into its existing header, Checks and blocker or hold explanation, without another Wait section; the hover preview keeps its short status, blocker keys and one-row fact strip (INF-2528), its status naming where a lone wait's line stops and that task's hold (INF-5578).
-Checks keeps each named watch and its own next read separate from other runs’ results.
+Checks keeps each named watch separate from other runs’ results, and names no time for its next read, which the pace of the watches moves (`docs/forge.md`, "The pace of the watches").
 Dependencies retain their keys and recorded-since dates; a wait with no recorded event shows no time, except background work, which says when it started (`docs/task-record.md`, "What a background-work wait says of time").
-Only recorded events carry clock times: next read, check-back, reset or start time.
+Only recorded events carry clock times: check-back, reset or start time; an older home may still send a watch's next read.
 The one other time is a fact that already happened: when background work started, shown in the task record (on the phone's record too) when it is known and no check-back owns the wait, in the header's status line or, where the record's attention section owns the wait, in that section, never on a tile and never as an estimate of when it ends.
 Past events say was due, not resumed; Backlog still requires Start.
 Older homes without the optional projection retain the previous presentation.

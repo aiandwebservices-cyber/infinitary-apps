@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { FmEvent } from "@shared/events";
 import { forgeOf, GITHUB_COM, kindOfHost } from "@shared/forge";
 import { accountWaitTarget, hostOfSignInKey } from "@shared/forgeAccounts";
@@ -16,6 +17,7 @@ import type { AppPaths } from "../paths";
 import type { TrackingStore } from "../releaseTracking";
 import type { TaskService } from "../tasks/taskService";
 import type { RepoRegistry } from "../workspace/repoRegistry";
+import { FIRST_READS_FILE, FirstReads } from "./firstReads";
 import { type Forge, ForgeAllowanceSpent, ForgeError, type ForgeLocation } from "./forge";
 import { githubCliFor } from "./githubCli";
 import { forgeHealthNoteLine } from "./healthNote";
@@ -59,6 +61,8 @@ import { StarRead } from "./starRead";
 export type HomeForges = {
   /** The app's own sign-ins where projects live (PR 1.2): optional, one per host. */
   signIns: ForgeSignIns;
+  /** How many calls each sign-in has left, which paces the watches (`WatchGate`). */
+  calls: HostCalls;
   /** Each project's forge, by its host's kind; a kind with none here is a plain Git host. */
   forgeFor: ReturnType<typeof createForgeResolver>;
   /** A host's own GitHub or GitLab, with no project: what the gateway reads and writes as the account. */
@@ -162,6 +166,7 @@ export function startHomeForges(options: {
     },
   });
   const watchFacts = new GitHubWatchFacts();
+  const firstReads = new FirstReads(join(paths.forgesDir, FIRST_READS_FILE));
   let onForgeHealth: (change: ForgeHealthChange) => void = () => {};
   let onForgeRenewed: (key: string) => void = () => {};
   let integrationsChanged: () => void = () => {};
@@ -246,6 +251,7 @@ export function startHomeForges(options: {
       new GitHubForge(location, {
         fetch: hostCalls.hearing("github", signIn, apiBaseUrl, githubReads),
         watchFacts,
+        firstReads,
         ...through(location, forgeHost),
         apiBaseUrl,
       }),
@@ -458,6 +464,7 @@ export function startHomeForges(options: {
     forgeSignIns.accounts(hostOfSignInKey(key)).length > 1 && login ? `${name} (${login})` : name;
   return {
     signIns: forgeSignIns,
+    calls: hostCalls,
     forgeFor,
     accountForge: (target = GITHUB_COM) => {
       // A host names its first account; a key names that account alone.

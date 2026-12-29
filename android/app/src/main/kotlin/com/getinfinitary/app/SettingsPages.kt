@@ -1037,7 +1037,7 @@ private fun Facts(facts: List<PhoneFact>, name: String) {
 
 /** Rows in one rounded group with a hairline between each, as the rest of Settings draws its groups. */
 @Composable
-private fun <T> Rows(items: List<T>, row: @Composable (T) -> Unit) {
+internal fun <T> Rows(items: List<T>, row: @Composable (T) -> Unit) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(PhoneTheme.cardRadius)
     Column(Modifier.fillMaxWidth().clip(shape).background(palette.raised).border(1.dp, palette.line, shape)) {
@@ -1065,14 +1065,14 @@ internal fun PageName(words: String) {
 }
 
 @Composable
-private fun SectionLabel(words: String) {
+internal fun SectionLabel(words: String) {
     Text(words.uppercase(), style = PhoneFonts.micro.copy(letterSpacing = PhoneFonts.micro.fontSize * 0.06f).ownDirectionFromLeading(), color = LocalPalette.current.secondary,
         modifier = Modifier.semantics { heading() })
 }
 
 /** A quiet line under a page or a group: what it is, or where the rest is done. */
 @Composable
-private fun NoteLine(words: String, color: Color = LocalPalette.current.secondary, tag: String? = null) {
+internal fun NoteLine(words: String, color: Color = LocalPalette.current.secondary, tag: String? = null) {
     Text(words, style = PhoneFonts.callout, color = color, modifier = if (tag != null) Modifier.testTag(tag) else Modifier)
 }
 

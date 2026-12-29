@@ -71,6 +71,9 @@ const isolatedUnit = [
   // Names the files a read opens on and off the main thread by autospying node:fs
   // and node:fs/promises, whose spies stay on Node's own fs objects.
   "src/core/tasks/crewTranscript.readAhead.test.ts",
+  // Loses every folder event by mocking node:fs, whose silent watch folderWatch.ts
+  // would keep for every later file of a shared worker.
+  "src/core/personal/personalExtensions.lostEvent.test.ts",
   // Holds one folder's read by autospying node:fs/promises, whose spies stay on Node's own fs objects.
   "src/core/workspace/heldReads.test.ts",
   // Holds a read, or changes a file just after its check, by autospying
@@ -103,6 +106,9 @@ const isolatedUnit = [
   // Stands in for the helper process by mocking node:child_process, which a
   // shared worker may already hold through hostEnv's other importers.
   "src/core/tailscale/tailscaleRestart.bounded.test.ts",
+  // Stands in for a client start the system refuses by mocking node:child_process,
+  // which a shared worker may already hold through claudeClientProcess's other importers.
+  "src/core/claude/claudeRollingSession.startShortage.test.ts",
   // Stands in for a failing disk by mocking node:fs and ./identity, which a
   // shared worker may already hold through another file's import.
   "src/core/devices/joinedHome.test.ts",
@@ -121,9 +127,15 @@ const isolatedUnit = [
   // Holds and refuses the heavy-run journal's writes by mocking node:fs/promises,
   // which a shared worker may already hold through loadLine.ts's other importers.
   "src/core/placed/loadJournal.bounded.test.ts",
+  // Holds and refuses the heavy-run line's saves the same way.
+  "src/core/placed/loadSaves.bounded.test.ts",
   // Holds each kept answer's sync to disk by mocking node:fs/promises, which a shared
   // worker may already hold through appendLog.ts's other importers.
   "src/core/placed/placedLedger.test.ts",
+  // Hold each sync of a database's log and of a place by mocking node:fs/promises, which a
+  // shared worker may already hold through onDisk.ts's and awayFile.ts's other importers.
+  "src/core/storage/onDisk.bounded.test.ts",
+  "src/core/placed/placedKeptOnDisk.bounded.test.ts",
   // Holds each file call of a place's save by mocking node:fs/promises, which a shared
   // worker may already hold through awayFile.ts's other importers.
   "src/core/placed/placedLedger.place.bounded.test.ts",
@@ -185,6 +197,7 @@ const isolatedUnit = [
   "src/core/helper/sessionHostSkippedFiles.test.ts",
   "src/core/helper/sessionHostUnexpectedEnd.test.ts",
   "src/core/helper/sessionHostUpdateSave.test.ts",
+  "src/core/helper/sessionHostVideos.test.ts",
   "src/core/helper/sessionHostWebSearch.test.ts",
   "src/core/helper/stoppingLink.test.ts",
   "src/core/helper/signIns.forges.test.ts",
@@ -290,6 +303,8 @@ const isolatedUnit = [
   "src/renderer/src/design/core/TaskFacts.test.tsx",
   // Its projectFocus mock must reach overlayStart.ts and the store, which other files load unmocked.
   "src/renderer/src/overlay/overlayStart.test.ts",
+  // Its focusRecovery mock must reach frameFocus, which other files load unmocked.
+  "src/renderer/src/plugins/frames/frameEntry.bounded.test.ts",
   // Its frameFocus mock must reach panelActions, which the built-in panels load unmocked.
   "src/renderer/src/plugins/panelActions.test.ts",
   "src/renderer/src/plugins/panelCards.test.ts",
@@ -335,7 +350,9 @@ const isolatedUnit = [
   // It loads the Claude SDK through the eval runner's Claude session factory.
   "tests/before-after-pictures-eval.test.ts",
   // It loads the Claude SDK through the eval runner's Claude session factory.
-  "tests/tool-arm-eval.test.ts",
+  "tests/served-commands-eval.test.ts",
+  // It loads the Claude SDK through the eval runner's Claude session factory.
+  "tests/own-build-eval.test.ts",
   // It loads the Claude SDK through claudeAuth.ts, which reads the account folder record it seeds.
   "tests/bench-crew-login.test.ts",
   // It loads the Claude SDK through the next-call fork's live driver.

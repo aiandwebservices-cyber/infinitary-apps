@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -51,6 +51,19 @@ function insideUrl(bench: Bench, id: string, path: string): string {
   const { command, args } = bench.driver;
   const words = [command, ...args, ...execArgs(id, ["git"])];
   return `ext::${[...words.map((word) => word.replaceAll("%", "%%").replaceAll(" ", "% ")), "%s", path].join(" ")}`;
+}
+
+/** Ends an exec process whose command has started a child: neither may run on. */
+async function endsWithItsExec(bench: Bench, id: string): Promise<void> {
+  const beat = "(while :; do echo beat; echo beat >>/tmp/beats; sleep 0.1; done) & sleep 600";
+  const { child, ended } = await bench.start(id, ["sh", "-c", beat]);
+  await lineReader(child.stdout as Readable)();
+  child.kill("SIGTERM");
+  const { failure } = await ended;
+  expect(!failure, "an ended command was called the driver's failure");
+  const count = await bench.sh(id, "wc -l </tmp/beats; sleep 0.5; wc -l </tmp/beats");
+  const [before, after] = count.split("\n");
+  expect(before === after, "what the command started is still running");
 }
 
 const WORKER_HOME = "/tmp/workenv-home";
@@ -458,6 +471,12 @@ function beyond(bench: Bench): [string, Partial<EnvironmentSpec>][] {
       "workspace.source",
       { workspace: { mode: "shared", source: join(tmpdir(), randomUUID()) } },
     ],
+    [!capabilities.folders, "folders", { folders: [{ path: "/more", source: tmpdir() }] }],
+    [
+      capabilities.folders === true,
+      "folders.0.source",
+      { folders: [{ path: "/more", source: join(tmpdir(), randomUUID()) }] },
+    ],
   ];
   return all.filter(([cannot]) => cannot).map(([, field, more]) => [field, more]);
 }
@@ -629,15 +648,7 @@ const rules: Check[] = [
     async run(bench) {
       const { id } = bench.shared;
       expect((await bench.sh(id, "wc -c", { input: "12345" })) === "5", "its input did not end");
-      const beat = "while :; do echo beat; echo beat >>/tmp/beats; sleep 0.1; done";
-      const { child, ended } = await bench.start(id, ["sh", "-c", beat]);
-      await lineReader(child.stdout as Readable)();
-      child.kill("SIGTERM");
-      const { failure } = await ended;
-      expect(!failure, "an ended command was called the driver's failure");
-      const count = () => bench.sh(id, "wc -l </tmp/beats; sleep 0.5; wc -l </tmp/beats");
-      const [before, after] = (await count()).split("\n");
-      expect(before === after, "the command is still running");
+      await endsWithItsExec(bench, id);
       return undefined;
     },
   },
@@ -718,11 +729,55 @@ const rules: Check[] = [
           "its parent is shared",
         );
         await bench.sh(id, "rm inside.txt");
+        // Its commands can run as another user than an environment's without a share.
+        await endsWithItsExec(bench, id);
         await bench.destroy(id);
         expect(
           (await readFile(join(folder, "outside.txt"), "utf8")) === "from outside",
           "destroy took it",
         );
+        return undefined;
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    },
+  },
+  {
+    id: "folders",
+    level: "core",
+    title:
+      "Each further folder is the host's own at its path, and what is written there is the person's",
+    claimed: (facts) => facts.capabilities.folders === true,
+    async run(bench) {
+      const parent = await mkdtemp(join(tmpdir(), "workenv kit "));
+      // The host's own paths, spaces included, as an orchestrator that keeps its paths asks for.
+      const folders = ["first", "second one"].map((name) => join(parent, name));
+      try {
+        for (const folder of folders) {
+          await run("mkdir", [folder]);
+          await writeFile(join(folder, "outside.txt"), folder);
+        }
+        await writeFile(join(parent, "beside.txt"), "not shared");
+        const { id } = await bench.create(
+          bench.spec({ folders: folders.map((folder) => ({ path: folder, source: folder })) }),
+        );
+        const person = (await stat(parent)).uid;
+        for (const folder of folders) {
+          const read = await bench.run(id, ["cat", join(folder, "outside.txt")]);
+          expect(read.stdout === folder, `${folder} is not inside`);
+          const made = join(folder, "made", "inside.txt");
+          await bench.sh(id, `mkdir '${join(folder, "made")}' && echo inside >'${made}'`);
+          expect((await readFile(made, "utf8")) === "inside\n", "the file did not come out");
+          expect((await stat(made)).uid === person, "a file from inside is not the person's");
+        }
+        const beside = await bench.run(id, ["cat", join(parent, "beside.txt")]);
+        expect(beside.code !== 0, "their parent is shared");
+        await bench.sh(id, "echo written >here.txt && test -w ~");
+        await bench.destroy(id);
+        for (const folder of folders) {
+          const left = await readFile(join(folder, "outside.txt"), "utf8");
+          expect(left === folder, "destroy took it");
+        }
         return undefined;
       } finally {
         await rm(parent, { recursive: true, force: true });

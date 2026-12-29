@@ -32,7 +32,6 @@ import {
   cardChangedResult,
   cardPressAgainResult,
   cardPressedResult,
-  GO_TO_REFUSALS,
   MOVE_UNANSWERED_RESULT,
   MOVING_CALL_SETUP,
   movedResult,
@@ -41,9 +40,10 @@ import {
   SECTION_CALL_SETUP,
   SECTION_REFUSALS,
   sectionShownResult,
+  WORK_FAILED_RESULT,
 } from "../prompts/liveVoiceCall";
 import { CallBridge, type WorkResult } from "./callBridge";
-import { type CallCard, CallCardHandles, callCardsText, goToCard } from "./callCards";
+import { type CallCard, CallCardHandles, callCardsText, weighGoTo } from "./callCards";
 import { CallSectionHandles } from "./callSections";
 import { type CallTrace, type CallTraces, NO_TRACES } from "./callTrace";
 import { type CallTurnEvent, CallTurns, ReplyClock } from "./callTurns";
@@ -200,6 +200,10 @@ type Call = {
   handles: CallCardHandles;
   /** Each section's handle in the card notes, for the whole call. */
   sections: CallSectionHandles;
+  /** The captain's newest words as the provider wrote them out, which a go-to's own must be among. */
+  lastHeard?: string;
+  /** The card a go-to asked the voice to look at again before it comes forward. */
+  looking?: string;
   /** The cards list the voice was last given, so it is told again only once it changed. */
   cardsList?: string;
   /** Moves sent to the window and not yet answered, each with its wait. */
@@ -516,6 +520,7 @@ export class Calls {
         if (call.ended) return;
         this.turn(call, [{ at: this.clock(call), kind: "heard", text, ...(item ? { item } : {}) }]);
         if (!text.trim()) return;
+        call.lastHeard = text;
         call.listener.hear({
           kind: "words",
           callId: call.id,
@@ -665,16 +670,17 @@ export class Calls {
     // phone gets that card's id and exact title, never the voice's words.
     let goTo: { id: string; title: string } | undefined;
     if (move === "cards.go-to") {
-      const said = (press.card ?? "").trim();
-      goTo = this.options.cards ? goToCard(this.options.cards(), call.handles, said) : undefined;
-      if (!goTo) {
-        session?.sendResult(
-          press.id,
-          moveRefusedResult(GO_TO_REFUSALS.noHandle(said.slice(0, 40))),
-          true,
-        );
+      const run = weighGoTo(this.options.cards?.() ?? [], call.handles, press, {
+        heard: call.lastHeard,
+        looking: call.looking,
+      });
+      delete call.looking;
+      if ("looking" in run && run.looking) call.looking = run.looking;
+      if ("refused" in run) {
+        session?.sendResult(press.id, run.refused, true);
         return;
       }
+      goTo = run.card;
     }
     // A section is named by its handle, and only on the version of the card the voice was told of.
     let section: CallSection | undefined;
@@ -892,6 +898,8 @@ export class Calls {
     if (event.type === "user_turn") {
       if (event.askId) call.bridge.opened(event.askId);
       if (!event.spoken) this.turn(call, [{ at: this.clock(call), kind: "typed" }]);
+    } else if (event.type === "firstmate_reply" && event.askId && event.interrupted) {
+      this.failed(call, call.bridge.replied(event.askId, WORK_FAILED_RESULT));
     } else if (event.type === "firstmate_reply" && event.askId && !event.withdrawn) {
       // An answered request is no longer under way, so nothing said after its
       // answer finishes it: real voices flagged a new request as finishing an

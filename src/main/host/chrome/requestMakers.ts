@@ -14,8 +14,9 @@
  * once; any other whose event has not come waits for it.
  *
  * Chrome sends a request it still holds on its way when its page's session
- * ends, so what waits is answered before the app closes the page. A site that
- * closes its own page while a call waits still gets that call through.
+ * ends, so what waits is answered before the app closes the page. What still
+ * waits when a site closes its own page is judged at the browser
+ * (`computerCalls.ts`).
  */
 
 /**

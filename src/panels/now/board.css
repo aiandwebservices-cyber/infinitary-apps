@@ -95,14 +95,14 @@
   font-size: var(--text-sm);
   color: var(--fg-1);
   background: var(--surface-input);
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--field-line, var(--line-1));
   border-radius: var(--radius-m);
   padding: var(--space-1) var(--space-2);
   outline: none;
 }
 
 .fm-board-find:focus {
-  border-color: var(--line-2);
+  border-color: var(--field-line, var(--line-2));
   box-shadow: var(--focus-ring);
 }
 
@@ -501,6 +501,18 @@
   -webkit-line-clamp: 1;
 }
 
+/* Where Find's words matched a row of Earlier matches, on a line of its own
+   under the title, cut at the row's end. */
+.fm-board-tile-match {
+  grid-column: 2 / -1;
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fm-board-rows .fm-board-more {
   top: 50%;
   transform: translateY(-50%);
@@ -510,6 +522,10 @@
   .fm-board-tile[data-board-row] {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-1);
+  }
+
+  .fm-board-tile-match {
+    grid-column: 1;
   }
 
   .fm-board-rows .fm-board-more {

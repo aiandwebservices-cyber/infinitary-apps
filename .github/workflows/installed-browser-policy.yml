@@ -41,6 +41,7 @@ jobs:
       - uses: ./.github/actions/electron-download
       - run: pnpm install --frozen-lockfile
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - name: Install the virtual screen
         timeout-minutes: 10

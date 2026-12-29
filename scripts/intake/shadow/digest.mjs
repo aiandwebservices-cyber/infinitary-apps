@@ -1,7 +1,8 @@
 /**
  * The schema of the reader's digest (docs/outside-intake.md, "The read"), checked by a script so the
  * reader's words reach the drafter only in the digest's fields. Keys outside the schema are dropped;
- * an item whose fields break the schema, or that holds a link, leaves the digest and is named unread.
+ * an item whose fields break the schema, or hold a link outside its quoted errors, leaves the digest
+ * and is named unread.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -18,6 +19,12 @@ const QUOTE = 600;
 const LIST = 20;
 /** Raw links in items stay with the reader ("The read"). */
 const LINK = /\bhttps?:\/\/|\bwww\.[a-z0-9-]+\.[a-z]/i;
+/**
+ * A whole address, up to white space, a quote mark, an angle bracket or a backslash, so the error's
+ * words after it stay. Unlike `LINK` it needs no word boundary before it: GitHub draws a link in
+ * `_https://…_` too.
+ */
+const ADDRESS = /(?:https?:\/\/|www\.[a-z0-9-]+\.[a-z])[^\s"'`<>\\]*/gi;
 
 class Refused extends Error {}
 
@@ -27,6 +34,15 @@ const text = (value, field, max = TEXT, { nullable = false } = {}) => {
   if (value.length > max) throw new Refused(`${field} is longer than ${max} characters`);
   if (LINK.test(value)) throw new Refused(`${field} holds a link`);
   return value;
+};
+/**
+ * An error is the item's own text, quoted, so a link or its length is no reason to lose the item.
+ * Links go before the cut: a cut inside one would leave part of its address.
+ */
+const quote = (value) => {
+  if (typeof value !== "string") return value;
+  const plain = value.replace(ADDRESS, "[link]");
+  return plain.length > QUOTE ? `${plain.slice(0, QUOTE - 1)}…` : plain;
 };
 const list = (value, field, each) => {
   if (!Array.isArray(value)) throw new Refused(`${field} is not a list`);
@@ -93,7 +109,7 @@ function checkItem(item, batch) {
     steps: list(item.steps ?? [], "steps", (s, field) => text(s, field, 400)),
     seen: text(item.seen ?? "", "seen"),
     expected: text(item.expected ?? "", "expected"),
-    errors: list(item.errors ?? [], "errors", (e, field) => text(e, field, QUOTE)),
+    errors: list(item.errors ?? [], "errors", (e, field) => text(quote(e), field, QUOTE)),
     measurements: list(item.measurements ?? [], "measurements", (m, field) => ({
       what: text(m?.what, `${field}.what`, 400),
       kind: oneOf(m?.kind, `${field}.kind`, ["measured", "estimated"]),
@@ -106,8 +122,8 @@ function checkItem(item, batch) {
 
 /**
  * Checks a reader's answer against the schema for `batch`, the item numbers it was given. Returns
- * the digest to store and each item left out with its reason; an item the reader did not return
- * counts as unread, which a later run lists again.
+ * the digest to store and each item left out with its reason, the reader's own under `unread` when
+ * it gave one; an item the reader did not return counts as unread, which a later run lists again.
  */
 export function checkDigest(answer, batch) {
   const items = [];
@@ -126,8 +142,19 @@ export function checkDigest(answer, batch) {
       unread.push({ number, reason: error.message });
     }
   }
+  // The reader names each item it could not read with its reason; a reason that breaks the schema
+  // is dropped, never carried.
+  const named = new Map();
+  for (const entry of Array.isArray(answer?.unread) ? answer.unread : []) {
+    if (!Number.isInteger(entry?.number) || !batch.includes(entry.number) || seen.has(entry.number)) continue;
+    try {
+      named.set(entry.number, `the reader could not read it: ${text(entry.reason, "unread reason", 300)}`);
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+    }
+  }
   for (const number of batch) {
-    if (!seen.has(number) && !unread.some((u) => u.number === number)) unread.push({ number, reason: "not in the digest" });
+    if (!seen.has(number) && !unread.some((u) => u.number === number)) unread.push({ number, reason: named.get(number) ?? "not in the digest" });
   }
   return { items, unread };
 }

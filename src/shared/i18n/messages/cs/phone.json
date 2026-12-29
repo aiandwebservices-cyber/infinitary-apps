@@ -394,6 +394,7 @@
   "phoneRecordDeliveryLocal": "Lokálně sloučeno",
   "phoneRecordDeliveryPullRequest": "Pull request",
   "phoneRecordDeliveryRigor": "Důkladnost: {care}",
+  "phoneRecordDropOpenCard": "Jeho karta „{title}“ stále čeká na vaši odpověď a zmizí spolu s ním.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "Jeho část {keys} zůstává naplánovaná.",

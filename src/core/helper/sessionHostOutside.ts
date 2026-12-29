@@ -11,6 +11,7 @@ import {
   dueRule,
   keptOutputs,
   keptTaskFolders,
+  removeNamedFiles,
   removeSavedFiles,
   savedOutputs,
   storeDue,
@@ -80,8 +81,7 @@ export class SessionHostOutside {
    */
   async answer(held: Held, asked: Asked): Promise<Answer> {
     if (held.removed) return { status: "unchanged", files: [] };
-    const handover = join(this.options.tasks.folders(held.task).temp, HANDOVER_IN_DIR_NAME);
-    const stays = await removeSavedFiles(handover, asked.files ?? []);
+    const stays = await removeSavedFiles(this.handedOverTo(held), asked.files ?? []);
     const [first] = stays;
     // An older home takes any answer for a removal and never asks for the file again.
     if (first && !listsChange(this.options.homeChanges?.(), OUTSIDE_FILES_STAY)) throw first.error;
@@ -92,6 +92,10 @@ export class SessionHostOutside {
       ? { status: "unchanged", files: [] }
       : await this.replaceWords(held, asked);
     return { ...answer, ...(first ? { stays: stays.map(({ file }) => file) } : {}) };
+  }
+
+  private handedOverTo(held: Held): string {
+    return join(this.options.tasks.folders(held.task).temp, HANDOVER_IN_DIR_NAME);
   }
 
   /**
@@ -111,8 +115,8 @@ export class SessionHostOutside {
     const rule = dueRule(asked.kinds);
     const token = held.session ? crewmateResumeToken(held.session.resume()) : undefined;
     const claude = this.options.claudeConfigDirs?.();
-    const conversation = conversationFiles(
-      { dir: folders.sessions, ...(token ? { token } : {}) },
+    const conversation = await conversationFiles(
+      { dir: folders.root, ...(token ? { token } : {}) },
       claude ? await ClaudeFiles.list(claude) : undefined,
     );
     // No conversation holds these: a command or this app wrote each, beside it.
@@ -122,11 +126,16 @@ export class SessionHostOutside {
     ]);
     const cleared = this.unfinished.get(held.task) ?? new ClearedFiles();
     this.unfinished.set(held.task, cleared);
-    const { due: found, unread } = await cleared.dueIn(
+    const {
+      due: found,
+      unread,
+      named,
+    } = await cleared.dueIn(
       [...conversation, ...outputs].filter((file) => !this.isWritten(held, file)),
       asked,
       undefined,
     );
+    await removeNamedFiles(this.handedOverTo(held), named, asked.files);
     const { store, due } =
       asked.store === undefined
         ? { due: found }

@@ -1232,6 +1232,56 @@ That computer then binds the run again in place (`SecretUsesThere.bindInPlace`),
 The crew's pre-check there (`checkElsewhere`) answers `allow` for a run the asking task's allowance covers, as the pre-check here does.
 A computer without the change hears no `inPlace` and keeps today's card.
 
+## In a task's environment
+
+A crewmate whose commands run in an environment of its task's own (`docs/worker-environments.md`), such as a local container, asks with the same `check` and `inject`, through the app's command tool.
+The program starts inside that environment, never on the computer instead: an environment that is not open answers `unavailable` and starts nothing (`TaskEnvironments.insideOf`).
+
+`prepareInside` ([`../src/core/secrets/insideRecipient.ts`](../src/core/secrets/insideRecipient.ts)) binds such a run by the rules above,
+and reaches the environment only through its driver's `exec` face.
+
+- **Bound here.**
+  It finds the program, its interpreter and each file argument by their paths inside, reads their bytes out over the stream and works out each digest on the computer.
+  Nothing inside says what a file's digest is.
+- **Copies wait on the computer.**
+  The copy of a changeable script and of each file argument stays in the use's private folder here while the card waits, where no program inside reaches it.
+  Right before the start the app writes the copies into a new folder under `/tmp` inside, reads each back and compares it.
+- **A native program runs where it is**, by the path it was found at, and is read out and compared again right before the start.
+  A program or interpreter that is neither native nor a script is refused.
+- **The values** reach the one `exec` that starts the program, in its driver's own environment, so no command line holds one.
+  A variable's name that the driver cannot hand on unchanged, such as one a shell sets for itself, is refused before any card.
+  The owner's last authorization check comes in the same turn as that start.
+- **The output** returns on the stream.
+  The computer keeps its last bytes in memory to work out why a run failed, and writes them nowhere.
+
+The approved program is trusted with the value, as everywhere.
+Another program in the same environment is not kept from it,
+as a program of the same user is not on the computer:
+it can read the process's variables,
+and it can change a file between the last comparison and the start.
+
+The environment is one of the run's bound facts (`RecipientFacts.environment`): its name, and its `provider` when its machine is not one of the person's computers, as its driver says in its facts.
+So a decision saved for a run on the computer never covers the same run in an environment, and the card says where the run starts.
+
+**In a local container or virtual machine** the value stays on the person's computers, and every saved decision applies as for any other run.
+
+**In a cloud sandbox** the value reaches the provider's machine.
+The use's card names the provider,
+and no saved decision covers the run:
+not Always allowed,
+not Allow for this task and not a saved exact-run Allow (`leavesComputers`,
+read in `ProtectedSecrets.evaluate` and `allowanceFor`,
+which every use and check go through).
+A saved Never still refuses it.
+Its card offers only Only this time, and a signed Always allow for it is refused.
+`cloudRuns.bounded.test.ts` checks that rule over every combination of saved decisions for one key and for two.
+The app has no driver for a cloud sandbox yet.
+
+On a computer that runs work, that computer binds the run in the task's environment there and sends the environment with the facts.
+It does so only for a home that lists the contract change `secret-runs-inside`; with an older one the run answers `unavailable`.
+
+A `bring` that would run a program, a handed-over key and a brokered use are unchanged: they never enter a task's environment.
+
 ## Journal and reconciliation
 
 The journal (`<userData>/secrets/history.jsonl`) records each use's request, approval, consumption and end, one line per event, synced before the call returns.

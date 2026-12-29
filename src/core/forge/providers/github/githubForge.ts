@@ -15,6 +15,7 @@ import {
   nextPagePath,
   parseApiRequest,
 } from "../../api";
+import { FirstReads } from "../../firstReads";
 import {
   type Forge,
   ForgeAllowanceSpent,
@@ -142,6 +143,8 @@ export type GitHubForgeOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** What the batched watch reads keep of each run's attempt; absent, this client keeps its own. */
   watchFacts?: GitHubWatchFacts;
+  /** When the app first read each pull request version; absent, this client keeps its own. */
+  firstReads?: FirstReads;
 };
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -214,6 +217,7 @@ export class GitHubForge implements Forge {
   private readonly downloads: GitHubDownloads;
   private readonly uploads: GitHubReleaseUploads;
   private readonly watchFacts: GitHubWatchFacts;
+  private readonly firstReads: FirstReads;
 
   constructor(
     readonly location: ForgeLocation,
@@ -234,6 +238,7 @@ export class GitHubForge implements Forge {
     this.base = (options.apiBaseUrl ?? GITHUB_API_URL).replace(/\/+$/, "");
     this.fetcher = options.fetch ?? fetch;
     this.watchFacts = options.watchFacts ?? new GitHubWatchFacts();
+    this.firstReads = options.firstReads ?? new FirstReads();
     const wire = {
       base: this.base,
       place: this.place,
@@ -470,6 +475,8 @@ export class GitHubForge implements Forge {
         `${this.owner()}/${this.location.name}`,
       read: (path) => this.request("GET", path),
       pages: (path, itemsOf) => this.pages(path, itemsOf),
+      firstRead: (version, now) =>
+        this.firstReads.of(`${this.host ?? GITHUB_COM}${this.repoPath()}#${version}`, now),
     });
   }
 

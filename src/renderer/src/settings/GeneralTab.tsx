@@ -1,5 +1,4 @@
 import { isCustomApiProvider } from "@shared/customApi";
-import { HERE } from "@shared/deviceNames";
 import { type DictationSettings, dictationKeyCap, dictationKeySchema } from "@shared/dictation";
 import * as m from "@shared/i18n/messages.generated";
 import { catalogEntry, catalogServesRole } from "@shared/providers";
@@ -169,7 +168,7 @@ export const FIRSTMATE_SELECT_STYLE = {
   fontSize: "var(--text-sm)",
   color: "var(--fg-1)",
   background: "var(--bg-2)",
-  border: "1px solid var(--line-1)",
+  border: "1px solid var(--field-line, var(--line-1))",
   borderRadius: "var(--radius-m)",
   padding: "var(--space-2) var(--space-3)",
   maxWidth: "calc(var(--space-9) * 3)",
@@ -469,7 +468,7 @@ function DictationRow({ remote }: { remote: boolean }) {
             })
           : remote
             ? m.settingsGeneralDictationOnView()
-            : m.settingsGeneralDictationDescription({ place: HERE.this })
+            : m.settingsGeneralDictationDescription({ place: m.placeThisComputer() })
       }
       control={
         <div
@@ -739,7 +738,7 @@ export function GeneralTab() {
           }
         />
         <PrivateDetailsRow />
-        <DictationRow remote={remote} />
+        {!thisDesktop().inBrowser && <DictationRow remote={remote} />}
         <SettingGroup>
           <CrewActionsRow />
           <HooksRow />

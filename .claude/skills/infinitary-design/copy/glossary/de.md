@@ -20,6 +20,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | action (an integration action) | Aktion | |
 | administrative template (Windows) | administrative Vorlage | Windows' own German word; the Group Policy editor's folder is „Administrative Vorlagen“. |
 | administrator password | Administratorpasswort | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | Rat | The Advise button: "Beraten". |
 | agent plugins | Agenten-Plugins | Only the plugins turned on in the person's coding agent; a panel stays "Panel". |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | KI-gestützter Agent | "KI-Agenten" for AI agents in general. |
 | Allow (secrets approval button) | „Erlauben“ |  |
@@ -51,6 +52,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | bot (a Discord bot) | Bot | Masculine, „der Bot“, „Discord-Bot“; Discord's own word. |
 | branch | Branch | Masculine; "main branch" is "Hauptbranch". |
 | bring up to date | auf den neuesten Stand bringen | Replaces rebase and conflict; "kollidiert mit neuerer Arbeit" says what happened. |
+| browser (a web browser paired with the first mate) | Browser | Masculine; the button that pairs one is „Über einen Webbrowser steuern“, the feature's one name. |
 | builder (the crewmate whose change a review reads) | Ersteller | The crewmate whose change a review reads; "der Anbieter des Erstellers". |
 | built in place | direkt im Ordner gebaut | Says where the work happened without "in place" jargon. |
 | cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | Cache-Markierung | |
@@ -63,6 +65,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | captain | Kapitän | The usual word a ship's crew uses; masculine default form, see Register. |
 | card | Karte | |
 | certificate | Zertifikat | "CA-Zertifikat" for an organization certificate. |
+| certificate log (public, where certificates are recorded) | Zertifikatsprotokoll | "öffentliche Zertifikatsprotokolle". |
 | Chat (card button) | Chat | The established German word (der Chat); pages name it as the button shows. |
 | CI's queue (where a check run waits) | Warteschlange seiner CI | As the app says it: „wartet in der Warteschlange seiner CI“; CI is feminine. |
 | claim (recorded claim) | Aussage | "Festgehaltene Aussage" |
@@ -185,6 +188,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | message box | Nachrichtenfeld | |
 | microphone | Mikrofon | Neuter. |
 | middle half (Usage, Cost per task) | mittlere Hälfte | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | Von mir | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | Modell | |
 | Models board | Modelltafel | The board of models under Intelligenz in the settings. |
 | mount (a FUSE file system's, on Linux) | Mount | Masculine, plural "Mounts"; the Linux word, kept. |
@@ -199,6 +203,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | out of reach | außer Reichweite | Replaces offline and unreachable. |
 | Override (a merge card's state where your words pass a hold) | Ausnahme | An exception your words make to a hold; "Überschreibung" reads as replacing data. |
 | Overruled (the Wrapped number) | Überstimmt | The share of decisions where the recommendation was changed. |
+| pair / paired (a browser with the first mate) | koppeln / gekoppelt | As paired devices are "gekoppelte Geräte". |
 | panel | Panel | Neuter, plural "Panels"; common in German software. |
 | part (of a task) | Teil | Plural "Teile", as in "Alle Teile einklappen". |
 | passcode (iOS) | Code | iOS German says "Face ID & Code". |
@@ -216,6 +221,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | practice version (of the next batch) | Probeversion |  |
 | preset (keyboard) | Vorlage | |
 | priority: urgent / high / normal / low (a task's) | Dringend / Hoch / Normal / Niedrig | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
+| private window (a browser's) | privates Fenster | "außerhalb eines privaten Fensters". |
 | project | Projekt | |
 | project files (a repository's `.infinitary` folder) | Projektdateien | The docs page and glossary entry for the folder. |
 | prompt (an automation's words) | Nachricht | What the first mate gets; plain word over "Prompt". |
@@ -264,6 +270,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | server (a Discord server) | Server | Masculine, plural „Server“; Discord's own German word. |
 | Set by your organization (Settings → General) | Von deiner Organisation festgelegt |  |
 | Settings | Einstellungen | Plural, so "Die Einstellungen sind offen". |
+| sign (a commit), signing key | signieren, Signaturschlüssel | "signierte Commits"; never "anmelden", which is signing in. |
 | sign-in / sign in | Anmeldung / anmelden | "sich erneut anmelden". |
 | skill (a runbook's, for crewmates) | Skill | Masculine, plural "Skills", as the Runbooks examples already say. |
 | spending budget (a pay-per-use account's own amount per day, week or month) | Ausgabenbudget | "Budget" alone on the button, the row and the task's facts; the crew "teilt ihre Arbeit ein" (paces) to it. |
@@ -283,6 +290,8 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | tablet | Tablet | Neuter ("das Tablet"); an iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | Tag | Git's own word, kept as in German developer tools; neuter, "das Tag". "Ein Tag erreicht" for work a tag holds. |
 | tag (a project's name for a kind of task) | Tag | The loanword the app's catalog already uses and German software commonly says; neuter ("das Tag", "ein Tag"), plural "Tags". Tagging a task is "taggen" ("getaggt"), and a task "trägt" its tags. |
+| tailnet (a person's Tailscale network) | dein Tailscale-Netzwerk | Never "Tailnet", as the Tailscale rows already say. |
+| Take back (a listing the person shared) | Zurücknehmen | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | task | Aufgabe | Feminine. |
 | task board | Aufgabenboard | "Board" alone for the board itself. |
 | task key (a project's task numbering, "INF") | Aufgabenkürzel, Kürzel | Kept apart from "Schlüssel", which is a key that unlocks something. |
@@ -297,8 +306,9 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | the checks passed | die Überprüfungen waren erfolgreich | GitHub's German wording. |
 | the project's host | der Host des Projekts | |
 | the record (a task's record) | das Protokoll, Aufgabenprotokoll | A record of every task. |
+| Theme look: corners, lines, glow, quiet text, scroll bar | Ecken, Linien, Leuchten, leiser Text, Scrollleiste | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | Darstellung: Gerät / Dunkel / Hell | Kept apart from "Erscheinungsbild" (Appearance). |
-| this computer | dieser Computer | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
+| this computer | dieser Computer | Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). A blank it fills mid-sentence holds the dative "diesem Computer", so it follows a preposition that takes the dative ("auf {computer}", "von {here}", "zu {place}"), never "für", "über" or a goal after "an" or "auf"; a blank that leads a sentence as its subject holds "Dieser Computer" ("{here} behält keine Kopie"), since a computer's name fills the same blank. |
 | This phone, This iPad (the phone's Settings side) | Dieses Telefon; Dieses iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
 | thread (a card's replies) | Verlauf | |
 | time zone | Zeitzone | As Settings → Automation names it. |
@@ -312,6 +322,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | „Use this client for an AI-powered agent“ | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | Benutzer | "as {user}" is "als {user}"; "Läuft als {user}" for running as that user. |
 | version (replaces SHA, hash) | Version | |
+| video generation, video (Settings > Intelligence list) | Videoerzeugung, Video | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | Stimme, abstimmen | Voting is "die Abstimmung". |
 | waiting on others (sub-line under Working) | wartet auf andere | |
 | Waiting on you (board lane) | Wartet auf dich | |

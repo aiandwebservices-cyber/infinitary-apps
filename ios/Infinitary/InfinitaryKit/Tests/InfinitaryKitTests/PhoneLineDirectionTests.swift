@@ -6,6 +6,9 @@ import Testing
 /// INF-17593's goal: "On an iPhone in Arabic, the app's own Arabic sentences read right to left even when they open with
 /// a Latin word such as Infinitary, with their full stop at the left end." iOS gives a text the direction of its first
 /// letter, so each line is read as Core Text, which draws the phone's text, lays it out with no direction named.
+/// INF-17608's goal adds the rows the phone joins from several texts: "a row the app joins from a name and its own Arabic
+/// words, such as a file's name and size or a task's title and state, reads right to left with its parts in the order
+/// Android and the desktop show."
 /// Fixture: the Arabic string files the phone ships, every message of them, filled with names a person's computers,
 /// people and versions have.
 struct PhoneLineDirectionTests {
@@ -98,5 +101,60 @@ struct PhoneLineDirectionTests {
         let places = Drawn(line).places(of: name, in: line)
         #expect(places.count == name.count)
         #expect(places == places.sorted(), "\(line)")
+    }
+
+    /// Whether each part of a row is drawn left of the part before it.
+    private static func standRightToLeft(_ parts: [String], in line: String) -> Bool {
+        let drawn = Drawn(line), places = parts.map { drawn.places(of: $0, in: line) }
+        return zip(places, places.dropFirst()).allSatisfy { ($0.min() ?? -1) > ($1.max() ?? .infinity) }
+    }
+
+    /// The rows the phone joins, each opened by a name with a Latin first letter, with the catalog's Arabic after it.
+    @Test func aJoinedRowsPartsStandRightToLeft() throws {
+        let ar = try Self.source("ar"), locale = Locale(identifier: "ar")
+        func words(_ name: String, _ fills: [CVarArg] = []) -> String { PhoneWords.format(name, fills, locale: locale, from: ar) }
+        let rows = [
+            ["Q3 invoice (final).pdf", words("phoneCardFileProgress", ["1.0 MB", "2.4 MB"])],
+            ["charts.example.org", words("taskBrowserDriverNobody")],
+            ["16-inch MacBook Pro", words("phoneFormatMinutes", ["5"])],
+            ["Harbor Ledger!", words("placeOn", ["MacBook Pro"]), "سارة"],
+        ]
+        for parts in rows {
+            let row = PhoneWords.row(parts, rightToLeft: true)
+            #expect(row.count == parts.count)
+            #expect(Self.standRightToLeft(parts, in: row.joined()), "\(row.joined())")
+            let places = Drawn(row.joined()).places(of: parts[0], in: row.joined())
+            #expect(places == places.sorted(), "The name keeps its own order: \(row.joined())")
+        }
+    }
+
+    /// A task's English title reads left to right after its key, its question mark at its end, with the state at their
+    /// left; an Arabic title stands at its key's left.
+    @Test func aTasksRowKeepsItsTitlesDirectionInsideTheAppsOwn() throws {
+        let state = PhoneWords.format("phoneTaskFactsCouldNotStart", [], locale: Locale(identifier: "ar"), from: try Self.source("ar"))
+        let english = "Which chart reads best?"
+        let row = PhoneWords.row(key: "INF-2908", title: english, then: [state], rightToLeft: true)
+        #expect(row.count == 3)
+        #expect(Self.standRightToLeft([english, state], in: row.joined()), "\(row.joined())")
+        let named = Drawn(row.joined()).places(of: "INF-2908 " + english, in: row.joined())
+        #expect(named.count == ("INF-2908 " + english).count && named == named.sorted(), "\(row.joined())")
+
+        let arabic = PhoneWords.row(key: "INF-2908", title: "إصلاح شباك الميناء", then: [state], rightToLeft: true).joined()
+        #expect(Self.standRightToLeft(["INF-2908", "إصلاح شباك الميناء", state], in: arabic), "\(arabic)")
+    }
+
+    /// The words a row draws in a text of their own beside its name, such as a file's size: the separator is at the right.
+    @Test func wordsBesideANameHaveTheirSeparatorTowardIt() {
+        let words = PhoneWords.following("2.4 MB", rightToLeft: true)
+        #expect(Self.standRightToLeft(["·", "2.4 MB"], in: words), "\(words)")
+    }
+
+    /// A row with none of the app's Arabic stays left to right in the Arabic app, and every row does in English.
+    @Test func aRowWithNothingToTurnStaysAsItIs() {
+        #expect(PhoneWords.row(["report.pdf", "2.4 MB"], rightToLeft: true).joined() == "report.pdf · 2.4 MB")
+        #expect(PhoneWords.row(key: "INF-2908", title: "Which chart?", then: [], rightToLeft: true).joined() == "INF-2908 Which chart?")
+        #expect(PhoneWords.row(["سارة", "2 repositories"], rightToLeft: false).joined() == "سارة · 2 repositories")
+        #expect(PhoneWords.row(key: "INF-2908", title: "سارة", then: ["asked"], rightToLeft: false).joined() == "INF-2908 سارة · asked")
+        #expect(PhoneWords.following("سارة", rightToLeft: false) == " · سارة")
     }
 }

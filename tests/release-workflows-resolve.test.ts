@@ -251,7 +251,7 @@ describe("signed release workflow", () => {
     // scripts/notarize.ts's (tests/installer-notarize.test.ts).
     expect(workflow).toContain("node .release-tooling/scripts/notarize.ts ");
     // Every published copy is downloaded again and checked by the workflow's
-    // own scripts/fetch-back-copies.sh (tests/release-workflows-handoff.test.ts).
+    // own scripts/fetch-back-copies.sh (tests/release-workflows-fetch-back.test.ts).
     expect(workflow).toContain("run: .release-tooling/scripts/fetch-back-copies.sh $PLACES");
     expect(workflow).toContain("shasum -a 256 -c");
   });

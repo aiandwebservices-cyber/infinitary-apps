@@ -8,8 +8,6 @@ Ai có liên kết sẽ thấy thẻ trên một trang web, được vẽ như I
 Họ có thể bình chọn các phương án và nút của thẻ, và để lại ghi chú trên chữ và ảnh của thẻ, trực tiếp cùng mọi người khác có liên kết, còn bạn thấy những gì họ nói ngay trên thẻ trong Infinitary.
 Không có tài khoản và không có quyền truy cập riêng: liên kết chính là quyền truy cập.
 
-Tính năng chia sẻ hoạt động trên các bản alpha và bản ổn định từ 0.8.20.
-
 ## Chia sẻ một thẻ {#share-a-card}
 
 Mở menu **⋯** của thẻ, ở góc trên của nó, và chọn **Chia sẻ…**, ngay sau **Tìm trong thẻ này**.

@@ -15,6 +15,7 @@ import { AUTHOR, authorRepository, expectListedFiles, listing, standInIndex } fr
 import { promptInput } from "./prompt";
 import { providerMessages, servedInstructions } from "./providerRequest";
 import { feedLine } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { readSavedData } from "./savedData";
 import { ADD_LISTED_MARKER, FIND_LISTED_MARKER, listedAdds } from "./scenarios/listedAdds";
 import { expectNoCard, showCard, shownCard } from "./stack";
@@ -269,10 +270,7 @@ test("a window on another computer adds a shared panel at the first mate's compu
     // Its own list address answers nothing, so what it shows is the home's.
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { page } = air;
-    // Joining starts the window over as the other computer's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",

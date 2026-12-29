@@ -116,10 +116,28 @@ In a one-line field, press Enter.
 In a box of several lines, Enter adds a line, and ⌘Enter (Ctrl+Enter on Linux and Windows) sends.
 If a panel built earlier does not send this way, ask your first mate to update it.
 
+## Add a panel from your own folder
+
+You can add a panel whose files are in a folder on the computer where your first mate works, such as one you wrote yourself.
+The folder holds the panel's `manifest.json` and `panel.tsx`.
+
+1. Ask your first mate to add the panel from that folder, and give the folder's full path, such as `D:\panels\my-clock`.
+2. Read the card.
+   It names the whole folder and what the panel can read.
+3. Click **Add it**.
+
+If the `manifest.json` has no `name`, the panel looks like the ones you asked for: nothing follows its title.
+If it names its maker, the maker's name follows the title.
+To make a panel you added this way look like your own, delete the `name` line, add the folder again and say yes on the card that asks.
+
+Infinitary keeps its own copy, so add the folder again after you change its files.
+The new version goes in without a card, unless what it asks to read or do changed or it no longer names its maker.
+
 ## Update or remove what you added
 
 A panel you added shows under **Added** in **Settings**, **Panels**, and a runbook you added has its own row in **Settings**, **Runbooks**.
 Each row names the author, where it came from and its version, with **Remove**.
+A row leaves out an author or version that a panel from your own folder does not name.
 
 Infinitary checks once a day for newer versions of what you added from the public list.
 When there is one, Activity says so once, and the row shows **Update**.

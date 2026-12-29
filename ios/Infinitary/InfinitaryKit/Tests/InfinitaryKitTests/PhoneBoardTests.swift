@@ -281,6 +281,19 @@ struct PhoneBoardTests {
         #expect(PhoneBoard.opening(task, in: cards, canChange: false) == .card("c-note"))
     }
 
+    /// The ask, an "advise" button "somewhat similar to critique": a finding card away for its advice comes forward early
+    /// from the task it asks about, whose row is all that names it once the review closed and left the board.
+    @Test func aFindingAwayForItsAdviceComesForwardFromTheTaskItAsksAbout() throws {
+        var harbour = task("t-harbour", key: "INF-21", title: "Post the tide board", status: "active", activity: "idle")
+        harbour["awayCardId"] = "c-finding"
+        let tasks = try board([harbour])
+        let cards = [
+            try shown("c-finding", task: "t-review", at: 1_793_000_001_000, actions: true, extra: ["awaiting": .string("close-out")]),
+            try shown("c-other", task: "t-review", at: 1_793_000_002_000, actions: true, extra: ["awaiting": .string("close-out")]),
+        ]
+        #expect(cards.filter { $0.comesForward(on: tasks) }.map(\.id) == ["c-finding"])
+    }
+
     /// INF-2928 piece 1, the captain's pick, until INF-2941: a first mate question's card names no task, so its row opens
     /// the record, where Dismiss is.
     @Test func aFirstMateQuestionOpensItsRecord() throws {

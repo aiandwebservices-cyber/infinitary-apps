@@ -57,6 +57,33 @@ struct PhoneWordsTests {
         #expect(decoded[2].line == "Waiting for a computer to start it · start of wait not recorded")
     }
 
+    /// A start wait that began today keeps its date, as the desktop's line does, so the phone and the desktop read alike
+    /// (docs/i18n/start-waits.md).
+    @Test func keepsTheDateOnAWaitThatBeganToday() throws {
+        let began = try #require(Calendar.current.date(bySettingHour: 22, minute: 35, second: 0, of: Date()))
+        let today = Calendar.current.dateComponents([.month, .day], from: began)
+        let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][try #require(today.month) - 1]
+        let wait: [String: Any] = ["line": "Wartet auf ihre Teile · seit heute", "since": began.timeIntervalSince1970 * 1000, "said": ["m": "taskQueueWaitParts"]]
+        let decoded = try JSONDecoder().decode(PhoneTask.QueueWait.self, from: JSONSerialization.data(withJSONObject: wait))
+        #expect(decoded.line == "Waiting for its parts · since \(month) \(try #require(today.day)), 10:35 PM")
+    }
+
+    /// The same rule in the three languages whose Apple form joins a date to its time with a word, and in two that put
+    /// letters beside the time: the words are the desktop's own Intl ones for 27 December 2026 at 22:35.
+    @Test(arguments: ["en-US": "Dec 27, 10:35 PM", "fr-FR": "27 déc., 22:35", "pl-PL": "27 gru, 22:35",
+                      "ko-KR": "12월 27일 오후 10:35", "vi-VN": "22:35 27 thg 12"])
+    func joinsADateToItsTimeAsTheDesktopDoes(language: String, words: String) throws {
+        let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 22, minute: 35)))
+        #expect(PhoneFormats.monthDayTime(date, locale: Locale(identifier: language)) == words)
+    }
+
+    /// The record's wait clock (`waitClock` in src/shared/taskWaits.ts) names its zone too, and joins the date the same way.
+    @Test func joinsADateToAZonedTimeAsTheDesktopDoes() throws {
+        let zone = try #require(TimeZone(identifier: "America/Los_Angeles")), at = 1_798_439_700_000.0
+        let words = PhoneFormats.clock(at, now: at + 2 * 86_400_000, zone: zone, locale: Locale(identifier: "en-US"))
+        #expect(words == "Dec 27, 10:35 PM PST")
+    }
+
     /// The captain's pick of a queued row's words: a wait for a set time says when it starts and nothing else, in the
     /// phone's own language and time zone from the time the Mac sends, whatever language the Mac wrote its line in.
     @Test func wordsAStartTimeFromItsTime() throws {
@@ -177,5 +204,12 @@ struct PhoneWordsTests {
         #expect(try card(withFact).endedLine == "Your first mate ended this card: The crewmate answered it under its own card. Nothing on it waits on you.")
         #expect(try card(french).endedLine == "Votre second a terminé cette carte : The crewmate answered it under its own card. Rien n’y attend plus de vous.")
         #expect(try card(nil).endedLine == nil)
+        // INF-18590: a question its task's close took down, the first mate's sentence after the line.
+        let dropped: [String: PhoneJSON] = ["m": .string("cardEndedTaskDropped"), "a": .object(["task": .string("INF-12")])]
+        let host: [String: PhoneJSON] = [
+            "by": .string("host"), "at": .number(1_793_000_003_000), "line": .string("La ligne enregistrée"),
+            "said": .object(["m": .string("cardEndedTaskSentence"), "a": .object(["line": .object(dropped), "sentence": .string("You no longer want it.")])]),
+        ]
+        #expect(try card(host).endedLine == "INF-12 was dropped before you answered, so nothing here was done. Your first mate: “You no longer want it.”")
     }
 }

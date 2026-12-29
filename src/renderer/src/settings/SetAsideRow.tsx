@@ -15,8 +15,9 @@ const folderId = ({ deviceId, move }: SetAsidePlace) => `${deviceId ?? ""}/${mov
  * Old copies from a move, in Settings → General (docs/devices.md, "What a
  * move set aside"): each folder a move or a join set aside, on every
  * computer in reach, with a Remove of its own. The row shows only while
- * there is one, or right after the last one went. Remove asks once under its
- * own line, with the choice that keeps the copy focused so Enter never deletes.
+ * there is one, or right after the last one went, or left something it says.
+ * Remove asks once under its own line, with the choice that keeps the copy
+ * focused so Enter never deletes.
  */
 export function SetAsideRow() {
   const save = useSettingSave(() => window.infinitary.retention.setAside());
@@ -72,7 +73,9 @@ export function SetAsideRow() {
       .finally(() => setAsking(null));
   };
 
-  if (folders.length === 0 && !removed) return null;
+  // A Remove that left something behind takes its copy off the list, and the row stays to say what stayed.
+  const said = save.error !== null && save.value !== null;
+  if (folders.length === 0 && !removed && !said) return null;
   return (
     <SettingRow
       id="set-aside"

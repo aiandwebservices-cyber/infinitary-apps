@@ -62,7 +62,8 @@ export function macosQuestionOf(
 /**
  * Where a question stands. A program held behind another program's question
  * waits as well. `stopped` is a program that ended before macOS had its
- * answer, and `unheard` one whose answer the log reader can no longer hear.
+ * answer, `ended` one the app ended because nobody was there to give it, and
+ * `unheard` one whose answer the log reader can no longer hear.
  */
 export const PRIVACY_WAIT_STATES = [
   "waiting",
@@ -70,6 +71,7 @@ export const PRIVACY_WAIT_STATES = [
   "refused",
   "other",
   "stopped",
+  "ended",
   "unheard",
 ] as const;
 export type PrivacyWaitState = (typeof PRIVACY_WAIT_STATES)[number];

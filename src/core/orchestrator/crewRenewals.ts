@@ -1,3 +1,4 @@
+import type { ReplyRefused } from "@shared/customReplyRules";
 import { englishOf, said } from "@shared/i18n/said";
 import { capWithOverflow } from "../overflow";
 import { LOCAL_MACHINE_ID } from "../session/session";
@@ -37,7 +38,7 @@ export class CrewRenewals {
     error: string,
     since: number,
     refusals: number,
-    serverReason?: string,
+    typed: { serverReason?: string | undefined; replyRefused?: ReplyRefused | undefined } = {},
   ): Promise<void> {
     const move = await this.plannedMove(task.id);
     const record = this.core.options.tasks.get(task.id);
@@ -48,7 +49,8 @@ export class CrewRenewals {
         { id: task.id, title: task.title, key: record.key || task.id, crewmate: task.crewmate },
         {
           error,
-          ...(serverReason ? { serverReason } : {}),
+          ...(typed.serverReason ? { serverReason: typed.serverReason } : {}),
+          ...(typed.replyRefused ? { replyRefused: typed.replyRefused } : {}),
           since,
           refusals,
           ...move,
@@ -114,9 +116,10 @@ export class CrewRenewals {
    * held after a crash or by its provider's refusals or not, carries on at
    * its own level where it runs; a lane its provider kept refusing moves off
    * that provider, or to another model of it when no other can take the
-   * task; and a lane a crash holds, or a policy that stops every model of
-   * its client alike, only off its provider. Undefined while nothing
-   * `unstick` answers holds the lane.
+   * task; and a lane a crash holds, a policy that stops every model of its
+   * client alike, or a conversation its connection's rules refuse on every
+   * model alike, only off its provider. Undefined while nothing `unstick`
+   * answers holds the lane.
    */
   private unstickMove(taskId: string): "off-provider" | "off-refused" | "carry-on" | undefined {
     // The spent hold first: moving off the provider keeps no level.
@@ -124,7 +127,8 @@ export class CrewRenewals {
     const { inbox, tasks } = this.core.options;
     const stuck = inbox.stuck(taskId);
     if (!stuck) return undefined;
-    return stuck.crashes !== undefined || tasks.turns.lastFailure(taskId)?.typed?.bypassWithheld
+    const met = tasks.turns.lastFailure(taskId)?.typed;
+    return stuck.crashes !== undefined || met?.bypassWithheld || met?.replyRefused?.conversation
       ? "off-provider"
       : "off-refused";
   }

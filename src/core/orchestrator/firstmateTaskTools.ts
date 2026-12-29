@@ -6,7 +6,7 @@ import { effectiveTaskPolicies } from "@shared/taskPolicies";
 import type { BacklogStart } from "@shared/taskQueue";
 import type { CaptainGives } from "@shared/tasks";
 import { cutText } from "@shared/textCut";
-import { seatTool, seatWords } from "../axi/appToolWords";
+import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import type { TaskToolsDelegate } from "../pi/taskTools";
 import { START_DIRECTION_REFUSED, START_DIRECTION_STARTED } from "../prompts/startDirection";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -111,12 +111,27 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
       ? ` These open parts carry an override of their own: ${named(parts)}. Where the captain's words take it back there too, take it back on each with ${seatTool("update_task")} override, empty holds.`
       : "";
   };
+  /**
+   * The head of a part's work stream, for a pin's answer. A closed part lists
+   * in Done, not under its pinned head (`pinnedRowsOf`, src/panels/now/rows.ts),
+   * so only open parts are counted.
+   */
+  const headWords = (record: TaskRecord): string => {
+    const head = tasks.graph.ancestors(record.id).at(-1);
+    if (!head) return "";
+    const count = openParts(head.id).length;
+    const lists =
+      count === 0
+        ? ""
+        : `, which lists ${count === 1 ? "its 1 open part" : `all ${count} open parts`} when pinned`;
+    return ` ${record.key} is a part of ${head.key}${lists}.`;
+  };
   const resolve = (ref: string): TaskRecord => {
     const record = tasks.resolve(ref);
     if (!record) {
       throw new Error(
         // i18n-exempt: served to the first mate in English
-        `Unknown task "${ref}". Use a task id or key from the context's crew, ${seatTool("crew_status")}, or ${seatWords("the tasks tool")}.`,
+        `Unknown task "${ref}". Use a task id or key from the context's crew, ${seatTool("crew_status")}, or ${inSeatCommands("the tasks tool")}.`,
       );
     }
     return record;
@@ -810,10 +825,11 @@ export function firstmateTaskTools(host: FirstmateTaskToolsHost): TaskToolsDeleg
         const words = input.pinned
           ? `Pinned ${record.key} to the top of Tasks: ${record.title}`
           : `Unpinned ${record.key}: ${record.title}`;
+        const head = input.pinned ? headWords(record) : "";
         if (!pinned.changed)
-          return `${record.key} is already ${input.pinned ? "pinned" : "not pinned"}; nothing changed.`;
+          return `${record.key} is already ${input.pinned ? "pinned" : "not pinned"}; nothing changed.${head}`;
         tookEffect(record.id, words);
-        return `${words}.`;
+        return `${words}.${head}`;
       }),
     tags: (input) =>
       asText(() => {

@@ -1494,7 +1494,7 @@ describe("a version rebuilt on a practice version when the open batch drops a ch
       record: () => record,
       save,
       stillAt: () => true,
-      tellOpen: (repoId, c, reason) => rebuilds.tellRebuild(repoId, c, reason),
+      tellOpen: (...told) => rebuilds.tellRebuild(...told),
     });
     return {
       told,

@@ -35,7 +35,7 @@
   "nowPanelBoardDragStarted": "Drag to a column. Each one says what the drop would do.",
   "nowPanelBoardDropAsks": "Drop task asks once. Cancel writes nothing.",
   "nowPanelBoardDropChanged": "{key} changed. Look at it again before dropping it.",
-  "nowPanelBoardEarlierCapped": "The search stops at its newest matches. Type more of a key or title to narrow them.",
+  "nowPanelBoardEarlierCapped": "The search stops at its first matches. Type another word to narrow them.",
   "nowPanelBoardEarlierReading": "Looking for earlier tasks…",
   "nowPanelBoardEarlierUnavailable": "Earlier results are unavailable right now. Done · 7d still lists this week’s.",
   "nowPanelBoardEmptyAsks": "None of your messages has work on the board",

@@ -10,6 +10,7 @@ import {
   QuestionWatch,
   STILL_HELD_CHECK_MAX_MS,
   STILL_HELD_CHECK_MS,
+  UNSEEN_END_MS,
 } from "./questionWatch";
 
 /**
@@ -50,9 +51,14 @@ afterEach(() => {
 });
 
 function watching(
-  options: { self?: number; tasks?: Record<number, string>; lookMs?: number } = {},
+  options: {
+    self?: number;
+    tasks?: Record<number, string>;
+    lookMs?: number;
+    someoneUsing?: () => boolean;
+  } = {},
 ) {
-  const { self = LAB, tasks = {}, lookMs = 0 } = options;
+  const { self = LAB, tasks = {}, lookMs = 0, someoneUsing = () => true } = options;
   const ended = new Set<number>();
   const goingOn = new Set<number>();
   const looks = { begun: 0, now: 0, most: 0 };
@@ -77,6 +83,8 @@ function watching(
       return held;
     },
     end: (pid) => ended.add(pid),
+    someoneUsing,
+    onlyShown: async () => false,
     changed: () => {
       changes += 1;
     },
@@ -356,6 +364,94 @@ it("tells of an unlisted permission only once macOS shows its question, and neve
     await device.hear(asking(service));
     expect(device.told()).toEqual([]);
     device.watch.stop();
+  }
+});
+
+// INF-18541's approved plan, "Stop and tell": on a Mac nobody is using, the app
+// ends a command macOS has held for 2 minutes. `stopCommand.bounded.test.ts`
+// owns what forbids it; these are the times it counts from.
+const open = (...ids: string[]) => requests(FOLDERS, ...ids).filter((line) => !isResult(line));
+
+it("ends a held command once the person leaves the Mac, and keeps its question standing", async () => {
+  let there = true;
+  const { watch, hear, told, ended } = watching({
+    tasks: { 930: "tidy-notes" },
+    someoneUsing: () => there,
+  });
+  await hear(open("154.51", "154.52"));
+  await vi.advanceTimersByTimeAsync(3 * UNSEEN_END_MS);
+  expect([...ended]).toEqual([]);
+  there = false;
+  await vi.advanceTimersByTimeAsync(ENDED_CHECK_MS);
+  expect([...ended]).toEqual([930]);
+  const asked = { taskId: "tidy-notes", question: "documents", program: "ls" };
+  expect(told()).toEqual([{ ...asked, state: "ended", standing: true }]);
+  await vi.advanceTimersByTimeAsync(PRIVACY_WAIT_KEEP_MS + ENDED_CHECK_MS);
+  await hear(requests(FOLDERS, "154.52").filter(isResult));
+  expect(told()).toEqual([]);
+  watch.stop();
+});
+
+it("ends it at two minutes, the time the approved plan names", async () => {
+  const { watch, hear, ended } = watching({
+    tasks: { 930: "tidy-notes" },
+    someoneUsing: () => false,
+  });
+  await hear(open("154.51", "154.52"));
+  await vi.advanceTimersByTimeAsync(118_000 - ANSWER_WAIT_MS);
+  expect([...ended]).toEqual([]);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect([...ended]).toEqual([930]);
+  watch.stop();
+});
+
+it("counts the two minutes from the question that still holds the command", async () => {
+  const { watch, hear, ended } = watching({
+    self: SEARCHING_APP,
+    tasks: { [CREWMATE]: "search" },
+    someoneUsing: () => false,
+  });
+  const second = APP_DATA.map((line) => line.replaceAll("4855.321", "4855.322"));
+  await hear(APP_DATA.filter((line) => !isResult(line)));
+  await vi.advanceTimersByTimeAsync(UNSEEN_END_MS / 2);
+  await hear(second.filter((line) => !isResult(line)));
+  await hear(APP_DATA.filter(isResult));
+  await vi.advanceTimersByTimeAsync(UNSEEN_END_MS - 2 * ENDED_CHECK_MS);
+  expect([...ended]).toEqual([]);
+  await vi.advanceTimersByTimeAsync(2 * ENDED_CHECK_MS);
+  expect([...ended]).toEqual([CREWMATE]);
+  watch.stop();
+});
+
+it("gives a program behind two questions two more minutes after one is answered", async () => {
+  const { watch, hear, ended } = watching({
+    tasks: { 972: "find-notes" },
+    someoneUsing: () => false,
+  });
+  const answers = FOLDERS.findIndex((line) => line.includes("authValue=2"));
+  await hear(FOLDERS.slice(0, answers));
+  await vi.advanceTimersByTimeAsync(UNSEEN_END_MS - 10_000);
+  await hear(FOLDERS.slice(answers, answers + 1));
+  await vi.advanceTimersByTimeAsync(UNSEEN_END_MS - ENDED_CHECK_MS);
+  expect([...ended]).toEqual([]);
+  await vi.advanceTimersByTimeAsync(STILL_HELD_CHECK_MAX_MS);
+  expect([...ended]).toEqual([972]);
+  watch.stop();
+});
+
+it("ends a command that asks for an unlisted permission only while its stack shows it held", async () => {
+  const contacts = asking("kTCCServiceAddressBook");
+  for (const goesOn of [true, false]) {
+    const { watch, hear, told, ended, goingOn } = watching({
+      tasks: { 930: "tidy-notes" },
+      someoneUsing: () => false,
+    });
+    if (goesOn) goingOn.add(930);
+    await hear(contacts);
+    await vi.advanceTimersByTimeAsync(5 * UNSEEN_END_MS);
+    expect([...ended]).toEqual(goesOn ? [] : [930]);
+    expect(told()).toMatchObject([{ question: "any", state: goesOn ? "waiting" : "ended" }]);
+    watch.stop();
   }
 });
 

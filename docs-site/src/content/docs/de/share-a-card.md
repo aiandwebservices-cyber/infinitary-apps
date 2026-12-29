@@ -8,8 +8,6 @@ Wer den Link hat, sieht die Karte auf einer Webseite, so gezeichnet, wie Infinit
 Man kann über ihre Optionen und Schaltflächen abstimmen und Notizen zu ihren Wörtern und Bildern hinterlassen, live mit allen anderen, die den Link haben, und du siehst auf der Karte in Infinitary, was sie gesagt haben.
 Es gibt keine Konten und keine Berechtigungen: Der Link ist der Zugang.
 
-Teilen funktioniert ab 0.8.20 in Alpha- und stabilen Versionen.
-
 ## Eine Karte teilen {#share-a-card}
 
 Öffne das Menü **⋯** der Karte in ihrer oberen Ecke und wähle **Teilen …**, direkt nach **In dieser Karte suchen**.

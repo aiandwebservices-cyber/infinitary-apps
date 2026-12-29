@@ -125,6 +125,13 @@ jobs:
             "max.tentatives=$MAX_TENTATIVES" "initial.backoff=$INITIAL_BACKOFF_MS" >> "$home/gradle.properties"
       # Restored from main or built before the upload key exists; the bundle links it for every ABI.
       - uses: ./.github/actions/android-tailscale
+      # Gradle reads the phone's generated files, which git does not hold: written before the key exists, with the
+      # key's password out of reach of the packages the generators run on.
+      - uses: ./.github/actions/phone-files
+        with:
+          cache: "false"
+        env:
+          INFINITARY_UPLOAD_KEY_PASSWORD: ""
       - name: Lay out the upload key
         env:
           UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}

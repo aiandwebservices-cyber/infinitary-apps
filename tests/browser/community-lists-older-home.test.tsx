@@ -30,7 +30,7 @@ const UNHEARD: ThisMac = {
 test("only a computer known to run an older Infinitary is asked to update for the lists", async () => {
   const bridge = fakeBridge(freshHome());
   bridge.answer("inf:devices:this-mac", UNHEARD);
-  bridge.answer("inf:settings:listings:get", () => {
+  bridge.answer("inf:settings:listings:find", () => {
     throw new Error("Mac mini is out of reach.");
   });
   await openSize();

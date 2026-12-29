@@ -26,15 +26,18 @@ export const PROJECT_INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md"] as const;
 /** The folders a working copy keeps its skills in, the first one holding a name winning. */
 export const PROJECT_SKILL_DIRS = [join(".claude", "skills"), join(".agents", "skills")] as const;
 
+/**
+ * `path` is the file's name in the working copy, never where the working copy
+ * is: every runtime serves it ahead of a task's first message, and a task's
+ * own folder there would keep the next task from reading the text from the
+ * provider's cache.
+ */
 export type ProjectInstructions = { path: string; content: string };
 
-async function instructionsOf(
-  cwd: string,
-  reads: InsideReads,
-): Promise<ProjectInstructions | undefined> {
+async function instructionsOf(reads: InsideReads): Promise<ProjectInstructions | undefined> {
   for (const name of PROJECT_INSTRUCTION_FILES) {
     const file = await reads.file(name);
-    if (file) return { path: join(cwd, name), content: file.text };
+    if (file) return { path: name, content: file.text };
   }
   return undefined;
 }
@@ -94,7 +97,7 @@ export async function projectResources(
   limits?: InsideLimits,
 ): Promise<ProjectResources> {
   const reads = new InsideReads(place.cwd, limits);
-  const instructions = await instructionsOf(place.cwd, reads);
+  const instructions = await instructionsOf(reads);
   const skills = await skillsOf(place, reads);
   return { ...(instructions ? { instructions } : {}), skills, skipped: reads.skipped };
 }
@@ -126,7 +129,7 @@ export async function projectSkillTrees(
   limits?: InsideLimits,
 ): Promise<Omit<ProjectResources, "skills"> & { trees: ProjectSkillTree[] }> {
   const reads = new InsideReads(place.cwd, limits);
-  const instructions = await instructionsOf(place.cwd, reads);
+  const instructions = await instructionsOf(reads);
   const trees: ProjectSkillTree[] = [];
   for (const root of skillDirs(place)) {
     const files: ProjectSkillTree["files"] = [];

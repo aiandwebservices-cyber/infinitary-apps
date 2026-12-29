@@ -20,6 +20,7 @@ import {
 import {
   RUN_RECORD_FILE,
   type RunInstance,
+  readJsonFile,
   readRunTask,
   registerRunTask,
   removeRunTask,
@@ -282,6 +283,7 @@ export async function startRunAgent(context: RunAgentContext): Promise<MacLoad> 
     const atLogin = existsSync(loginAgentFile(context));
     const file = atLogin ? loginAgentFile(context) : sessionAgentFile(context);
     writeMacAgent(context, file);
+    askAgentRunStop(context.dataDir);
     // A run that ended stays loaded: launchd reads the file again only once it is let go.
     const loaded = await launchdOf(context).load({ label: context.label, file }, (facts) =>
       writeMacStart(context.dataDir, facts),
@@ -292,7 +294,11 @@ export async function startRunAgent(context: RunAgentContext): Promise<MacLoad> 
     return loaded;
   }
   // A run going under an earlier unit stops first, as a Mac's load lets the job go first.
-  return await systemdOf(context).load(context.label, () => ensureUnit(context));
+  // It is asked only once systemd can start one in its place.
+  return await systemdOf(context).load(context.label, () => {
+    ensureUnit(context);
+    askAgentRunStop(context.dataDir);
+  });
 }
 
 /**
@@ -357,6 +363,29 @@ export function forgetRunAgentFiles(
 }
 
 /**
+ * Tells the run the agent started that the stop its service manager is about
+ * to send is the app's own: a signal with no request makes a run end with a
+ * failure (docs/run.md, "A stop nobody asked for"), which would count and be
+ * told as another program's. Only a run marked as the agent's is asked; one
+ * started by hand reads the same file and would stop. Where the request
+ * cannot be written the service manager is still asked, and never restarts
+ * what it stops itself.
+ */
+export function askAgentRunStop(dataDir: string): void {
+  const record = readJsonFile(join(dataDir, RUN_RECORD_FILE)) as {
+    pid?: unknown;
+    startedAt?: unknown;
+    agent?: unknown;
+  } | null;
+  if (
+    record?.agent === true &&
+    typeof record.pid === "number" &&
+    typeof record.startedAt === "string"
+  )
+    requestRunStop(dataDir, new Date(), { pid: record.pid, startedAt: record.startedAt });
+}
+
+/**
  * Lets the agent go, which stops its run: for a window that runs its first
  * mate itself after all, so the agent never starts the run beside it, and,
  * with `forget`, for a window that joined a first mate on another computer,
@@ -396,6 +425,7 @@ export async function stopRunAgent(
   // caller needs stopped: a refusal is reported to it. An ordinary stop of a run leaves the job to
   // its own rules.
   const checked = options.forget || options.run === null;
+  askAgentRunStop(context.dataDir);
   if ("launchctl" in context) {
     if (options.forget) {
       rmSync(loginAgentFile(context), { force: true });

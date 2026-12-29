@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { stageRunbookSkills } from "../runbooks/runbooks";
 import { ShellCalls } from "../session/shellCalls";
@@ -11,6 +12,7 @@ import {
   type FindToolInput,
   type GrepToolInput,
   type LsToolInput,
+  onSavedEntry,
   type ReadToolInput,
   SessionManager,
   SettingsManager,
@@ -33,6 +35,7 @@ import {
 } from "../session/session";
 import { stagePluginTrees } from "../session/stagedPlugins";
 import { claimStagingFolder } from "../session/stagingFolders";
+import { leaveSavedEntry } from "../storage/savedPictures";
 import { createWebSearchTool, runCodexSearch, servesCodexSearch } from "./codexSearch";
 import { PI_CONTROL_PROFILE } from "./controlProfile";
 import { type PersistentState, persistentRuntime } from "./crewPersistent";
@@ -49,7 +52,9 @@ import { createCrewmateResourceLoader } from "./piResourceLoader";
 import { sentRequests } from "./requestClock";
 import { observeRequests } from "./requestObserver";
 import { PiRollingSession, recordContract } from "./rollingSession";
+import { servedPaidRuntime } from "./servedPaid";
 import { ServedPrefix } from "./servedPrefix";
+import { endSpentRetries } from "./spentRetry";
 import { guardSummaries } from "./summaryLimit";
 import { piToolsOf } from "./toolSpec";
 import type { ModelRuntime } from "./types";
@@ -63,6 +68,9 @@ export {
 } from "./failedTurns";
 export { refuseUnreadablePictures, toImageContents } from "./promptImages";
 export { FIRSTMATE_CONTRACT_ENTRY, NO_HISTORY_ROOM_TEXT, PAST_WINDOW_TEXT } from "./rollingSession";
+
+/** Every session's pictures stay in its file (docs/architecture.md, "Pictures in an open conversation"). */
+onSavedEntry(leaveSavedEntry);
 
 /**
  * Pi's implementation of the one session contract (`src/core/session/`):
@@ -102,6 +110,8 @@ export type PiSessionDeps = {
   ) => boolean | Promise<boolean>;
   /** Keeps what a reply to a faster crew request served, where replies are the provider's availability. */
   onServedSpeed?: (accountId: string, modelId: string, speed: CrewSpeed) => void;
+  /** Hears a request the provider charges for and served (`servedPaidRuntime`). */
+  onServedPaid?: (accountId: string, startedAt: number) => void;
   /**
    * The event-driven bash runner (R2), keyed by the spec's owner. Present,
    * the coding set's bash shadows Pi's blocking builtin: long commands
@@ -228,7 +238,34 @@ async function openOneShot(
     customTools: piToolsOf(spec.tools),
   });
   sentRequests.set(session, observed.requests);
+  endSpentRetries(session);
   return new PiOneShotSession(session, spec.owner);
+}
+
+/**
+ * The conversation `record` resumes, or a new one. Pi's `SessionManager.open`
+ * starts an empty conversation at a path with no file, under the old name,
+ * so a lost file is read here, on the computer that holds it: it opens a new
+ * file, whose other name tells the crew the recorded conversation could not
+ * be reopened (`CrewSessions.openCrewmate`), which then serves the notice and
+ * the brief.
+ */
+async function recordedSession(
+  record: Extract<SessionSpec["shape"], { turns: "rolling" }>["record"],
+  cwd: string,
+): Promise<SessionManager> {
+  const sessionFile = record.resume?.backend === "pi" ? record.resume.sessionFile : undefined;
+  const saved =
+    sessionFile !== undefined &&
+    (await access(sessionFile).then(
+      () => true,
+      () => false,
+    ));
+  if (!sessionFile || !saved) return SessionManager.create(cwd, record.dir);
+  const sessionManager = SessionManager.open(sessionFile, record.dir, cwd);
+  // A quit in the middle of a tool call leaves it unanswered (INF-3089).
+  answerUnansweredCalls(sessionManager);
+  return sessionManager;
 }
 
 async function openRolling(
@@ -240,12 +277,7 @@ async function openRolling(
   const local = binding.local === true;
   const custom = Boolean(spec.model && isCustomApiProvider(spec.model.provider));
   const request = spec.bounds?.request;
-  const sessionFile = record.resume?.backend === "pi" ? record.resume.sessionFile : undefined;
-  const sessionManager = sessionFile
-    ? SessionManager.open(sessionFile, record.dir, spec.cwd)
-    : SessionManager.create(spec.cwd, record.dir);
-  // A quit in the middle of a tool call leaves it unanswered (INF-3089).
-  if (sessionFile) answerUnansweredCalls(sessionManager);
+  const sessionManager = await recordedSession(record, spec.cwd);
 
   const settingsManager = SettingsManager.inMemory({
     ...(custom ? { cacheWarming: "off" as const } : {}),
@@ -297,6 +329,7 @@ async function openRolling(
   session.setThinkingLevel(spec.thinking.level);
   recordContract(sessionManager, record.stamp, instructions.current?.sha);
 
+  endSpentRetries(session);
   return new PiRollingSession(session, {
     owner: spec.owner,
     maxModelTurns: request?.maxModelTurns ?? 0,
@@ -335,12 +368,7 @@ async function openCoding(
   persistent?: PersistentState,
 ): Promise<ModelSession> {
   const request = spec.bounds?.request;
-  const sessionFile = record.resume?.backend === "pi" ? record.resume.sessionFile : undefined;
-  const sessionManager = sessionFile
-    ? SessionManager.open(sessionFile, record.dir, spec.cwd)
-    : SessionManager.create(spec.cwd, record.dir);
-  // A quit in the middle of a tool call leaves it unanswered (INF-3089).
-  if (sessionFile) answerUnansweredCalls(sessionManager);
+  const sessionManager = await recordedSession(record, spec.cwd);
 
   const custom = Boolean(spec.model && isCustomApiProvider(spec.model.provider));
   const settingsManager = SettingsManager.inMemory({
@@ -458,6 +486,7 @@ async function openCoding(
       "personal-resources",
       digestsFrom(personal.digests, projectNames.partial),
     );
+  endSpentRetries(session);
   return new PiRollingSession(session, {
     owner: spec.owner,
     maxModelTurns: request?.maxModelTurns ?? 0,
@@ -518,8 +547,12 @@ export function createPiSessionFactory(deps: PiSessionDeps): SessionFactory {
           : [];
       const persistent: PersistentState | undefined = spec.persistent ? {} : undefined;
       if (originalBinding.backend === "pi") {
+        const { accountId } = originalBinding;
+        const { onServedPaid } = deps;
         const fast = speedRuntime(
-          originalBinding.runtime,
+          accountId && onServedPaid
+            ? servedPaidRuntime(originalBinding.runtime, (at) => onServedPaid(accountId, at))
+            : originalBinding.runtime,
           spec,
           deps.speedCapabilities ?? (() => undefined),
           deps.onServedSpeed,

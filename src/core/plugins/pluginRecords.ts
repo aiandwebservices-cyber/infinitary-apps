@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { AddedItem, AddedListing } from "@shared/addedItems";
 import type { ManagedPolicy } from "@shared/managedPolicy";
 import type { PluginCapabilities } from "@shared/plugins/manifest";
+import type { InstalledPluginEntry } from "../personal/framedPanels";
 import type { AppDatabase } from "../storage/db";
 import { blockedIds, limitsSources } from "./installSources";
 import { type ListingState, listingStateSchema } from "./listingState";
@@ -30,8 +31,10 @@ export type StagedPlugin = {
   spec: string;
   /** npm `<name>@<version> <integrity>`, a git commit, or `sha256:<hex>` of a folder's files. */
   pinned: string;
-  name: string;
-  version: string;
+  /** Its maker, or a runbook's author; null only for a folder's panel whose manifest names none. */
+  name: string | null;
+  /** Null only for a folder's panel whose manifest names none. */
+  version: string | null;
   title: string;
   capabilities: PluginCapabilities;
   /** A runbook's panels and what each asks, by folder, as its add card names them. */
@@ -155,27 +158,25 @@ export class PluginRecords {
   }
 
   /** The added panels that serve: every one neither the policy nor a harmful withdrawal stops. */
-  servedPanels(): { id: string; name: string; capabilities: PluginCapabilities }[] {
+  servedPanels(): InstalledPluginEntry[] {
     const blocked = this.blocked();
     const stopped = this.stopped();
-    return this.installed().flatMap((record) =>
-      record.kind === "panel" &&
-      record.name &&
-      record.capabilities &&
-      !blocked.has(record.id) &&
-      !stopped.has(record.id)
-        ? [{ id: record.id, name: record.name, capabilities: record.capabilities }]
-        : [],
-    );
+    return this.installed().flatMap((record) => {
+      const fromFolder = record.source === "path";
+      if (record.kind !== "panel" || !record.capabilities) return [];
+      if (blocked.has(record.id) || stopped.has(record.id)) return [];
+      if (!record.name && !fromFolder) return [];
+      return [{ id: record.id, name: record.name, capabilities: record.capabilities, fromFolder }];
+    });
   }
 
   /** The added panels kept from serving, by the policy or by a harmful withdrawal, which Settings lists for Remove. */
-  blockedPanels(): { id: string; name: string; stopped?: true }[] {
+  blockedPanels(): { id: string; name: string | null; stopped?: true }[] {
     const blocked = this.blocked();
     const stopped = this.stopped();
     return this.installed().flatMap(({ id, kind, name }) =>
       kind === "panel" && (blocked.has(id) || stopped.has(id))
-        ? [{ id, name: name ?? id, ...(blocked.has(id) ? {} : { stopped: true as const }) }]
+        ? [{ id, name, ...(blocked.has(id) ? {} : { stopped: true as const }) }]
         : [],
     );
   }
@@ -186,10 +187,12 @@ export class PluginRecords {
     if (!record?.installedAt) return undefined;
     const { listing, listingState: said } = record;
     const spec = record.spec ?? "";
-    const address = listing ? spec.slice(0, spec.lastIndexOf("#")) : spec;
+    // A listed add's spec is its repository's address and the commit (./listedAdd.ts).
+    const hash = listing ? spec.lastIndexOf("#") : spec.length;
+    const address = spec.slice(0, hash);
     const item = {
       id,
-      author: record.name ?? id,
+      author: record.name ?? "",
       source: listing?.folder ? `${address}/${listing.folder}` : address,
       version: record.version ?? "",
     };
@@ -197,6 +200,7 @@ export class PluginRecords {
     const stopped = said.halt === "stopped";
     return {
       ...item,
+      commit: spec.slice(hash + 1),
       ...(said.newer && said.newer !== listing.version && !stopped ? { update: said.newer } : {}),
       ...(record.pending ? { asking: true as const } : {}),
       ...(said.withdrawn ? { withdrawn: said.withdrawn } : {}),

@@ -8,6 +8,15 @@ import type {
   PhoneTouchOutcome,
 } from "./phoneKeyboard";
 
+/** The key each of the test home's key requests presses. */
+export const phoneHomeKeys = {
+  "key-tab": "tab",
+  "key-return": "return",
+  "key-down": "down",
+  "key-escape": "escape",
+} as const;
+type PhoneHomeKey = (typeof phoneHomeKeys)[keyof typeof phoneHomeKeys];
+
 /** What the runner that owns the simulator does for the test home: each control is absent where it cannot. */
 export interface PhoneHomeControls {
   start(name?: string): Promise<void>;
@@ -35,7 +44,5 @@ export interface PhoneHomeControls {
   ): Promise<{ turn: "book" | "side-left" | "side-right" }>;
   // INF-5183: one key pressed as an attached keyboard presses it, and where the simulator sent it
   // (scripts/phone-hinge.ts): on the open Duo, and on any device for a part marked `keys`; absent otherwise.
-  key?(
-    key: "tab" | "return" | "escape",
-  ): Promise<PhoneKeyOutcome & { key: "tab" | "return" | "escape" }>;
+  key?(key: PhoneHomeKey): Promise<PhoneKeyOutcome & { key: PhoneHomeKey }>;
 }

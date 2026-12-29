@@ -30,6 +30,7 @@ import type { PlacedCopies } from "./placedCopies";
 import { PlacedSession } from "./placedSession";
 import type { PlacedSessionsOptions } from "./placedSessions";
 import {
+  appCommandsRefusal,
   approvalNow,
   approvalRefusal,
   askedSpec,
@@ -45,6 +46,7 @@ import {
   PERSONAL_HOOKS,
   POLICY_SKILL_SWITCHES,
   PROJECT_RUNBOOKS,
+  PROJECT_RUNS_IN,
   providerSpeedThere,
   type ReopenProgress,
   readyPlacedPrompt,
@@ -127,6 +129,18 @@ export class PlacedOpens {
         deviceId,
         FENCED_READER,
       );
+    if (spec.runsIn && !this.reach.listsChange(deviceId, PROJECT_RUNS_IN))
+      throw new ComputerBehindError(
+        `${this.reach.nameOf(deviceId)} must be updated before it can run this task's commands in a container.`,
+        deviceId,
+        PROJECT_RUNS_IN,
+      );
+    const behind = appCommandsRefusal(
+      spec,
+      { deviceId, name: this.reach.nameOf(deviceId) },
+      (change) => this.reach.listsChange(deviceId, change),
+    );
+    if (behind) throw behind;
     if (spec.runbookSkills?.length && !this.options.devices.takesCurrentWork(deviceId))
       throw new Error(
         `Update Infinitary on ${this.reach.nameOf(deviceId)} before it can receive this task's runbook skills.`,

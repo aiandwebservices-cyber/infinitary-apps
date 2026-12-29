@@ -50,7 +50,12 @@ The captain sets them on the device's row in Settings -> Devices (below, "Settin
   Where the first mate's computer's own policy sets `requireLocalApproval`, a window or phone of a device that holds no yes there is refused the same way, and its connection raises the ask for the person at that computer; once they allow it, it connects again at its next dial (`docs/managed-policy.md`, "A yes on this computer").
   Turning it off cuts every open window connection of that device at once, in the same call, and the device stays on the list: a window whose hello lists `device-abilities` is told `control-off` in a frame and closed with `controlOff` (4403), which it reads as not allowed rather than out of reach; an older window is closed with `protocol` (4400) and reads the first mate out of reach.
   Neither is told it was removed, so neither forgets its key.
-  A Mac's work hears its switches in its welcome and again on each change (`OWN_ABILITIES_LIVE`), keeps them beside its grant (`own-abilities.json`, `docs/helper.md`), and its window then opens with the note that it takes work and cannot control (`docs/view.md`, "A computer that cannot control").
+  A Mac's work hears its switches in its welcome and again on each change (`OWN_ABILITIES_LIVE`),
+  keeps them beside its grant (`own-abilities.json`,
+  `docs/helper.md`),
+  and its window then opens with the note that it cannot control,
+  and that it takes work once that work is set up (`docs/view.md`,
+  "A computer that cannot control").
   It approves no secret use while control is off.
   Turning it on lets the next window in, with no new link.
 - **Can take work** off: no new task is placed or moved there - by a project's Runs on, a task's own, the first mate's, Automatic, Move to or a handed-over start (`resolveTakingWork`, `src/shared/workComputer.ts`; `deviceTakesWork`, `src/shared/devices.ts`; `CrewMachines.takesNewWork`, which `TaskPlacement` and `ComputerMoveEligibility` read) - and each project whose Runs on names it runs on this computer from then on, with a `repo_runs_on` event for each so Settings, every window and the phone read it again (`setDeviceAbility`, `src/core/devices/abilityChanges.ts`).
@@ -117,7 +122,10 @@ Joining says the same in every place the person reads it:
   It can control your first mate and takes no work.", from the `can` on `device_joined` (`deviceJoinedOnlySaid`), naming this computer as a place (`PLACE_SAID`) so a computer that controls it names the first mate's computer; the link panel's joined line says the same, and asks for no project or sign-in from a computer that only controls.
 - A computer that only controls gets no setup card (below, "Finishing its setup").
 - The first mate's card for a computer the captain asked to only take work or only control opens + A computer with only that switch on (`addFormCan`, `abilityFormOffer`, below, "Asking the first mate").
-- Settings -> Devices' first mates list says of one this computer takes work for but cannot control "Cannot control it · This computer takes work for it", with no Switch (`docs/view.md`, "A computer that cannot control").
+- Settings -> Devices' first mates list says of one this computer takes work for but cannot control "Cannot control it · This computer takes work for it",
+  with no Switch (`docs/view.md`,
+  "A computer that cannot control");
+  the row of the first mate its window shows says it takes work only once that work is set up.
 
 A home whose window lists no `device-add-abilities` refuses nothing new; a window that sends answers to such a home is refused with "Update Infinitary on Mac mini before choosing what a computer can do as you add it."
 (`src/main/view/viewBackend.ts`).
@@ -355,7 +363,12 @@ So the moment one joins, the host files one card, "Finish setting up Mac mini" o
 
 ## A Mac that has not finished setting up
 
-A Mac that joined with its window also runs its work in the background, and its window sets that work up again by itself at every connection to this Mac, the first of each launch included and never before a welcome (`docs/view.md`, "Setting its work up again").
+A Mac that joined with its window also runs its work in the background,
+and its window sets that work up again by itself at every connection to this Mac,
+the first of each launch included,
+and as this Mac refuses it for Can control being off,
+never before one of the two (`docs/view.md`,
+"Setting its work up again").
 When it cannot, the window tells this Mac why (`inf:devices:work-setup`), and `Computers` keeps what each Mac's window last said while that window is connected (`heardWorkSetup`).
 The row of a Mac whose window is connected and whose work is not in reach carries `workSetup` (`deviceWorkSetupSchema`, `src/shared/workSetup.ts`):
 
@@ -1435,7 +1448,17 @@ It runs inside the arrive, after the record is placed and before the first mate 
    A copy that cannot be re-linked, such as one with submodules or in the middle of a merge, is packed and unpacked anew as a task move does, with the same check; one neither way carries stays a worktree of the service's clone, which stays with it, so nothing it holds is lost.
 5. Each started task's conversation reopens on the first mate from its own file, before any turn on its lane (`computer_move` with `joined` and `preparing`, `ComputerMoves.reopenMovedTask`), and its crewmate is told once that its task folders moved (the `work-handed-over` notice), which starts a turn only when one was under way as the work was handed over.
    A conversation that cannot reopen here opens anew on the next look instead, told the same (`restartFrom`).
-6. Runs on choices and kept jobs naming the device name this computer, and its entry, name, switches, reach records and copy go from the record.
+6. Runs on choices and kept jobs naming the device name this computer,
+   the working files the person chose to keep there move into the first mate's own Kept working files folder (`bringKeptFiles`,
+   `docs/task-retention.md`,
+   "Kept files a hand-over brings"),
+   and its entry,
+   name,
+   switches,
+   reach records and copy go from the record.
+   The ledger of words from outside that came with the first mate says what was read on this computer,
+   no longer on the one it left (`docs/task-retention.md`,
+   "Words from outside").
 7. The rest of the work folder goes aside in `moved-away/<move>/work/`,
    deleting nothing,
    keeping the app copy the first mate starts from,
@@ -1577,17 +1600,23 @@ which holds files a person chose to keep,
 and `work/kept/`,
 which holds the kept folders of background jobs the captain asked to keep (`docs/leftover-programs.md`,
 "A job the captain asked to keep").
-A hand-over sets the kept working files aside with the rest of the work,
-and one by an earlier version set the kept jobs' folders aside too,
-which now stay at their path (above,
+Only a hand-over by an earlier version set either aside with the rest of the work (above,
 "The work already there"),
 so the copy there can be the only one of a file,
 or of a job's script and what it made.
+The first mate living there brings such kept working files into its own folder at its next start (`docs/task-retention.md`,
+"Kept files a hand-over brings"),
+so they stay in a set-aside folder only on a computer where no first mate lives.
 Either of the last two stays as well when it cannot be read.
 A folder with nothing else in it is not listed.
 
-Remove renames what goes into the trash folder of working copies on the same disk and deletes it in the background,
-so the click answers at once and a quit part way leaves the rest to the next start's sweep.
+Remove renames what goes into the trash folder of working copies on the same disk and deletes it below the UI,
+so a quit part way leaves the rest to the next start's sweep.
+Remove answers once the deletes end.
+Something that still cannot be deleted,
+such as a folder another account owns,
+stays in the trash for the next start,
+and the row says which computer could not delete it and why, in the words Remove under Keep a closed task's working files uses.
 The size is what `du` counts, run below the UI, and is read once per run of the app; a folder of hundreds of thousands of files takes about a minute, and the row says it is measuring until then.
 It says up to, because files cloned on APFS share blocks with the copies they were made from, and only what no other copy shares is freed.
 
@@ -1600,6 +1629,9 @@ The work folder of another user of the first mate's computer answers for that us
 The Secrets go along, sealed to the new home's own lock, after one confirmation where the captain presses Move now (below, "Secrets in a move").
 They stay on the old home, sealed by its own keychain, when the destination cannot keep a lock, the old home's Secrets are not open or the initiating computer cannot approve; the Ready list says so, and the captain adds them again on the new one.
 The new home uses that computer's own sign-ins, the ones its work service held among them (above, "The work already there"): subscriptions, hosts where projects live and integrations are never copied.
+The sign-in in an Antigravity crewmate's own folder belongs to its computer in the same way (`signInStays`, `src/core/homeMove/record.ts`):
+a move, a full copy and a copy that follows all leave it out, by its place and name whatever kind of file stands there, and the arrive places none a list names.
+The task's conversations beside it cross, and its next run uses the new home's own sign-in (`docs/antigravity-client.md`, "One account on agy's own sign-in").
 The Ready list names only the subscriptions and hosts where projects live that computer does not hold itself, as it last said of its sign-ins (`signInsThere`).
 The move's list of files names each subscription and host where projects live the old home was signed in to, and the new home keeps them in `sign-in-again.json` (`src/core/homeMove/signInAgain.ts`).
 It raises a card for each one not signed in there, once, and takes it down when the captain signs in; the file goes once none is left.
@@ -1851,7 +1883,18 @@ Values sealed before then stay readable to a later break of X25519 in any earlie
 
 ## Taking over
 
-A Mac or Windows PC whose Can run your first mate is on offers Take over under Controlling in Settings -> Devices while the home is out of reach, and so does one whose Can control is off: its window, cut from the home, offers Take over in its middle once its own work says the home is out of its reach (`home-reach.json`, `docs/helper.md`; `docs/view.md`, "A computer that cannot control"), and a phone can ask it too (below, "Taking over from a phone") (design skill `components/devices/DevicesTab`, "Taking over"; contract change `standby-take-over`).
+A Mac or Windows PC whose Can run your first mate is on offers Take over under Controlling in Settings -> Devices while the home is out of reach,
+and so does one whose Can control is off:
+its window,
+cut from the home,
+offers Take over at its foot once its own work says the home is out of its reach (`home-reach.json`,
+`docs/helper.md`;
+`docs/view.md`,
+"A computer that cannot control"),
+and a phone can ask it too (below,
+"Taking over from a phone") (design skill `components/devices/DevicesTab`,
+"Taking over";
+contract change `standby-take-over`).
 It says when its copy is from, whether that computer said it went to sleep or that Infinitary quit there, and each other copy as the home last told it, marked as maybe newer when it held more changes.
 Only the captain's click, confirmed with Touch ID or the password on a Mac, or with Windows Hello or the Windows password where Hello is off on a Windows PC, starts it: nothing takes over by itself, and no timer decides.
 The window writes the ask in its work folder (`take-over-ask.json`), and that computer's own work answers it (`TakeOverHere`, `src/core/standby/takeOver.ts`).
@@ -2463,6 +2506,9 @@ A Linux home looks at its own firewall (`firewallKeepsOut`, `src/core/devices/fi
 - **ufw** (Ubuntu, and Omarchy's own): on while its settings file, `/etc/ufw/ufw.conf`, says `ENABLED=yes`.
   Its rules are an administrator's to read, so while it is on the port may be closed.
 - **firewalld** (Fedora): running while its service is active, unless `firewall-cmd --query-port` answers that the port is open, or, where it will not answer this user, its default zone is Fedora Workstation's own, which lets every port from 1025 in.
+  Under firewalld's server policy, which Ubuntu ships, each query raises the desktop's password prompt,
+  so the home asks polkit first, with `pkcheck`, which raises none, and queries only where this user may read the ports.
+  Where they may not, the warning stays after the port is opened.
 - **NixOS's own firewall** (on a computer that has `/etc/NIXOS`): its rules are Nix store files any user may read, named by its unit's `ExecStart` (`systemctl cat`, or the unit file in `/etc/systemd/system`).
   With the iptables backend, while the `firewall` service is active, the port may be closed unless its start script has an `ip46tables -A nixos-fw -p tcp --dport` line for the port or a range holding it, with no interface; a start script it cannot read keeps the warning.
   With the nftables backend, while the `nftables` service is active, the port may be closed unless the rules file holding `table inet nixos-fw` has a `tcp dport { ... } accept` set taking it, with no interface; an `nftables` service with no such table is no warning.
@@ -2470,12 +2516,40 @@ A Linux home looks at its own firewall (`firewallKeepsOut`, `src/core/devices/fi
 
 Anything else is no warning: a firewall it cannot tell of is never said to keep devices out.
 Pairing looks again at most once every ten seconds - each time Settings -> Devices reads where devices find this computer, and with each new link - and pushes what it found when it changed (`PairingAddresses.checkFirewall`).
+
+A browser on another device dials the browser door's port instead (`docs/browser-door.md`), which a firewall that lets the connection's in may still keep out.
+So a Linux home looks at that port the same way (`ownBrowserFirewallLook`) and says what it found beside the first as `browserFirewall`,
+but only while the door serves the Tailscale app's name (`HomeBrowserDoor.portElsewhere`).
+A door that serves this computer alone is reached over loopback, which no firewall stops, so nobody is asked to open a port nothing dials.
+One that serves only the built-in Tailscale device's name takes its connections from that device, which come to no port of this computer's (`docs/browser-door.md`, "At the built-in Tailscale device").
+Pairing follows the door (`offerBrowserDoor`) and looks again at once when browsers on other devices start or stop dialing its port, whatever the ten seconds say;
+a change during a look is looked at once that look ends.
+Once every look has ended, what the home says of the door's port is what it found with the door as it now is.
+
+Browsers on other devices dial that port at the computer's Tailscale addresses alone.
+Tailscale's own packet rules, on by default on Linux, take that traffic in at the head of the kernel's `INPUT` chain,
+which ufw's rules and NixOS's iptables rules come last in,
+so while Tailscale's are on neither firewall is asked about it.
+Under those two the home names the door's port only where Tailscale's own setting says its rules are off (`tailscale set --netfilter-mode=off`),
+and says nothing of browsers where it cannot read the setting (`tailscaleRulesOff`, `src/core/browsers/tailscaleApp.ts`: `NetfilterMode` 0 in `tailscale debug prefs`, which any user may read).
+Tailscale's third mode, `nodivert`, leaves its rules for the person to put in the chain, so it is not off.
+The rules of firewalld, and NixOS's nftables rules, sit in tables of their own, which judge the traffic whatever Tailscale's took in, so the setting changes nothing there.
+A Windows home does not look at the browser door's port, so it does not follow the door: its one line opens the connection's port alone.
+
 Settings -> Devices then says, in `--warn`, "The firewall on this computer may keep your other computers out." and "To let them in, run this once in a terminal:" over `sudo ufw allow 47623/tcp`, or `sudo firewall-cmd --permanent --add-port=47623/tcp && sudo firewall-cmd --reload`; for NixOS, "To let them in, add this to your NixOS configuration and rebuild it:" over `networking.firewall.allowedTCPPorts = [ 47623 ];` (`firewallWords`, `src/shared/homeAddresses.ts`; design skill `components/devices/DevicesTab`, "A home's firewall").
+Where the browser door's port may be closed too,
+the first line is "The firewall on this computer may keep out your other computers,
+and browsers on your other devices." and the one way names both ports,
+such as `sudo ufw allow 47623,47624/tcp`;
+where it alone may be,
+"The firewall on this computer may keep out browsers on your other devices." over the way for 47624 (`browserFirewallWords`).
 A Windows home reads Windows Defender Firewall's policy through `HNetCfg.FwPolicy2`, which any user may read, with Windows' own PowerShell (`windowsFirewallKeepsOut`): each network profile in use now, and each enabled incoming TCP rule that names this app's program or none (`windowsFirewallSchema`, with the port, the program, the profiles that keep devices out, and whether a rule blocks this app or the profile blocks every incoming connection).
 A profile keeps devices out while it is on and blocks every incoming connection, while a rule blocks this app or the port, or while no rule allows them and it blocks what no rule allows, as it does unless someone changed it.
 Windows asks its person when this app first listens and writes a rule from their answer, so the warning names the profiles the answer left closed.
 Settings -> Devices then says "To let them in, run this once in PowerShell as an administrator:" over one line that lets the profile's rules apply where it blocked every incoming connection, removes the rule that blocks this app where one does, and adds one that allows this app's program at the port on those profiles (`windowsFirewallWay`, `src/shared/homeAddresses.ts`).
 It stands in the open link or command panel while one for another computer is open, and otherwise under the ways box; the command for another user on this computer never takes it, since that user dials loopback.
+What it says of browsers stands in the panel of Control from a web browser while its link at the Tailscale app's name is open, and otherwise under the ways box, so the tab names each port once.
+A link at the built-in device's name carries no such line, since it names no port here.
 A server with no window says it from `<app> link`: under a link it prints the same two lines and the way, read the same way on Linux and Windows (`docs/run.md`, "A link by command").
 A Mac never looks: macOS asks its person before its firewall keeps Infinitary out.
 The new field keeps older windows reading the addresses: one that knows only `firewall` shows no warning for a Windows home.
@@ -3058,6 +3132,25 @@ The connection's `runningVersions` snapshot includes views and computers on inco
 A disconnected device, or an older client that did not say its app version, has a null version; its contract number is not an app version.
 Distinct live roles or versions on one device keep separate rows rather than picking one as the computer's only running app.
 
+The home's own line also carries `channel`, the update channel its copy follows, and `offered`, the newer version its update checker last found on that channel.
+Both come from `known()` on the home's update checker (`InstalledUpdateChecker`,
+`src/core/update/updateChecker.ts`),
+which reads only what the checker already holds,
+so building a context never asks the release source.
+`offered` is absent when nothing is newer and also before the checker has an answer, such as just after a start or a channel change, so its absence never says the copy is up to date.
+On a Mac whose first mate a command started, the window beside it makes its own checks, so the home keeps the window's last answer for `known()` (`followWindowUpdates`,
+`src/core/update/homeUpdateWiring.ts`).
+It asks the window as it opens, each hour and within a minute of a channel changed there, never while building a context.
+An answer about another channel than the one now followed is not named.
+A copy run from source follows a branch and carries neither.
+`own_build_note` (`OWN_BUILD_NOTE`,
+`src/core/orchestrator/contextComputerRules.ts`) goes with the versions:
+it tells the first mate to answer an ask for something its build does not offer,
+or one naming an Infinitary page,
+release or version,
+from that line,
+naming those facts in its first reply even when a crewmate checks the rest.
+
 ## Built-in Tailscale
 
 The computer app can join the person's Tailscale network as its own device (`infinitary-<computer>`) via a bundled Go helper (`tailscale-helper/`, `tsnet`, BSD-3-Clause) shipped outside `app.asar` beside bundled git (`Contents/Resources/tailscale/`) and started through `hostEnv()`.
@@ -3077,7 +3170,18 @@ A computer without the helper's program has nothing to try.
 The app reads the helper's error output and drops it, since a crash of the helper writes more than a pipe holds and one left unread hangs instead of ending.
 `src/core/tailscale/tailscaleRestart.bounded.test.ts` runs every short order of these events on the real service, and `tailscaleRestart.test.ts` ends real processes.
 Any process on that computer may also listen on the device through the dial proxy: a listen ask holds a tailnet port while its connection stays open and forwards each connection to the asker's loopback channel with the proxy's token, so a work helper that only dials still takes a move's reach check there ("The Ready list").
-While running, pairing links, `welcome` and a move to this computer (`inf:home:ready`, `inf:home:reach`, `inf:home:arrive`) carry the built-in device's Tailscale address and MagicDNS name, `TailscaleService.getCertificate()` fetches the device's HTTPS certificate when HTTPS certificates are enabled on the tailnet, and Settings → Devices shows the account, device name, key expiry date, and a link to Tailscale's DNS settings when MagicDNS or HTTPS certificates are off.
+While running,
+pairing links,
+`welcome` and a move to this computer (`inf:home:ready`,
+`inf:home:reach`,
+`inf:home:arrive`) carry the built-in device's Tailscale address and MagicDNS name,
+`TailscaleService.getCertificate()` fetches the device's HTTPS certificate when HTTPS certificates are enabled on the tailnet (the browser door serves it at the device's port 443,
+[the browser door](browser-door.md),
+"At the built-in Tailscale device"),
+and Settings → Devices shows the account,
+device name,
+key expiry date,
+and a link to Tailscale's DNS settings when MagicDNS or HTTPS certificates are off.
 A paired device arriving through the built-in Tailscale device reads "reached over Tailscale as" its Tailscale device name; TLS 1.3, pinned keys, and admission stay unchanged, and the Tailscale app route remains intact.
 
 ### Who is on Tailscale

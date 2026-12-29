@@ -170,6 +170,10 @@ and that place then needs Visual Studio's C++ build tools for the runtime files 
 `hosted` always takes the hosted machine.
 It installs, builds and packages the installer and the zip of the same app folder, unpacks the zip with Windows' own `tar.exe` and asks its `Infinitary.exe` for `work version`, keeps both on the run with their `SHA256SUMS` as the `windows-installer` artifact (a request keeps them as `windows-installer-<key>`, "Named journeys" below), and hands both lines of `SHA256SUMS` to a calling workflow as the `sums` output; only a release's upload job publishes them.
 Beside the build, on the same Windows, `tests` runs the Windows-only tests, so the fresh Windows 11 check starts once the installer is built; a failed test still fails the workflow, and so its caller's Windows check, and a batch's or a cut's stop cancels it with the build.
+An alpha cut's call passes `confirm_tests`,
+so a file that fails there runs three more rounds in the same job,
+which goes on with its list when they all pass ([alpha](alpha.md),
+"Failed alpha checks").
 A call that names `tests`, as a pushed branch's check does for the Windows-only tests its change reaches (`docs/testing.md`, "What a pull request runs"), builds nothing, so the fresh Windows 11 check skips too, and `tests` runs only the named files, each alone, every one though another failed.
 It runs `src/core/policy/readPolicy.registry.integration.test.ts`, which reads a policy from the machine's real registry (`docs/managed-policy.md`), `src/core/hooks/hookRunner.integration.test.ts`, which runs hooks whose program is missing under the real `cmd.exe` ([hooks](hooks.md), "Where it runs"), and `src/core/integrations/providers/mcp/windowsRuns.integration.test.ts`, which starts MCP servers from Runs lines written as a person on Windows writes them ([integrations](integrations.md), "MCP servers"); Each test the job runs is one file in `.github/windows-tests/` with its name, its test file and why it runs there, so a new test adds a file; `scripts/windows-paths.ts` counts those entries and the test files they name as the check's own, so a change to one runs the Windows check.
 It also runs `src/core/terminalStep/wrapper.integration.test.ts`, a terminal step's PowerShell wrapper under the real Windows PowerShell ([required actions](required-actions.md), "A step that runs in your terminal"), and `src/core/helper/updateTrial.windows.integration.test.ts`, which runs a Windows PC's own copy under the real Windows: the update's PowerShell watcher in every order of the trial's actors, a copy unpacked by `tar.exe` into an owner-only folder, and a script started outside the program that asked (`docs/helper.md`, "A Windows PC's own copy").
@@ -286,6 +290,22 @@ The shared font notice is a desktop input, not a phone-only file; see [What a pu
 An unreadable change runs the check.
 It also runs on request (`workflow_dispatch`).
 An outside contributor's pull request that reaches Windows-relevant files builds the installer on GitHub's hosted `windows-2025` instead and skips this check, which waits for the next alpha's release check (`contributors.yml`; `docs/public-ci.md`, "Outside contributors").
+
+### A program that stopped answering
+
+A failed `installed-windows` journey keeps the work folder's `work.log`,
+its run note and,
+once the guard has written one,
+its `guard.log` in `on-failure.json`.
+Last,
+for each work run still going,
+it keeps what each thread waits on in `on-failure-stacks.json` and a small dump of their stacks in `on-failure-work-run-<pid>.dmp` (`keepStacks`, `tests/windows/windowsMachine.ts`).
+A dump that takes longer than a minute is given up,
+and `on-failure-stacks.json` says so.
+Open the dump with `cdb -z <dump>`,
+with Microsoft's symbol server and Electron's (`https://symbols.electronjs.org`) on the symbol path;
+`~*k` prints every thread's stack,
+and the first is the main one.
 
 ### Named journeys
 

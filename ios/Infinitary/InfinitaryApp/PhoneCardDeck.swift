@@ -1283,7 +1283,7 @@ extension PhoneCards {
         }
     }
 
-    /// Reconciles menu and hold state when any card in the stack changes (id, offer, update, lifecycle, body, or actions).
+    /// Reconciles menu and hold state when any card in the stack changes (`PhoneSwipeCardVersion`).
     func reconcileDeckStack() {
         if let menuVersion = deck.menuCardVersion {
             let stillSame = stack.first(where: { $0.id == menuVersion.cardID }).map(PhoneSwipeCardVersion.init) == menuVersion

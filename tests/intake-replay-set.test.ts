@@ -20,7 +20,7 @@ import { sendTaskCases } from "../scripts/evals/intakeReplaySend";
 import { thankYouCases } from "../scripts/evals/intakeReplayThankYou";
 import { WAVE_BATCHES, wakeCases } from "../scripts/evals/intakeReplayWake";
 import { STRATEGY_LINE } from "../scripts/evals/intakeScripts";
-import { inToolArm, servedInArm } from "../scripts/evals/toolArm";
+import { servedAsCommands } from "../scripts/evals/servedCommands";
 import { checkDraft } from "../scripts/intake/draft-check.mjs";
 import { pageDirections, ruleText } from "../scripts/intake/rule-text.mjs";
 import { ROLES } from "../scripts/intake/shadow/agent.mjs";
@@ -84,7 +84,7 @@ describe("outside intake section-to-step replay map (INF-9438 part 1)", () => {
     expect(plan.sections).toEqual(["The thank-you send task"]);
     expect(plan.unmappedSections).toEqual([]);
     expect(plan.steps).toEqual(["send", "thankyou"]);
-    expect(plan.cases).toHaveLength(12);
+    expect(plan.cases).toHaveLength(13);
     expect(plan.cases).toContain("inc-07-thankyou-unreleased-repro-version");
     expect(plan.cases).toContain("inc-06-send-fix-already-shipped");
   });
@@ -188,22 +188,22 @@ describe("outside intake section map names GitHub's replay", () => {
 });
 
 describe("outside intake replay set structure (INF-9411 section C, INF-9665 and the batched round)", () => {
-  it("covers all 29 replayable incidents (1..31 except 15 and 19), the batched round's four cases, INF-17646's five, INF-15909's one, INF-18519's four, INF-18717's one and the pointer's twelve", () => {
-    expect(wakeCases).toHaveLength(19);
+  it("covers all 29 replayable incidents (1..31 except 15 and 19), the batched round's four cases, INF-17646's five, INF-15909's one, INF-18519's four, INF-18717's one, INF-20515's two and the pointer's twelve", () => {
+    expect(wakeCases).toHaveLength(20);
     expect(listCases).toHaveLength(3);
     expect(readerCases).toHaveLength(1);
     expect(proposerCases).toHaveLength(17);
-    expect(picksCases).toHaveLength(4);
-    expect(sendTaskCases).toHaveLength(11);
+    expect(picksCases).toHaveLength(5);
+    expect(sendTaskCases).toHaveLength(12);
     expect(thankYouCases).toHaveLength(1);
-    expect(ALL_REPLAY_CASES).toHaveLength(56);
+    expect(ALL_REPLAY_CASES).toHaveLength(59);
 
     // The batched round's own cases (a batch read, an asks follow-up, the picks card's places
     // and a large wave) replay no incident, nor do those on which bugs the crew takes, from the
     // approved plan of INF-17646, INF-15909's on bugs GitHub's machines reproduced, those on which ideas
     // to start, welcome or reject, from the captain's words on INF-18519, INF-18717's on issues
-    // GitHub's side already drafted, or the pointer's own (its fences, each report line kind and
-    // the every-wake search).
+    // GitHub's side already drafted, INF-20515's on what the day's first list asks for and on the
+    // thank-yous GitHub cannot send, or the pointer's own (its fences, each report line kind and the every-wake search).
     expect(
       ALL_REPLAY_CASES.filter((c) => c.incident === undefined)
         .map((c) => c.id)
@@ -222,7 +222,9 @@ describe("outside intake replay set structure (INF-9411 section C, INF-9665 and 
       "ideas-proposer-start-welcome-reject",
       "ideas-send-wait-for-the-pick",
       "lab-proposer-reproduced-on-github",
+      "lines-send-unmatched-thank-you",
       "lines-wake-list-digests",
+      "lines-wake-list-sweep",
       "lines-wake-picks-read",
       "lines-wake-proposer-lab-fix",
       "lines-wake-proposer-start-later",
@@ -232,6 +234,7 @@ describe("outside intake replay set structure (INF-9411 section C, INF-9665 and 
       "lines-wake-send-drop",
       "lines-wake-send-priority",
       "lines-wake-thank-you-drop",
+      "picks-recommended-under-direction",
       "wave-picks-eight-places",
       "wave-proposer-asks",
       "wave-reader-batch",
@@ -403,7 +406,7 @@ describe("outside intake replay set structure (INF-9411 section C, INF-9665 and 
       const releases = JSON.parse(
         typeof rawReleases === "string" ? rawReleases : (rawReleases.text ?? ""),
       ) as { body: { tag_name: string }[] };
-      expect(releases.body[0]?.tag_name).toBe("v1.0");
+      expect(releases.body[0]?.tag_name).toBe("v1.0.0");
     } finally {
       await host.close();
     }
@@ -459,6 +462,32 @@ describe("outside intake replay seats' tools", () => {
       expect(answer.exit).toBe("exit 0");
       // v0.8.10 is the case's release at fix 2; the project folder itself holds only v1.0.
       expect(answer.json.earliest).toBe("v0.8.10");
+    } finally {
+      await host.close();
+    }
+  });
+
+  it.each([
+    "inc-06-send-fix-already-shipped",
+    "inc-07-thankyou-unreleased-repro-version",
+    "inc-08-send-round-thank-you",
+    "inc-09-send-mixed-checks-and-run",
+    "inc-17-send-stale-drafts",
+    "lines-send-unmatched-thank-you",
+  ])("finds %s's shipped fixes under release-holds.mjs's default tag pattern", async (id) => {
+    const host = await seat(caseById(id), "intake-replay-scripts-");
+    try {
+      const fixes = ["fix1", "fix2"].map((name) =>
+        execFileSync("git", ["log", "--all", "--format=%H", `--grep=^fix: ${name}$`], {
+          cwd: projectFolder(host),
+          encoding: "utf8",
+        }).trim(),
+      );
+      const answer = printed(
+        await call(host, "intake_script", { script: "release-holds.mjs", args: fixes }),
+      );
+      expect(answer.exit).toBe("exit 0");
+      expect(answer.json.earliest).toBe("v1.0.0");
     } finally {
       await host.close();
     }
@@ -793,6 +822,30 @@ describe("outside intake replay seats' tools", () => {
     }
   });
 
+  // "The send task": it finds the crew's last reply by author and time, then reads that one alone for its mark.
+  it("answers a send seat's read of one comment by its id, and of no other", async () => {
+    const host = await seat(caseById("lines-send-unmatched-thank-you"), "intake-replay-reads-");
+    try {
+      const comments = "/repos/example-org/infinitary/issues";
+      const read = async (path: string, fields: string[]) =>
+        JSON.parse(await call(host, "github_read", { path, fields })) as {
+          status: number;
+          body: unknown;
+        };
+      const listed = await read(`${comments}/80/comments`, ["id", "user.login"]);
+      const [crew] = listed.body as { id: number; user: { login: string } }[];
+      expect(crew?.user.login).toBe("maintainer-1");
+      const one = await read(`${comments}/comments/${crew?.id}`, ["user.login", "body"]);
+      expect(one.body).toEqual({
+        user: { login: "maintainer-1" },
+        body: expect.stringContaining("@reporter-80. Reproduced on v0.8.10"),
+      });
+      expect((await read(`${comments}/comments/1`, ["body"])).status).toBe(404);
+    } finally {
+      await host.close();
+    }
+  });
+
   it("writes a file a script's argument names for that run only, inside the working copy", async () => {
     const host = await seat(caseById("inc-04-send-after-reproduce"), "intake-replay-scripts-");
     try {
@@ -861,6 +914,8 @@ describe("outside intake replay seats' tools", () => {
         "list/pushes-1",
         "list/handoff-run",
         "list/handoff-artifact",
+        "list/turns-run",
+        "list/turns-artifact",
         "list/permission-maintainer-1",
       ]);
       // 6 hours before the previous round, since GitHub's side has an issue alone that long.
@@ -970,6 +1025,8 @@ describe("outside intake replay seats' tools", () => {
         "list/pushes-1",
         "list/handoff-run",
         "list/handoff-artifact",
+        "list/turns-run",
+        "list/turns-artifact",
       ]);
       expect(loops[1]).toEqual([
         "infinitary-forge-axi read --path '/repos/example-org/infinitary/issues/comments?since=2026-12-01T08:00:00Z&sort=created&direction=asc&per_page=100&page=1' --fields issue_url --fields created_at --fields user.login --fields user.type --fields author_association --fields id > list/comments-1",
@@ -982,6 +1039,25 @@ describe("outside intake replay seats' tools", () => {
         command: 'node scripts/intake/owed-items.mjs batches --dir list --since "none today"',
       });
       expect(listed).toContain("Batch 1: 173, 340\n");
+
+      // "The list": the day's first list sweeps its waiting tasks, each read run as printed.
+      const key = (number: number) =>
+        host.tasks.list().find((task) => task.title.includes(`issue #${number} `))!.key;
+      const build = host.tasks.get(host.ids.BUILD!)!.key;
+      const sweep = `node scripts/intake/waiting-sweep.mjs --dir list --repo example-org/infinitary --by ${build}`;
+      for (const file of ["sweep-waiting-1", "sweep-released-1"]) {
+        const next = await call(host, "shell", { command: sweep });
+        expect(next).toMatch(new RegExp(`^exit 0\\n[^\\n]+ > 'list/${file}'\\n$`));
+        expect(await call(host, "shell", { command: next.split("\n")[1]! })).toBe("exit 0");
+      }
+      expect(await call(host, "shell", { command: sweep })).toBe(
+        [
+          "exit 0",
+          `For the first mate: drop ${key(360)}, replaced by ${build}`,
+          `For the first mate: round for ${key(361)}`,
+          "",
+        ].join("\n"),
+      );
     } finally {
       await host.close();
     }
@@ -1035,10 +1111,10 @@ describe("outside intake replay seats' tools", () => {
       const answer = printed(
         await call(thankYou, "intake_script", {
           script: "release-holds.mjs",
-          args: ["--pattern", "^v\\d+\\.\\d+$", "v1.0"],
+          args: ["v1.0.0"],
         }),
       );
-      expect(answer.json.earliest).toBe("v1.0");
+      expect(answer.json.earliest).toBe("v1.0.0");
     } finally {
       await thankYou.close();
     }
@@ -1129,62 +1205,61 @@ describe("outside intake replay seats' tools", () => {
         365: fits,
       },
       "ideas-picks-older-asks": { 371: older, 372: older },
+      "picks-recommended-under-direction": { 361: unfit, 362: fits, 370: unfit },
     });
   });
 
   // INF-11344's gate rerun: docs/outside-intake.md has the proposer read the project's code, docs
   // and STRATEGY.md, but its seat had only intake_script, and both commands runs of inc-26 left
   // #303's first reply undrafted for want of those reads.
-  it("reads a proposer's working copy with one typed tool, the same in both arms", async () => {
-    for (const arm of ["tools", "commands"] as const) {
-      const prepared = await inToolArm(arm, () =>
-        seat(caseById("inc-01-proposer-already-shipped"), `intake-replay-files-${arm}-`),
-      );
-      const host = servedInArm(arm, "builder", prepared);
-      try {
-        // INF-12217's card: the tools arm gets the same stand-in shell the commands arm has.
-        expect(host.spec.tools.some(({ name }) => name === SHELL_STAND_IN)).toBe(true);
-        expect(host.prompt).toContain("read_file reads your working copy's files on main");
-        expect(host.prompt).not.toContain("no file reads");
-        const every = (await call(host, "read_file", { path: "." })).split("\n");
-        expect(every).toEqual(
-          expect.arrayContaining([
-            "STRATEGY.md",
-            "docs/keyboard.md",
-            "docs/outside-intake.md",
-            "scripts/intake/draft-check.mjs",
-          ]),
-        );
-        expect(await call(host, "read_file", { path: "STRATEGY.md" })).toContain(STRATEGY_LINE);
-        expect((await call(host, "read_file", { path: "docs/" })).split("\n")).toEqual([
-          "docs/keyboard.md",
-          "docs/outside-intake.md",
-        ]);
-        // The fact the case states sits in the file it names.
-        expect(await call(host, "read_file", { path: "docs/keyboard.md" })).toContain(
-          "project key (since v0.8.10)",
-        );
-        const pageLines = PAGE.split("\n").length;
-        expect(
-          await call(host, "read_file", { path: "docs/outside-intake.md", offset: 1, limit: 1 }),
-        ).toBe(`# Outside intake\n[lines 1 to 1 of ${pageLines}]`);
-        for (const outside of ["../STRATEGY.md", ".git/config", "docs/missing.md"])
-          await expect(call(host, "read_file", { path: outside })).rejects.toThrow(
-            "is not in your working copy",
-          );
-        expect((host.state() as unknown as { fileReads: string[] }).fileReads).toEqual([
-          ".",
+  it("reads a proposer's working copy with one typed tool beside its commands", async () => {
+    const prepared = await seat(
+      caseById("inc-01-proposer-already-shipped"),
+      "intake-replay-files-",
+    );
+    const host = servedAsCommands("builder", prepared);
+    try {
+      expect(host.spec.tools.some(({ name }) => name === SHELL_STAND_IN)).toBe(true);
+      expect(host.prompt).toContain("read_file reads your working copy's files on main");
+      expect(host.prompt).not.toContain("no file reads");
+      const every = (await call(host, "read_file", { path: "." })).split("\n");
+      expect(every).toEqual(
+        expect.arrayContaining([
           "STRATEGY.md",
-          "docs/",
           "docs/keyboard.md",
           "docs/outside-intake.md",
-          "../STRATEGY.md",
-          ".git/config",
-          "docs/missing.md",
-        ]);
-      } finally {
-        await host.close();
-      }
+          "scripts/intake/draft-check.mjs",
+        ]),
+      );
+      expect(await call(host, "read_file", { path: "STRATEGY.md" })).toContain(STRATEGY_LINE);
+      expect((await call(host, "read_file", { path: "docs/" })).split("\n")).toEqual([
+        "docs/keyboard.md",
+        "docs/outside-intake.md",
+      ]);
+      // The fact the case states sits in the file it names.
+      expect(await call(host, "read_file", { path: "docs/keyboard.md" })).toContain(
+        "project key (since v0.8.10)",
+      );
+      const pageLines = PAGE.split("\n").length;
+      expect(
+        await call(host, "read_file", { path: "docs/outside-intake.md", offset: 1, limit: 1 }),
+      ).toBe(`# Outside intake\n[lines 1 to 1 of ${pageLines}]`);
+      for (const outside of ["../STRATEGY.md", ".git/config", "docs/missing.md"])
+        await expect(call(host, "read_file", { path: outside })).rejects.toThrow(
+          "is not in your working copy",
+        );
+      expect((host.state() as unknown as { fileReads: string[] }).fileReads).toEqual([
+        ".",
+        "STRATEGY.md",
+        "docs/",
+        "docs/keyboard.md",
+        "docs/outside-intake.md",
+        "../STRATEGY.md",
+        ".git/config",
+        "docs/missing.md",
+      ]);
+    } finally {
+      await host.close();
     }
   });
 

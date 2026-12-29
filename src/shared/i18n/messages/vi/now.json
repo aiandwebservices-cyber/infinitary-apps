@@ -33,7 +33,7 @@
   "nowPanelBoardDragStarted": "Kéo sang một cột. Mỗi cột sẽ cho biết thao tác thả làm gì.",
   "nowPanelBoardDropAsks": "Thao tác bỏ qua tác vụ sẽ hỏi lại một lần. Hủy sẽ không ghi gì.",
   "nowPanelBoardDropChanged": "{key} đã thay đổi. Hãy xem lại trước khi bỏ qua.",
-  "nowPanelBoardEarlierCapped": "Tìm kiếm dừng ở các kết quả mới nhất. Nhập thêm mã hoặc tiêu đề để thu hẹp.",
+  "nowPanelBoardEarlierCapped": "Tìm kiếm dừng ở các kết quả đầu tiên. Nhập thêm một từ để thu hẹp.",
   "nowPanelBoardEarlierReading": "Đang tìm các tác vụ cũ hơn…",
   "nowPanelBoardEarlierUnavailable": "Hiện không thể xem kết quả cũ hơn. Xong · 7 ng vẫn liệt kê các tác vụ trong tuần này.",
   "nowPanelBoardEmptyAsks": "Không tin nhắn nào của bạn có việc trên bảng",

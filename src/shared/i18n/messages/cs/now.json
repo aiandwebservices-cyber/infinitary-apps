@@ -39,7 +39,7 @@
   "nowPanelBoardDragStarted": "Přetáhněte ho do sloupce. U každého je vidět, co by se po puštění stalo.",
   "nowPanelBoardDropAsks": "„Vzdát úkol“ se jednou zeptá. „Zrušit“ nic nezapíše.",
   "nowPanelBoardDropChanged": "Úkol {key} se změnil. Než ho vzdáte, podívejte se na něj znovu.",
-  "nowPanelBoardEarlierCapped": "Hledání končí u nejnovějších shod. Pro zúžení napište víc ze zkratky nebo názvu.",
+  "nowPanelBoardEarlierCapped": "Hledání končí u prvních shod. Pro zúžení napište další slovo.",
   "nowPanelBoardEarlierReading": "Hledají se starší úkoly…",
   "nowPanelBoardEarlierUnavailable": "Starší výsledky teď nejsou k dispozici. „Hotovo · 7 d“ dál ukazuje úkoly z tohoto týdne.",
   "nowPanelBoardEmptyAsks": "Žádná z vašich zpráv nemá na nástěnce práci",

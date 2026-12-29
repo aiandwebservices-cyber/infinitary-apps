@@ -38,6 +38,7 @@ import {
   stops,
   world,
 } from "../../../tests/helpers/placedWorld";
+import { hitLine, placeOfHit, scanFor } from "../../../tests/helpers/plantedWords";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { renderFilesReply } from "../axi/fileCommands";
 import { renderIntegrationReply } from "../axi/integrationCommands";
@@ -1223,7 +1224,10 @@ describe("Google content on a computer that runs work", () => {
 
   it("replaces what it read there and in this Mac's copy on the captain's delete, counts it, and its next turn reads the note", async () => {
     // The current work major includes deletion without the retired minor name.
-    const { at, home, outsideData, there, here, calls } = await readThere([]);
+    const { at, home, outsideData, there, here, calls } = await readThere([
+      "placed-project-address",
+      "app-tool-commands",
+    ]);
 
     expect(await outsideData.deleteNow()).toEqual({ conversations: 1, waiting: 0 });
     // Replaced on the computer, in this Mac's copy of its record and in the
@@ -1386,6 +1390,59 @@ describe("Google content on a computer that runs work", () => {
     expect(filesHolding(outputs, `Building the October invoices.\n${NOTE}`)).toHaveLength(1);
     expect(filesHolding(outputs, "\n1\n2\n3\n")).toHaveLength(1);
     expect(home.placed.cleaningOutputs()).toHaveLength(1);
+  });
+
+  // INF-18841: "one list in the code names every place the crew uses now that
+  // keeps Google or X content ... and one check fails when such content is left
+  // in a live place the list does not name". Both computers are searched whole.
+  it("is saved there and here only in places on the one list, and in none of them after the captain's delete", async () => {
+    const { google, at, home, outsideData } = await withGoogle();
+    const words = ["zqthere", "zqattached"];
+    const id = google.deliver({
+      ...LENA,
+      text: "Hi Ada, zqthere is due by Nov 4.",
+      attachment: {
+        name: "invoice-2214.txt",
+        type: "text/plain",
+        size: 0,
+        bytes: Buffer.from("The file says zqattached."),
+      },
+    });
+    const callGoogle = (action: string, input: object) =>
+      `${INTEGRATIONS_COMMAND} call Google ${action} '${JSON.stringify(input)}' --reason '${REASON}'`;
+    await runThere(
+      at,
+      "t-lena",
+      `${callGoogle("save_attachment", { id, part: "1" })}; ${callGoogle("read_message", { id })}; seq 1 40000; ${callGoogle("read_message", { id })}`,
+    );
+    const there = at.dataDir;
+    const hits = () => [
+      ...scanFor([home.paths.userData], words).map((hit) => ({
+        ...hit,
+        place: placeOfHit(hit, {
+          tasks: home.paths.crewmatesDir,
+          kept: home.paths.keptFilesDir,
+          claude: [],
+          data: home.paths.userData,
+        }),
+      })),
+      ...scanFor([there], words).map((hit) => ({
+        ...hit,
+        place: placeOfHit(hit, {
+          tasks: join(there, "tasks"),
+          kept: join(there, "kept-files"),
+          claude: [],
+          data: there,
+        }),
+      })),
+    ];
+    // The record comes home once the turn there ended.
+    await expect
+      .poll(() => [...new Set(hits().map(({ place }) => place))].sort())
+      .toEqual(["command-output", "crew-conversation", "placed-answers", "saved-file"]);
+
+    await outsideData.deleteNow();
+    expect(hits().map(hitLine)).toEqual([]);
   });
 
   // INF-17476: Google content also goes "from the task folders a move or join

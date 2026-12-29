@@ -1,3 +1,4 @@
+import { SECRET_INSIDE_WORDS } from "@shared/secretInsideWords";
 import { secretName } from "@shared/secretNames";
 import {
   SECRET_APPROVAL_CARD_WORDS,
@@ -11,7 +12,7 @@ import {
 import { escapeCardText } from "../orchestrator/cardText";
 import type { BrokerFacts } from "./brokers";
 import type { ProtectedSecrets } from "./protected";
-import type { RecipientFacts } from "./recipient";
+import type { RecipientFacts, RunsInside } from "./recipient";
 
 type Use = SecretsView["uses"][number];
 
@@ -33,6 +34,8 @@ type ProgramRun = {
   cwd: string;
   /** The computer that runs work it runs on, by the name the person knows it by; absent here. */
   computer?: string;
+  /** The task's own environment it runs in; absent for a run on the computer itself. */
+  inside?: RunsInside;
 };
 
 /** Who asks and what runs, beside the use: the task's own title when a task asked. */
@@ -342,7 +345,10 @@ export function secretApprovalBody(
   const what =
     run.kind === "program"
       ? row(words.runs, `<code class="secret-request-cmd">${text(runWords(run))}</code>`) +
-        (run.computer ? row(words.on, `<b>${text(run.computer)}</b>`) : "")
+        (run.computer ? row(words.on, `<b>${text(run.computer)}</b>`) : "") +
+        (run.inside
+          ? row(SECRET_INSIDE_WORDS.label, text(SECRET_INSIDE_WORDS.of(run.inside, many)))
+          : "")
       : row(words.sends, `<code class="secret-request-cmd">${text(run.destination)}</code>`) +
         row(words.request, text(run.operation));
   const checked = [
@@ -412,6 +418,7 @@ export function secretAskOf(
         cwd: script.facts.cwd,
         env: script.facts.env,
         ...(script.computer ? { computer: script.computer.label } : {}),
+        ...(script.facts.environment ? { inside: script.facts.environment } : {}),
       },
     };
   const broker = owner.describeBrokered(request);
@@ -487,6 +494,9 @@ export function secretRowsBody(
       `<ul class="secret-row-secrets" aria-label="${text(card.listSecrets)}">${secrets}</ul>`,
       `<p class="inf-ask-why">“${text(use.reason)}”</p>`,
       `<p class="secret-row-task">${text(ask.task ? words.askedBy(ask.task) : card.askedApp)}${run.kind === "program" && run.computer ? ` · ${text(words.on(run.computer))}` : ""}</p>`,
+      run.kind === "program" && run.inside
+        ? `<p class="secret-row-task"><b>${text(SECRET_INSIDE_WORDS.label)}</b> ${text(SECRET_INSIDE_WORDS.of(run.inside, use.secrets.length > 1))}</p>`
+        : "",
       `<details class="secret-row-checked"><summary>${text(card.checked)}</summary><dl class="secret-request-deep" aria-label="${text(card.listChecked)}">${checked}</dl></details>`,
       "</li>",
     ].join("");

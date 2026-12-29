@@ -10,6 +10,7 @@ import type {
   IntegrationView,
 } from "@shared/integrations";
 import type { McpServerFacts } from "@shared/mcpPolicy";
+import { appWords } from "@shared/outsideData";
 import type { PanelIntegrationUse } from "@shared/personal/contracts";
 import type { IntegrationScope } from "@shared/writeAsk";
 import type { z } from "zod";
@@ -296,6 +297,8 @@ export function mediaWords(media: IntegrationMedia, why = "not shown"): string {
 export type IntegrationAnswer = {
   text: string;
   refused?: "refused" | "invalid";
+  /** A refusal's words from the place itself, which end `text` after the app's own (`PlaceError`). */
+  said?: string;
   /** A task's call kept for the captain's approval card: the id of the ask that waits there. */
   asking?: string;
   /**
@@ -361,12 +364,35 @@ export type IntegrationConfirm = {
 export type IntegrationConfirmed = { state: string; choice: string };
 
 /**
+ * A failure that quotes the place: `said` is the place's own words, which
+ * end the message after the app's. A place's error can repeat what it holds,
+ * a subject or a name, so where its answers are kept only for a while the
+ * service marks this part as it marks an answer, and the app's part stays
+ * outside the marks as words the agent acts on.
+ */
+export class PlaceError extends Error {
+  constructor(
+    message: string,
+    readonly said?: string,
+  ) {
+    super(message);
+  }
+
+  /** The app's part of the message, for a record that keeps no words from outside. */
+  get own(): string {
+    return this.said && this.message.endsWith(this.said)
+      ? appWords(this.message.slice(0, -this.said.length))
+      : this.message;
+  }
+}
+
+/**
  * What a binding's `call` throws when it failed after the request left for
  * the place - a timeout, a dropped connection, a server error - so whether
  * the place acted on it is not known. A kept ask that meets one is never
  * run again, and its crewmate reads the place before going on.
  */
-export class IntegrationOutcomeUnknown extends Error {}
+export class IntegrationOutcomeUnknown extends PlaceError {}
 
 /**
  * A sign-in page opened in the person's browser: its address, the host the
@@ -617,6 +643,17 @@ export type IntegrationBinding = {
     input: unknown,
     taskId: string,
   ) => Promise<string | undefined>;
+  /**
+   * What a call's card says its yes covers, where the place must be asked for
+   * the name, in place of its scope's own words: the same scope, read before
+   * the ask is kept. A refusal answers the call, and no card is raised.
+   * Answering nothing, or absent, the scope's words stand.
+   */
+  scopeWords?: (
+    id: string,
+    action: string,
+    input: unknown,
+  ) => Promise<{ words: string } | { refused: IntegrationAnswer } | undefined>;
   /** Look for one event since the cursor (null: start from now). */
   look?: (
     id: string,

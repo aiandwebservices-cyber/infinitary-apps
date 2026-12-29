@@ -148,6 +148,11 @@ export class PutOffs {
     return this.host.cardStore.putOffOf(cardId);
   }
 
+  /** Every card put off now. */
+  cards(): Card[] {
+    return this.host.cardStore.listPutOff().map(({ card }) => card);
+  }
+
   /** The cards put off on a task, as its witness and its record read them. */
   forTask(taskId: string): { card: Card; putOff: KeptPutOff }[] {
     return this.host.cardStore.listPutOff().filter((entry) => entry.putOff.task === taskId);
@@ -170,7 +175,7 @@ export class PutOffs {
    * reply that put it off. A move of its own is a check-back its crewmate
    * reported, a steer that carried no put-off card's choice or reply (the
    * first mate's, the captain's on a card not put off, a check-back's time
-   * coming, a turn that ended with its job still running), or another lane
+   * coming), a turn that ended with its job still running, or another lane
    * row that reached the task since (`moved`). The turns that hear the put-off choices themselves move
    * nothing, so a crewmate that only answers them leaves the put-offs
    * holding. A put-off that stops holding is still kept: its card comes
@@ -194,16 +199,19 @@ export class PutOffs {
    * since a row no steer sent leaves nothing else on the record.
    */
   noteRowsOut(taskId: string, rows: readonly InboxRow[]): void {
-    const now = this.host.now();
-    const entries = this.forTask(taskId);
-    const cards = new Set(entries.map(({ card }) => card.id));
+    const cards = new Set(this.forTask(taskId).map(({ card }) => card.id));
     const moves = (row: InboxRow) =>
       !cards.has(rowCardId(row) ?? "") &&
       !leavesTaskAsItWas(row) &&
       !carriesWorkOn(row) &&
       !CARRIES_ON_KINDS.has(row.facts?.kind ?? "");
-    if (!rows.some(moves)) return;
-    for (const { card, putOff } of entries)
+    if (rows.some(moves)) this.noteOwnMove(taskId);
+  }
+
+  /** The task moved on its own just now: no put-off made before holds it any longer. */
+  noteOwnMove(taskId: string): void {
+    const now = this.host.now();
+    for (const { card, putOff } of this.forTask(taskId))
       if (putOff.moved === undefined && now > putOff.at)
         this.host.cardStore.keepPutOff(card.id, { ...putOff, moved: now });
   }

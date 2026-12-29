@@ -167,7 +167,7 @@ export const helperWords = {
 
   /** The home spent the link and this computer could not save its grant; `reason` is the system's own. */
   notSaved: (place: HomePlace, reason: string) => [
-    m.devicesTerminalJoinNotSaved({ here: HERE.This, home: there(place) }),
+    m.devicesTerminalJoinNotSaved({ here: m.placeThisComputerLead(), home: there(place) }),
     reason,
   ],
 
@@ -204,7 +204,10 @@ export const helperWords = {
       ];
     const named = home ?? there(place);
     if (only === "control")
-      return [m.devicesTerminalJoinedControlOnly({ here: HERE.This, home: named }), OPEN_HERE];
+      return [
+        m.devicesTerminalJoinedControlOnly({ here: m.placeThisComputerLead(), home: named }),
+        OPEN_HERE,
+      ];
     const open = only === "work" ? [m.devicesTerminalWorkOnly()] : controls ? [OPEN_HERE] : [];
     switch (background) {
       case "running":
@@ -467,7 +470,8 @@ function notFinished(paths: readonly string[]): string[] {
 export function macAsk(home: string, user: string, can?: DeviceAbility): string[] {
   const asks = `Infinitary on ${home} asks to add ${HERE.this}, as the user ${user}.`;
   // What the link's add form allowed (docs/devices.md, "Choosing what it can do").
-  if (can === "control") return [asks, m.devicesTerminalControlOnly({ here: HERE.this })];
+  if (can === "control")
+    return [asks, m.devicesTerminalControlOnly({ here: m.placeThisComputer() })];
   if (can === "work") return [asks, m.devicesTerminalWorkOnly(), RUNS_GIVEN];
   return [asks, RUNS_GIVEN];
 }

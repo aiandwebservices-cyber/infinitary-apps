@@ -16,6 +16,7 @@ import {
   startInBackground,
 } from "@core/helper/background";
 import { grantFollowed } from "@core/helper/fromWindow";
+import { workForUpdate } from "@core/helper/workForUpdate";
 import { JoinHeldError } from "@core/homeMove/joinHeld";
 import { hostEnv, hostPath } from "@core/hostEnv";
 import type { Core } from "@core/index";
@@ -83,12 +84,13 @@ import { chooseChromiumPasswordStore } from "./chromiumPasswordStore";
 import { commandStarter, letViewAgentGo, moveLoginToCommand } from "./commandStarter";
 import { keepCrashFile } from "./crashFile";
 import { watchThroughShippedProgram } from "./folderWatchProgram";
+import { BrowserFrames } from "./frames/browserFrames";
 import { readCardLibrary } from "./frames/cardLibraries";
 import { windowFileViews } from "./frames/fileViews";
 import { frameFontFiles } from "./frames/fontFiles";
 import { frameLibPins } from "./frames/frameLibFiles";
 import { FrameMountRegistry } from "./frames/frameMounts";
-import { handleFrameProtocol } from "./frames/frameProtocol";
+import { type FrameHosts, handleFrameProtocol } from "./frames/frameProtocol";
 import { armFreezeRecorder } from "./freezeArming";
 import { handOverProfileDir, runHandOver } from "./handOver";
 import { handOverNames, handOverReach } from "./handOverReach";
@@ -128,6 +130,7 @@ import {
   commandPipe,
   holdCommandPipe,
   keepsStarterBesideGrant,
+  lastUnaskedStop,
   lockHolder,
   ownedRunOf,
   processAlive,
@@ -688,10 +691,11 @@ export async function startApp(
     // first mate finishes starting (`read`, below).
     const readers: (() => void)[] = [];
     // Start it here over a run that did not answer ended that run alone and asked its service
-    // manager nothing, so its job may start the run again (`stopRunAgent`'s force). Now that this
+    // manager nothing (`stopRunAgent`'s force), and over a background start that did not last its
+    // service manager may have refused to let the job go: either job may start a run again. Now that this
     // window holds the folder, whatever that job runs is a start the folder refuses, so the job is
     // let go and stops starting one; the agent stays in place for the next login.
-    // Only after a force stop of the agent's own run, and only on the folder's own lock: never during
+    // Only after that force stop or that refusal, and only on the folder's own lock: never during
     // a folder move, whose lock is a throwaway profile's. A job that refuses to let go is reported;
     // the window goes on as this computer's first mate either way.
     // Only once the folder was accepted, saved data included, which a refused launch opens nothing
@@ -936,11 +940,11 @@ export async function startApp(
         });
       const host = createElectronHost({
         resetForController: resets.forController,
-        // Beside a command's first mate, that first mate ends first, with its
-        // crew's work saved, before this window's update replaces the copy.
-        prepareUpdateRestart: async () => {
-          await shell.updateReplacing();
-          await shell.dispose();
+        // What else runs from this copy ends first, with its work saved,
+        // before this window's update replaces it.
+        updateRestart: {
+          prepare: (stillWanted) => shell.quitForUpdate(stillWanted),
+          notReplaced: () => shell.updateNotReplaced(),
         },
         // A run has no window to reopen: it ends for its starter to start the new copy.
         ...(windowless ? { relaunch: life.endUpdated } : {}),
@@ -979,6 +983,7 @@ export async function startApp(
         keychainProcessPath: join(mainDir, "keychainProcessMain.js"),
         sqlProcessPath: join(mainDir, "sqlProcess.js"),
         diskVolumeProcessPath: join(mainDir, "diskVolumeProcess.js"),
+        graphicsProcessPath: join(mainDir, "graphicsProcess.js"),
         recordProcessPath: join(mainDir, "recordProcess.js"),
         axiProcessPath: join(mainDir, "axiProcess.js"),
         programProcessPath: join(mainDir, "programProcess.js"),
@@ -1067,21 +1072,24 @@ export async function startApp(
         isDev ? settingFrom(process.env, "DNS_SD")?.trim() || undefined : undefined,
       );
       const { serviceManager } = work;
+      const workBackground = serviceManager
+        ? {
+            flavor: work.place.flavor,
+            dataDir: work.place.dataDir,
+            spelling: work.place.folderSpelling,
+            homeDir: homedir(),
+            uid: process.getuid?.() ?? userInfo().uid,
+            ...serviceManager,
+          }
+        : null;
       // This user's own work service, as an update pauses and resumes it
       // (`pauseInBackground`), for a first mate that joins its work at its
       // start (docs/devices.md, "Work a move left beside the first mate"). None
       // where its folder is not the first mate's own `work` folder, which is
       // where a move put it beside the first mate.
       const ownWorkService = () => {
-        if (!serviceManager || work.place.dataDir !== join(dataDir, "work")) return null;
-        const background = {
-          flavor: work.place.flavor,
-          dataDir: work.place.dataDir,
-          spelling: work.place.folderSpelling,
-          homeDir: homedir(),
-          uid: process.getuid?.() ?? userInfo().uid,
-          ...serviceManager,
-        };
+        const background = workBackground;
+        if (!background || work.place.dataDir !== join(dataDir, "work")) return null;
         return {
           pause: async () => {
             const { service } = readInstalled(background.dataDir);
@@ -1106,6 +1114,10 @@ export async function startApp(
       };
       // Loaded by the core's start alone, so a window that starts no core never evaluates it.
       let coreCode: typeof import("./coreCode") | undefined;
+      // The frame hosts the window draws with, which the browser door also serves its paired
+      // browsers (docs/browser-door.md, "Frames"); made below, after the connection starts.
+      let frameHosts: FrameHosts | null = null;
+      const browserFrames = new BrowserFrames(() => frameHosts);
       const shell: Shell = new Shell({
         keyReminders: () => keyReminders,
         chooseBrowserFiles: host.browser?.chooseFiles,
@@ -1166,20 +1178,18 @@ export async function startApp(
           dataDir: work.place.dataDir,
           // A disk image or a copy macOS moved aside cannot be started later (`placeDoesNotLast`).
           appPath: process.execPath,
-          ...(serviceManager
+          ...(workBackground
             ? {
                 background: ({ launcher, app: kept }) =>
-                  startInBackground(
-                    {
-                      flavor: work.place.flavor,
-                      dataDir: work.place.dataDir,
-                      spelling: work.place.folderSpelling,
-                      homeDir: homedir(),
-                      uid: process.getuid?.() ?? userInfo().uid,
-                      ...serviceManager,
-                    },
-                    { launcher: launcher ?? work.launcher, env: work.backgroundEnv, app: kept },
-                  ),
+                  startInBackground(workBackground, {
+                    launcher: launcher ?? work.launcher,
+                    env: work.backgroundEnv,
+                    app: kept,
+                  }),
+                // Only a Mac's installer refuses an app that still runs.
+                ...("launchctl" in workBackground
+                  ? { forUpdate: workForUpdate(workBackground) }
+                  : {}),
               }
             : {}),
         },
@@ -1232,6 +1242,8 @@ export async function startApp(
           const coreHost = commandLogin
             ? { ...voiceHost, presence: { ...voiceHost.presence, commandLogin } }
             : voiceHost;
+          // Read before this run's own end replaces that record.
+          const unaskedStop = lastUnaskedStop(dataDir);
           const core = await coreCode.startCore(coreHost, {
             policy,
             startedByCommand: windowless,
@@ -1251,6 +1263,7 @@ export async function startApp(
                 }
               : {}),
             computerLanguage: systemLanguage,
+            ...(unaskedStop ? { unaskedStop } : {}),
             ...(hooks?.onHomeMoved ? { onHomeMoved: hooks.onHomeMoved } : {}),
             joinWork: {
               version: app.getVersion(),
@@ -1276,6 +1289,7 @@ export async function startApp(
         startConnection: (core) => {
           // The shell opens the connection only on a core startCore returned, so the code is loaded.
           if (!coreCode) throw new Error("The connection opened before its core started.");
+          core.services.pairedBrowsers.attachFrames(browserFrames);
           return coreCode.openHomeConnection(core, () => nameNow, {
             ...(life.ownRun
               ? { localDoorRun: life.ownRun, localDoorOpened: () => life.progress?.("connected") }
@@ -1285,6 +1299,8 @@ export async function startApp(
             ...(changes ? { changes } : {}),
             ...(standInSpelling ? { speaks: standInSpelling } : {}),
             appVersion: app.getVersion(),
+            browserFiles: { renderer: join(mainDir, "../renderer"), web: join(mainDir, "../web") },
+            browserFrames: (path, origin, details) => browserFrames.answer(path, origin, details),
           });
         },
         // The window here reaches its first mate through that door, as a
@@ -1538,13 +1554,14 @@ export async function startApp(
         reset: resets.inApp(shell, secrets?.authentication),
       });
       handleVoiceModelProtocol(voiceModel);
-      handleFrameProtocol({
+      frameHosts = {
         mounts: frameMounts,
         fonts: frameFontFiles,
         pictures: () => shell.pictures(),
         lib: frameLib,
         views: fileViews,
-      });
+      };
+      handleFrameProtocol(frameHosts);
       // A 5-minute setInterval fires once late after a sleep and then drifts,
       // which is exactly when a reading is most likely to be both wrong and
       // fixable. The shell owns this trigger because only the shell can see the

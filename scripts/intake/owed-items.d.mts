@@ -1,5 +1,6 @@
 import type { LabOff } from "./reproduce/lab.mjs";
 import type { Week } from "./reproduce/week.mjs";
+import type { TurnIndex } from "../turn-labels.mjs";
 export const BATCH_SIZE: number;
 export const PAGE_SIZE: number;
 export type SavedItem = {
@@ -34,6 +35,8 @@ export type Saved = {
   pages?: Record<string, number>;
   /** GitHub's newest hand-off: its run, its artifact and the artifact's index; null where it holds none. */
   handoff?: { run?: number | null; artifact?: number | null; index?: HandoffIndexItem[] | null; lab?: LabNow | null };
+  /** The recheck's newest index of whose turn each item is, the same way. */
+  turns?: { run?: number | null; artifact?: number | null; index?: TurnIndex | null };
 };
 export type LabNow = { off: LabOff; week?: Week };
 export type HandoffIndexItem = { number: number; actAt: string | null; file: string | null; reproducedAt?: string };
@@ -56,7 +59,7 @@ export type OwedItems = {
   owedSince: Record<number, string>;
 };
 export function loginsToRead(saved: Saved): string[];
-export function owedItems(input: Saved & { since?: string | null; inFlight?: number[]; local?: LocalSide | null; batchSize?: number }): OwedItems;
+export function owedItems(input: Omit<Saved, "turns"> & { turns?: TurnIndex | null; since?: string | null; inFlight?: number[]; local?: LocalSide | null; batchSize?: number }): OwedItems;
 export function splitDigests<T extends Pick<OwedItems, "batches" | "acts">>(
   listing: T,
   handoff: { run?: number | null; artifact?: number | null; items: HandoffIndexItem[] } | null,
@@ -69,6 +72,6 @@ export function parseSaved(text: string, file?: string): unknown;
 export function readSaved(dir: string, refused?: { file: string; reason: string }[]): Required<Saved>;
 export function readsToSave(
   saved: Saved,
-  options: { repo: string; since?: string | null; now?: number; pageSize?: number; handoff?: boolean },
+  options: { repo: string; since?: string | null; now?: number; pageSize?: number; handoff?: boolean; turns?: boolean },
 ): GithubRead[];
 export function previousRound(value: string): string | null | undefined;

@@ -56,6 +56,8 @@ class PhoneSession(
     private val sampleHome: PhoneSampleHome? = null,
     /** The phone's own Tailscale device, which a dial round tries after the direct addresses (`PhoneTailscaleRoutePolicy`). */
     private val tailscale: PhoneTailscaleRoute? = null,
+    /** Milliseconds on a clock that counts on while the phone sleeps, as `now` does not: how old what a panel said is. */
+    val awake: () -> Long = now,
 ) {
     /** Whether this is the sample rather than a joined computer. */
     val isSample: Boolean get() = sampleHome != null
@@ -170,10 +172,11 @@ class PhoneSession(
     val call = PhoneCall(scope, callLink, now)
     private val strip = PhoneSessionStrip(scope, { contact }, { generation }, { channel, args -> read(channel, args) },
         call::turned)
+    init { call.recorded = { strip.recordedUntil } }
     private val grouping = PhoneSessionCrewGrouping(scope, { contact }) { read(it) }
     private val sites = PhoneSessionPrivateSites(scope, { contact }) { read(it) }
     /**
-     * INF-6366, the iPhone's `stripRounds`: the message area's rounds, newest first, from the conversation's newest page
+     * INF-6366, the iPhone's `stripRounds`: the newest recorded rounds the message area draws from, newest first, from the conversation's newest page
      * with each message's reply taken from the last turn (`PhoneConversation.strip`); the last turn's two messages alone
      * before the first read and while the computer cannot answer it.
      */
@@ -189,7 +192,7 @@ class PhoneSession(
     /** The one soft tap, on the iPhone's moments: a footer choice or reply the computer accepted, and a return after the words said out of reach. */
     val taps: SharedFlow<Unit> = _taps.asSharedFlow()
 
-    /** Each open card's unsent answers, words and notes, shared through a computer that keeps drafts. */
+    /** Each open card's unsent answers, words, notes and model pick, shared through a computer that keeps drafts. */
     val drafts = PhoneCardDrafts(
         send = { card, draft -> change(PhoneCardRequest.`draft`, listOf(JsonPrimitive(card), draft)) },
         canSend = { canChange },
@@ -307,6 +310,12 @@ class PhoneSession(
     var homePreviewsRule = false; private set
 
     /**
+     * Whether the computer reads the public list of shared runbooks and panels and adds from it (`community-lists`);
+     * Community asks an older one for neither.
+     */
+    var homeSharesLists = false; private set
+
+    /**
      * A sign-in page the computer would open for its view, heard live, and a sign-in there that stopped waiting, heard
      * live or replayed (docs/android.md, "Google in Settings").
      */
@@ -408,6 +417,9 @@ class PhoneSession(
     private var socket: PhoneSocket? = null
     private var serving: String? = null
     private var heard: Long? = null
+    /** When the computer was last heard, on [awake]. */
+    var heardAwake: Long? = null
+        private set
     private var framed: Long? = null
     private var pongsHeard = 0
     private var reachTimer: Job? = null
@@ -528,7 +540,7 @@ class PhoneSession(
         _access.value = "read"; _firstmateBusy.value = false; _firstmateObserved.value = false; refreshChangesOff()
         socket?.cancel(1001); socket = null; serving = null
         // A deliberate close has nothing to be patient about: a reopen reads Reaching until its dial is in reach.
-        heard = null
+        heard = null; heardAwake = null
         setContact(PhoneReach.Lost)
     }
 
@@ -752,7 +764,7 @@ class PhoneSession(
 
     /** Anything from the computer: a frame or a pong. */
     private fun hear() {
-        heard = now(); _heardAt.value = wall()
+        heard = now(); heardAwake = awake(); _heardAt.value = wall()
         endDoubt()
         settleReach()
     }
@@ -907,6 +919,7 @@ class PhoneSession(
         homeHoldsTranscripts = PhoneContract.crewmateTranscriptHeld in changes
         homeReadsSkips = PhoneContract.cardAnswerSkipped in changes
         homeKeepsDrafts = PhoneContract.cardDrafts in changes
+        drafts.readsReviewModels(PhoneContract.reviewModelMenu in changes)
         homeStampsFeed = PhoneContract.feedPushStamp in changes
         homeHearsShown = PhoneContract.catchUpShown in changes
         homeTakesSceneLevel = PhoneContract.androidSystem in changes && PhoneContract.phoneSceneLevel in changes
@@ -926,6 +939,7 @@ class PhoneSession(
         _homeTakesChoiceAttachments.value = PhoneContract.choiceAttachments in changes
         _homeWorksOwnThemes.value = PhoneContract.ownThemesWorked in changes
         homePreviewsRule = PhoneContract.automationPreviewRule in changes
+        homeSharesLists = PhoneContract.communityLists in changes
         panels.welcomed(changes, folded, reload = catchUp == "reload", full = _access.value == "full")
         homeTakesSignInReturn = folded || PhoneGoogleWords.signInReturn in changes
         update.welcomed(frame["protocolVersion"].text, changes)
@@ -1024,6 +1038,7 @@ class PhoneSession(
                 // A page opens only as it is asked; an ending still ends the wait after a reconnect.
                 channel == "inf:app:sign-in-page" && !replayed -> PhoneSignInPage.read(payload)?.let { onSignInPage?.invoke(it) }
                 channel == "inf:app:sign-in-ended" -> payload["id"].text?.let { onSignInEnded?.invoke(it) }
+                channel == "inf:save:unconfirmed" -> say(PhoneMessages.`recordNotOnDisk`())
                 channel == "inf:secrets:changed" -> onSecretsChanged?.invoke()
                 channel == "inf:card-links" && homeSharesCards -> PhoneCardLinks.View.read(payload)?.let { _cardLinks.value = it }
                 channel == "inf:browser:private-sites" && payload != null -> sites.heard(payload)
@@ -1075,8 +1090,11 @@ class PhoneSession(
         calls.remove(id)?.let { (_, continuation) ->
             waitingSince.remove(id)
             val value = frame["value"]
-            if (frame["ok"].flag && value != null) continuation.resume(value)
-            else continuation.resumeWithException(PhoneError.Refused(
+            if (frame["ok"].flag && value != null) {
+                // `save-unconfirmed`: the change is made, but the computer's disk did not confirm its save.
+                if (frame["unconfirmed"].flag) say(PhoneMessages.`recordNotOnDisk`())
+                continuation.resume(value)
+            } else continuation.resumeWithException(PhoneError.Refused(
                 frame["error"]["message"].text ?: frame["error"].text ?: PhoneMessages.`phoneSessionRequestRefused`(`computer` = _mac.value.name),
             ))
             return

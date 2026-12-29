@@ -47,7 +47,10 @@ function foldersOf(homeData: string) {
   return new SetAsideFolders({
     homeData,
     trashDir: join(homeData, "worktree-trash"),
-    deleteInBackground: (dir) => rmSync(dir, { recursive: true, force: true }),
+    deleteInBackground: async (dir) => {
+      rmSync(dir, { recursive: true, force: true });
+      return [];
+    },
     takeOver: () => null,
     homeKey: () => null,
   });
@@ -122,9 +125,12 @@ describe("a computer that runs work, asked what moves set aside there", () => {
     const { homeData, away } = computer();
     put(join(away, JOINED, "work", "notes.md"), "old notes");
     const ask = (dataDir: string) =>
-      setAsideOnWork({ dataDir, homeKey: "home-key", deleteInBackground: () => {}, log: () => {} })(
-        [{ remove: JOINED }],
-      );
+      setAsideOnWork({
+        dataDir,
+        homeKey: "home-key",
+        deleteInBackground: async () => [],
+        log: () => {},
+      })([{ remove: JOINED }]);
 
     expect(await ask(join(homeData, "work"))).toEqual({ folders: [] });
     rmSync(join(homeData, "firstmate.db"));
@@ -145,7 +151,10 @@ describe("a computer that runs work, asked what moves set aside there", () => {
     setAsideOnWork({
       dataDir: join(homeData, "work"),
       homeKey: "home-key",
-      deleteInBackground: (dir) => deleted.push(dir),
+      deleteInBackground: async (dir) => {
+        deleted.push(dir);
+        return [];
+      },
       log: () => {},
     });
 

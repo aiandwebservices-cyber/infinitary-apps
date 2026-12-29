@@ -1,5 +1,5 @@
 import { scrubbedWake } from "./inboxStore";
-import { type ScrubRule, scrubText, scrubValue } from "./outsideDataScrub";
+import { rowScrub, type ScrubRule } from "./outsideDataScrub";
 import { type RunTexts, scrubbedRun } from "./scheduleStore";
 import { FIRSTMATE_CLAUDE_SESSION } from "./settingsStore";
 import { type SqliteStatement, sqliteThread } from "./sqliteThread";
@@ -39,6 +39,7 @@ export async function rewriteSetAsideRecord(
   rule: ScrubRule,
   entryDue?: (slice: string, updatedAt: number) => boolean,
 ): Promise<{ replaced: number; claudeSession?: string }> {
+  const scrub = rowScrub(rule);
   const thread = sqliteThread();
   const db = await thread.open(path, SETUP, { mustExist: true });
   try {
@@ -58,9 +59,7 @@ export async function rewriteSetAsideRecord(
           .join(" OR ")}`,
       )) as (Partial<RunTexts> & Pick<RunTexts, "fired_at" | "prompt"> & { id: number })[];
       for (const row of rows) {
-        const run = scrubbedRun({ events: null, found: null, ...row }, (text, at) =>
-          scrubText(text, rule, at),
-        );
+        const run = scrubbedRun({ events: null, found: null, ...row }, scrub);
         if (run.replaced === 0) continue;
         replaced += run.replaced;
         statements.push([
@@ -78,7 +77,7 @@ export async function rewriteSetAsideRecord(
       "SELECT id, payload, origin, created_at FROM inbox WHERE instr(payload, '[[') > 0",
     )) as { id: number; payload: string; origin: string | null; created_at: number }[];
     for (const row of messages) {
-      const message = scrubbedWake(row, (payload) => scrubValue(payload, rule, row.created_at));
+      const message = scrubbedWake(row, scrub);
       if (!message) continue;
       replaced += message.replaced;
       statements.push([

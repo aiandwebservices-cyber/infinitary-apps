@@ -13,6 +13,7 @@ import {
 } from "@shared/ipc";
 import type { BrowserViewer } from "../browser/browserViews";
 import type { CoreActor, CoreDispatch } from "../dispatcher";
+import { asMade } from "../dispatcher/onceOnDisk";
 import type { LoopbackEnds } from "../placed/loopbackCaller";
 import { atOnce, inTurns, type Parts } from "../turnParts";
 import { whileAnswering } from "./answerNote";
@@ -41,6 +42,7 @@ import { liveVoiceTriedFor } from "./liveVoiceTriedCompatibility";
 import type { FrameAbout } from "./outbox";
 import { phoneNamed } from "./phoneNamed";
 import { reposFor } from "./projectFileCompatibility";
+import type { RequestOutcomes } from "./requestOutcomes";
 import { draftsFor } from "./reviewModelDraftCompatibility";
 import { secretConsumersFor } from "./secretConsumersCompatibility";
 import { readRequest } from "./stagedText";
@@ -84,7 +86,7 @@ function* answerParts(
     const value = terminalStepFor(outcome.value, reads);
     if (value !== outcome.value) pieces = yield* answerPieces(channel, value);
   }
-  return yield* resultParts(id, pieces, held);
+  return yield* resultParts(id, pieces, held, outcome.unconfirmed);
 }
 
 /** What answering a device's request reaches of the connection's run. */
@@ -111,7 +113,19 @@ export type RequestAnswerSeams = {
   weigh: (channel: string, args: unknown, wholeBytes: number) => void;
   viewerOf: (client: Client) => BrowserViewer;
   homeName: () => string | undefined;
+  /** What became of each request a view named (`request-outcomes`). */
+  outcomes: RequestOutcomes;
 };
+
+/** A view asks what became of a message whose answer was lost (docs/connection.md, "A message whose answer was lost"). */
+export function answerOutcome(
+  client: Client,
+  asked: Extract<ClientFrame, { t: "outcome" }>,
+  { outcomes, send }: Pick<RequestAnswerSeams, "outcomes" | "send">,
+): void {
+  if (client.role !== "view") return;
+  outcomes.tell(client.device.id, asked.of, asked.id, (told) => send(client, told, "result"));
+}
 
 /**
  * A device's request (docs/connection.md, "Requests"): read in this home's
@@ -138,7 +152,12 @@ export async function answerRequest(
     weigh,
     viewerOf,
     homeName,
+    outcomes,
   } = seams;
+  const settled =
+    asked.once && client.role === "view" ? outcomes.take(client.device.id, asked.once) : undefined;
+  // Its view was told it never arrived, or it already arrived: carrying it out would do it twice.
+  if (settled === null) return;
   // Read in this home's own spelling, whichever the device wrote, with each string sent ahead in place.
   const { frame, refused } = readRequest(client, asked, ownChannel, CORE_CHANNELS);
   // A channel the device made up is never noted (`whileAnswering`).
@@ -157,6 +176,7 @@ export async function answerRequest(
       answer = atOnce(answerParts(frame.id, frame.channel, { ok: false, error }, undefined));
     }
     noted(() => {
+      settled?.(answer.text);
       if (outcome.ok) weigh(frame.channel, frame.args, answer.wholeBytes);
       send(client, answer.text, answerAbout(frame.channel));
       if (client.catchUp?.answered(frame.channel, answer.text)) settleCatchUp(client);
@@ -165,7 +185,14 @@ export async function answerRequest(
   if (refused) return reply({ ok: false, error: refused });
   const channel = frame.channel as CoreInvokeChannel;
   const actor = client.role
-    ? askerOf(client.device, client.role, channel, client.changes, client.speaks, client.phone)
+    ? askerOf(
+        client.device,
+        client.role,
+        channel,
+        client.changes,
+        client.speaks,
+        client.phone || client.browser === true,
+      )
     : null;
   if (!actor) {
     return reply({
@@ -222,12 +249,20 @@ export async function answerRequest(
     // desktop adapter stamps, with the contract's reach as the limit, so
     // the words it types are his own words (the captain's pick, FI3-709).
     // A computer that runs work asks as itself, by the pairing it proved.
-    const answered = await dispatch(
+    let unconfirmed = false;
+    const answer = dispatch(
       channel,
       frame.args,
       actor,
       client.role === "view" ? viewerOf(client) : undefined,
     );
+    // A view shows the change made and says the rest. A computer that runs work keeps what
+    // it told until the home holds it, so for it an unconfirmed save stays a refusal.
+    const answered = await (client.role === "view"
+      ? asMade(answer, () => {
+          unconfirmed = true;
+        })
+      : answer);
     const looked = lookFor(
       channel,
       channel.startsWith("inf:cards")
@@ -295,7 +330,7 @@ export async function answerRequest(
       homeName(),
     );
     await reply(
-      { ok: true, value: kinds },
+      { ok: true, value: kinds, unconfirmed },
       client.role === "view" ? terminalReadsOf(client) : undefined,
     );
   } catch (error) {

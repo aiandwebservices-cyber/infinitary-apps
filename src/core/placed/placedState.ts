@@ -212,6 +212,8 @@ export function awaitRoster(device: Device): void {
 /** What a task's state reads of the home: its folders, and how its record copy reaches that computer. */
 export type PlacedHome = Pick<RecordCopyOptions, "devices" | "now" | "schedule"> & {
   readonly paths: AppPaths;
+  /** Resolves once everything the home saved before it is asked is on the disk (`OnDisk`). */
+  readonly onDisk?: () => Promise<void>;
 };
 
 /**
@@ -227,12 +229,12 @@ export type PlacedHome = Pick<RecordCopyOptions, "devices" | "now" | "schedule">
 export function ledgerOfStay(
   task: string,
   stay: number,
-  home: Pick<PlacedHome, "paths" | "now">,
+  home: Pick<PlacedHome, "paths" | "now" | "onDisk">,
   log: (line: string) => void,
   held: PlacedLedger | undefined,
 ): PlacedLedger {
   const dir = crewmatePlacedDir(home.paths, task);
-  const ledger = new PlacedLedger(dir);
+  const ledger = new PlacedLedger(dir, home.onDisk);
   if (stay === 0 || ledger.stay() === stay) return ledger;
   const ended = ledger.stay();
   const aside = `${dir}-before-${home.now()}`;
@@ -244,7 +246,7 @@ export function ledgerOfStay(
   held?.left(aside);
   // i18n-exempt: a log line, never shown to a person
   log(`${task}'s place here was its stay ${ended}'s; set aside for stay ${stay}`);
-  const fresh = new PlacedLedger(dir);
+  const fresh = new PlacedLedger(dir, home.onDisk);
   try {
     fresh.keepStay(stay);
   } catch (caught) {

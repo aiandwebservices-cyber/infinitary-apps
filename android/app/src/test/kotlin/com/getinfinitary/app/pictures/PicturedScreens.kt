@@ -42,4 +42,5 @@ val PICTURED_SCREENS: List<PicturedScreen> = listOf(
     PicturedScreen("shortcut-problem") { ShortcutProblemPicture() },
     PicturedScreen("shortcut-checking") { ShortcutCheckingPicture() },
     PicturedScreen("shortcut-check-answer") { ShortcutCheckAnswerPicture() },
+    PicturedScreen("tab-strip") { TabStripPicture() },
 )

@@ -188,6 +188,7 @@
     "other": "這台電腦上的命令已結束 · 剩餘 {processes} 個處理程序"
   },
   "uiTaskResourceRunReadingsUnavailable": "沒有讀數",
+  "uiTaskResourceRunRebuild": "優先執行：重建已核准的變更",
   "uiTaskResourceRunRunning": "正在 {computer} 上執行",
   "uiTaskResourceRunRunningHere": "正在這台電腦上執行",
   "uiTaskResourceRunUnavailable": "無法取得 {computer} 上的執行狀態",

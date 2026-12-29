@@ -70,13 +70,17 @@ function carriedSql(match: MarkerMatch): { sql: string; params: string[] } {
 
 /**
  * The selection's clause for tasks a marker finds (`selectTasks`), with its
- * parameters; `carriedInto` reads the same rule for a page's rows.
+ * parameters; `carriedInto` reads the same rule for a page's rows. `alias`
+ * is the selection's prefix for its task table, such as `t.`.
  */
-export function markerSelectionClause(match: MarkerMatch): { sql: string; params: string[] } {
+export function markerSelectionClause(
+  match: MarkerMatch,
+  alias = "",
+): { sql: string; params: string[] } {
   const carried = carriedSql(match);
   return {
     // i18n-exempt: SQL, never shown to a person
-    sql: `id IN (${carried.sql} SELECT task_id FROM carried)`,
+    sql: `${alias}id IN (${carried.sql} SELECT task_id FROM carried)`,
     params: carried.params,
   };
 }

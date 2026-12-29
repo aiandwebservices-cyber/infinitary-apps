@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { conditionalGets } from "../../src/core/forge/providers/github/conditionalGets";
 import { GitHubForge } from "../../src/core/forge/providers/github/githubForge";
+import type { HourlyLimit } from "./hourlyLimit";
 
 /**
- * GitHub as the minute's watches meet it: one record of workflow runs,
+ * GitHub as a round of watches meets it: one record of workflow runs,
  * answered over REST and over the batched GraphQL queries the way GitHub
  * answers both (docs/forge.md, "Batched watch reads"). The shapes are its
  * live answers of Dec 25, 2026. Every REST answer carries an `ETag`, and one
@@ -72,15 +73,34 @@ export function watchedRun(
   };
 }
 
-type Refuse = (method: string, path: string, body: string) => Response | undefined;
+type Refuse = (
+  method: string,
+  path: string,
+  body: string,
+) => Response | undefined | Promise<Response | undefined>;
 
-/** One project's GitHub; `owner` names another's, such as the project a fork came from. */
-export function watchedGitHub(runs: () => readonly WatchedRunFixture[], owner = OWNER) {
+/** The hours GitHub counts, and the points it charges a GraphQL query. */
+export type GitHubLimits = {
+  rest: HourlyLimit;
+  graphql: HourlyLimit;
+  points: (query: string) => number;
+};
+
+/**
+ * One project's GitHub; `owner` names another's, such as the project a fork
+ * came from, and `hearing` wraps its fetch as the app's own wiring does.
+ */
+export function watchedGitHub(
+  runs: () => readonly WatchedRunFixture[],
+  owner = OWNER,
+  hearing: (fetcher: typeof fetch) => typeof fetch = (fetcher) => fetcher,
+) {
   const REPO = `/repos/${owner}/${PROJECT}`;
   const PAGE = `https://github.com/${owner}/${PROJECT}`;
   /** Every request, and whether GitHub counts it: a 304 is free, and GraphQL has its own limit. */
   const requests: { method: string; path: string; counted: boolean; body: string }[] = [];
-  const control: { refuse: Refuse; statuses: Record<string, object[]> } = {
+  /** Without `limits` no answer names a limit. */
+  const control: { refuse: Refuse; statuses: Record<string, object[]>; limits?: GitHubLimits } = {
     refuse: () => undefined,
     statuses: {},
   };
@@ -219,7 +239,7 @@ export function watchedGitHub(runs: () => readonly WatchedRunFixture[], owner = 
     checkRuns: checkRuns(run),
   });
 
-  function graphql(query: string): unknown {
+  function graphql(query: string, cost: number): unknown {
     const items: Record<string, unknown> = {};
     for (const [, alias, id] of query.matchAll(/(i\d+): resource\(url: "[^"]*\/runs\/(\d+)"/g)) {
       const run = runs().find((item) => item.id === Number(id) && !item.leftOut);
@@ -264,7 +284,12 @@ export function watchedGitHub(runs: () => readonly WatchedRunFixture[], owner = 
               },
             };
     }
-    return { data: query.includes("repository(") ? { repository: items } : items };
+    return {
+      data: {
+        ...(query.includes("rateLimit { cost }") ? { rateLimit: { cost } } : {}),
+        ...(query.includes("repository(") ? { repository: items } : items),
+      },
+    };
   }
 
   const answer = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -274,18 +299,28 @@ export function watchedGitHub(runs: () => readonly WatchedRunFixture[], owner = 
     const body = String(init?.body ?? "");
     const request = { method, path, counted: method === "GET", body };
     requests.push(request);
-    const refused = control.refuse(method, path, body);
+    const refused = await control.refuse(method, path, body);
     if (refused) return refused;
-    const found =
-      path === "/graphql" ? graphql((JSON.parse(body) as { query: string }).query) : rest(path);
+    const query = path === "/graphql" ? (JSON.parse(body) as { query: string }).query : undefined;
+    const cost = query === undefined ? 1 : (control.limits?.points(query) ?? 1);
+    const hour = query === undefined ? control.limits?.rest : control.limits?.graphql;
+    const found = query === undefined ? rest(path) : graphql(query, cost);
     const text = JSON.stringify(found ?? { message: "Not Found" });
     const etag = `"${createHash("sha256").update(text).digest("hex")}"`;
-    const headers = { "content-type": "application/json; charset=utf-8", etag };
+    const json = { "content-type": "application/json; charset=utf-8", etag };
     if (method === "GET" && new Headers(init?.headers).get("if-none-match") === etag) {
       request.counted = false;
-      return new Response(null, { status: 304, headers });
+      return new Response(null, { status: 304, headers: { ...json, ...hour?.headers() } });
     }
-    return new Response(text, { status: found === undefined ? 404 : 200, headers });
+    if (hour && !hour.spend(cost))
+      return Response.json(
+        { message: "API rate limit exceeded for user ID 1." },
+        { status: 403, headers: { ...hour.headers(), "x-ratelimit-remaining": "0" } },
+      );
+    return new Response(text, {
+      status: found === undefined ? 404 : 200,
+      headers: { ...json, ...hour?.headers() },
+    });
   };
 
   const forge = new GitHubForge(
@@ -293,7 +328,7 @@ export function watchedGitHub(runs: () => readonly WatchedRunFixture[], owner = 
     {
       token: async () => "gho_fixture_owned_by_app",
       apiBaseUrl: "https://api.github.com",
-      fetch: conditionalGets(answer as typeof fetch),
+      fetch: hearing(conditionalGets(answer as typeof fetch)),
     },
   );
   return { forge, requests, control, answer };

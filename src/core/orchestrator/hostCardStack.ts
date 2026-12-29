@@ -200,8 +200,8 @@ export class HostCardStack {
   }
 
   /**
-   * The Firstmate's own quiet card (P4 extension): informational only - the
-   * orchestrator is steer-only, so there is no interrupt to offer. A later
+   * The Firstmate's own quiet card (P4 extension): informational only,
+   * since it holds no control that interrupts the turn. A later
    * escalation may re-raise over a dismissed one.
    */
   addFirstmateQuietCard(body: string): void {

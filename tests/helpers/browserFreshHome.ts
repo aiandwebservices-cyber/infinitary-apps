@@ -63,8 +63,8 @@ const ASKED: HomeRead[] = [
   ["inf:usage:summary", [DEFAULT_USAGE_QUERY]],
   ["inf:usage:tasks", [{ ...DEFAULT_USAGE_QUERY, limit: USAGE_TASK_PAGE }]],
   ["inf:usage:task-costs", [{ period: DEFAULT_USAGE_QUERY.period }]],
-  ["inf:settings:listings:get", [true]],
-  ["inf:settings:listings:get", [false]],
+  ["inf:settings:listings:find", [{ words: "", each: true, read: "newest" }]],
+  ["inf:settings:listings:find", [{ words: "", each: true }]],
 ];
 
 /**

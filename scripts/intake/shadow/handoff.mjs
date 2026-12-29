@@ -44,8 +44,8 @@ const isTime = (value) => typeof value === "string" && !Number.isNaN(Date.parse(
 /**
  * When the crew, or GitHub's side, last replied on each issue that has a digest: a time, null for
  * never, or "unknown" when GitHub would not say. Issues keep their label for days and all of a
- * repository's workflows share 1,000 requests an hour, so only an issue that has comments and no
- * time the previous hand-off already found costs any.
+ * repository's workflows share one hourly allowance of requests, so only an issue that has comments
+ * and no time the previous hand-off already found costs any.
  */
 export async function replyTimes(gh, labeled, digests) {
   const times = new Map();

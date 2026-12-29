@@ -73,7 +73,9 @@ function together(
   check: (computer: MemoryComputer, ends: Record<string, Ended>) => void | Promise<void>,
   before?: Act,
 ): Promise<number> {
-  return everyOrder({ switches: 3 }, async (step) => {
+  // The memory runtime and ledger answer through promises alone, so each choice can skip the event-loop
+  // turn: the orders tried are the same, and the case stays inside its time on a busy computer.
+  return everyOrder({ switches: 3, settle: "microtasks" }, async (step) => {
     const computer = await withNeighbours();
     await before?.(new ContainerDriver(computer.runtime("before"), computer.ledger()), computer);
     const entries = Object.entries(acts).map(async ([actor, act]) => {

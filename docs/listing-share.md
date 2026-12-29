@@ -10,16 +10,39 @@ The app says share, listing and take back to people, never registry, plugin or e
 
 - Share in the ⋯ menu of a row of the person's own in Settings → Panels, or S on the focused row, and Share on a runbook under Yours in Settings → Runbooks (`src/renderer/src/settings/ShareItem.tsx`).
   A panel added from elsewhere, a runbook's panel, a built-in and the app's own panels have none.
+  The row goes by where the panel's files are, never by a missing maker: a panel added from a folder that names no maker has no Share either.
+- Share, Share new version and Take back in Settings → Community → Mine ("Mine").
 - Asking the first mate, whose Share runbook guide starts the same task.
 
 The press is `inf:settings:share`, which starts one task on this computer in no project (`startShare`, `src/core/listings/shareFromApp.ts`).
 The task carries the marker `share:<kind>:<id>`, so another press while it is open, or while the first is still starting, answers with that task instead of a second.
+A press may name what it asks (`ask`): `take-back` starts the task to take the item's listing back, and marks it `share-ask:take-back` as well; without one it shares the item.
 A window onto another computer offers Share only when that computer's first mate lists the `share-listings` contract change (`ThisMac.sharesListings`).
 With the Share runbook off, the row says to turn it on and nothing starts.
 
 The built-in Share runbook (`resources/runbooks/share/`) holds every judgment.
 Its `share-item` skill has the crewmate work on a copy, fix what is only missing, say in plain words what cannot be shared and offer a way on, ask on one card, and follow the listing until it is live.
 A panel with a `server.ts` is one of those: added panels bring no code that runs in the background, and the skill offers a rework onto an integration.
+
+## Mine
+
+Settings → Community → Mine lists what `infinitary-share-axi list` does, each with how it stands (`inf:settings:listings:mine`, `src/core/listings/madeItems.ts`):
+
+| It says | When | Buttons |
+| --- | --- | --- |
+| Not shared | No listing is theirs | Share |
+| Being shared, or being taken back | The item's share task is open | None |
+| Shared as version … | Their listing is in the list | Share new version, Take back |
+| You took it back | They withdrew it | Share new version |
+| Its files are gone | The registry withdrew it because its files are gone | Share new version |
+| Withdrawn as harmful | The registry withdrew it, and takes no change from its author | None |
+| Sign in to GitHub to see | Nobody is signed in to github.com, and an item of that kind and id is listed | Share |
+| Not read yet | The public list was never read | Share |
+
+A listing is the person's only when its kind, id and author match their item and their github.com sign-in, in any letter case (`ownListing`).
+Another person's listing under the same id is never theirs, and a listing alone never says whose it is while nobody is signed in.
+Being shared follows the task a button here or on a row started, by its marker; a share asked of the first mate in words shows once it is listed.
+When that task closes, the window asks for the public list again.
 
 ## The command
 
@@ -40,6 +63,7 @@ Without a github.com sign-in, `draft`, `withdraw` and a `status` that asks GitHu
 
 - whatever the registry refuses, by the registry's own code (`checkListing`, `src/core/plugins/listingCheck.ts`): keys, home-folder paths, a missing license and what the installer would refuse;
 - more files than a review can read, by the registry's own limits (`scripts/registry/rules.mjs`);
+- a panel's `preview-dark.png` or `preview-light.png` the registry would refuse, by the registry's own check (`scripts/registry/inside.mjs`);
 - a picture the card cannot draw, or one that carries hidden details such as where it was taken (`src/core/listings/pictureDetails.ts`);
 - the personal details the app holds,
   by the feedback guard's own list (`docs/feedback.md`,
@@ -122,8 +146,9 @@ Integration, with GitHub played by `tests/helpers/shareGitHub.ts`: real bare rep
 Unit:
 
 - `src/core/orchestrator/shareClick.test.ts`: the button, the tick, a press on an older draft, and a share cut by a quit.
-- `src/core/listings/shareFromApp.test.ts`: one task for an item, the runbook off, an item that is not theirs.
+- `src/core/listings/shareFromApp.test.ts`: one task for an item, a take back, the runbook off, an item that is not theirs.
+- `src/core/listings/madeItems.test.ts`: whose a listing is, over every mix of kind, id, author, sign-in and withdrawal, and what the open task was asked for.
 - `src/core/axi/shareCommands.test.ts`: a slow draft's answer, read by the next command.
 
-Journey: `tests/e2e/share-from-app.spec.ts` walks Share on a panel's and a runbook's row to the live notice.
+Journey: `tests/e2e/share-from-app.spec.ts` walks Share on a panel's and a runbook's row to the live notice, and Mine's states, Share and Take back.
 It also covers a window controlling another computer, asking the first mate, background code and a planted key stopped before any share card, and no sign-in.

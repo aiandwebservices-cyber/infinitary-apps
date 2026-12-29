@@ -14,6 +14,10 @@ The build needs JDK 17 or later, an Android SDK named by `ANDROID_HOME`, and Go 
 - It compiles against API 37.2, because the Compose release in its bill of materials and `androidx.core` refuse an older one.
 - Kotlin, the Android Gradle plugin and Compose's bill of materials (which picks Material 3) are pinned together; a newer Compose release can raise the compile level again.
 
+A fresh clone holds none of the generated files Gradle reads,
+so run `pnpm install` at the repository's root first,
+which writes them ("Generated files"),
+and `node scripts/phone-files.ts` again after changing what they are written from.
 From `android/`, `./gradlew :kit:build :app:assembleDebug` builds both modules and `./gradlew :app:testDebugUnitTest` runs the app's tests in Robolectric on the JVM, with no device or emulator.
 The same run draws each screen's pictures into `android/app/build/outputs/roborazzi/`, since `android/gradle.properties` turns Roborazzi's recording on; no picture is compared with a kept one.
 `PhoneScreensTest` covers joining and the workspace, `PhoneHomeCardScreensTest` covers the Home card stage, and `PhoneSettingsScreensTest` covers Settings and its computer and appearance pages.
@@ -37,7 +41,7 @@ The Android check restores main's build of the library or makes its own (`.githu
 ## Generated files
 
 The same generators that write the iPhone app's files write the Android app's beside them, from the same sources, so the two phones never keep a second copy of the contract, the words or the theme.
-Each generator's `--check`, which `pnpm check` runs, refuses an Android file out of step with its source, and a merge batch regenerates them as it does the iPhone's (`scripts/batch-regenerate.ts`); `.gitattributes` marks each one generated.
+Git holds none of them: `pnpm install` writes them, and so does every job that runs Gradle (`docs/testing/phone-files.md`); `.gitattributes` marks each one generated.
 `scripts/phone-android.ts` names where each lands and how the generators write Kotlin.
 
 - `scripts/generate-phone-contract.ts` writes `PhoneContract.generated.kt` in the kit, the Kotlin twin of the Swift contract: its constants, request and change names, limits, addresses, SSH commands and the words its facts are told in.
@@ -48,6 +52,7 @@ Each generator's `--check`, which `pnpm check` runs, refuses an Android file out
 - `scripts/generate-phone-cards.ts` writes the card and panel hosts and the card catalog file both read their words from into `android/app/src/main/assets/cards/` with the card fonts.
 - `scripts/generate-phone-settings.ts` writes the Settings words bundle, `assets/SettingsWords.generated.js`.
 - `scripts/generate-phone-scene.ts` and `scripts/generate-phone-conversation.ts` write the scene's data into the app's assets and the shared fixtures into the kit's and the app's test resources.
+- `scripts/generate-phone-call-turns.ts` writes the turns of a call and how the window draws them, once, into the iPhone kit's fixtures, which this kit's tests read too.
 
 The web bundles are built for Chromium 120 (`ANDROID_WEBVIEW_TARGET`), the System WebView a phone has after missing two years of updates.
 Where that build matches the iPhone's Safari 18 one byte for byte, git keeps it once.
@@ -108,6 +113,24 @@ So `:kit:releaseBuildCheck`, part of `:kit:check` and so of the Android check's 
 The shrunk `ReleaseBuildCheck` then words every saved fact of `PhoneWords.generated.json` as the desktop does and reads `src/releaseCheck/fixtures/board-with-saved-wait.json`, a board a computer answered with a start wait saved with its fact, as the session reads it.
 A Play build that could not find its fills table refused every such board and showed no line saved with a fact (#1955); this check fails on that build.
 It is not AGP's own R8 run of the app, which also adds the rules libraries ship and those AGP writes for the app's activities and services; the release launch check runs that.
+
+## The Android 10 call check
+
+The kit compiles against the JDK, which has calls Android gained in later versions, and Android lint's `NewApi` check reads only the app module.
+Such a call builds and passes every JVM test,
+and on an older Android it closes the app with a `NoSuchMethodError`:
+`ByteArrayOutputStream.toString(Charset)`,
+which Android has from API 33,
+closed the app on Android 10 through 12L as it read a join link.
+So `:kit:animalsnifferMain`,
+part of `:kit:check` and so of the Android check's `:kit:build`,
+reads the kit's compiled classes with no Android SDK and fails on each call API 29 lacks,
+naming its file,
+line and signature.
+It compares them with `gummy-bears-api-29`, the calls of Android 10 and those D8 rewrites for it, which follows the app's `minSdk` in `android/app/build.gradle.kts`.
+It reads neither the app module's own classes nor the libraries the kit brings.
+
+Take the older form of the call: `toString(Charsets.UTF_8.name())`, not `toString(Charsets.UTF_8)`.
 
 ## The release launch check
 

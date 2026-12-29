@@ -239,6 +239,22 @@ describe.each([
     await expect(land()).rejects.toThrow("could not be put back as it was");
   });
 
+  it("refuses a project filter that fails with git's own reason, never a conflict", async () => {
+    const { dir, land } = await project(mainMoved, 0);
+    await smudge(dir, failsOnChange);
+
+    const refused = await land().then(
+      () => "",
+      (caught: Error) => caught.message,
+    );
+    // Git versions name the failure by the filter's name or by its command; either is its own reason.
+    expect(refused).toMatch(/: (fatal|error): .*filter .*failed/);
+    expect(refused).not.toMatch(/conflict/i);
+    expect(plainProblem(refused)).toBe(
+      "git could not merge it into your project, which was left as it was - your first mate has git's reason",
+    );
+  });
+
   it.each([
     ["holds the index", true],
     ["has let the index go", false],

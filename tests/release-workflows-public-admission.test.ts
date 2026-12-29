@@ -167,6 +167,7 @@ describe("public CI admission", () => {
     for (const id of BRANCH_CHECK) runner(`ci.yml:${id}`, ci[id], { sweep: false });
     runner("docs-site.yml:build-and-check", docs["build-and-check"], {});
     runner("contributors.yml:paths", contributors.paths, {});
+    runner("contributors.yml:android-paths", contributors["android-paths"], {});
     const calls = Object.entries(contributors).filter(([, job]) => job.uses);
     expect(calls.map(([id, job]) => `${id} ${job.uses}`)).toEqual([
       "sweep ./.github/workflows/verify.yml",

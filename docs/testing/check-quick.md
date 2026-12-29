@@ -28,7 +28,7 @@ It exits 1 when a rule is still broken, naming it, or when it changed a file, na
 
 ## Which phone generators run
 
-Each of the six phone generators has the paths it reads in `scripts/check-quick.ts`.
+Each of the seven phone generators has the paths it reads in `scripts/check-quick.ts`.
 The card generator is the slowest,
 so it runs on the files its hosts are built from,
 as it records them in `scripts/phone-card-modules.generated.json`,
@@ -36,7 +36,7 @@ with the catalog,
 the card runtime,
 the fonts and the frame styles.
 A file its bundler reads and then drops whole, which that record leaves out, does not run it.
-A generator that starts reading a new folder needs that folder added, or the branch check is the first to see its files out of date.
+A generator that starts reading a new folder needs that folder added, or the branch check is the first to see it fail.
 
 ## Which changes run the two slower checks
 

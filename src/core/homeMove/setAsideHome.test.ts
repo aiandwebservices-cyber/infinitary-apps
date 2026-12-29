@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DeviceView } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
 import { SET_ASIDE_ORDER } from "@shared/setAside";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { giveToAnother, takeBack } from "../../../tests/helpers/anothersFolders";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { deleteTree } from "../workspace/workspaceService";
 import { JOINING_FILE } from "./joinHere";
 import { MOVED_AWAY_DIR } from "./record";
 import { setAsideOnWork } from "./setAside";
@@ -35,6 +37,13 @@ function computer(name: string): { homeData: string; aside: string } {
   return { homeData, aside };
 }
 
+/** Every file left in a trash folder, below its removal's own folder and the part it renamed. */
+const trashed = (trash: string): string[] =>
+  readdirSync(trash, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name).slice(trash.length + 1))
+    .map((path) => path.split("/").slice(2).join("/"));
+
 type Answer = (args: unknown) => Promise<unknown>;
 type Device = { id: string; name: string; changes: string[]; reached: boolean; answer: Answer };
 
@@ -42,7 +51,7 @@ const answering = (homeData: string): Answer =>
   setAsideOnWork({
     dataDir: join(homeData, "work"),
     homeKey: "home-key",
-    deleteInBackground: () => {},
+    deleteInBackground: deleteTree,
     log: () => {},
   });
 
@@ -70,7 +79,7 @@ function home(homeData: string, devices: Device[]) {
         return JSON.parse(JSON.stringify(answer));
       },
     },
-    workspace: { deleteInBackground: async () => [] },
+    workspace: { deleteInBackground: deleteTree },
   });
   return { control, asked };
 }
@@ -173,5 +182,43 @@ describe("what moves set aside, over every computer in reach", () => {
       ["Studio", false],
       ["Mac mini", true],
     ]);
+  });
+
+  // INF-19672: a folder in an old copy that this account cannot delete, as a container's root
+  // leaves one, stayed in the trash while Remove said the copy was removed. Rule: Remove deletes
+  // the rest, then says which computer could not delete what and why, as Remove of kept files does.
+  it("deletes the rest and says what stayed and why, on the first mate's computer and another", async () => {
+    const own = computer("home");
+    const mini = computer("mini");
+    const { control } = home(own.homeData, [
+      {
+        id: "mini",
+        name: "Mac mini",
+        changes: [CHANGE],
+        reached: true,
+        answer: answering(mini.homeData),
+      },
+    ]);
+    for (const { aside } of [own, mini]) {
+      put(join(aside, "handed-over", "mod", "cache", "go.sum"), "h1:");
+      giveToAnother(join(aside, "handed-over", "mod", "cache"));
+    }
+    onTestFinished(() => takeBack(own.homeData, mini.homeData));
+
+    const said = async (folder: { deviceId?: string; move: string }) =>
+      control.remove(folder).then(
+        () => "",
+        (caught: Error) => caught.message,
+      );
+    const fromMini = await said({ deviceId: "mini", move: MOVE });
+    const fromOwn = await said({ move: MOVE });
+
+    expect(fromMini).toMatch(/^Mac mini could not delete some of the files: .*cache/);
+    expect(fromOwn).toMatch(/^Studio could not delete some of the files: .*cache/);
+    for (const { homeData, aside } of [own, mini]) {
+      expect(existsSync(aside)).toBe(false);
+      const trash = join(homeData, homeData === own.homeData ? "" : "work", "worktree-trash");
+      expect(trashed(trash)).toEqual(["handed-over/mod/cache/go.sum"]);
+    }
   });
 });

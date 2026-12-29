@@ -52,6 +52,9 @@ export const ownBatchRepaired = (change: string) => `${change}, repaired after i
  */
 export const OWN_BATCH_LONG_STORIES: readonly string[] = ["axis", "grid"];
 
+/** The changes that write another change's file, so the two clash in a batch. */
+const OWN_BATCH_FILES: Readonly<Record<string, string>> = { tint: "legend" };
+
 /** How a long story's change was checked: ten rounds of readings, each near the most a line holds. */
 function longVerification(change: string): string[] {
   return Array.from({ length: 10 }, (_, round) => {
@@ -120,13 +123,14 @@ function ownBatchMove(body: string, firstmate: boolean): ScenarioAnswer | undefi
   }
   const change = new RegExp(`${OWN_BATCH_MARKER} ([a-z]+)`).exec(user)?.[1] ?? "change";
   const title = ownBatchTitle(change);
+  const file = `${OWN_BATCH_FILES[change] ?? change}.txt`;
   const sentBack = mergeShellTurn(body, BATCH_SENT_BACK_WORDS.opening);
   if (sentBack.user)
     return sentBack.pending ? { text: "" } : repairMove(change, body, sentBack.results);
   const steps: ScriptedCall[] = [
     mergeShellCall(
       body,
-      `printf '${change}\\n' > ${change}.txt && git add ${change}.txt && git commit -m "${title}" && ${PUSH} && git rev-parse main HEAD`,
+      `printf '${change}\\n' > ${file} && git add ${file} && git commit -m "${title}" && ${PUSH} && git rev-parse main HEAD`,
     ),
     prepareMockStory(title, results[0], {
       ...MOCK_GITHUB_STORY,

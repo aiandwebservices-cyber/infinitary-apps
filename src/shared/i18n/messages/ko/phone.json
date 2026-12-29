@@ -373,6 +373,7 @@
   "phoneRecordDeliveryLocal": "로컬 병합",
   "phoneRecordDeliveryPullRequest": "끌어오기 요청",
   "phoneRecordDeliveryRigor": "주의 수준: {care}",
+  "phoneRecordDropOpenCard": "이 작업의 카드 “{title}”은(는) 아직 답을 기다리고 있고, 작업과 함께 사라져요.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "other": "부분 {keys}은(는) 계획된 상태로 남아요."

@@ -100,6 +100,7 @@ describe("a newer listed version", () => {
       author: "ana-r",
       source: `${DESK}/${NOTES}`,
       version: "1.0.0",
+      commit: listing.versions[0]?.commit,
       update: "1.1.0",
     });
   });

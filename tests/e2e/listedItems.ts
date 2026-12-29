@@ -1,9 +1,10 @@
+import { deepEqual, ok } from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
-import { expect } from "@playwright/test";
 import type { Listing } from "../../src/shared/listings";
 import { scratchDir } from "../helpers/scratchDirs";
 
@@ -87,14 +88,14 @@ export function expectListedFiles(userDataDir: string, id: string, local: string
   })
     .trim()
     .split("\n");
-  expect(readdirSync(kept).sort()).toEqual(names.sort());
+  deepEqual(readdirSync(kept).sort(), names.sort());
   for (const name of names)
-    expect(
+    ok(
       readFileSync(join(kept, name)).equals(
         execFileSync("git", ["-C", local, "show", `${commit}:${id}/${name}`]),
       ),
       name,
-    ).toBe(true);
+    );
 }
 
 /** The public index, as the registry branch serves it, with every request it was sent. */
@@ -110,9 +111,14 @@ export async function standInIndex(listings: Listing[]) {
       response.writeHead(503).end();
       return;
     }
-    response
-      .writeHead(200, { "Content-Type": "text/plain; charset=utf-8" })
-      .end(JSON.stringify({ version: 1, listings: served }));
+    const body = JSON.stringify({ version: 1, listings: served });
+    // GitHub names each version of the file, and sends none a reader already holds.
+    const etag = `"${createHash("sha256").update(body).digest("hex")}"`;
+    if (request.headers["if-none-match"] === etag) {
+      response.writeHead(304, { ETag: etag }).end();
+      return;
+    }
+    response.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", ETag: etag }).end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;

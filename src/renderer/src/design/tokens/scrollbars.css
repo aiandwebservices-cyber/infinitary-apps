@@ -42,23 +42,27 @@
       min-width: 32px;
       min-height: 32px;
       border: 0 solid transparent;
-      border-inline-start-width: 9px;
-      background: linear-gradient(var(--fg-3), var(--fg-3)) no-repeat;
+      border-inline-start-width: calc(12px - var(--bar-width, 3px));
+      background: linear-gradient(var(--bar-color, var(--fg-3)), var(--bar-color, var(--fg-3)))
+        no-repeat;
     }
     :where(
         :root[data-bars-take-room],
         :root[data-bars-take-room] *
       )::-webkit-scrollbar-thumb:horizontal {
       border-inline-start-width: 0;
-      border-block-start-width: 9px;
+      border-block-start-width: calc(12px - var(--bar-width, 3px));
     }
     :where(:root[data-bars-take-room], :root[data-bars-take-room] *)::-webkit-scrollbar-thumb:hover,
     :where(
         :root[data-bars-take-room],
         :root[data-bars-take-room] *
       )::-webkit-scrollbar-thumb:active {
-      border-inline-start-width: 4px;
-      background-image: linear-gradient(var(--fg-2), var(--fg-2));
+      border-inline-start-width: calc(12px - max(8px, var(--bar-width, 3px)));
+      background-image: linear-gradient(
+        var(--bar-color-hover, var(--fg-2)),
+        var(--bar-color-hover, var(--fg-2))
+      );
     }
     :where(
         :root[data-bars-take-room],
@@ -69,7 +73,7 @@
         :root[data-bars-take-room] *
       )::-webkit-scrollbar-thumb:horizontal:active {
       border-inline-start-width: 0;
-      border-block-start-width: 4px;
+      border-block-start-width: calc(12px - max(8px, var(--bar-width, 3px)));
     }
     /* A panel's page that scrolls its own list says so (data-inf-scrolls):
        while it does, that list's bar is the one to see, and the panel around

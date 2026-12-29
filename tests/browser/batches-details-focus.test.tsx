@@ -124,6 +124,18 @@ function readsOf(repo: PanelBatchRepo) {
 
 const view = { focusedProjectId: null, openTaskIds: [], shownTaskId: null };
 
+/**
+ * Waits until the panel or card under `host` draws the project's batches. The
+ * read answers after the view mounts, and React draws that answer in a task of
+ * its own that frames do not order: on a loaded machine two frames can pass
+ * before the batches are drawn, so this waits for the draw itself.
+ */
+async function batchesDrawn(host: HTMLElement) {
+  await expect
+    .poll(() => host.querySelector(`section[aria-label="${CSS.escape(project().name)}"]`))
+    .not.toBeNull();
+}
+
 /** Mounts the panel; returns the cards it puts up. */
 async function mountPanel() {
   const { host, root } = place(404);
@@ -149,7 +161,7 @@ async function mountPanel() {
     view,
   } as unknown as PanelProps;
   flushSync(() => root.render(<BatchesPanel {...props} />));
-  await nextFrames();
+  await batchesDrawn(host);
   // The card draws in a frame of its own, sized to its page, never beside the panel.
   const close = () => {
     roots.splice(
@@ -188,12 +200,7 @@ async function mountCard(data: StoreValue | undefined, revision: number, kept: S
     card,
   } as unknown as PanelProps;
   flushSync(() => root.render(<BatchesDetails {...props} />));
-  // The read answers after the card mounts, and React draws that answer in a
-  // task of its own that frames do not order: on a loaded machine two frames
-  // can pass before the batches are drawn, so this waits for the draw itself.
-  await expect
-    .poll(() => host.querySelector(`section[aria-label="${CSS.escape(project().name)}"]`))
-    .not.toBeNull();
+  await batchesDrawn(host);
   return { host, keeps };
 }
 

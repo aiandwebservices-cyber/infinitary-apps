@@ -75,7 +75,8 @@ function PromptRow({
   taskId?: string;
   read: () => Promise<void>;
 }) {
-  const { mac } = thisDesktop();
+  const desktop = thisDesktop();
+  const mac = desktop.mac && !desktop.inBrowser;
   const homeShares = useShellStore((s) => screenSharingHost(s.thisMac, mac) !== null);
   const [failed, setFailed] = useState(false);
   const { computer, computerId, token } = prompt;

@@ -15,5 +15,7 @@ The code checks, which set the step's `main-files` input, also get the ones that
 and the ones at `SIZE_BASE`.
 A download refused three times fails the step with an `Older files unread` error, so the check is run again.
 
+A request for a version's edited tests (`edited_rounds`) uses no base step: its own checkout downloads the files that differ at the version's base the same way, before it drops the token.
+
 A new step that reads a file at another commit names that commit to the base step's list, or it downloads the file unsigned.
-`tests/release-workflows-change-base.test.ts` holds each commit on the list.
+`tests/release-workflows-change-base.test.ts` holds each commit on the list, and `tests/edited-rounds-checkout.test.ts` the request's checkout.

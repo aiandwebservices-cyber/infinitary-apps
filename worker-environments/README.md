@@ -64,9 +64,12 @@ An agent inside adds an optional profile: a task file in, a result file out, and
 | `workspace.mode` | `shared`: a folder of the host appears inside; `inside`: the workspace exists only inside, and arrives by git or by file transfer | `inside` |
 | `workspace.path` | The workspace's folder inside, where every command starts | `/workspace` |
 | `workspace.source` | The host folder a shared workspace shows; required with `shared`, refused with `inside` | |
+| `folders` | More folders of the host, each a `source` that appears inside at its `path` | none |
 | `setup` | Shell commands the driver runs once in the workspace, after create and before any worker | none run |
 | `lease` | Seconds after which the environment stops itself unless renewed | no lease |
 | `labels` | `owner` is required, and the others are the orchestrator's own | refused without `owner` |
+
+What a command writes in a shared workspace or folder must belong to the person outside, so a driver whose provider would give it to another user runs commands as the person's own.
 
 A driver must fail a create it cannot honor with an error that names the field.
 It must not create a weaker environment.
@@ -96,7 +99,7 @@ When its input ends, a driver finishes the requests it has begun and exits, and 
 
 | Method | Takes | Returns |
 | --- | --- | --- |
-| `initialize` | The caller's protocol version | The driver's name, version, platforms, isolation and capabilities |
+| `initialize` | The caller's protocol version | The driver's name, version, provider, platforms, isolation and capabilities |
 | `environment/create` | The caller's id and a spec | The environment |
 | `environment/get` | An id | The environment |
 | `environment/list` | An owner | That owner's environments |
@@ -112,12 +115,14 @@ An answer to `initialize`:
 {
   "protocolVersion": "0.1",
   "driver": { "name": "docker", "version": "0.1.0" },
+  "provider": null,
   "platforms": [{ "os": "linux", "arch": "amd64" }],
   "isolation": "container",
   "capabilities": {
     "base": ["image"],
     "exec": { "liveInput": true },
     "workspace": ["shared", "inside"],
+    "folders": true,
     "egress": ["none", "open"],
     "lease": "environment",
     "paid": false,
@@ -127,6 +132,10 @@ An answer to `initialize`:
   }
 }
 ```
+
+`provider` says whose machines the environments run on, by the name a person knows, such as `E2B`.
+It is `null` when they run on the computer the driver runs on.
+What a command receives in an environment with a provider reaches that provider's machine, so an orchestrator should name the provider when it asks for consent, and a driver must never answer `null` for one.
 
 An answer to `environment/create`:
 
@@ -191,7 +200,8 @@ The process's input, output, error stream and exit code are the command's own.
 - Ending the exec process with TERM, INT or HUP ends the command and the processes it started.
   An exec process that is killed outright cannot do that, and may leave the command running until the environment ends.
 - `--env NAME` passes one variable, any number of times.
-  The driver reads the value from its own environment.
+  The driver reads the value from its own environment and hands it on unchanged.
+  It refuses a name it cannot hand on, such as one its own programs read or a shell sets for itself, with a `spec` failure on `env.NAME`.
   The value must not appear in any process's arguments or in what the provider stores.
 - `--failure-file PATH` tells the driver's failures from the command's.
   When the command never ran or its environment went away, the driver writes a failure there and exits with 125.
@@ -284,6 +294,8 @@ Each line is one frame, in both directions:
 
 The relay opens a connection, each side sends any number of data frames, and each side sends one end.
 [`helpers/relay.sh`](helpers/relay.sh) is a relay for images with BusyBox.
+[`helpers/relay.pl`](helpers/relay.pl) is the same relay for images with Perl.
+[`helpers/dial.sh`](helpers/dial.sh) goes the other way: it joins its own streams to one port on loopback inside, for a server that a command started.
 
 Three rules bind every way a worker calls its orchestrator, and the draft defines no commands of its own:
 
@@ -313,7 +325,7 @@ An orchestrator that cannot deliver a grant as asked must refuse the task, and m
 Conformance is a kit of checks that run against a driver, not a reading of this text.
 
 ```sh
-node kit/run.ts -- node drivers/container/main.ts --runtime docker
+node kit/run.ts -- node "$PWD/drivers/container/main.ts" --runtime docker
 ```
 
 The driver's command follows `--`.
@@ -357,6 +369,9 @@ It needs Node 24 and no package.
 
 An environment that names no size gets 2 processors and 4096 MiB, or all the runtime has when that is less.
 A runtime that cannot limit processors or memory, such as a rootless Podman without those controllers, is refused.
+Setup commands run as root inside.
+Other commands do too, unless the runtime gives root's files in a shared folder to the host's root, as Docker does on Linux.
+They then run as the person's own user and group.
 The driver never starts, stops or configures the runtime, and removes no image, network or volume it did not make.
 
 It keeps one small folder for each id it has seen, under `WORKENV_DRIVER_STATE` or `~/.local/state/worker-environments`.
@@ -372,7 +387,7 @@ It refuses to pass a variable whose name the runtime's own program reads, such a
 - A secret given to one command can be read by other programs in the same environment while it runs.
   The contract keeps it off command lines, out of stored metadata and out of returned output, and no further.
 - Container isolation shares the host's kernel, so a spec that asks for a virtual machine is never met by a container.
-- A shared workspace exposes a folder of the host, and a driver must mount that folder alone.
+- A shared workspace and each entry of `folders` expose a folder of the host, and a driver must mount those folders alone.
 - A worker can use a brokered credential toward the hosts it is granted, so grants should be narrow.
 - A driver runs with the person's access to the provider, so it is trusted code.
 

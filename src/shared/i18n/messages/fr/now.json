@@ -37,7 +37,7 @@
   "nowPanelBoardDragStarted": "Faites glisser vers une colonne. Chacune indique ce que le dépôt ferait.",
   "nowPanelBoardDropAsks": "Écarter la tâche demande une fois. Annuler n’écrit rien.",
   "nowPanelBoardDropChanged": "{key} a changé. Regardez-la de nouveau avant de la déposer.",
-  "nowPanelBoardEarlierCapped": "La recherche s’arrête à ses résultats les plus récents. Tapez davantage d’une clé ou d’un titre pour les affiner.",
+  "nowPanelBoardEarlierCapped": "La recherche s’arrête à ses premiers résultats. Tapez un autre mot pour les affiner.",
   "nowPanelBoardEarlierReading": "Recherche de tâches plus anciennes…",
   "nowPanelBoardEarlierUnavailable": "Les résultats plus anciens sont indisponibles pour l’instant. Terminées · 7 j liste toujours celles de cette semaine.",
   "nowPanelBoardEmptyAsks": "Aucun de vos messages n’a de travail sur le tableau",

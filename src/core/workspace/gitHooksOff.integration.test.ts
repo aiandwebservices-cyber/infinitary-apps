@@ -6,6 +6,7 @@ import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { configureBundledGit, hostEnv } from "../hostEnv";
 import { resolveBundledGit } from "./bundledGit";
 import { git } from "./git";
+import { makeTaskClone } from "./taskClone";
 
 // This file chains real git and is not about the utility-QoS clamp (tests/helpers/unclampedQos.ts).
 vi.mock("../utilityQos", async (importOriginal) =>
@@ -184,6 +185,19 @@ describe.skipIf(nothingToShow)("a hook set in the person's Git configuration", (
       await git(repo, ["worktree", "add", "--quiet", "-b", "work", copy]);
       expect(readFileSync(join(copy, "a.txt"), "utf8")).toBe("two\n");
       expect(pushed()).toBe(true);
+      expect(hookRan()).toBe(false);
+    });
+
+    // The captain's answer for work in a container: the app's git uses its own settings, never the copy's.
+    it("stages in a contained task's copy whose own settings a command in it broke", async () => {
+      const { base, repo, hookRan } = world([{ name: "guard", events: ["post-index-change"] }]);
+      await git(repo, ["branch", "work"]);
+      const cwd = join(base, "work");
+      await makeTaskClone({ cwd, taskId: "t1", repoDir: repo, branch: "work" });
+      writeFileSync(join(cwd, ".git", "config"), "[core\n");
+      writeFileSync(join(cwd, "a.txt"), "three\n");
+      await git(cwd, ["add", "-A"]);
+      expect(await git(cwd, ["show", ":a.txt"])).toBe("three");
       expect(hookRan()).toBe(false);
     });
 

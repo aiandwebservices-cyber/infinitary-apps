@@ -37,6 +37,8 @@
     "scripts/**/*.ts",
     // The docs site's languages; its scripts and checks read them here (docs/docs-site.md, "Languages").
     "docs-site/languages.ts",
+    // The line on a change no stable holds; the What's new script and its tests read it here (docs/docs-site.md, "The line on a change no stable holds").
+    "docs-site/not-in-stable.ts",
     "tests/**/*.ts",
     // A built-in runbook panel's compiled words; its journey reads the words it expects there.
     "resources/runbooks/*/panel/messages.generated.ts",
@@ -159,6 +161,10 @@
     // A call's turns as the window places them, checked beside the first mate's
     // computer's own turn rule (tests/call-turn-rounds.bounded.test.ts).
     "src/renderer/src/call/callTurns.ts",
+    // The rows above the message box, which the phones' call turns are generated from
+    // (scripts/generate-phone-call-turns.ts).
+    "src/renderer/src/app/strip.ts",
+    "src/renderer/src/app/promptGeometry.ts",
     "src/renderer/src/design/core/wholeWords.ts",
     "src/renderer/src/personal/panelBoundaryWords.ts",
     "src/renderer/src/plugins/panelTasks.ts",
@@ -171,6 +177,7 @@
     "src/renderer/src/plugins/frames/frameController.ts",
     "src/renderer/src/plugins/frames/frameControllerDeps.ts",
     "src/renderer/src/capture/captureGate.ts",
+    "src/renderer/src/plugins/frames/frameBirth.ts",
     "src/renderer/src/plugins/frames/frameCapture.ts",
     "src/renderer/src/plugins/frames/frameQuestions.ts",
     "src/renderer/src/plugins/frames/frameValues.ts",

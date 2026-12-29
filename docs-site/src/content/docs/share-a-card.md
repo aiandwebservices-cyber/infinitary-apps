@@ -8,8 +8,6 @@ Whoever has the link sees the card on a web page, drawn as Infinitary draws it, 
 They can vote on its options and buttons and leave notes on its words and pictures, live with everyone else who has the link, and you see what they said on the card in Infinitary.
 There are no accounts and no permissions: the link is the access.
 
-Sharing works in alpha and stable builds from 0.8.20.
-
 ## Share a card
 
 Open the card's **⋯** menu, in its top corner, and choose **Share…**, just after **Find in this card**.

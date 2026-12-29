@@ -671,7 +671,7 @@ describe("Automatic's reading of a fresh Windows 11 PC", () => {
  * move back home is read the same way.
  */
 describe("AutomaticPlacement's word on a computer a started task cannot move to", () => {
-  const record = { shape: { kind: "fix" } as WorkShape };
+  const record = { shape: { kind: "fix" } as WorkShape, startedAt: null };
   /** The Mac mini's own sign-ins where projects live, as its facts answer names them. */
   const signedInTo = (...hosts: { host: string; state: "ok" | "needs_reauth" }[]) => ({
     providers: [],

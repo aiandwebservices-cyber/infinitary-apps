@@ -1154,9 +1154,9 @@ export function mcpIntegration(
         const why = error instanceof Error ? error.message : String(error);
         if (refusedUnrun)
           // i18n-exempt: words served to the crew, which stay English
-          throw new McpConnectError(`it refused the headers, so nothing ran: ${why}`);
+          throw new McpConnectError(`it refused the headers, so nothing ran: ${why}`, why);
         // The call left for the server: whether its tool acted is not known.
-        throw new IntegrationOutcomeUnknown(why);
+        throw new IntegrationOutcomeUnknown(why, why);
       }
       // X passes its API's 402 on in the tool's own failed answer.
       return service === "x"

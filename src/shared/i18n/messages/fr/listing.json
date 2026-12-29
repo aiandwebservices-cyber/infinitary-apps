@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, nouveau et public, créé par votre clic",
   "listingStripWhere": "Inscrit dans",
   "listingTakeBackButton": "Le retirer",
+  "listingTakeBackTitle": "Retirer {name}",
   "listingTaskTitle": "Partager {name}"
 }

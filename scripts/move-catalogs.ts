@@ -239,6 +239,12 @@ export function resolveMove(root = "."): { carried: string[]; overlaps: string[]
     .split("\n")
     .filter((path) => path && (!unmerged.has(path) || rewritten(path)));
   if (!problems && toStage.length) git(root, ["add", "-A", "--", ...new Set(toStage)]);
+  // A generated phone file main no longer holds is ignored there and written by every build, so the commit drops it,
+  // whether the change edited it (a conflict above) or added it (no conflict at all).
+  const ignored = git(root, ["ls-files", "-z", "--cached", "--ignored", "--exclude-standard", "--", "ios", "android"])
+    .split("\0")
+    .filter(Boolean);
+  if (ignored.length) git(root, ["rm", "--quiet", "--force", "--cached", "--", ...new Set(ignored)]);
   const left = unmergedPaths(root);
   return { carried, overlaps, left, problems };
 }

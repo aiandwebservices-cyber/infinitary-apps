@@ -164,7 +164,7 @@ describe("a Pi crewmate's working copy", () => {
     plantSkill(join(cwd, ".agents", "skills"), "design", "A second design, never served.");
     const system = await served();
     expect(system).toContain("Rivets are counted in pairs.");
-    expect(system).toContain(`<project_instructions path=\\"${join(cwd, "AGENTS.md")}\\">`);
+    expect(system).toContain(`<project_instructions path=\\"AGENTS.md\\">`);
     expect(system).toContain("<name>design</name>");
     expect(system).toContain(`<location>${design}</location>`);
     expect(system).toContain("<name>release</name>");
@@ -185,7 +185,7 @@ describe("a Pi crewmate's working copy", () => {
     const { cwd, served } = await world();
     put(join(cwd, "CLAUDE.md"), "Rivets are counted alone.\n");
     const system = await served();
-    expect(system).toContain(`<project_instructions path=\\"${join(cwd, "CLAUDE.md")}\\">`);
+    expect(system).toContain(`<project_instructions path=\\"CLAUDE.md\\">`);
     expect(system).toContain("Rivets are counted alone.");
   });
 

@@ -15,6 +15,7 @@ import type { RetentionHold } from "../storage/retentionHolds";
 import type { LostSave, SavedWorkPage } from "../storage/savedWork";
 import type { SessionTurnsRead } from "../storage/sessionTurns";
 import type { TaskEventKind } from "../storage/taskEventStore";
+import type { TaskMatch } from "../storage/taskSearch";
 import type {
   ClosedTaskSearch,
   ClosedTaskSearchInput,
@@ -60,6 +61,7 @@ export type RecordRead =
   | { kind: "tasks"; input: TaskSelectionInput }
   | { kind: "closed"; input: ClosedTaskSearchInput }
   | { kind: "cards"; input: CardSearchSlice }
+  | { kind: "taskMatches"; input: { ids: string[]; text: string } }
   | { kind: "placed"; input: PlacedWorkRead }
   | { kind: "usageSummary"; input: { query: UsageQuery; now: number } }
   | { kind: "usageTasks"; input: { query: UsageTasksQuery; now: number } }
@@ -73,11 +75,13 @@ export type RecordRead =
   | { kind: "lostSaves"; input: Record<string, never> }
   | { kind: "sessionTurns"; input: { path: string } }
   | { kind: "warmTask"; input: { taskId: string } }
-  | { kind: "warmTable"; input: WarmTableInput };
+  | { kind: "warmTable"; input: WarmTableInput }
+  | { kind: "indexStep"; input: Record<string, never> };
 export type RecordAnswer =
   | TaskSelection
   | ClosedTaskSearch
   | CardSearchSliceAnswer
+  | { matches: Record<string, TaskMatch> }
   | PlacedWorkAnswer
   | UsageSummary
   | UsageTasks
@@ -91,7 +95,8 @@ export type RecordAnswer =
   | LostSave[]
   | SessionTurnsRead
   | WarmTaskAnswer
-  | WarmTableAnswer;
+  | WarmTableAnswer
+  | { more: boolean };
 export type RecordParent =
   | { type: "open"; path: string }
   | { type: "batch"; reads: { id: number; request: RecordRead }[] };

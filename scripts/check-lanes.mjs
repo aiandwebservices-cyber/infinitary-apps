@@ -79,15 +79,15 @@ const journeyLane = ({ lane, shard }) => `linux-${lane === "desktop" ? "serial" 
  * (docs/testing.md, "Journey groups by measured time"). The last desktop
  * group there, PROJECT_MAC_GROUP, holds the journeys GitHub's Mac runs too
  * close to a fixed line and runs on the project's Mac (PROJECT_MAC_JOURNEYS,
- * tests/e2e/lanes.ts). The two Mac jobs, the seven parallel groups and the
- * other twelve desktop groups are the 21 GitHub Macs one run holds at once, of
+ * tests/e2e/lanes.ts). The two Mac jobs, the eight parallel groups and the
+ * other twelve desktop groups are the 22 GitHub Macs one run holds at once, of
  * the 50 the organization runs, which leaves room for an alpha's run beside
  * a batch's and for requests (docs/testing.md, "The swept batch").
  */
 const MATRIX_LANES = ["linux-checks", "mac", "mac-unit"];
 const MAC_JOURNEY_LANES = ["parallel", "desktop"];
 const groups = (lane, count) => Array.from({ length: count }, (_, at) => `${lane}-${at + 1}`);
-export const PARALLEL_GROUPS = groups("parallel", 7);
+export const PARALLEL_GROUPS = groups("parallel", 8);
 export const DESKTOP_GROUPS = groups("desktop", 13);
 export const PROJECT_MAC_GROUP = DESKTOP_GROUPS.at(-1);
 export const PROJECT_DESKTOP_GROUPS = groups("desktop", 2);

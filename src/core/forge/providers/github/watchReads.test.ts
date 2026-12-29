@@ -9,7 +9,7 @@ import {
 import { GitHubForge } from "./githubForge";
 
 /**
- * INF-18500's approved plan, part 1: the minute's watches ask GitHub about
+ * INF-18500's approved plan, part 1: a round of watches asks GitHub about
  * every run and version together, and learn what today's REST reads say.
  */
 

@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { seedTask } from "../tasks/seedTask";
-import { rowDue } from "./standingWork";
 import { fixture, HOUR, T0 } from "./standingWork.fixture";
 
 /**
@@ -108,11 +107,17 @@ it("lists every standing task on a due row, itself or through what it waits for,
           f.at(NOW - HOUR);
           f.worked(id(world, task), 30);
         }
-        // Standing 30 hours, its look at 16 hours given, there and on whichever row its wait ended
-        // on, and the next due at 32. It stands before an owed task's last step, so it is no look
-        // at that one.
-        if (states.includes("looked at"))
-          f.inbox.noteInspection(id(world, task), T0 + NOW - 5 * HOUR);
+        // Standing 30 hours, its look at 16 hours given and answered, on whichever row its wait
+        // ended on, and the next due at 32. It stands before an owed task's last step, so it is no
+        // look at that one.
+        if (states.includes("looked at")) {
+          const at = T0 + NOW - 5 * HOUR;
+          const row = id(world, task);
+          f.inbox.looks.noteInspection(row, at);
+          for (const other of states.keys())
+            f.inbox.looks.noteInspection(id(world, other), at, row);
+          f.inbox.looks.noteWait(row, { at, weighed: "Start it.", why: "Its base lands first." });
+        }
       }
       f.at(NOW - 30 * HOUR);
       for (const [pair, [waiter, on]] of PAIRS.entries())
@@ -124,7 +129,7 @@ it("lists every standing task on a due row, itself or through what it waits for,
   const due = new Set(
     f
       .read()
-      .rows.filter((row) => rowDue(row, f.now(), (ref) => f.inbox.inspectionAt(ref)))
+      .rows.filter(f.due)
       .map((row) => row.id),
   );
   const missed: string[] = [];

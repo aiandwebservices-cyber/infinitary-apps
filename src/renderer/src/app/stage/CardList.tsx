@@ -55,6 +55,14 @@ const ROW_HEIGHT = 44;
 const QUICK_WIDTH = 28 * 2 + 4;
 /** Open, the cards put aside scroll past this many rows, so the waiting rows above keep room. */
 const ASIDE_ROWS_SHOWN = 4;
+/** The "N put aside" line that folds and opens them. */
+const ASIDE_LINE_HEIGHT = 36;
+/** Above and below the waiting rows, `--space-1`: a number, so the rows' least room can count it. */
+const ROWS_PADDING = 4;
+/** The whole surface's cap: it never reaches over the pager under it. */
+const SURFACE_MAX = `min(60vh, 528px, ${CARD_MAX_HEIGHT})`;
+/** Inside the surface's cap, under its two 1 px borders and the head with its 1 px line. */
+const ROOM_UNDER_HEAD = `(${SURFACE_MAX} - ${2 + HEAD_HEIGHT + 1}px)`;
 
 /** The note's own acknowledgement, when it is the only thing the card asks. */
 const doneOf = (card: Card) =>
@@ -157,6 +165,14 @@ export function CardList({
   const rowId = useId();
   const optionId = (index: number) => `${rowId}-${index}`;
   const litIndex = Math.max(0, Math.min(lit, entries.length - 1));
+  // On a page too short for every row, the waiting rows keep one row and the
+  // opened fold its line and one row, each scrolling the rest, so neither
+  // list shuts the other out; the room left goes to the fold's rows first,
+  // up to their four.
+  const waitingLeast = entries.length > 0 ? ROW_HEIGHT + ROWS_PADDING * 2 : 0;
+  const foldLine = aside.length > 0 ? ASIDE_LINE_HEIGHT + 1 : 0;
+  const foldHeight =
+    foldLine + (asideOpen ? Math.min(aside.length, ASIDE_ROWS_SHOWN) * ROW_HEIGHT : 0);
 
   // The list takes the keyboard as it comes forward, unless something
   // outside the stage holds it (the message box, a panel).
@@ -221,14 +237,16 @@ export function CardList({
         style={{
           display: "grid",
           gridTemplateColumns: LIST_COLUMNS,
-          // The head, the waiting rows, and the fold: only the rows give way.
-          gridTemplateRows: "auto minmax(0, 1fr) auto",
+          // The head, the waiting rows, and the fold, each its own height:
+          // the two lists' caps below share the room. A 1fr track under the
+          // max-height alone left the fold short of its four rows.
+          gridTemplateRows: "auto auto auto",
           columnGap: "var(--space-3)",
           boxSizing: "border-box",
           // The whole surface, its fold included, keeps within the room the
           // stage gives a card, so on a short window it never reaches over
           // the pager under it.
-          maxHeight: `min(60vh, 528px, ${CARD_MAX_HEIGHT})`,
+          maxHeight: SURFACE_MAX,
           background: "var(--acrylic-bg)",
           border: "1px solid var(--acrylic-border)",
           borderRadius: "var(--radius-l)",
@@ -252,10 +270,11 @@ export function CardList({
           data-card-list-rows=""
           style={{
             ...ROWS_OF_COLUMNS,
-            minHeight: 0,
-            overflowY: "auto",
+            boxSizing: "border-box",
+            maxHeight: `max(${waitingLeast}px, calc(${ROOM_UNDER_HEAD} - ${foldHeight}px))`,
+            ...SCROLLS_DOWN_ONLY,
             outline: "none",
-            padding: "var(--space-1) 0",
+            padding: `${ROWS_PADDING}px 0`,
           }}
         >
           {entries.map((entry, index) => (
@@ -290,7 +309,7 @@ export function CardList({
                 alignItems: "center",
                 gap: "var(--space-2)",
                 width: "100%",
-                height: 36,
+                height: ASIDE_LINE_HEIGHT,
                 padding: "0 var(--space-4)",
                 cursor: "pointer",
                 fontSize: "var(--text-xs)",
@@ -319,8 +338,8 @@ export function CardList({
                 data-card-list-aside-rows=""
                 style={{
                   ...ROWS_OF_COLUMNS,
-                  maxHeight: ASIDE_ROWS_SHOWN * ROW_HEIGHT,
-                  overflowY: "auto",
+                  maxHeight: `clamp(${ROW_HEIGHT}px, calc(${ROOM_UNDER_HEAD} - ${waitingLeast + foldLine}px), ${ASIDE_ROWS_SHOWN * ROW_HEIGHT}px)`,
+                  ...SCROLLS_DOWN_ONLY,
                 }}
               >
                 {aside.map((card) => (
@@ -441,6 +460,14 @@ const LIST_COLUMNS = [
 ].join(" ");
 
 const SPAN_ALL: React.CSSProperties = { gridColumn: "1 / -1" };
+
+/**
+ * A box of rows that scrolls. Where the system's bars take room, the bar
+ * narrows the box by 12 px while its subgrid rows keep the surface's columns,
+ * so they overflow sideways by the last column gap, which is empty; showing
+ * that overflow would draw a sideways bar over the last row's foot.
+ */
+const SCROLLS_DOWN_ONLY: React.CSSProperties = { overflowX: "hidden", overflowY: "auto" };
 
 /** A box of rows that takes the surface's columns and passes them on to its rows. */
 const ROWS_OF_COLUMNS: React.CSSProperties = {

@@ -606,7 +606,7 @@ export function RecordCell({
  * gives way, and in which order, is taskFacts.css's `.cells.summary`. A
  * priority other than normal and a review's verdict take a second row, the
  * record's Priority word first. Reasoning, the footnote, the check counts, a
- * refusal's reason and each watched run's next read are the task card's.
+ * refusal's reason and each named watch are the task card's.
  */
 function SummaryStrip({ facts }: { facts: TaskFacts }) {
   const now = useMinute();

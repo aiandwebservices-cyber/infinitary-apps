@@ -78,7 +78,7 @@ export function ChoiceRow({
               width: 10,
               height: 10,
               borderRadius: "50%",
-              border: `1px solid ${checked ? "var(--accent)" : "var(--line-2)"}`,
+              border: `1px solid ${checked ? "var(--accent)" : "var(--field-line, var(--line-2))"}`,
               background: checked ? "var(--accent)" : "transparent",
             }}
           />

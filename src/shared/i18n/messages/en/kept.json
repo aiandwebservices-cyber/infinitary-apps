@@ -1,7 +1,9 @@
 {
+  "keptAllowance": "Cannot merge yet: the task is waiting for your plan's allowance. Your merge is kept and runs once the allowance is back.",
   "keptChecks": "Your merge waits: the checks have not all passed. Your approval is kept. If a fix changes the work, its crewmate asks you again, unless the task merges on its own or one of your standing directions covers it; otherwise the merge runs when its checks pass.",
   "keptChecksFailed": "Your merge waits for a fix: its checks failed. A fix brings a new version with fresh checks: when it changed the work, its crewmate asks you again on a new card, unless the task merges on its own or one of your standing directions covers it; otherwise your merge runs once they pass.",
   "keptConflict": "Cannot merge yet: it conflicts with newer work in the project. Your merge is kept and runs once its crewmate has brought it up to date and its checks pass.",
+  "keptContinuation": "Cannot merge yet: the task is waiting for its scheduled continuation. Your merge is kept and runs once the task continues.",
   "keptDecisionQuestion": "Cannot merge yet: the question “{title}” is waiting for your answer. Your merge is kept and runs once you answer it.",
   "keptDecisionWait": "Cannot merge yet: its crewmate is waiting for your answer. Your merge is kept and runs once you answer it.",
   "keptDraft": "Cannot merge yet: its pull request is a draft. Your merge is kept and runs once it is ready for review.",

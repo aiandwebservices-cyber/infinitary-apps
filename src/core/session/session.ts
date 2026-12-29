@@ -4,6 +4,7 @@ import type { CutOff } from "@shared/authFailure";
 import type { CrewSpeed, SpeedSelection } from "@shared/crewSpeed";
 import type { FmEvent } from "@shared/events";
 import type { PersistentSelection, persistentAskSchema, Reasoning } from "@shared/reasoning";
+import type { ContainerRuntime } from "@shared/runsIn";
 import type { SourceIdentity } from "@shared/selfSource";
 import type { SkippedProjectFile } from "@shared/skippedProjectFiles";
 import type { ToolObservation } from "@shared/toolCompletion";
@@ -38,7 +39,7 @@ export type SessionBackend = "pi" | "claude" | "antigravity";
 /**
  * What a backend can honestly deliver on the control plane. Steer is the
  * axis that splits the field: the Firstmate role requires native mid-turn
- * steer (steer-only turns, captain rev-5); crewmates tolerate an explicit
+ * steer (a message never cuts its turn, captain rev-5); crewmates tolerate an explicit
  * followup-queue emulation (deliver as the next turn, surfaced honestly).
  * `steer: "none"` is deliberately not representable - it is never built.
  * A role states what it needs on its spec (`needs`), and a factory refuses
@@ -239,7 +240,16 @@ export type SessionBounds = {
 };
 
 /** Variables, and folders to put first on the search path, that a session's shell carries. */
-export type TaskShell = { env: Readonly<Record<string, string>>; path: readonly string[] };
+export type TaskShell = {
+  env: Readonly<Record<string, string>>;
+  path: readonly string[];
+  /**
+   * The program that stands in for `bash` when the task's commands run in an
+   * environment of its own: `enter -c <command>` (`TaskEnvironments`). With
+   * it, no command of the session starts on the computer itself.
+   */
+  enter?: string;
+};
 
 /**
  * `maxContextTokens` is a ceiling; `belowPriceStep` summarizes before a
@@ -304,6 +314,12 @@ export type SessionSpec = {
    */
   fenced?: true;
   /**
+   * The container runtime the session's commands run in, on the computer that
+   * runs it (docs/worker-environments.md, "In the app"): that computer opens
+   * the container before the session and refuses the open where it cannot.
+   */
+  runsIn?: ContainerRuntime;
+  /**
    * The provider's own web search with the coding set (Claude's client
    * WebSearch, the Pi factory's Codex `web_search`): false takes it away, as
    * when its row of the Web search list is off or the app's routed
@@ -359,10 +375,9 @@ export type SessionSpec = {
   runbooks?: ServedRunbook[];
   tools: readonly BoundTool[];
   /**
-   * Bound app tools the session holds as task commands in its shell instead
-   * of in `tools`, when its runtime's switch serves commands
-   * (docs/axi-commands.md, "The switch"); absent, its shell is granted the
-   * bridged ones among `tools`, which it is also served.
+   * Bound app tools the session runs as commands, in its shell or through its
+   * command tool, and never among `tools` (docs/axi-commands.md); absent on a
+   * session that holds none, such as a one-shot question.
    */
   appCommands?: readonly BoundTool[];
   /**
@@ -371,11 +386,6 @@ export type SessionSpec = {
    * channel"): its shell, if any, is granted none of them.
    */
   appCommandTool?: true;
-  /**
-   * Command-only app tools (`COMMAND_ONLY_TOOLS`) a session on tools holds in
-   * its shell alone: its shell is granted them beside the bridged ones among `tools`.
-   */
-  shellCommands?: readonly BoundTool[];
   shape: SessionShape;
   bounds?: SessionBounds;
   /**
@@ -633,8 +643,9 @@ export type ModelSession = {
   /**
    * Moves each shell command the running turn waits on to the client's
    * background, where it goes on and is announced when it ends, so a steer is
-   * read at once. Never a subagent. Answers whether any moved; absent where a
-   * waiting command never holds a steer back.
+   * read at once. Never a subagent. Answers whether any moved, so false from a
+   * client that moves a long one by itself; absent where a waiting command
+   * never holds a steer back.
    */
   backgroundCommands?(): Promise<boolean>;
   /** Steers accepted that no turn took in, taken idle at a turn's end. */
@@ -673,6 +684,22 @@ export type ModelSession = {
    * that summarizes before sending implements it.
    */
   cutSummary?(failure: string): boolean;
+  /**
+   * A person's stop: the open turn, or the client's own, ends within
+   * `END_TURN_WAIT_MS` even when the backend ignores its stop, with no
+   * `turn_failed` for it. A backend that had to be let go of stays let go,
+   * so the owner opens the conversation again from its saved id. The bounds'
+   * watcher answers it for every backend (`BoundsWatcher`), so no backend
+   * implements it; an owner of an unwatched session has only `abort`.
+   */
+  endTurn?(): Promise<void>;
+  /**
+   * Lets go at once, for a turn that ignored its stop: nothing more is
+   * written to the saved conversation, `closed` resolves without waiting for
+   * what ignored the stop, and the open prompt may never settle. A backend
+   * whose `dispose` already does that leaves it out.
+   */
+  letGoNow?(): void;
   /**
    * Stops the running turn where nothing it did is lost, for an update
    * (docs/alpha.md, "Saving work before an update"): once asked, no tool call starts and none is
@@ -733,6 +760,23 @@ export class StoppedBeforeStartError extends Error {
   constructor() {
     super("Infinitary stopped this turn to update before it started.");
     this.name = "StoppedBeforeStartError";
+  }
+}
+
+/**
+ * A prompt whose client the system refused to start for want of room for
+ * one more program (a full process table, memory or open files): no client
+ * ran, so no model read its words, and its owner sends them again once
+ * there is room. `code` is the system's code, read from the child's own
+ * error event, since a client library's wrapped error may not keep it.
+ */
+export class ClientStartShortage extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ClientStartShortage";
   }
 }
 

@@ -152,6 +152,12 @@ Your crew never works in your project's folder directly.
 Each crewmate works in its own working copy of your project, on its own branch.
 Your files stay as they are until you merge a change.
 
+On the project's page in **Settings → Projects**, **Runs in** chooses where your crew runs its commands: **Working copy**, which is the default, or a local container on **Docker**, **Podman** or **Apple container**.
+In a container, commands reach the network and the task's own copy and folders, not your computer's other files.
+Install the container app yourself and keep it running on each computer that runs the project's tasks, or those tasks do not start.
+Antigravity runs its commands on the computer itself, so it takes no tasks in such a project.
+A task that has started stays where it is when you change this.
+
 ## Focus on one project
 
 With two projects or more, the top bar shows a project pill.
@@ -238,11 +244,13 @@ Those files keep the batch's copy, the batch writes them again, and the batch pu
 It is on for a new project.
 When a crewmate offers a merge, the decision model checks your standing directions against the card and the list of changed files, not the diff.
 It also reads the card's risk drawing, so a direction can name its ratings, such as "merge a change rated low on everything without asking" or "ask me first about any change rated high on Undo"; a rating the crewmate left out never counts as low.
-If one of your directions permits this change, the app merges the offered version and shows you which direction it followed.
-If your directions say to ask, the merge waits for your click.
+It first reads what each direction itself says about merging, so a direction about how work is done, such as the order of your screenshots, approves no merge.
+If a direction that lets changes merge without you covers this change, the app merges the offered version and shows you which direction it followed.
+If your directions say to ask, or forbid the app to merge this change, the merge waits for your click.
+A direction that forbids some merges, such as "never merge billing changes yourself", holds them in a project that merges on its own too, and a change also waits there when the decision model cannot tell whether that direction covers it.
 When a repair changes work you already approved, such as a held batch's fix rebuilt on newer work, its new merge card is checked against your directions the same way, so a fix they cover still merges without your click.
 When no direction decides, the project setting applies.
-Your first mate can also set a task to merge on its own as it starts, when one of your directions names that kind of work, such as the fix for a held batch; its merge card still waits for your click when that direction says to ask about the change, its risk ratings do not meet that direction, or the decision model has no clear reading of that direction; once the card is up, a later change to that direction does not stop the merge.
+Your first mate can also set a task to merge on its own as it starts, when one of your directions names that kind of work, such as the fix for a held batch; its merge card still waits for your click when that direction does not say changes may merge without you or says to ask about the change, its risk ratings do not meet that direction, the decision model has no clear reading of that direction, or another direction forbids the merge; once the card is up, a later change to that direction does not stop the merge, but a new direction that forbids it does.
 When you add or change a direction while a merge one of them approved still waits, the decision model reads that same version again: the merge goes on if a direction still permits it, and otherwise waits for you, with the task saying which direction changed.
 Turn it off, and work that passes the checks may merge without asking you.
 

@@ -693,6 +693,46 @@ describe("background work an update ends with its client, on the real client (#2
     }
   });
 
+  // After the pause's cut the client asks its model again by itself to
+  // deliver the finished subagent's result, and that request used to hold
+  // the save to its limit.
+  it("cuts the turn the client starts by itself after the pause, so the save does not wait for its model", async () => {
+    const b = box(crewApi);
+    let held = 0;
+    const { surveying } = startsBackgroundWork(crewApi, "true", () => {
+      // The model never answers the crewmate's later requests.
+      held += 1;
+    });
+    const crew = crewOn(b);
+    const { taskId } = await crew.supervisor.intake.commission({
+      title: "Count the rivets",
+      intent: { goal: "Count the rivets on the hatch.", userWords: "count the rivets" },
+    });
+    await surveying;
+    let finished = false;
+    // The subagent's end follows its own next request, so nothing is missed from here.
+    crew.opened[0]?.subscribe((event) => {
+      if (event.type === "background_work_changed")
+        finished ||= (event.tasks ?? []).some((task) => task.ended?.status === "completed");
+    });
+    await vi.waitFor(() => expect(finished && held > 0).toBe(true), { timeout: 5_000 });
+
+    const from = Date.now();
+    expect(await crew.supervisor.updates.saveForUpdate({ limitMs: 10_000 })).toBe("saved");
+    expect(Date.now() - from).toBeLessThan(5_000);
+    expect(crew.inbox.allFor(taskId).map((row) => row.facts)).toContainEqual({
+      kind: "turn-resumed",
+      stopped: "update",
+    });
+
+    await crew.supervisor.disposeAll();
+    crew.nextStart();
+    expect(ends(crew, taskId).Survey).toMatchObject({
+      outcome: "completed",
+      tail: "Forty rivets on the port hatch.",
+    });
+  });
+
   it("names a task that finished, with its result, until the client has told its model", async () => {
     const b = box(crewApi);
     const release = join(b.cwd, "go-on");

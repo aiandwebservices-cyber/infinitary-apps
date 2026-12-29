@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import type { Core } from "@core/index";
 import { PluginRecords } from "@core/plugins/pluginRecords";
 import { PROJECT_RUNBOOK_CONSENT } from "@core/projectFiles/projectRunbooks";
+import { runbookConsentTitle } from "@core/runbooks/words";
 import { openDatabase } from "@core/storage/db";
 import { repoProjectId } from "@core/storage/projectStore";
 import { UsageStore } from "@core/storage/usageStore";
@@ -351,6 +352,7 @@ async function seedAddedRunbook(root: string, userData: string, now: number) {
   );
   writeFileSync(join(author.local, id, "guide.md"), "Name each blocker first.\n");
   const newer = author.commit("Name blockers first");
+  const shared = shareItems(author);
   const listed = listing({
     id,
     kind: "runbook",
@@ -364,9 +366,9 @@ async function seedAddedRunbook(root: string, userData: string, now: number) {
   mkdirSync(join(userData, "cache"), { recursive: true });
   writeFileSync(
     join(userData, "cache", "listings.json"),
-    JSON.stringify({ readAt: now, index: { version: 1, listings: [listed] } }),
+    JSON.stringify({ readAt: now, index: { version: 1, listings: [listed, ...shared] } }),
   );
-  const index = await standInIndex([listed]);
+  const index = await standInIndex([listed, ...shared]);
   redirectGitClones(root, [{ origin: author.address, local: author.local }]);
   const env = {
     INFINITARY_LISTINGS_URL: index.url,
@@ -395,6 +397,57 @@ async function seedAddedRunbook(root: string, userData: string, now: number) {
   });
   db.close();
   return { env, close: index.close };
+}
+
+/** What the same list offers this computer to add, by the id each item is listed under. */
+export const PHONE_SHARED = {
+  recap: "evening-recap",
+  clock: "tokyo-clock",
+  /** Listed at a commit its author's repository does not hold, so its Add is refused. */
+  lost: "lost-clock",
+} as const;
+
+const RECAP_NAME = "Evening recap";
+
+/**
+ * The items the phone's Community page adds (INF-17153's approved plan, part
+ * "phone-community"): a runbook of their own, so an add never meets the added
+ * runbook's Update and Remove.
+ */
+function shareItems(author: ReturnType<typeof authorRepository>) {
+  const description = "Gathers what each task did today into one evening note.";
+  const folder = join(author.local, PHONE_SHARED.recap);
+  mkdirSync(folder);
+  writeFileSync(
+    join(folder, "runbook.json"),
+    JSON.stringify({
+      id: PHONE_SHARED.recap,
+      name: RECAP_NAME,
+      description,
+      author: "Ana",
+      version: "1.0.0",
+      firstmate: "guide.md",
+    }),
+  );
+  writeFileSync(join(folder, "guide.md"), "Each evening, say what each task did today.\n");
+  const at = (commit: string) => [{ version: "1.0.0", commit, listedOn: "2026-12-24" }];
+  return [
+    listing({
+      id: PHONE_SHARED.recap,
+      kind: "runbook",
+      name: RECAP_NAME,
+      description,
+      versions: at(author.commit("Share the evening recap")),
+    }),
+    listing({ id: PHONE_SHARED.clock, kind: "panel", versions: at(author.listed) }),
+    listing({
+      id: PHONE_SHARED.lost,
+      kind: "panel",
+      name: "World clocks",
+      description: "Four cities in one row.",
+      versions: at("0".repeat(40)),
+    }),
+  ];
 }
 
 /** The computer that runs work beside the phone check's computer, by its id and name. */
@@ -503,6 +556,28 @@ function firstmateTook(core: Core, ruleId: string): Promise<void> {
 }
 
 /**
+ * The Morning summary's schedule, which the phones' journeys read as "Every
+ * day at 8:00 AM", and its time zone. The rule is on, the computer keeps the real
+ * clock, and every reader expects it to have no runs, so its next run must not
+ * fall while a test or a phone journey runs. Los Angeles, unless its 8:00 AM is
+ * under three hours away; then Manila, whose 8:00 AM is at least nine hours off
+ * whenever that is so, since the two are 15 or 16 hours apart.
+ */
+export function morningSpec(now: number) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour: "numeric",
+    minute: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((one) => one.type === type)?.value);
+  const minutes = part("hour") * 60 + part("minute");
+  const ahead = (8 * 60 - minutes + 24 * 60) % (24 * 60);
+  const timeZone = ahead < 3 * 60 ? "Asia/Manila" : "America/Los_Angeles";
+  return { kind: "daily", hour: 8, minute: 0, timeZone } as const;
+}
+
+/**
  * Once the computer runs: its automations, each saved through the action
  * Settings → Automation saves with. One runs each morning, one is paused,
  * one is a draft waiting for its review, and one was due once and has run:
@@ -515,7 +590,7 @@ async function seedPhoneAutomations(core: Core): Promise<Record<string, string>>
   const save = (rule: AutomationSave) => core.dispatch("inf:automation:save", [rule]);
   const morning = await save({
     name: "Morning summary",
-    spec: { kind: "daily", hour: 8, minute: 0, timeZone: "America/Los_Angeles" },
+    spec: morningSpec(Date.now()),
     prompt: "Summarize what changed in the project since yesterday. It is {{scheduled time}}.",
     projectId: website,
     enable: true,
@@ -600,6 +675,8 @@ export async function phoneSettingsState(core: Core, rules: Record<string, strin
   const list = await core.dispatch("inf:automation:list", []);
   const repos = await core.dispatch("inf:repos:list", []);
   const books = await core.dispatch("inf:settings:runbooks:get", []);
+  const cards = await core.dispatch("inf:cards:list", []);
+  const shared = await core.dispatch("inf:settings:listings:get", [false]);
   return {
     rules: Object.fromEntries(
       Object.entries(rules).map(([name, id]) => [
@@ -631,5 +708,12 @@ export async function phoneSettingsState(core: Core, rules: Record<string, strin
         project ? [[project.folder, project.waiting ? "waiting" : "none"]] : [],
       ),
     ),
+    shared: {
+      added: Object.fromEntries(
+        Object.values(PHONE_SHARED).map((id) => [id, shared.added?.includes(id) ?? false]),
+      ),
+      /** How many cards ask to add the runbook a journey presses Add on. */
+      asks: cards.filter((card) => card.title === runbookConsentTitle(RECAP_NAME)).length,
+    },
   };
 }

@@ -178,9 +178,9 @@ Each link is a tab stop in list order.
 **The Timeline tab** (the plan for outside request #457, the captain's place: "a \"timeline\" tab next to info").
 Its label is `Timeline`, with no count, and it sits between Info and Cards; it shows where the task's time went, read from its records at each read and never stored.
 It opens on one line: the whole in mono `--fg-1` and words in `--text-sm` `--fg-3` (`3h 12m from created to closed`, or `from created to now, still open`), with the start and end times in mono `--fg-3` `--text-xs` at the clock's two ends, above the tracks (`9:05 AM`, with the date too when the whole passes a day).
-Then one row per lane in this fixed order: Working, Checks, Review, Waiting on you, Waiting in line, Merging, Nothing recorded.
-A row is a 132px label in `--text-sm` `--fg-2`, a 10px track on `--bg-1`, sunk into the card's `--bg-2`, with `--radius-s` spanning the clock, and the lane's total in mono `--fg-2`, right-aligned in 72px.
-Each stretch is a bar on the track at its place on the clock, at least 2px wide, in `--accent` for Working, `--fg-2` for Checks, `--idle` for Review, `--warn` for Waiting on you, `--fg-3` for Waiting in line, `--accent-dim` outlined 1px inside in `--accent` for Merging and a dashed `--line-2` outline for Nothing recorded; lanes may overlap, so bars in two rows can share a moment.
+Then one row per lane in this fixed order: Working, Checks, Review, Waiting on you, Waiting on other work, Waiting for Start, Waiting in line, Merging, Nothing recorded.
+A row is a 148px label in `--text-sm` `--fg-2` that wraps rather than cuts short, a 10px track on `--bg-1`, sunk into the card's `--bg-2`, with `--radius-s` spanning the clock, and the lane's total in mono `--fg-2`, right-aligned in 72px.
+Each stretch is a bar on the track at its place on the clock, at least 2px wide, in `--accent` for Working, `--fg-2` for Checks, `--idle` for Review, `--warn` for Waiting on you, `--fg-3` for the three waits before a start (Waiting on other work, Waiting for Start and Waiting in line), `--accent-dim` outlined 1px inside in `--accent` for Merging and a dashed `--line-2` outline for Nothing recorded; lanes may overlap, so bars in two rows can share a moment.
 An empty lane keeps its row, its track bare and its total `0m`.
 The rows are one list and one Tab stop: ↑ and ↓ move between lanes, Home and End to the ends, a hovered lane's row lifts to `--bg-3`, and the focused or hovered lane lists its stretches under the clock in `--text-xs` mono `--fg-3` (`9:05 AM to 9:40 AM, 35m`).
 A line in `--text-xs` `--fg-3` ends the view: `Lanes can overlap, so their totals can add up to more than the whole.`
@@ -258,7 +258,7 @@ A task-less first mate question offers explicit Decline beside Show the card; it
 ## Recorded wait details
 
 Only desktop task cards enrich their existing fields with the optional structured wait projection; the hover preview keeps its short status and blocker keys (INF-2528), its status naming where a lone wait's line stops (INF-5578).
-Checks owns every named watch schedule; Blocked by or the existing hold explanation owns dependencies and their recorded dates.
+Checks owns every named watch; Blocked by or the existing hold explanation owns dependencies and their recorded dates.
 A lone dependency whose line goes further or ends in a hold names where it stops there, in the tile's words, before its recorded date (INF-5578).
 Remaining check-backs and holds replace the existing header reason; no generic Wait section or extra badge repeats them.
 Suppress a generic reason only when its typed source has another owner in that view; keep failure, interruption and access guidance.

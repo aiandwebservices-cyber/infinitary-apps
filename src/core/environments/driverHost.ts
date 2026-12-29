@@ -2,6 +2,7 @@ import {
   type DriverCommand,
   DriverConnection,
   type Exec,
+  type ExecValues,
   startExec,
 } from "../../../worker-environments/lib/client.ts";
 import {
@@ -225,11 +226,7 @@ export class DriverHost {
    * environment. Ending the child with TERM ends the command, and KILL may
    * leave it running. `values` become its variables, on no command line.
    */
-  async exec(
-    id: string,
-    command: readonly string[],
-    values?: Readonly<Record<string, string>>,
-  ): Promise<Exec> {
+  async exec(id: string, command: readonly string[], values?: ExecValues): Promise<Exec> {
     this.#refuseDestroyed(id);
     if (!this.#owned.has(id)) await this.get(id);
     this.#refuseDestroyed(id);

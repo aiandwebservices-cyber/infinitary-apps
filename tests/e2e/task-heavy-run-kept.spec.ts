@@ -222,6 +222,7 @@ test("a run that ended on a joined computer before its app started is kept on it
     live = false;
     line.observe(reading, []);
     line.dispose();
+    await line.written();
     expect(JSON.parse(readFileSync(outbox, "utf8"))).toHaveLength(1);
 
     const started = startHelper({ dataDir, say: () => {}, retryMs: [50], log: () => {} });

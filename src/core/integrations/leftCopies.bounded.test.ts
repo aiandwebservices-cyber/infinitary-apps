@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { GOOGLE_DATA_KEPT } from "@shared/integrations";
 import { fencedAnswer, GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { expect, it, vi } from "vitest";
+import { outsidePlaces } from "../../../tests/helpers/outsidePlaces";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { appPathsFor, crewmateSessionsDir, crewmateTempDir } from "../paths";
 import { openInMemoryDatabase } from "../storage/db";
@@ -172,8 +173,7 @@ class Walk {
         if (computer === this.on) await replace(this.sessions());
         return there > 0 ? "changed" : "unchanged";
       },
-      runs: { rewrite: () => 0 },
-      inbox: { rewrite: () => 0 },
+      places: outsidePlaces(),
       now: () => this.now,
       log: () => {},
     });

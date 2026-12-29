@@ -134,7 +134,7 @@ export const switchMissSchema = z.enum([
 ]);
 export type SwitchMiss = z.infer<typeof switchMissSchema>;
 
-/** Why a model cannot take the run, in the catalog's words: the record's model menu, a review button's menu and the Critique line. */
+/** Why a model cannot take the run, in the catalog's words: the record's model menu, a review button's menu and the Critique and Advice lines. */
 export const SWITCH_MISS_MESSAGES = {
   provider: "recordModelMenuMissProvider",
   unserved: "recordModelMenuMissUnserved",
@@ -148,15 +148,16 @@ export const SWITCH_MISS_MESSAGES = {
 /**
  * One model in a level of a model menu, by its `provider/id` and Settings
  * names. On a review button's menu (`src/shared/reviewModels.ts`), `tag`
- * marks the planner's model on Critique and the builder's on Review
- * carefully; the record's menu sets none.
+ * marks the planner's model on Critique, the builder's on Review carefully,
+ * and both the builder's and the reviewer's on Advise; the record's menu
+ * sets none.
  */
 export const switchModelSchema = z.object({
   key: z.string().min(1),
   name: z.string(),
   provider: z.string(),
   miss: switchMissSchema.optional(),
-  tag: z.enum(["planned", "built"]).optional(),
+  tag: z.enum(["planned", "built", "reviewed"]).optional(),
 });
 export type SwitchModel = z.infer<typeof switchModelSchema>;
 

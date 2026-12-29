@@ -236,7 +236,8 @@ export async function startHomePersonal(options: {
           id: `ia${randomBytes(6).toString("hex")}`,
           at: options.clock.now(),
         };
-        panelAsks.asking(ask, options.crew().integrationAsks.askIntegrationForPanel(ask));
+        const kept = options.crew().integrationAsks.askIntegrationForPanel(ask);
+        panelAsks.asking(kept.ask, kept.card);
         return true;
       },
     },

@@ -66,6 +66,7 @@ function applyPatch(repo: RepoView, patch: RepoPolicyPatch): RepoView {
       patch.workingBranch === undefined ? repo.workingBranch : (patch.workingBranch ?? undefined),
     decisionCards: patch.decisionCards ?? repo.decisionCards,
     mergeNotes: patch.mergeNotes ?? repo.mergeNotes,
+    runsIn: patch.runsIn === undefined ? repo.runsIn : patch.runsIn,
   };
 }
 

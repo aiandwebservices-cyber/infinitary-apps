@@ -442,13 +442,14 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
       ).rejects.toThrow("No computer that runs work has that id");
       // A crewmate's conversation on a computer that runs work: every work
       // request is read, here refused only for its malformed request. The Web
-      // search list's and Image generation's asks carry nothing beyond the
+      // search, Image generation and Video generation lists' asks carry nothing beyond the
       // task and its call, so they read whole and are refused for the task
       // that is not on that computer.
       const device = { kind: "device" as const, deviceId: "mini" };
       const nothingToRead = new Set<string>([
         "inf:work:web-search-choice",
         "inf:work:image-choice",
+        "inf:work:video-choice",
       ]);
       for (const channel of WORK_INVOKE_CHANNELS)
         await expect(
@@ -586,7 +587,7 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
         evidence: "sign in to codex on the mini",
       });
       expect(signIn?.text).toBe(
-        "No computer that runs work has that deviceId. Look with app_state.",
+        "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
       );
       // A project's Runs on is offered to the Firstmate and asked by the captain.
       const projects = JSON.parse(
@@ -605,7 +606,7 @@ describe("the dev-only local orchestrator (roadmap 1.7)", () => {
         on_words: true,
       });
       expect(runsOn?.text).toBe(
-        "No computer that runs work has that deviceId. Look with app_state.",
+        "No computer that runs work has that deviceId. Look with infinitary-app-axi state.",
       );
       await expect(booted.dispatch("inf:devices:runs-on", [repo.id, null])).resolves.toMatchObject({
         id: repo.id,

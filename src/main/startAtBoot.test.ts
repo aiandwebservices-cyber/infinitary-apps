@@ -3,6 +3,7 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -11,7 +12,13 @@ import { dirname, join } from "node:path";
 import { RUN_AGENT_ENV } from "@core/helper/background";
 import { loginAgentFile, sessionAgentFile } from "@core/helper/runAgent";
 import type { Launchctl } from "@core/helper/serviceLifecycle";
-import { readRunTask, runTaskFile } from "@core/helper/windowsTask";
+import { stopRequested } from "@core/helper/unaskedStop";
+import {
+  RUN_RECORD_FILE,
+  RUN_STOP_FOR_FILE,
+  readRunTask,
+  runTaskFile,
+} from "@core/helper/windowsTask";
 import * as m from "@shared/i18n/messages.generated";
 import { ALLOW_UPDATES, ALLOW_UPDATES_LINE } from "@shared/passwordFreeUpdates";
 import { describe, expect, it } from "vitest";
@@ -247,6 +254,35 @@ describe("starting at boot on Linux", () => {
 
     const again = await runStartAtBoot({ off: true }, c);
     expect(lines(again.out)[0]).toBe(BOOT_WORDS.wasOff("fm")[0]);
+  });
+
+  // The spec of a stop signal nobody asked for (docs/run.md): "Every stop the app asks for writes
+  // that request first".
+  it("asks its own run to stop before systemd stops or restarts it, and never one started by hand", async () => {
+    const run = { pid: 777, startedAt: "2026-10-25T17:00:00.000Z" };
+    for (const agent of [true, false]) {
+      const made = context("on", { mainPid: 777 });
+      const { dataDir } = made.context;
+      mkdirSync(dataDir, { recursive: true });
+      symlinkSync("host-777", join(dataDir, "SingletonLock"));
+      writeFileSync(join(dataDir, RUN_RECORD_FILE), JSON.stringify({ ...run, agent }));
+      const asked: [string, boolean][] = [];
+      const inner = made.context.systemctl;
+      const systemctl: Launchctl = async (args) => {
+        const verb = args[1] ?? "";
+        if (verb === "restart" || verb === "stop") {
+          asked.push([verb, stopRequested(dataDir, run)]);
+          rmSync(join(dataDir, RUN_STOP_FOR_FILE), { force: true });
+        }
+        return inner ? inner(args) : { ok: false, output: "" };
+      };
+      await runStartAtBoot({ off: false }, { ...made.context, systemctl });
+      await runStartAtBoot({ off: true }, { ...made.context, systemctl });
+      expect(asked).toEqual([
+        ["restart", agent],
+        ["stop", agent],
+      ]);
+    }
   });
 
   // INF-8426's reproduction: a refused stop exited 0 and said the run was gone.
@@ -599,6 +635,30 @@ describe("starting at boot on a Mac", () => {
       ),
     ]);
     expect(existsSync(prepared)).toBe(false);
+  });
+
+  // The spec of a stop signal nobody asked for (docs/run.md): "Every stop the app asks for writes
+  // that request first".
+  it("asks its own run to stop before launchd starts it again or lets it go", async () => {
+    const run = { pid: 777, startedAt: "2026-10-25T17:00:00.000Z" };
+    const own = mac({}, { session: true, loaded: true });
+    const { dataDir } = own.context;
+    mkdirSync(dataDir, { recursive: true });
+    symlinkSync("host-777", join(dataDir, "SingletonLock"));
+    writeFileSync(join(dataDir, RUN_RECORD_FILE), JSON.stringify({ ...run, agent: true }));
+    const asked: boolean[] = [];
+    const inner = own.context.launchctl;
+    const launchctl: Launchctl = async (args) => {
+      if (args[0] === "bootout" && args[1] === `gui/501/${LABEL}`) {
+        asked.push(stopRequested(dataDir, run));
+        rmSync(join(dataDir, RUN_STOP_FOR_FILE), { force: true });
+      }
+      return inner ? inner(args) : { ok: false, output: "" };
+    };
+    await runStartAtBoot({ off: false }, { ...own.context, launchctl });
+    await runStartAtBoot({ off: true }, { ...own.context, launchctl });
+    expect(asked.length).toBeGreaterThanOrEqual(2);
+    expect(asked).not.toContain(false);
   });
 });
 

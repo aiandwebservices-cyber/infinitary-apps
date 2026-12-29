@@ -20,6 +20,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | address (of a computer) | 位址 | A computer's SSH address; a browser page's address is 網址. |
 | administrative template (Windows) | 系統管理範本 | Microsoft's own Taiwan name, as Group Policy's「系統管理範本」node shows it. |
 | administrator password | 管理員密碼 | The account password for sudo, not a password to sign in over SSH. |
+| advice (on a review's findings) | 意見 | The Advise button: "徵求意見". |
 | agent plugins | 代理程式外掛 | Only the plugins turned on in the person's coding agent; a panel stays 面板, never 外掛. |
 | AI-powered agent (what Google's Gmail and Calendar servers serve) | AI 代理程式 | The same 代理程式 as agent plugins. |
 | Allow for this task (secrets approval button) | 在此任務中允許 | Lets any program in one task use the secret until the task closes. |
@@ -46,6 +47,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | bot (a Discord bot) | 機器人 | Discord's own Traditional Chinese word. |
 | branch | 分支 | Standard. |
 | bring up to date | 更新到最新 | Avoids 重定基底 (rebase) and does not lean on 衝突 alone; 衝突 appears only where English says "conflicts". |
+| browser (a web browser paired with the first mate) | 瀏覽器 | Settings → Devices's Browsers section and its「從網頁瀏覽器控制」button, the feature's one name. |
 | budget (an account's spending budget) | 預算 / 支出預算 | An amount in US dollars per day, week or month; kept apart from 額度 (a plan's allowance). |
 | builder (the crewmate whose change a review reads) | 建置者 | The crewmate whose change a review reads; 建置者的供應商. |
 | built in place | 就地建置 | Taiwan writes 建置 for build, not 構建. |
@@ -59,6 +61,8 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | captain | 船長 | The usual title a crew uses for a ship's captain; also the welcome's form of address. |
 | card | 卡片 | Counter 張. |
 | certificate | 憑證 | Taiwan's word; 證書 reads as mainland in this sense. |
+| certificate (the HTTPS certificate Tailscale gives a computer's name) | 憑證 | 「HTTPS 憑證」, as the Tailscale rows already say. |
+| certificate log (public, where certificates are recorded) | 憑證紀錄 | 「公開的憑證紀錄」. |
 | Chat (card button) | 聊天 | Pages name it as the button shows. |
 | check (of a finding) | 查證 | Kept apart from 檢查, which is a pull request's checks. |
 | CI's queue (where a check run waits) | CI 佇列 | As the app says it: 「在 CI 佇列中等待」. |
@@ -180,6 +184,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | metric (a reported measure) | 指標 | A log record is 日誌紀錄, counted with 筆. |
 | microphone | 麥克風 | |
 | middle half (Usage, Cost per task) | 中間一半 | The band between the quarter and three-quarter marks of a week's tasks. |
+| Mine (Community's tab, and the mark on the person's own item) | 我的 | What the person made, whether or not it is shared; tab and mark read the same. |
 | model | 模型 | Standard. |
 | mount (a FUSE file system's, on Linux) | 掛載 | |
 | Move to a computer (the button on a task's record) | 移到另一台電腦 | Opens the picker beside 移到; its confirm button is 移動. |
@@ -195,6 +200,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | Override (a merge card's state where your words pass a hold) | 越過暫緩 | Names what your words do: pass a hold (暫緩). |
 | Overruled (the Wrapped number) | 推翻建議 | |
 | pace (the crew's work, to a budget) | 控制工作節奏 | 依你設定的金額控制工作節奏. |
+| pair / paired (a browser with the first mate) | 配對 | 「已配對的瀏覽器」, as paired devices are 已配對的裝置. |
 | panel | 面板 | Counter 個. |
 | part (of a task) | 部分 | 各個部分 for its parts. |
 | Persistent (OpenAI's reasoning level, after Max) | Persistent | OpenAI's own name for the level, kept in English as Ultrafast and Fast are. |
@@ -215,6 +221,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | preset (keyboard) | 配置 | Avoids 預設, which already means Default. |
 | priority: urgent / high / normal / low (a task's) | 緊急 / 高 / 普通 / 低 | The record's Priority cell, the priority mark's label and Tasks' By priority headers; normal shows only as a header. |
 | private network | 私人網路 | A network that joins computers wherever they are. |
+| private window (a browser's) | 私密視窗 | 「在私密視窗以外」. |
 | program (a set of task parts) | 程序 | Kept apart from 程式, which means the app. |
 | project | 專案 | Taiwan's word; 項目 is the mainland form and is avoided. |
 | project files (the .infinitary folder) | 專案檔案 | A docs page title and glossary entry; the folder name stays `.infinitary`. |
@@ -274,6 +281,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | Settings | 設定 | Taiwan's word; 設置 is mainland. |
 | SHA, hash (never said) | 版本 | Never 雜湊. |
 | shortcut | 快速鍵 | Taiwan's word; 快捷鍵 is mainland. |
+| sign (a commit), signing key | 簽署，簽署金鑰 | 「已簽署的提交」; never 登入, which is signing in. |
 | sign in again | 重新登入 | Standard. |
 | sign-in / sign in | 登入 | Taiwan's word; 登錄 is mainland. |
 | skills (an agent's) | 技能 | |
@@ -294,6 +302,8 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | tablet | 平板電腦 | An iPad or an Android tablet. |
 | tag (a name a project gives one commit, such as v1.2.0) | 標籤 | Git's word in GitHub's Traditional Chinese; the sentence names a pattern or the work it holds, which keeps it apart from a task's tag. |
 | tag (a project's name for a kind of task) | 標籤 | The catalog's word, as in 新增標籤 and 依標籤; Taiwan's everyday word for a label. A tab stays 分頁. Counter 個. |
+| tailnet (a person's Tailscale network) | 你的 Tailscale 網路 | Never「tailnet」, as the Tailscale rows already say. |
+| Take back (a listing the person shared) | 撤回 | Ends the listing only; copies people added stay, so it never reads as deleting. |
 | take over (another computer's first mate) | 接手 | The Devices button and its confirm say the same. |
 | task | 任務 | Counter 項, as in 另一項任務. |
 | task board | 任務看板 | 看板 alone for the Board view. |
@@ -308,6 +318,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | the code (to scan) / comparison code | 條碼 / 代碼 | One is scanned, the other read and compared. |
 | the project's host | 專案的主機 | Literal and short. |
 | the record (a task's record) | 紀錄 / 任務紀錄 | Taiwan writes 紀錄 for a kept record, not 記錄. |
+| Theme look: corners, lines, glow, quiet text, scroll bar | 圓角, 線條, 光暈, 次要文字, 捲軸 | What a person's own theme sets beside its colors. |
 | Theme: Device / Dark / Light | 主題：跟隨裝置 / 深色 / 淺色 |  |
 | this computer | 這台電腦 | Counter 台. Use only on that computer’s own screen in copy specific to that screen. Use its name on other screens, in shared copy and on the docs site. If the name is unknown, use a fallback from the [Vocabulary](../Vocabulary.prompt.md). |
 | This phone, This iPad (the phone's Settings side) | 這支手機; 這台 iPad | The side of the phone's Settings for the device's own settings; the other side is First mate. |
@@ -325,6 +336,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | Use on (an account's setting) | 用於 | Which projects an account may serve; 所有專案 or 選定的專案. |
 | Use this client for an AI-powered agent (Google Cloud's checkbox) | 「Use this client for an AI-powered agent」 | Google's console shows its own translation, which the app cannot check, so the label stays English in quotes. |
 | user (another user account on this computer) | 使用者 | "as {user}" is 以 {user} 身分, as in 以另一位使用者身分執行. |
+| video generation, video (Settings > Intelligence list) | 影片生成，影片 | A video a crewmate makes as part of its work; a card's own recording keeps the demo words. |
 | vote (on a shared card's options) | 投票、票 | A count takes 票: 「{count} 票」. |
 | waiting on others (sub-line under Working) | 等待他人 | |
 | warm working copy | 預先準備好的工作副本 |  |

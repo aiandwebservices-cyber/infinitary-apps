@@ -247,7 +247,7 @@ export async function measureBatches(line: number, gitStarts: () => number): Pro
       record(repoId, next);
     });
     request = { step: () => {}, signal: new AbortController().signal };
-    asked.push(batches.markRepair(REPO, "repair"));
+    asked.push(batches.declareFix(REPO, "repair", open.head));
     request = undefined;
     release();
     await Promise.all(asked);

@@ -41,7 +41,7 @@ import { seedProject } from "../workspace/seedProject";
 import { CardService } from "./cardService";
 import { CHECK_VERDICT_WORDS } from "./checkVerdicts";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
-import { RUN_WATCH_TICK_MS, type RunReading, RunWatcher } from "./runWatch";
+import { type RunReading, RunWatcher } from "./runWatch";
 import {
   emittedSettleFacts,
   heldLine,
@@ -51,6 +51,8 @@ import {
   settleFactsTargetOf,
 } from "./settleCardFacts";
 import { filledSections } from "./storySections";
+
+const MINUTE = 60_000;
 
 /**
  * INF-3220: a merge card's Checks state read passed while the crewmate held
@@ -162,8 +164,7 @@ describe("a merge card's requested runs (INF-3220)", () => {
 
     await watcher.poll(now);
     // Read every minute while the device jobs wait: the wait keeps its start.
-    for (now += RUN_WATCH_TICK_MS; now < iPhoneStarted; now += RUN_WATCH_TICK_MS)
-      await watcher.poll(now);
+    for (now += MINUTE; now < iPhoneStarted; now += MINUTE) await watcher.poll(now);
     expect(cells()).toEqual([
       {
         label: "phone",
@@ -176,7 +177,7 @@ describe("a merge card's requested runs (INF-3220)", () => {
     reading = phoneRun(HEAD, "in_progress");
     const started = now;
     await watcher.poll(now);
-    now += 5 * RUN_WATCH_TICK_MS;
+    now += 5 * MINUTE;
     expect(cells()).toEqual([
       {
         label: "phone",
@@ -238,7 +239,7 @@ describe("a merge card's status line (INF-3709)", () => {
           name: "phone",
           attempt: 1,
           since: readAt,
-          nextAt: now + RUN_WATCH_TICK_MS,
+          nextAt: now + MINUTE,
           reading: { head: HEAD, url: PAGE, state: "queued", since: readAt, at: now - 60_000 },
         },
       ],
@@ -769,7 +770,7 @@ describe("a merge card's batch check for a change sent back before (INF-5097)", 
     );
     // Each of the app's own words carries its fact, so a window words it in its own language.
     expect(html.replace(/ data-inf-said="[^"]*"/g, "")).toContain(
-      `<details class="inf-foot-why" data-history="batch"><summary>${BATCH_CHECK_WORDS.sentBackSummary(3)}</summary><ul>` +
+      `<details class="inf-foot-why" data-history="batch" data-inf-disclosure="batch-history"><summary>${BATCH_CHECK_WORDS.sentBackSummary(3)}</summary><ul>` +
         `<li><a href="https://github.com/acme/meter/pull/31">#31</a>: Its date test fails on the batch's version. <span>${BATCH_CHECK_WORDS.neverRan(["journeys", "browser-tests"])}</span></li>` +
         "<li>#33: Its repair still fails the leap-year &lt;date&gt; test.</li>" +
         `<li>#35: Its repair breaks the export of dates. <span>${BATCH_CHECK_WORDS.neverRanUnknown}</span></li></ul></details>`,

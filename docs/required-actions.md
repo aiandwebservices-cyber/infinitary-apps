@@ -132,6 +132,11 @@ the record names no decision wait and no attention,
 and the first mate's index lists the step as open,
 not waiting on you,
 while its task read names what brings the card up.
+The step's record never says it waits for Start,
+since it has none,
+and its clock reads Waiting on other work until the card is up and Waiting on you from there,
+put off included (`docs/task-record.md`,
+"Why a task waited to start").
 
 ## A step's moment
 

@@ -190,20 +190,31 @@ function fixture(seat: string = CLAUDE_PROVIDER_ID) {
     scheduler.noteDecision(turn(started, clock.now, ids), "Found: nothing needed me.");
   };
   /** Tick once a minute until `until`, handling each beat as it comes; answers when each beat went out. */
-  const run = (until: number, cache?: Cache) => {
+  const run = (until: number, cache?: Cache, answer?: () => void) => {
     const fired: number[] = [];
     while (clock.now < until) {
       clock.now += MINUTE;
       scheduler.tick(clock.now);
       if (beats().length > 0) {
         fired.push(clock.now);
+        answer?.();
         handle(cache);
       }
     }
     return fired;
   };
+  /** The first mate lets a task's row wait, saying what else it weighed. */
+  const letWait = (id: string) =>
+    expect(
+      inbox.looks.noteWait(id, {
+        at: now(),
+        weighed: "Start it now.",
+        why: "Its base lands first.",
+      }),
+    ).toBe(true);
   return {
     keep,
+    letWait,
     standing,
     db,
     clock,
@@ -332,7 +343,7 @@ describe("when a beat goes out", () => {
     expect(f.run(at + 2 * MINUTE)).toEqual([at + MINUTE]);
   });
 
-  it("carries the standing work, saves each look, and sends it again only once its standing time doubles", () => {
+  it("carries the standing work, saves each look, and sends an answered row again only once its standing time doubles", () => {
     const f = fixture("openai-codex");
     f.keep(true);
     const task = f.standing("p4", T0);
@@ -349,10 +360,29 @@ describe("when a beat goes out", () => {
     expect(row.facts.prompt.startsWith(`${HEARTBEAT_LINE}\n\n`)).toBe(true);
     expect(row.facts.prompt).toContain(task.key);
     expect(row.facts.captainRequested).toBe(true);
-    expect(f.inbox.inspectionAt("p4")).toBe(first);
+    expect(f.inbox.looks.inspectionAt("p4")).toBe(first);
     f.inbox.ack([row.id]);
+    f.letWait("p4");
     f.scheduler.noteDecision(turn(first, first + MINUTE, [row.id]));
-    expect(f.run(T0 + 20 * 60 * MINUTE)).toEqual([4, 8, 16].map((hour) => T0 + hour * 60 * MINUTE));
+    expect(f.run(T0 + 20 * 60 * MINUTE, WARM, () => f.letWait("p4"))).toEqual(
+      [4, 8, 16].map((hour) => T0 + hour * 60 * MINUTE),
+    );
+  });
+
+  // The captain: "how can we treat that task as not progressing, and let first mate figure out this
+  // solution by itself, especially during heartbeat?" 79% of the rows in 188 past beats got no word.
+  it("sends a beat every 55 minutes about a row nobody answered, until it is answered", () => {
+    const f = fixture("openai-codex");
+    f.keep(true);
+    f.standing("p4", T0);
+    const first = T0 + 120 * MINUTE;
+    // Each turn takes a minute, and the next beat counts from the last one's firing.
+    const beats = f.run(first + 3 * 55 * MINUTE);
+    expect(beats).toEqual([0, 55, 110, 165].map((minute) => first + minute * MINUTE));
+    f.letWait("p4");
+    expect(f.run(T0 + 9 * 60 * MINUTE, WARM, () => f.letWait("p4"))).toEqual([
+      T0 + 8 * 60 * MINUTE,
+    ]);
   });
 
   // INF-10838: approved into the line, its crewmate idle, while batches formed without it and no
@@ -377,10 +407,11 @@ describe("when a beat goes out", () => {
       formed: T0 + 60 * MINUTE,
     };
     f.projects.push({ id: "infinitary", name: "infinitary", batch });
-    expect(f.run(T0 + 3 * 60 * MINUTE)).toEqual([T0 + 2 * 60 * MINUTE]);
+    const answer = () => f.letWait("phone-time");
+    expect(f.run(T0 + 3 * 60 * MINUTE, WARM, answer)).toEqual([T0 + 2 * 60 * MINUTE]);
     batch.formed = T0 + 3 * 60 * MINUTE;
-    expect(f.run(T0 + 5 * 60 * MINUTE)).toEqual([T0 + 4 * 60 * MINUTE]);
-    expect(f.inbox.inspectionAt(task.id)).toBe(T0 + 4 * 60 * MINUTE);
+    expect(f.run(T0 + 5 * 60 * MINUTE, WARM, answer)).toEqual([T0 + 4 * 60 * MINUTE]);
+    expect(f.inbox.looks.inspectionAt(task.id)).toBe(T0 + 4 * 60 * MINUTE);
   });
 
   it("drops a beat due while the app was closed, sends none once the cache's hour ended, and none while one still waits", () => {

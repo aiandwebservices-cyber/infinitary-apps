@@ -9,7 +9,6 @@ import {
   EnvironmentError,
   type EnvironmentSpec,
   type Failure,
-  failureOf,
   PROTOCOL_VERSION,
   providerFailed,
   refused,
@@ -18,14 +17,15 @@ import {
 } from "../../lib/protocol.ts";
 import type { Handlers } from "../../lib/serve.ts";
 import { type Ledger, nameOf } from "./ledger.ts";
-import type { Found, NewContainer, Runtime, RuntimeHost } from "./runtimes.ts";
+import type { Found, Mount, NewContainer, Runtime, RuntimeHost } from "./runtimes.ts";
 
 export const DRIVER_VERSION = "0.1.0";
 
 const OWNER = "workenv.owner";
 const FACTS = "workenv.facts";
-const DEFAULT_CPUS = 2;
-const DEFAULT_MEMORY_MIB = 4096;
+/** The size of an environment whose spec names none, or the runtime's own where it has less. */
+export const DEFAULT_CPUS = 2;
+export const DEFAULT_MEMORY_MIB = 4096;
 const REMOVAL_PAUSE_MS = 100;
 const REMOVAL_LOOKS = 100;
 
@@ -57,6 +57,30 @@ mkdir -p -- "$1" || exit 1
 grep -qsw -- "$(hostname)" /etc/hosts || echo "127.0.0.1 $(hostname)" >>/etc/hosts
 exit 0
 `;
+
+/**
+ * Gives the person's own user a name and a home inside, which programs such as
+ * git and ssh look up, and an inside workspace that root made for them.
+ */
+const ADD_USER = `
+grep -q "^[^:]*:[^:]*:$1:" /etc/passwd || {
+  mkdir -p /home/workenv && chown "$1:$2" /home/workenv || exit 1
+  echo "workenv:x:$1:$2::/home/workenv:/bin/sh" >>/etc/passwd || exit 1
+}
+[ -z "$3" ] || chown "$1:$2" "$3"
+`;
+
+/** A shared folder, and the spec's field that names it. */
+type Share = Mount & { field: string };
+
+function sharesOf(spec: EnvironmentSpec): Share[] {
+  const { mode, path } = asked(spec).workspace;
+  const source = mode === "shared" ? spec.workspace?.source : undefined;
+  return [
+    ...(source === undefined ? [] : [{ field: "workspace", source, path }]),
+    ...(spec.folders ?? []).map((folder, index) => ({ field: `folders.${index}`, ...folder })),
+  ];
+}
 
 /** Everything about an environment that is settled at create. It rides one label, so a list needs no other record. */
 type Facts = Omit<Environment, "state" | "leaseEndsAt" | "failure"> & { leaseSeconds?: number };
@@ -111,12 +135,14 @@ export class ContainerDriver {
     return {
       protocolVersion: PROTOCOL_VERSION,
       driver: { name: this.#runtime.name, version: DRIVER_VERSION },
+      provider: null,
       platforms: [{ os: "linux", arch: host.arch }],
       isolation: this.#runtime.isolation,
       capabilities: {
         base: ["image"],
         exec: { liveInput: true },
         workspace: ["shared", "inside"],
+        folders: true,
         egress: ["none", "open"],
         lease: "environment",
         paid: false,
@@ -156,8 +182,8 @@ export class ContainerDriver {
     refuseUnsupported(spec, this.#facts(host));
     const size = this.#size(spec, host);
     const want = asked(spec);
-    const source = want.workspace.mode === "shared" ? spec.workspace?.source : undefined;
-    if (source !== undefined) await refuseUnshareable(source, want.workspace.path);
+    const shares = sharesOf(spec);
+    for (const share of shares) await refuseUnshareable(share);
     const facts: Facts = {
       id,
       owner: spec.labels.owner,
@@ -167,6 +193,7 @@ export class ContainerDriver {
       size,
       egress: want.egress,
       workspace: want.workspace,
+      ...(want.folders.length > 0 && { folders: want.folders }),
       labels: spec.labels,
       ...(spec.lease && { leaseSeconds: spec.lease.seconds }),
     };
@@ -176,7 +203,7 @@ export class ContainerDriver {
       arch: host.arch,
       ...size,
       network: want.egress === "none" ? "none" : "open",
-      ...(source !== undefined && { mount: { source, path: want.workspace.path } }),
+      mounts: shares.map(({ source, path }) => ({ source, path })),
       env: { WORKENV_WORKSPACE: want.workspace.path },
       labels: { [OWNER]: encoded(facts.owner), [FACTS]: encoded(JSON.stringify(facts)) },
       script: KEEPER,
@@ -192,7 +219,7 @@ export class ContainerDriver {
     try {
       const found = await this.#make(facts, container);
       await this.#startOnce(facts, found);
-      await this.#prepare(facts, found, spec, source);
+      await this.#prepare(facts, found, spec, shares);
     } catch (error) {
       // A destroy in between is why a container was not there, whatever the runtime said about it.
       await this.#refuseDestroyed(id);
@@ -253,7 +280,7 @@ export class ContainerDriver {
     { id, workspace }: Facts,
     { handle }: Found,
     spec: EnvironmentSpec,
-    source: string | undefined,
+    shares: readonly Share[],
   ): Promise<void> {
     const failed = await this.#ledger.marked(id, "failed");
     if (failed !== undefined) throw new EnvironmentError(JSON.parse(failed));
@@ -261,21 +288,44 @@ export class ContainerDriver {
 
     const first = await this.#runtime.run(handle, FIRST_COMMAND, [workspace.path]);
     if (first.code !== 0) throw providerFailed(`the first command: ${first.stderr.trim()}`, true);
-    if (source !== undefined) await this.#seeShared(handle, source, workspace.path);
+    const written = [];
+    for (const share of shares) written.push(await this.#seeShared(handle, share));
+    if (written.includes("another user")) {
+      await this.#runAsPerson(id, handle, workspace.mode === "inside" ? workspace.path : "");
+    }
     if (spec.setup?.length) await this.#setup(id, handle, workspace.path, spec.setup);
     await this.#ledger.mark(id, "ready");
   }
 
-  /** A runtime in a virtual machine mounts an empty folder in place of one it was never given. */
-  async #seeShared(handle: string, source: string, path: string): Promise<void> {
+  /**
+   * A runtime in a virtual machine mounts an empty folder in place of one it
+   * was never given. A runtime on the host's own kernel can give what root
+   * writes inside to the host's root, which the person cannot change or delete.
+   */
+  async #seeShared(handle: string, { field, source, path }: Share) {
     const name = `.workenv-${randomUUID()}`;
+    const back = `${name}-back`;
     await writeFile(join(source, name), "");
     try {
-      const seen = await this.#runtime.run(handle, 'test -e "$1"', [`${path}/${name}`]);
-      if (seen.code !== 0) throw refused("workspace.source", "the runtime cannot see this folder");
+      const script = 'test -e "$1" && : >"$2"';
+      const seen = await this.#runtime.run(handle, script, [`${path}/${name}`, `${path}/${back}`]);
+      const written = await stat(join(source, back)).catch(() => undefined);
+      if (seen.code !== 0 || !written) {
+        throw refused(`${field}.source`, "the runtime cannot see this folder");
+      }
+      return written.uid === process.getuid?.() || !process.getuid ? "the person" : "another user";
     } finally {
+      // The person owns the folder, so they can remove what root wrote in it.
       await rm(join(source, name), { force: true });
+      await rm(join(source, back), { force: true });
     }
+  }
+
+  async #runAsPerson(id: string, handle: string, workspace: string): Promise<void> {
+    const user = [process.getuid?.(), process.getgid?.()].map(String);
+    const added = await this.#runtime.run(handle, ADD_USER, [...user, workspace]);
+    if (added.code !== 0) throw providerFailed(`adding the user: ${added.stderr.trim()}`, true);
+    await this.#ledger.mark(id, "user", user.join(":"));
   }
 
   async #setup(id: string, handle: string, path: string, commands: readonly string[]) {
@@ -389,17 +439,6 @@ export class ContainerDriver {
     await this.#ledger.setLeaseEnd(id, end);
     return this.get(id);
   }
-
-  /** Why an exec failed, when the command itself is not the reason. */
-  async execFailure(id: string): Promise<Failure | undefined> {
-    try {
-      const { state } = await this.get(id);
-      if (state !== "stopped") return undefined;
-      return { kind: "provider", message: "the environment has stopped", retry: false };
-    } catch (error) {
-      return failureOf(error);
-    }
-  }
 }
 
 const after = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
@@ -413,10 +452,10 @@ function alive(pid: number): boolean {
   }
 }
 
-async function refuseUnshareable(source: string, path: string): Promise<void> {
+async function refuseUnshareable({ field, source, path }: Share): Promise<void> {
   const folder = isAbsolute(source) && (await stat(source).catch(() => undefined))?.isDirectory();
-  if (!folder) throw refused("workspace.source", "not an existing folder, named from the root");
+  if (!folder) throw refused(`${field}.source`, "not an existing folder, named from the root");
   // A runtime reads a mount as comma separated settings.
-  if (/[,"\n]/.test(source)) throw refused("workspace.source", "a runtime cannot take this name");
-  if (/[,"\n]/.test(path)) throw refused("workspace.path", "a runtime cannot take this name");
+  if (/[,"\n]/.test(source)) throw refused(`${field}.source`, "a runtime cannot take this name");
+  if (/[,"\n]/.test(path)) throw refused(`${field}.path`, "a runtime cannot take this name");
 }

@@ -141,6 +141,12 @@ export type PlacedSessionsOptions = {
    * forgets (docs/devices.md, "Before an act that cannot be undone").
    */
   beforeKept?: () => Promise<void>;
+  /**
+   * Resolves once everything the home saved before it is asked is on the disk
+   * (`OnDisk`): a callback's answer, and what a computer is told is kept, wait
+   * for it. Absent, nothing is waited for.
+   */
+  onDisk?: () => Promise<void>;
   tasks: TaskService;
   paths: AppPaths;
   devices: WorkDevices;
@@ -238,6 +244,8 @@ export type PlacedSessionsOptions = {
    * home's and its own (docs/managed-policy.md); absent, nothing is off.
    */
   policyOf?: (deviceId: string) => import("@shared/managedPolicy").EffectivePolicy;
+  /** Whether a computer reported its policy in this contact (`PersonalSync`). */
+  policyReported?: (deviceId: string) => boolean;
 } & Pick<PlacedAccountsOptions, "signIns" | "saidSignIns" | "catalogModels" | "selectors">;
 
 const rosterSchema = workOrders["inf:session:roster"].response;
@@ -333,6 +341,7 @@ export class PlacedSessions implements PlacedWork, CrewMachines {
           personal: options.personal,
           log: this.log,
           ...(options.policyOf ? { policy: options.policyOf } : {}),
+          ...(options.policyReported ? { policyReported: options.policyReported } : {}),
         })
       : undefined;
     options.personal?.onChange(() => void this.bringPersonal());
@@ -983,6 +992,16 @@ export class PlacedSessions implements PlacedWork, CrewMachines {
     return Promise.all(sends).then(() => undefined);
   }
 
+  /**
+   * A computer reported its policy, or reported a new one: it is sent the
+   * set it waited for, once its roster is read in this contact.
+   */
+  policyHeard(deviceId: string): void {
+    const device = this.devices.get(deviceId);
+    if (!device?.roster || !this.options.devices.inReach(deviceId)) return;
+    void this.personal?.bring(deviceId);
+  }
+
   private contact(contact: WorkDeviceContact): void {
     const device = this.device(contact.deviceId);
     device.contact += 1;
@@ -1276,9 +1295,10 @@ export class PlacedSessions implements PlacedWork, CrewMachines {
 
   /**
    * That computer has let go of every event up to its row's `kept`, and this
-   * place is before it: this Mac told it they were kept, then lost the save, as
-   * a power cut loses one. None of them can come again, so the place moves past
-   * them and what follows is heard (docs/helper/place-the-home-lost.md).
+   * place is before it: a home from before its place was synced said they were
+   * kept and lost the save, or this Mac's drive lost what it said it held. None
+   * of them can come again, so the place moves past them and what follows is
+   * heard (docs/helper/place-the-home-lost.md).
    */
   private passLetGo(placed: Placed, entry: PlacedRosterTask): void {
     const { kept } = entry;

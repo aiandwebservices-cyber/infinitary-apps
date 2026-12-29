@@ -472,21 +472,30 @@ every turn and saved history accept any printable ASCII up to 524,288 characters
 such as `functions.read:0`,
 and send it back unchanged on the call and its result while the conversation stays on its model.
 An id past that size,
-an empty one,
-and one holding a control character or a character outside ASCII are refused as an incompatible protocol,
-and so is a second use of one id later in the same conversation.
+an empty or missing one,
+and one holding a control character or a character outside ASCII are refused,
+and so is a second use of one id later in the same conversation or in one reply.
+A second use is refused when the reply is read, before its tool runs and before the reply joins the conversation, so the conversation can still be sent.
 On Responses, Pi joins the call's id and its item's id with `|`, so an id holding a `|` of its own is refused there: only the part before it would return.
+The app compares that joined id there, so an earlier call id that comes with a new item id is a new id: its tool runs, and both calls go back as the server sent them.
+Pi writes a call id the server left out there as a word, `null` or `undefined`, so that reply passes the check.
 A request carries an id twice, so two ids of the largest size fill the 1 MiB every request may use.
 A conversation moved to another model has its earlier ids rewritten by Pi where the new protocol's own rule is narrower.
 A tool call the app quit in the middle of reaches the paired-history check already answered as unknown, because the session answers it when the record reopens (`docs/architecture.md`, "Sessions").
 A call to a tool the request did not offer, such as `Read` where the app offers `read`, is passed on beside any other call:
 the session answers it `Tool Read not found` and the turn goes on, so the model can correct itself.
 Three replies in a row from one model are answered this way (`UNOFFERED_TOOL_REPLIES_MAX` in `src/core/pi/customApiUnofferedTool.ts`).
-The next one fails the turn as an incompatible protocol, with words of its own that quote nothing from the reply.
+The next one is refused (`tool-not-offered` below).
 A reply that calls only offered tools, or none, starts the count again.
 The count is read from the conversation, which a refused reply never joins, so a later try gets one more reply rather than three.
 A request that offered no tools, such as a summary, has nothing to answer the call, so it is refused at once, and the connection check still refuses any tool but its own.
-A name outside the safe tool names is refused too, since a server would refuse it when it was sent back.
+A name outside the safe tool names is refused too,
+since a server would refuse it when it was sent back:
+a missing or empty one,
+one over 64 characters,
+and one holding anything but ASCII letters,
+digits,
+`_` and `-` or starting with a digit or `-`.
 Chat requests usage and a terminal finish reason; Responses keeps the checked output cap.
 A narrow payload policy enforces storage consent and refuses remote continuation, background requests and service-tier changes.
 The connection transport remains the only sender and ignores Pi's URL, headers and availability marker except for validating the expected operation.
@@ -495,6 +504,15 @@ A reply that uses its full output allowance and stops there is kept as a shorten
 A finished reply needs words, a tool call or reasoning: a reasoning model that ends its turn with reasoning alone, sent as words or as replay details, is kept, and a finished reply with none of the three is refused as an incompatible protocol.
 The one exception is the reply right after the turn's tool results: a model with nothing to add may end its turn there with no words, as a LiteLLM proxy in front of Vertex AI does now and then, and that reply is kept.
 A reply cut off because the reply allowance was trimmed to fit the window is not kept: it becomes the same context refusal, so a retry that cannot recover shows the refusal instead of the cut text.
+A reply refused by one of these text and tool rules fails the turn by the rule's name (`CUSTOM_REPLY_RULES` in `src/shared/customReplyRules.ts`),
+which `turn_failed` carries as `replyRefused` beside words that say the rule or limit and quote nothing from the reply (`CustomReplyRefusedError`).
+The first rule met is the one named.
+The app reads one rule for a reply and for the conversation it joins (`callRule`), so a reply it accepted never blocks a later request.
+A conversation saved by an earlier version can still break a rule: its request is refused before anything is sent, with `conversation` set, and no later try in it can pass.
+The retry stops at the third refusal in a row by one rule,
+and at the first where the conversation breaks it or the model was already told three times that a tool is not offered ([inbox](inbox.md),
+"Stuck at its provider").
+A stream that ends early, an error the server sends inside a stream and a reply over a size limit name no rule and keep the honest retry.
 The price stays unknown when the server sends no usage.
 A reply that did not stop at its output limit keeps a zero token count, so a long chat still shortens from the character estimate.
 A reply that stopped at its output limit and reported no count stays unknown, so it is kept and does not become the size of the chat.
@@ -687,6 +705,7 @@ Its row there says **From this computer** (the first mate's computer, by name on
 
 `customApiPolicy`, `customApiTransport`, protocol/check, account, routing and session fixtures use disposable HOME/state and synthetic keys.
 Desktop journeys (`tests/e2e/custom-api.spec.ts`, through the one fill-and-save helper `tests/e2e/customApi.ts`) cover stage and Intelligence entry, the network read from the address, the one-press `/v1`, failures beside their field, paused restart, Edit in the dialog, explicit first mate placement and crew placement on the Models board, a real first mate card and crew report.
+`tests/e2e/device-custom-api.spec.ts` uses a typed connection and one from the connection file on another computer, and `tests/e2e/device-sign-ins.spec.ts` adds one there.
 `older-profile.spec.ts` opens a custom-only profile whose checks an older release saved, for each protocol, and checks that the gate asks for that connection's fresh check right after the upgrade and that the check brings it back without a restart (`docs/saved-data-compatibility.md`, "Profiles saved by an older release").
 A change to a check profile adds the new one to `CUSTOM_CHECK_PROFILES` in `tests/e2e/olderProfile.ts`, so that journey keeps opening checks the previous release saved.
 The probes write fresh request transcripts, persisted views and screenshots under `test-results/`, outside committed docs.

@@ -137,7 +137,7 @@
   "panelReadsActivity": "el registro de actividad",
   "panelReadsAllowance": "la asignación de tus planes",
   "panelReadsAutomations": "tus automatizaciones y cuándo se ejecutan",
-  "panelReadsClosedTasks": "tus tareas cerradas, buscadas por clave o título",
+  "panelReadsClosedTasks": "tus tareas cerradas, buscadas por las palabras que contienen, con las palabras encontradas",
   "panelReadsDirectionHistory": "una directriz permanente y su historial de cambios",
   "panelReadsDirections": "tus directrices permanentes",
   "panelReadsKeptJobs": "los procesos que siguen en marcha tras cerrarse su tarea",

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ACCEPTED, HANDOFF_LABELS, isRegistryItem, NEEDS_MAINTAINER, NEEDS_REPRODUCE, PR_WELCOME, RELEASED, WAITING } from "../../intake-labels.mjs";
 import { DISPOSITIONS } from "../../triage-mark.mjs";
-import { checkDraft, readMethodTemplates } from "../draft-check.mjs";
+import { checkDraft, fillAuthor, readMethodTemplates } from "../draft-check.mjs";
 import { isBotCrewReply } from "../outside.mjs";
 import { gitHubReader } from "./github.mjs";
 import { ideaOf } from "./idea.mjs";
@@ -249,12 +249,26 @@ const saidOf = (draft, judged, verdict) => ({
   fits: { drafter: draft.fits ?? null, judges: (judged ?? []).map((reading) => reading.answers) },
 });
 
+/**
+ * The draft with the page's `@author` placeholder filled in its reply and each idea choice's reply,
+ * from GitHub's own author fact, never the drafter's or the reader's word.
+ */
+function withAuthor(draft, author) {
+  if (!draft || !author) return draft;
+  const replies = draft.idea?.replies;
+  const idea = replies && typeof replies === "object"
+    ? { idea: { ...draft.idea, replies: Object.fromEntries(Object.entries(replies).map(([name, reply]) => [name, fillAuthor(reply, author)])) } }
+    : {};
+  return { ...draft, body: fillAuthor(draft.body, author), ...idea };
+}
+
 /** Every item's decision for one batch. */
 export function gateBatch({ batch, digest, drafts, answers, verdicts, metas, releases, strategyFile, pagePath }) {
   const decisions = [];
   const byNumber = (list) => new Map((list ?? []).map((entry) => [entry.number, entry]));
   const digests = byNumber(digest?.items);
   const batchRead = Boolean(digest);
+  const leftOut = new Map((digest?.unread ?? []).filter((entry) => entry.number !== null).map((entry) => [entry.number, entry.reason]));
   const judgedBy = Map.groupBy(answers?.items ?? [], (reading) => reading.number);
   const verdictsBy = byNumber(verdicts?.verdicts);
   const draftsBy = byNumber(drafts?.drafts);
@@ -266,7 +280,7 @@ export function gateBatch({ batch, digest, drafts, answers, verdicts, metas, rel
     decisions.push({ ...decision, action });
   };
   for (const number of batch) {
-    const draft = draftsBy.get(number);
+    const draft = withAuthor(draftsBy.get(number), metas[number]?.author);
     const newest = metas[number] ? newestOutsideAct(metas[number]) : null;
     const digest = digests.get(number);
     // A decision is about the act the reader saw, so a comment written while the agents ran never
@@ -275,7 +289,7 @@ export function gateBatch({ batch, digest, drafts, answers, verdicts, metas, rel
     if (digest && newest !== null && Date.parse(actAt) !== Date.parse(newest)) {
       record(number, { number, actAt, decision: "unread", reasons: ["someone wrote on it after the reader read it, so a later run reads it again"] });
     } else if (!digest) {
-      const reason = batchRead ? "not in the digest; it is read again after a new outside act or on the next Pacific day" : "the batch's read left no digest";
+      const reason = batchRead ? `${leftOut.get(number) ?? "not in the digest"}; it is read again after a new outside act or on the next Pacific day` : "the batch's read left no digest";
       record(number, { number, actAt, decision: "unread", reasons: [reason] });
     } else if (draft) {
       const result = decide({ draft, digest, judged: judgedBy.get(number), verdict: verdictsBy.get(number), meta: metas[number], releases, strategyFile, pagePath });

@@ -407,3 +407,62 @@ public struct PhoneRunbooksPage: Decodable, Sendable, Equatable {
     public let groups: [Group]
     public let foot: String
 }
+
+/// Settings → Community as the script answers it: one section per kind of shared item, each whole on its own, and the
+/// project's pages.
+public struct PhoneCommunityPage: Decodable, Sendable, Equatable {
+    public struct Item: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let name: String
+        /// Its author and version.
+        public let by: String
+        public let description: String
+        /// Why the row has no Add: it is added, or the organization blocks it.
+        public let state: String?
+        public let add: Button?
+        /// Why its last Add put no card up.
+        public let error: String?
+    }
+    /// A button's word and the longer name VoiceOver reads.
+    public struct Button: Decodable, Sendable, Equatable {
+        public let label: String
+        public let name: String
+    }
+    public struct More: Decodable, Sendable, Equatable {
+        public let label: String
+        public let shown: Int
+    }
+    public struct Section: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let label: String
+        public let empty: String?
+        public let items: [Item]
+        public let more: More?
+    }
+    public struct Shared: Decodable, Sendable, Equatable {
+        public let find: String
+        public let none: String?
+        public let sections: [Section]
+    }
+    public struct Notice: Decodable, Sendable, Equatable {
+        public let text: String
+        public let retry: String?
+    }
+    public struct Link: Decodable, Sendable, Equatable, Identifiable {
+        public let id: String
+        public let title: String
+        public let line: String
+        public let url: String
+        public let name: String
+    }
+    public struct Links: Decodable, Sendable, Equatable {
+        public let label: String
+        public let open: String
+        public let rows: [Link]
+    }
+    public let summary: String
+    /// Absent on the sample and with a computer too old to answer.
+    public let shared: Shared?
+    public let notice: Notice?
+    public let links: Links
+}

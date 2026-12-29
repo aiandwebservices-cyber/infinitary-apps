@@ -387,6 +387,7 @@
   "phoneRecordDeliveryLocal": "Mesclagem local",
   "phoneRecordDeliveryPullRequest": "Solicitação de pull",
   "phoneRecordDeliveryRigor": "Cuidado {care}",
+  "phoneRecordDropOpenCard": "O cartão “{title}” dela ainda aguarda sua resposta e some junto com ela.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "A parte {keys} dela continua planejada.",

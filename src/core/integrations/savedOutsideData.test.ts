@@ -7,12 +7,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { appendFile, open, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { GOOGLE_DATA_KEPT, NOTICE_ACCEPTED } from "@shared/integrations";
 import { fencedAnswer, fencedSpans, GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { outsideDataDeletedNote } from "@shared/savedOutsideData";
@@ -53,9 +54,9 @@ import {
   IntegrationSettingsStore,
   IntegrationsService,
   OutsideReads,
-  OverflowWords,
   SavedOutsideData,
 } from ".";
+import { homeOutsidePlaces } from "./homeOutsidePlaces";
 import { GMAIL_MESSAGE_EVENT } from "./providers/google/gmail";
 import type { OutsideDue, PlacedOutsideVisit } from "./savedOutsideData";
 
@@ -252,12 +253,15 @@ async function world(options: { logins?: number; settledBefore?: true } = {}) {
     },
     // No computer runs work for this Mac, unless a test names one.
     placed: (record, due, files) => placed.visit(record.id, due, files),
-    runs: { rewrite: (scrub) => store.rewriteRuns(scrub) },
-    inbox: { rewrite: (scrub) => inbox.rewritePending(scrub) },
-    overflow: new OverflowWords({
-      dir: paths.overflowDir,
-      reads,
-      running: () => running,
+    places: homeOutsidePlaces({
+      paths,
+      outsideReads: reads,
+      panelOutside: { sweep: async () => {}, deleteAll: async () => {} },
+      tasks,
+      scheduleStore: store,
+      inbox,
+      jobs: { runningOutputs: () => running },
+      asksChanged: () => {},
       now: () => clock.now,
       log: (line) => logged.push(line),
     }),
@@ -474,6 +478,84 @@ describe("words from outside in saved conversations", () => {
     expect(w.reads.filesOf("task-1")).toEqual([]);
     expect(w.listings.count).toBe(listed);
   });
+
+  // INF-19921: a takeover's ledger may list no file at all, so the answer that saved one is all that
+  // says it is there: "a pass that replaces that answer can remove the file it names".
+  it("wait with a saved attachment no ledger lists until both can go", async () => {
+    const w = await world();
+    const folder = join(crewmateTempDir(w.paths, "task-1"), HANDOVER_IN_DIR_NAME);
+    const attachment = join(folder, "0123456789abcdef-invoice-2214.pdf");
+    const brief = join(folder, "00112233445566aa-brief.pdf");
+    mkdirSync(folder, { recursive: true });
+    for (const file of [attachment, brief]) writeFileSync(file, "made-up bytes");
+    const said = JSON.stringify({ name: "00112233445566aa-brief.pdf", size: 13, path: attachment });
+    w.append(
+      w.piFile,
+      w.piTurn(
+        "call-1",
+        fencedAnswer(said, {
+          label: GOOGLE_DATA_FENCE,
+          value: "8c70499a67b71008",
+          at: w.clock.now,
+        }),
+      ),
+    );
+    w.reads.note("task-1", w.clock.now, GOOGLE_DATA_FENCE);
+    holdOpen(attachment);
+    w.clock.now += 31 * DAY;
+    await w.saved.sweep();
+    expect(readFileSync(w.piFile, "utf8")).toContain("invoice-2214.pdf");
+
+    letGoOf(attachment);
+    w.clock.now += 60 * 60_000;
+    await w.saved.sweep();
+    expect(readFileSync(w.piFile, "utf8")).not.toContain("invoice-2214.pdf");
+    expect(existsSync(attachment)).toBe(false);
+    // The answer only repeats this one's name: someone handed it to the task.
+    expect(existsSync(brief)).toBe(true);
+  });
+
+  // INF-19921: "a file a crewmate saved from Google or X twice is now removed when the first answer
+  // that names it comes due, though the second save restarted its days".
+  it.each([
+    { says: "the newer answer", listed: false },
+    // As while the command that saved it again still runs, so no conversation holds its answer yet.
+    { says: "the ledger", listed: true },
+  ])(
+    "leave an attachment saved again its newer days, where only $says tells of them",
+    async ({ listed }) => {
+      const w = await world();
+      const bytes = randomBytes(4_096);
+      const answers = async () => {
+        const path = await w.crewSaves("task-1", bytes);
+        if (!listed) w.reads.removed("task-1", [basename(path)]);
+        const fence = { label: GOOGLE_DATA_FENCE, value: "8c70499a67b71008", at: w.clock.now };
+        return { path, answer: fencedAnswer(JSON.stringify({ path }), fence) };
+      };
+      const first = await answers();
+      w.append(w.piFile, w.piTurn("call-1", first.answer));
+      w.clock.now += 24 * DAY;
+      const second = await answers();
+      expect(second.path).toBe(first.path);
+      if (!listed) w.append(join(dirname(w.piFile), "s2.jsonl"), w.piTurn("call-2", second.answer));
+
+      // A turn keeps the first sweep from finishing, so the next one skips the file it found nothing due in.
+      w.clock.now += 7 * DAY;
+      w.holding.add("task-1");
+      await w.saved.sweep();
+      expect(readFileSync(w.piFile, "utf8")).toContain("invoice-2214.pdf");
+      expect(existsSync(first.path)).toBe(true);
+      w.holding.clear();
+      w.clock.now += 60_000;
+      await w.saved.sweep();
+      expect(readFileSync(w.piFile, "utf8")).not.toContain("invoice-2214.pdf");
+      expect(existsSync(first.path)).toBe(true);
+
+      w.clock.now += 24 * DAY;
+      await w.saved.sweep();
+      expect(existsSync(first.path)).toBe(false);
+    },
+  );
 
   it("go on Google's own delete while a saved attachment cannot be removed, which goes at the first sweep that can", async () => {
     const w = await world();
@@ -1414,6 +1496,22 @@ describe("words from outside in saved conversations", () => {
       w.clock.now += 31 * DAY;
       // The pass before this one replaced the conversation's words and took the task for clean.
       w.reads.settle("task-2", w.clock.now);
+      await w.saved.sweep();
+      expect(readFileSync(file, "utf8")).toContain(`${BEFORE}\n${NOTE}\n${AFTER}`);
+    });
+
+    // INF-17255: kept working files a move set aside come back to the folder
+    // Settings lists, where the words above are deleted once past their days.
+    it("go from kept working files that came back after their task was settled without them", async () => {
+      const w = await world();
+      const file = await saveOutput(w, PLACES[3]);
+      const aside = join(w.paths.userData, "aside");
+      renameSync(w.paths.keptFilesDir, aside);
+      w.clock.now += 31 * DAY;
+      await w.saved.sweep();
+      renameSync(aside, w.paths.keptFilesDir);
+
+      w.saved.readAgain("task-2");
       await w.saved.sweep();
       expect(readFileSync(file, "utf8")).toContain(`${BEFORE}\n${NOTE}\n${AFTER}`);
     });

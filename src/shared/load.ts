@@ -13,8 +13,8 @@ export type LoadDemand = z.infer<typeof loadDemandSchema>;
 
 /**
  * A task's priority as its record keeps it: 0 urgent, 1 high, 2 normal, 3 low.
- * The heavy-run line starts waiting runs by it, then by the memory their task
- * holds, then by join time.
+ * The heavy-run line starts waiting runs by it, an approved change's rebuild
+ * between 0 and 1, then by the memory their task holds, then by join time.
  */
 export const loadPrioritySchema = z.number().int().min(0).max(3);
 /** The priority of a task the line knows nothing about, and of every task an older home names none for. */
@@ -75,6 +75,12 @@ export const loadRunSchema = z.object({
   ahead: z.number().int().nonnegative(),
   /** Its task's priority when it is not normal (2); absent from an older computer. */
   priority: loadPrioritySchema.optional(),
+  /**
+   * Its task owes an approved change's rebuild, so it ranks after urgent (0)
+   * runs and before high (1) ones (`load-rebuilds.md`). Absent for an urgent
+   * task, which the rebuild does not move, and from an older computer.
+   */
+  rebuild: z.literal(true).optional(),
   reason: z.enum(["line", "capacity", "pressure", "unavailable"]).optional(),
   /** First in line and waiting for room: what the line had to give when it last compared. */
   free: z
@@ -117,8 +123,20 @@ export const loadRunSchema = z.object({
    * or whether someone is there, and from an older computer (`graphics-use.md`).
    */
   fillsGraphics: loadFillsGraphicsSchema.optional(),
+  /**
+   * It holds room for its task's container, for as long as the container is open.
+   * Absent for a command, and from an older computer (`load-container.md`).
+   */
+  container: z.literal(true).optional(),
 });
 export type LoadRun = z.infer<typeof loadRunSchema>;
+/**
+ * An admitted container stays in the line while its task is open, so it says nothing about
+ * whether the task has a command running. One still waiting does: the command that opens it waits.
+ */
+export function runsNoCommand(run: Pick<LoadRun, "container" | "state">): boolean {
+  return run.container === true && run.state === "running";
+}
 const crewBytesSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 /**
  * The kernel held a task's programs at the crew's memory ceiling, or stopped
@@ -366,6 +384,12 @@ export const loadOrders = {
         moving: z.array(z.string().min(1)).optional(),
         priorities: z.record(z.string().min(1), loadPrioritySchema).optional(),
         /**
+         * The tasks on that computer that owe an approved change's rebuild
+         * (`load-rebuilds.md`). An older computer reads past it and ranks them
+         * by priority alone; an older home sends none.
+         */
+        rebuilds: z.array(z.string().min(1)).optional(),
+        /**
          * The ended runs the home kept from that computer's earlier answers
          * (`load-ended-runs.md`), which it then stops answering.
          */
@@ -429,7 +453,8 @@ export function loadRunWords(run: LoadRun, label: string): string {
               })
             : m.uiTaskResourceRunAhead({ ahead: formatNumber(run.ahead) });
   const waited = run.ageMs === undefined ? undefined : loadWaitedWords(run.ageMs);
-  const priority = loadPriorityWords(run.priority);
+  // The rebuild, not the task's own priority, is what ranks such a run.
+  const priority = run.rebuild ? m.uiTaskResourceRunRebuild() : loadPriorityWords(run.priority);
   return [loadRunPlace(run, label), priority, waited, reason, demand].filter(Boolean).join(" · ");
 }
 

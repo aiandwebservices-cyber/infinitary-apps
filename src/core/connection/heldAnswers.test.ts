@@ -184,6 +184,25 @@ describe("a read the view already holds", () => {
     f.db.close();
   });
 
+  // docs/private-details.md, "Showing a secret": the window holds a shown value only until Esc.
+  it("keeps no hidden secret's value once the window has it", () => {
+    const answers = new HeldAnswers();
+    // A demo key file, long enough that any other read's answer would be kept.
+    const shown = {
+      ref: "q8Yt",
+      value: `-----BEGIN PRIVATE KEY-----\n${"ZGVtbyBrZXkgb25seQ".repeat(20)}\n-----END PRIVATE KEY-----`,
+      places: [],
+    };
+    const ask = ["harbour", { ref: "q8Yt" }];
+    answers.read("inf:tasks:crewmate:result", ask).answered({ value: { text: shown.value } });
+    expect(answers.texts()).toHaveLength(1);
+
+    expect(answers.read("inf:tasks:secret", ask).answered({ value: shown })).toEqual(shown);
+
+    expect(answers.texts()).toHaveLength(1);
+    expect(answers.read("inf:tasks:secret", ask).digest).toBeUndefined();
+  });
+
   it("names no digest to a home that does not list the change, which answers every read whole", async () => {
     const { detail } = records();
     const dispatch = (async (channel, args) => {

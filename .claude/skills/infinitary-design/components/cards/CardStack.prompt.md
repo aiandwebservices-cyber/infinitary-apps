@@ -126,6 +126,7 @@ Under the pointer the time fades out over `--dur-fast` and the quick actions fad
 A held view's row shows its own heading as its title, with no chip, new dot or time (a task's record, crewmate tab or browser still shows the orange working dot while its crewmate works); its quick action is its own minus, named Hide.
 Cards put aside fold at the list's foot under one "N put aside" line and still show the orange working dot while their crewmate works; a press on one brings it back.
 Open, they scroll past four rows, so the waiting rows above keep room.
+On a surface too short for the head, a waiting row, the line and four rows, such as the smallest window at Size 150%, the waiting rows keep one row and the line keeps one row under it, each scrolling the rest, so every row, waiting or put aside, can still be scrolled to and pressed.
 A card opened from the list stands alone: no peeks, the arrows again.
 Opening a row and Esc back are Depth: opening, the list steps back to `--scale-stack` and fades while the card comes forward from it, both over `--dur-page`; going back is the reverse, and a handled card leaves at once as the list comes forward.
 The card keeps its place under the list, so it comes forward where it was, and zero durations make each move a cut.

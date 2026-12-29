@@ -245,7 +245,8 @@ export const upkeepChannels = {
     request: z.tuple([]),
     response: starViewSchema,
   },
-  // The person opened the project's page, from any window: main asks it, no page does.
+  // The person opened the project's page, from any window: the desktop's main process asks it, or a
+  // paired browser's page (`src/web/standIns.ts`); the window's own code never does.
   "inf:star:opened": {
     effect: "change",
     surface: "core",

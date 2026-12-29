@@ -230,6 +230,7 @@ describe("the batch's verdict and the alpha's proof, as they stood with the firs
       // A batch that touches no Windows-relevant file, so its Windows check skips.
       "windows-paths": { result: "success", outputs: { windows: "false" } },
       windows: { result: "skipped" },
+      "desktop-paths": { result: "success", outputs: { "desktop-skip": "false" } },
       "android-paths": { result: "success", outputs: { android: "false" } },
       android: { result: "skipped" },
       "mac-retry": { result: "skipped" },

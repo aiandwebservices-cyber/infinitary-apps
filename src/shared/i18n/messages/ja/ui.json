@@ -188,6 +188,7 @@
     "other": "このコンピューターでプログラム終了 · 残りのプロセス {processes} 個"
   },
   "uiTaskResourceRunReadingsUnavailable": "読み取りなし",
+  "uiTaskResourceRunRebuild": "優先実行: 承認済みの変更の作り直し",
   "uiTaskResourceRunRunning": "{computer} で実行中",
   "uiTaskResourceRunRunningHere": "このコンピューターで実行中",
   "uiTaskResourceRunUnavailable": "{computer} の実行状況を取得できません",

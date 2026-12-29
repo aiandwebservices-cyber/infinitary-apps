@@ -36,26 +36,19 @@ const need = (name: "manifest" | "out" | "account") => {
   if (!value) throw new Error(`Name --${name}`);
   return value;
 };
+/** A version that still had two ways to serve the app's tools ran typed tools unless told, and a later one refuses the flag. */
+const servedByArm = (tree: string) => existsSync(join(tree, "scripts/evals/toolArm.ts")) ? ["--arm", "commands"] : [];
 const list = (value: string | undefined) => value?.split(",").map((item) => item.trim()).filter(Boolean);
-
-function holdsAccount(folder: string, account: string): boolean {
-  const file = join(folder, "accounts", "registry.json");
-  if (!existsSync(file)) return false;
-  const { accounts } = JSON.parse(readFileSync(file, "utf8")) as { accounts: { id: string }[] };
-  return accounts.some(({ id }) => id === account);
-}
 
 async function main() {
   const runner = await openModuleRunner();
   try {
     const { shellScriptEnv } = await runner.import<typeof import("../../src/core/hostEnv.ts")>(join(REPO_ROOT, "src/core/hostEnv.ts"));
-    const { defaultUserDataDir } = await runner.import<typeof import("../dispatch-corpus/userData.ts")>(join(REPO_ROOT, "scripts/dispatch-corpus/userData.ts"));
+    const { accountDataFolder } = await runner.import<typeof import("../dispatch-corpus/userData.ts")>(join(REPO_ROOT, "scripts/dispatch-corpus/userData.ts"));
     const env = shellScriptEnv();
     const recorded = process.env.CLAUDE_COMPARE_RECORDED ? { CLAUDE_COMPARE_RECORDED: process.env.CLAUDE_COMPARE_RECORDED } : {};
     const account = need("account");
-    // A computer that takes another one's work keeps its accounts under `work/` (docs/helper.md).
-    const userData = values["user-data"] ?? [defaultUserDataDir(), join(defaultUserDataDir(), "work")].find((folder) => holdsAccount(folder, account));
-    if (!userData) throw new Error("This computer has no such account; name its data folder with --user-data");
+    const userData = values["user-data"] ?? accountDataFolder([account]);
     const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO_ROOT, env, encoding: "utf8" }).trim();
     const out = resolve(need("out"));
     const planFile = join(out, "plan.json");
@@ -65,7 +58,7 @@ async function main() {
     };
     const evaluate = (planned: Pick<Planned, "side" | "out" | "manifest">, extra: string[]) => {
       const role = (name: string) => [`--${name}-account`, account, `--${name}-provider`, "anthropic-claude", `--${name}-model`, "claude-opus-5-5"];
-      return spawnSync(process.execPath, ["scripts/evals/account-eval.ts", "--module", "scripts/evals/claudeCodeCompare.ts", "--arm", "commands",
+      return spawnSync(process.execPath, ["scripts/evals/account-eval.ts", "--module", "scripts/evals/claudeCodeCompare.ts", ...servedByArm(trees[planned.side]),
         "--user-data", userData, "--out", planned.out, ...role("firstmate"), ...role("builder"), ...extra],
       { cwd: trees[planned.side], env: { ...env, CLAUDE_COMPARE_CASES: planned.manifest, ...recorded }, stdio: ["ignore", "ignore", "inherit"] }).status;
     };

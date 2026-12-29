@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { Claim, Ledger, Mark } from "../../worker-environments/drivers/container/ledger.ts";
 import type {
   Found,
@@ -96,9 +98,14 @@ export class MemoryComputer {
           .filter(({ labels }) => labels[label] === value)
           .map(found);
       },
-      run: async (handle, _script, _args): Promise<Output> => {
+      run: async (handle, _script, args = []): Promise<Output> => {
         await step();
-        if (!this.#byHandle(handle).running) throw providerFailed("not running", true);
+        const one = this.#byHandle(handle);
+        if (!one.running) throw providerFailed("not running", true);
+        // The one command that writes in a shared folder: the driver's look at who owns the file.
+        const [, back = ""] = args;
+        const mount = one.mounts.find(({ path }) => dirname(back) === path);
+        if (mount) writeFileSync(join(mount.source, basename(back)), "");
         saw("run", handle);
         return { code: 0, stdout: "", stderr: "" };
       },
@@ -112,7 +119,6 @@ export class MemoryComputer {
         this.containers.delete(one.name);
         saw("remove", handle);
       },
-      execArgs: () => [],
     };
   }
 

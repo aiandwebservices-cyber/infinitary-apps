@@ -29,6 +29,7 @@ const FACTS: DriverFacts = {
   driver: { name: "careless", version: "1" },
   platforms: [{ os: "linux", arch: "arm64" }],
   isolation: "vm",
+  provider: null,
   capabilities: {
     base: ["image"],
     exec: { liveInput: true },

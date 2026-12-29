@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { yesAnswerSchema } from "./captainAllowances";
 import { cardFileSchema } from "./cardFiles";
 import { cardReadsSchema, cardViewsSchema } from "./cardReads";
 import {
@@ -96,7 +97,12 @@ export const placedCardSchema = z.object({
   sql: cardViewsSchema.optional(),
   /** The ordinary action whose click the home keeps as the captain's yes, and what it covers (docs/delivery-rigor.md, "What the captain already allowed"). */
   allows: z
-    .object({ action: z.string(), covers: z.string(), gate: z.string().optional() })
+    .object({
+      action: z.string(),
+      covers: z.string(),
+      gate: z.string().optional(),
+      when: z.array(yesAnswerSchema).optional(),
+    })
     .optional(),
   /** The standing yes beside a kept write's send, and its direction's words (docs/forge.md, "A yes that still stands"). */
   standing: z.object({ covers: z.string() }).optional(),

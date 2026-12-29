@@ -17,6 +17,7 @@ import { CLAUDE_PROVIDER_ID } from "@shared/providers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { giveToAnother, takeBack } from "../../../tests/helpers/anothersFolders";
 import { claudeOnComputer } from "../../../tests/helpers/computerClaude";
+import { withDockerStandIn } from "../../../tests/helpers/dockerStandIn";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { accessLists, windowsZip, zipTar } from "../../../tests/helpers/windowsZip";
 import { MADE_LOGIN_FILE } from "../claude/claudeAuth";
@@ -407,6 +408,32 @@ describe("removing what Firstmate set up on a computer that runs work", () => {
     expect(at.asked).toEqual([["bootout", `gui/502/${service?.label}`]]);
     expect(joinedHome.unfinished()).toBeNull();
     expect(joinedHome.left()).toEqual({ name: "MacBook Pro", reason: "removed", at: 1_000 });
+  });
+
+  // INF-18976's plan, "Close ... destroys only its own container", and its review: once its tasks'
+  // folders are gone, nothing here could say which containers were theirs.
+  it("ends its tasks' containers and no other's, and is not finished while their app does not answer", async () => {
+    const dataDir = scratchDir("infinitary-cleanup-");
+    const joinedHome = removedBy(dataDir);
+    await withDockerStandIn(async (docker) => {
+      const left = await docker.open(dataDir, "t1-aaaa1111");
+      const other = await docker.open(scratchDir("infinitary-other-"), "t1-bbbb2222");
+      mkdirSync(join(dataDir, "tasks", "t1"), { recursive: true });
+      const environments = join(dataDir, "environments");
+
+      docker.answers(false);
+      expect(await cleanUp({ dataDir, background: null })).toMatchObject({
+        unremoved: [environments],
+      });
+      expect(joinedHome.unfinished()).toEqual([environments]);
+      expect(existsSync(join(dataDir, "tasks"))).toBe(false);
+      expect(docker.held().sort()).toEqual([left, other].sort());
+
+      docker.answers(true);
+      expect(await cleanUp({ dataDir, background: null })).toEqual({ kept: [] });
+      expect(docker.held()).toEqual([other]);
+      expect(existsSync(environments)).toBe(false);
+    });
   });
 
   it("removes a copy an earlier try began on, whole, though it can no longer be read", async () => {

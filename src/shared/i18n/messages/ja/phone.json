@@ -373,6 +373,7 @@
   "phoneRecordDeliveryLocal": "ローカルマージ",
   "phoneRecordDeliveryPullRequest": "プルリクエスト",
   "phoneRecordDeliveryRigor": "慎重さ：{care}",
+  "phoneRecordDropOpenCard": "カード「{title}」はまだあなたの回答を待っており、タスクと一緒になくなります。",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "other": "{count}件のパート（{keys}）は計画されたまま残ります。"

@@ -51,6 +51,8 @@ Voir [Vos autres ordinateurs](/fr/your-other-computers/).
   Les notes d’Infinitary lui-même, comme les nouveautés après une mise à jour, n’envoient de notification sur aucun appareil à leur arrivée ; une réponse à ce que vous écrivez sous l’une d’elles en envoie une.
 - **Afficher les données personnelles** est désactivé dès le départ : les adresses e-mail, les adresses réseau et les clés s’affichent en barres grises, et tu peux partager, enregistrer ou diffuser ton écran sans les montrer.
   Pointe une barre pour voir ce qu’elle masque, puis clique dessus, ou appuie sur Retour dessus, pour l’afficher ; Échap la masque à nouveau.
+  Les mots de passe et autres secrets de l’onglet **Équipier** d’une tâche et de ses rapports enregistrés sont aussi des barres.
+  Chacun attend son propre clic, même quand l’interrupteur est activé.
   ⌥⌘S (Ctrl+Alt+S sous Linux et Windows) active ou désactive l’interrupteur.
   Les images restent telles qu’elles sont dessinées, et rien de ce que lisent ton second et ton équipage ne change.
   Les notifications et les demandes de Touch ID, de mot de passe ou de Windows Hello disent [adresse e-mail masquée] et autres à leur place.
@@ -120,6 +122,7 @@ Quand **Vos panneaux** est désactivé, la liste apparaît sous l’interrupteur
   La ligne en montre quelques-uns ; appuyez sur **Afficher les 15 thèmes** pour voir les autres.
   Votre choix recolore aussitôt la fenêtre, ses cartes et ses panneaux, et les touches fléchées passent d’un choix à l’autre.
   Pour avoir votre propre thème, décrivez-le à votre second, par exemple « un vieux terminal vert » : il l’enregistre sous **Les vôtres** et l’applique aussitôt, et Infinitary garde chaque couleur facile à lire.
+  Un thème à vous peut aussi changer l’apparence d’Infinitary : demandez des coins carrés, des lignes plus marquées, aucune lueur, un texte de carte plus blanc ou une barre de défilement plus large.
   **Décrire le vôtre** commence ce message, et **Supprimer** retire le thème à vous que vous portez.
   Vos thèmes sont sur tous vos ordinateurs : **Supprimer** en retire un de tous, et un ordinateur qui le portait revient à **Sombre** ou **Clair**.
 
@@ -177,13 +180,20 @@ Voir [Procédures](/fr/runbooks/).
 
 ## Communauté {#community}
 
-Communauté liste les procédures et panneaux que les gens partagent, et réunit les lieux où se retrouvent les personnes qui utilisent Infinitary.
+Communauté a quatre onglets et s’ouvre sur le dernier utilisé, jusqu’à la fermeture de la fenêtre.
 
-Écrivez dans **Rechercher une procédure ou un panneau** pour chercher dans les deux listes.
-Appuyez sur un élément pour lire les fichiers d’une procédure ou voir ce que lit un panneau, avec sa licence, son dépôt et **Signaler**.
-**Ajouter** ouvre la même carte qu’une demande à votre second, et rien n’est ajouté tant que vous n’y avez pas appuyé sur **L’ajouter**.
+- **Rechercher** liste les procédures et panneaux que les gens partagent.
+  Il s’ouvre sur les plus récents de chaque type, et **Afficher les…** ouvre la liste complète des procédures ou des panneaux.
+  Écrivez dans **Rechercher une procédure ou un panneau** pour chercher dans les deux listes, les plus pertinents d’abord.
+  Appuyez sur un élément pour ouvrir sa page, qui dit ce qu’il contient d’après ses propres fichiers : quand une procédure est utilisée et par qui, ses compétences et tous ses fichiers, ou ce qu’un panneau lit, utilise et modifie.
+  La page donne aussi ses versions, sa licence, son dépôt, **Signaler** et d’autres éléments de la même personne ; le bouton de retour ou Esc vous ramène où vous étiez dans la liste.
+  **Ajouter** ouvre la même carte qu’une demande à votre second, et rien n’est ajouté tant que vous n’y avez pas appuyé sur **L’ajouter**.
+- **Ajoutés** liste chaque procédure et panneau que vous avez ajoutés d’ailleurs, avec **Retirer**, et **Mettre à jour** quand une version plus récente est listée.
+- **De moi** liste chaque procédure et panneau que vous avez créés, et dit si chacun est partagé.
+  **Partager**, **Partager une nouvelle version** et **Retirer** lancent chacun un équipier, et rien n’est rendu public ni retiré avant que vous appuyiez sur le bouton de sa carte.
+- **GitHub, Discord et X** réunit les lieux où se retrouvent les personnes qui utilisent Infinitary.
 
-Chaque bouton sous les listes ouvre une page dans votre navigateur.
+Chaque bouton de ce dernier onglet ouvre une page dans votre navigateur.
 
 - **Infinitary sur GitHub** ouvre la page du projet, où vous pouvez ajouter l’étoile vous-même.
   Infinitary n’ajoute jamais d’étoile à votre place.

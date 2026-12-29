@@ -19,6 +19,7 @@ one line,
 no Photos and no last turn,
 and once focused it takes the whole row,
 the pill steps aside and the rest comes back with the draft kept.
+During a call its newest exchange stays above the box at rest too (`PhoneConversation.besideCard`).
 40 dp of unbroken downward scroll in the shown card slides the top bar,
 the focus row and the sample's line up and the bottom row down,
 and the card's room grows to 8 dp above the screen's edge;

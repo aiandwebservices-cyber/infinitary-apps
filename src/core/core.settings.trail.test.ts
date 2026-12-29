@@ -671,15 +671,25 @@ describe("the trail a change leaves, driven through the core with no Electron in
     const server = vi
       .spyOn(core.services.forges, "signInWithKey")
       .mockResolvedValue({ ok: false, problem: "address", host: null });
+    // Sign in again on a further account's row names that account's key (#2834).
+    const there = vi
+      .spyOn(core.services.deviceSignIns, "startForge")
+      .mockResolvedValue({ signInId: "again-1" });
     try {
+      await core.dispatch("inf:forges:sign-in", ["github.com+96e8e841738464d4", "mini"]);
       await core.dispatch("inf:integrations:sign-in", ["google", { noticeAccepted: true }]);
       await core.dispatch("inf:forges:sign-in-key", [
         { kind: "github", address: "https://code.example.com/team/app", key: "disposable-key" },
       ]);
       expect(titles()).toEqual(
-        ["Google sign-in started", "GitHub Enterprise sign-in started for code.example.com"].sort(),
+        [
+          "GitHub sign-in started",
+          "Google sign-in started",
+          "GitHub Enterprise sign-in started for code.example.com",
+        ].sort(),
       );
     } finally {
+      there.mockRestore();
       google.mockRestore();
       server.mockRestore();
     }

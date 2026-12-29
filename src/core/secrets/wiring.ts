@@ -13,6 +13,7 @@ import { SecretBrings } from "./bring";
 import type { PageKeys } from "./bringSource";
 import { secretChangeLine } from "./fromAWindow";
 import type { GiveConnections } from "./give";
+import type { RunEnvironment } from "./insideRecipient";
 import { ProtectedSecrets } from "./protected";
 import type { WorkingCopy } from "./recipient";
 import { recoverSeal } from "./recoverSeal";
@@ -119,6 +120,8 @@ export function startSecrets(options: {
   placedCopyFolder?: (computer: string, task: string) => string | undefined;
   /** Infinitary's own command folders here (`appCommandFolders`), which a crew use may never run. */
   commandFolders?: readonly string[];
+  /** The environment a task's programs run in here (`TaskEnvironments.insideOf`), none for one in a working copy. */
+  environmentOf?: (task: string) => Promise<RunEnvironment | undefined>;
   beforeUse: () => Promise<void>;
   /**
    * The home's own policy turns Always allowed off (`disableSecretsWithoutAsking`):
@@ -165,6 +168,7 @@ export function startSecrets(options: {
               ...(host.authentication ? { authentication: host.authentication } : {}),
               environment: hostEnv,
               workingCopy: (task) => workingCopyOf(tasks.get(task), options.worktreesDir),
+              ...(options.environmentOf ? { environmentOf: options.environmentOf } : {}),
               ...(options.approves ? { approves: options.approves } : {}),
               placedCopy: (task, computer) =>
                 placedCopyOf(tasks.get(task), computer, options.placedCopyFolder?.(computer, task)),

@@ -59,5 +59,6 @@ jobs:
           working-directory: Application Support/firstmate
       - run: pnpm install --frozen-lockfile
         env:
+          INFINITARY_PHONE_FILES: skip
           NPM_PACKAGE_CONFIG_NODE_GYP_NODEDIR: ${{ env.INFINITARY_NODE_HEADERS }}
       - run: node scripts/prompt-budget.ts

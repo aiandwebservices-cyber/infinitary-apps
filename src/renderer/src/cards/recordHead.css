@@ -231,7 +231,7 @@
   background: var(--accent);
 }
 .fm-record-parts .bar [data-part="rest"] {
-  box-shadow: inset 0 0 0 1px var(--line-2);
+  box-shadow: inset 0 0 0 1px var(--field-line, var(--line-2));
 }
 .fm-record-parts .parts-body {
   margin-top: var(--space-1);

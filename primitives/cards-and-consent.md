@@ -31,7 +31,16 @@ A question that needs a structured answer uses the questions in the body ([decis
 ## Owner and entry points
 
 - [`CardService`](../src/core/orchestrator/cardService.ts) is the one writer of the card stack and its threads, with [`CardStore`](../src/core/storage/cardStore.ts) beneath it (`card_revisions`, `card_messages`, `card_contributions`, `card_observations`).
-  It composes its owners: [`cardEmit.ts`](../src/core/orchestrator/cardEmit.ts) (an emitted card's add or revision), [`cardThreads.ts`](../src/core/orchestrator/cardThreads.ts) (threads, contributions and who owes an answer), [`cardEvidence.ts`](../src/core/orchestrator/cardEvidence.ts) (lifecycles, offers and `card_observations`), [`hostCards.ts`](../src/core/orchestrator/hostCards.ts) (the cards the host builds itself) and [`settleCardFacts.ts`](../src/core/orchestrator/settleCardFacts.ts) (a settle card's facts from the record).
+  It composes its owners:
+  [`cardEmit.ts`](../src/core/orchestrator/cardEmit.ts) (an emitted card's add or revision),
+  [`cardStageView.ts`](../src/core/orchestrator/cardStageView.ts) (the open cards as the stage shows them),
+  [`cardBroadcast.ts`](../src/core/orchestrator/cardBroadcast.ts) (the push to the window),
+  [`cardThreadLines.ts`](../src/core/orchestrator/cardThreadLines.ts) (the one write of a thread line),
+  [`cardThreads.ts`](../src/core/orchestrator/cardThreads.ts) (threads,
+  contributions and who owes an answer),
+  [`cardEvidence.ts`](../src/core/orchestrator/cardEvidence.ts) (lifecycles,
+  offers and `card_observations`),
+  [`hostCards.ts`](../src/core/orchestrator/hostCards.ts) (the cards the host builds itself) and [`settleCardFacts.ts`](../src/core/orchestrator/settleCardFacts.ts) (a settle card's facts from the record).
   A thread line keeps who wrote it when that is not the card's answerer, the captain message it answers, whether it was written after the card closed, and the response it carries (`card_messages.contributor_json`, `answers_message`, `clarification`, `response_id`); `card_contributions` keeps each write on someone else's card with its operation id, writer, task, reason, time and typed result.
 - The wire shape, actions and effects: `cardSchema`, `cardActionSchema`, `cardPresentation` and `isPreviewBody` in [`src/shared/cards.ts`](../src/shared/cards.ts).
 - Agent entry: `emit_card` ([`src/core/pi/cardTool.ts`](../src/core/pi/cardTool.ts)), the crewmate's `reply(card_id, text)`, and `close_card` for an author's own card.
@@ -99,7 +108,19 @@ A question that needs a structured answer uses the questions in the body ([decis
   Prerequisite draft publication still uses its own exact-action card.
   A version's gaps share one host-drawn checklist whose ticked rows the click accepts, on a card with no script or field of its own.
   An accepted gap lasts until its check fails or leaves the list.
-- A crewmate's consent ask marks its yes with `emit_card.allows` (`docs/delivery-rigor.md`, "What the captain already allowed"): only the captain's own click on that ordinary action keeps the yes, and the yes is served as already allowed to the task, its reviewer, a stronger-model retry and a takeover of its work until the captain's words take it back through the first mate.
+- A crewmate's consent ask marks its yes with `emit_card.allows` (`docs/delivery-rigor.md`,
+  "What the captain already allowed"):
+  only the captain's own click on that ordinary action keeps the yes,
+  and the yes is served as already allowed to the task,
+  its reviewer,
+  a stronger-model retry and a takeover of its work until the captain's words take it back through the first mate.
+  An independent review's card takes no such mark, except for its own stopped call: a live check's yes is asked on the builder's check card (`reviewYesRefusal`).
+  On a card that asks a question with options,
+  `allows.when` names the answers that mean yes:
+  any one of them keeps the yes,
+  even beside a no to another question,
+  and picking none keeps nothing,
+  so `covers` limits itself to what is picked.
 - Card bodies render verbatim with no sanitizer; never reintroduce a tag/attribute/CSS allowlist.
 - Containment is the frame's sandbox, its CSP and the host's bridge validation (`docs/live-prototype-security.md`).
 - A crewmate's or the first mate's card reads live app data only through the reads and views its `emit_card` declared (`reads`, `sql`), names a custom panel may use, checked when it is emitted; the window grants them only while the card is open, and the host's cards declare none ([live-reads.md](live-reads.md)).

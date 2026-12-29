@@ -5,6 +5,7 @@ import { KeyedTurns } from "../keyedTurns";
 import { defaultBranchName, resolveCommit } from "./changeReading";
 import { git, gitFailure, gitFolderOf } from "./git";
 import { GIT_SAYS_ENGLISH, MergeUndo } from "./mergeUndo";
+import { MergeNotSigned, type MergeSigner } from "./signedMerge";
 
 /**
  * What a local land wrote: the commit the branch it went into stands at
@@ -26,7 +27,7 @@ export class LocalMergeConflict extends Error {
   }
 }
 
-/** The branch moved, by a program outside the app, while its merge ran. */
+/** The branch moved, or its folder left it, by a program outside the app, while its merge ran. */
 class BranchMoved extends Error {}
 
 /** The folder check refused while another program held the index, whose half-written files it may have read. */
@@ -85,7 +86,8 @@ async function pastHeldLocks<T>(run: () => Promise<T>, waitMs = HELD_LOCK_WAIT_M
 
 /** Read from git's own words, which `GIT_SAYS_ENGLISH` keeps in English. */
 function heldElsewhere(caught: unknown): boolean {
-  if (caught instanceof FolderNotPutBack) return false;
+  // A signing program's own words can name a lock too, and asking it again is the person's choice.
+  if (caught instanceof FolderNotPutBack || caught instanceof MergeNotSigned) return false;
   return (
     caught instanceof BranchMoved ||
     caught instanceof FolderBusy ||
@@ -172,6 +174,9 @@ type MergeInput = {
   target: string;
   head: string;
   message: string;
+  signer: MergeSigner;
+  /** Runs before each write, and throws what refuses the merge. */
+  check: () => void;
 };
 
 /**
@@ -179,15 +184,70 @@ type MergeInput = {
  * `target` is its merge base, a merge commit otherwise. The folder must hold
  * nothing the merge could lose (`requireFolderTakesMerge`), and a merge that
  * fails after it wrote files leaves the folder as it was, or says that it
- * could not be put back (`MergeUndo`).
- * `check` runs before each write.
+ * could not be put back (`MergeUndo`). A merge commit the project signs is
+ * signed before the folder or the branch changes, so a signature that never
+ * comes leaves both alone.
  */
 export async function landInFolder(
-  input: MergeInput & { base: string; check: () => void },
+  input: MergeInput & { base: string },
 ): Promise<{ mode: "fast-forward" | "merge"; landed: LocalLanding }> {
-  const { repoDir, into, target, head, base, check } = input;
+  const { repoDir, into, target, head, base, message, signer, check } = input;
   const forward = base === target;
   const tree = forward ? head : await checkLocalMergeTree(repoDir, into, target, head);
+  await requireIdleFolderTakesMerge(repoDir, base, head);
+  check();
+  const signs = !forward && (await signer.signs());
+  const signed = signs && tree ? await signer.commitTree(tree, [target, head], message) : undefined;
+  // The person had a minute to edit the folder while their signing program asked.
+  if (signed) await requireIdleFolderTakesMerge(repoDir, base, head);
+  const undo = await MergeUndo.before(repoDir, target, head, tree);
+  try {
+    check();
+    // The commits this merge names as landed, and what an undo goes back to, both start at `target`.
+    if ((await git(repoDir, ["rev-parse", "HEAD"])) !== target)
+      // i18n-exempt: retried, then worded for the first mate by `landInTurn`.
+      throw new BranchMoved(`${into} moved before the merge.`);
+    await requireFolderOn(repoDir, into);
+  } catch (caught) {
+    await undo.done();
+    throw caught;
+  }
+  try {
+    if (signs && !signed) await mergeThenSign(input, undo);
+    else {
+      const onto = forward ? head : signed;
+      await git(
+        repoDir,
+        onto ? ["merge", "--ff-only", onto] : ["merge", "--no-ff", "-m", message, head],
+        { env: GIT_SAYS_ENGLISH },
+      );
+    }
+  } catch (caught) {
+    throw await undoneMerge(input, undo, caught);
+  }
+  const sha = forward ? head : await git(repoDir, ["rev-parse", "HEAD"]);
+  await undo.done();
+  return { mode: forward ? "fast-forward" : "merge", landed: { sha, from: target } };
+}
+
+/**
+ * A new branch starts at the commit its folder stands at, so the commit alone
+ * cannot tell that the person switched to one while their signing program
+ * asked. Run again, the land goes beside the folder with the commit already signed.
+ */
+async function requireFolderOn(repoDir: string, into: string): Promise<void> {
+  const on = await git(repoDir, ["symbolic-ref", "--quiet", "HEAD"]).catch(() => "");
+  if (on !== `refs/heads/${into}`)
+    // i18n-exempt: retried, then worded for the first mate by `landInTurn`.
+    throw new BranchMoved(`${repoDir} left ${into} before the merge.`);
+}
+
+/** `requireFolderTakesMerge`, telling a folder another program is writing from one that holds work. */
+async function requireIdleFolderTakesMerge(
+  repoDir: string,
+  base: string,
+  head: string,
+): Promise<void> {
   const heldBefore = await indexHeld(repoDir);
   try {
     await requireFolderTakesMerge(repoDir, base, head);
@@ -196,30 +256,30 @@ export async function landInFolder(
       throw new FolderBusy(caught instanceof Error ? caught.message : String(caught));
     throw caught;
   }
+}
+
+/**
+ * A signed merge by a git before 2.38, which writes a merge's tree only in
+ * the folder: merged there without a commit, signed, and the branch moved
+ * last. The caller's undo takes the folder back from any failure.
+ */
+async function mergeThenSign(input: MergeInput, undo: MergeUndo): Promise<void> {
+  const { repoDir, branch, into, target, head, message, signer, check } = input;
+  await git(repoDir, ["merge", "--no-ff", "--no-commit", head], { env: GIT_SAYS_ENGLISH });
+  const tree = await git(repoDir, ["write-tree"], { env: GIT_SAYS_ENGLISH });
+  undo.wrote(tree);
+  const commit = await signer.commitTree(tree, [target, head], message);
   check();
-  const undo = await MergeUndo.before(repoDir, target, head, tree);
-  try {
-    check();
-    // The commits this merge names as landed, and what an undo goes back to, both start at `target`.
-    if ((await git(repoDir, ["rev-parse", "HEAD"])) !== target)
-      // i18n-exempt: retried, then worded for the first mate by `landInTurn`.
-      throw new BranchMoved(`${into} moved before the merge.`);
-  } catch (caught) {
-    await undo.done();
-    throw caught;
-  }
-  try {
-    await git(
-      repoDir,
-      forward ? ["merge", "--ff-only", head] : ["merge", "--no-ff", "-m", input.message, head],
-      { env: GIT_SAYS_ENGLISH },
-    );
-  } catch (caught) {
-    throw await undoneMerge(input, undo, caught);
-  }
-  const sha = forward ? head : await git(repoDir, ["rev-parse", "HEAD"]);
-  await undo.done();
-  return { mode: forward ? "fast-forward" : "merge", landed: { sha, from: target } };
+  await requireFolderOn(repoDir, into);
+  await git(
+    repoDir,
+    ["update-ref", "-m", mergeReason(branch), `refs/heads/${into}`, commit, target],
+    { env: GIT_SAYS_ENGLISH },
+  );
+  // The merge is in from here on, so a leftover MERGE_HEAD is no reason to undo it.
+  await git(repoDir, ["merge", "--quit"]).catch((caught: unknown) =>
+    console.warn(`[workspace] ${repoDir} still reads as merging: ${gitFailure(caught)}`),
+  );
 }
 
 /** Puts the folder back after `caught` ended its merge, and answers what to refuse with. */
@@ -242,72 +302,67 @@ async function undoneMerge(input: MergeInput, undo: MergeUndo, caught: unknown):
   }
   await undo.done();
   if (files.length) return new LocalMergeConflict({ into, target, head, files });
+  // Not a git command's failure: a signature that never came, or `check`'s refusal.
+  if (!(caught instanceof Error && "stderr" in caught)) return caught;
   if (heldElsewhere(caught)) return caught;
   // i18n-exempt: retried, then worded for the first mate by `landInTurn`.
   if (moved) return new BranchMoved(`${into} moved during the merge: ${said}`);
+  // A conflict left unmerged paths above, so this failure is git's own, such as a project filter.
   return new Error(
-    `Merging ${branch} into ${into} hit a conflict; resolve it manually. ${firstGitError(said)}`,
+    // i18n-exempt: the first mate's settle result; Activity uses the catalog.
+    `Git could not merge ${branch} into ${into}, and nothing of the merge is left in ${repoDir}: ${gitFailure(caught)}`,
   );
-}
-
-// Keep the refusal short even when Git lists every conflicting hunk.
-function firstGitError(message: string): string {
-  const line = message
-    .split("\n")
-    .map((entry) => entry.trim())
-    .find((entry) => entry.startsWith("CONFLICT") || entry.startsWith("error:"));
-  return line ?? "";
 }
 
 /**
  * Lands `head` on the branch `into` of `repoDir` while the folder has
  * another branch checked out (INF-7250's finding 4), never touching the
  * folder's files: a fast-forward or a merge commit written with
- * `merge-tree` and `commit-tree`, and the branch moves only from `target`,
- * the commit read (`update-ref` with its old value), never forced. `check`
- * runs before each write, as the in-folder merge runs it. A conflict throws
+ * `merge-tree` and `commit-tree`, signed where the project signs, and the branch moves only from `target`,
+ * the commit read (`update-ref` with its old value), never forced. A conflict throws
  * the same words the in-folder merge does and moves nothing.
  */
 export async function landBesideFolder(
-  input: MergeInput & {
-    check: () => void;
-  },
+  input: MergeInput,
 ): Promise<{ mode: "fast-forward" | "merge"; landed: LocalLanding }> {
-  const { repoDir, branch, into, target, head } = input;
-  // Moving a branch a working copy has checked out would leave that copy's
-  // files behind its branch.
-  const holder = await checkedOutAt(repoDir, into);
-  if (holder)
-    throw new Error(
-      `${into} is checked out at ${holder}; switch that folder to another branch first.`,
-    );
+  const { repoDir, branch, into, target, head, message, signer, check } = input;
+  await requireNotCheckedOut(repoDir, into);
   const ref = `refs/heads/${into}`;
-  // i18n-exempt: the reflog's line, read only through git.
-  const reason = `infinitary: merge ${branch}`;
-  input.check();
+  const reason = mergeReason(branch);
+  check();
   if (await isAncestor(repoDir, target, head)) {
     await git(repoDir, ["update-ref", "-m", reason, ref, head, target], {
       env: GIT_SAYS_ENGLISH,
     });
     return { mode: "fast-forward", landed: { sha: head, from: target } };
   }
-  input.check();
+  check();
   const tree = await localMergeTree(repoDir, into, target, head);
-  const commit = await git(repoDir, [
-    "commit-tree",
-    tree,
-    "-p",
-    target,
-    "-p",
-    head,
-    "-m",
-    input.message,
-  ]);
+  let commit: string;
+  if (await signer.signs()) {
+    commit = await signer.commitTree(tree, [target, head], message);
+    // The person had a minute to switch the folder while their signing program asked.
+    await requireNotCheckedOut(repoDir, into);
+    check();
+  } else
+    commit = await git(repoDir, ["commit-tree", tree, "-p", target, "-p", head, "-m", message]);
   await git(repoDir, ["update-ref", "-m", reason, ref, commit, target], {
     env: GIT_SAYS_ENGLISH,
   });
   return { mode: "merge", landed: { sha: commit, from: target } };
 }
+
+/** Moving a branch a working copy has checked out would leave that copy's files behind its branch. */
+async function requireNotCheckedOut(repoDir: string, into: string): Promise<void> {
+  const holder = await checkedOutAt(repoDir, into);
+  if (holder)
+    throw new Error(
+      `${into} is checked out at ${holder}; switch that folder to another branch first.`,
+    );
+}
+
+// i18n-exempt: the reflog's line, read only through git.
+const mergeReason = (branch: string) => `infinitary: merge ${branch}`;
 
 /**
  * The branch a local merge lands in (`landTaskWork`): the working branch when

@@ -637,7 +637,8 @@ export const readCatalog = {
     args: z.strictObject({ query: z.string().max(200) }),
     toRequest: (args) => [args.query],
     invalidate: { pushes: ["inf:tasks", "inf:tasks:delta"] },
-    description: "Closed work older than the board's window, or dropped, matching typed text.",
+    description:
+      "Closed work older than the board's window, or dropped, that typed words find anywhere in its record, each with where they matched.",
   }),
   // Your asks (docs/task-board.md, "Your asks"): re-read when the board
   // moves, since its rows are the board's, and on `task_asks`, which the

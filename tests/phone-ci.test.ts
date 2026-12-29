@@ -1242,6 +1242,9 @@ describe("a phone request's last pass", () => {
     expect(steps.indexOf(find)).toBeLessThan(steps.indexOf(chooser));
     expect(chooser.env?.LAST_PASS).toBe("${{ steps.last-pass.outputs.commit }}");
     expect(find.env?.LAST_PASS).toBe("${{ inputs.last_pass }}");
+    // The captain's approved "a carried pass names the run it came from": without its run the chooser carries nothing.
+    expect(chooser.env?.LAST_PASS_RUN).toBe("${{ steps.last-pass.outputs.run }}");
+    expect(chooser.env?.FAILED_RUN).toBe("${{ steps.last-pass.outputs.failed_run }}");
   });
 });
 
@@ -1429,7 +1432,15 @@ describe("the phone release's call", () => {
         .slice(1)
         .filter((step) => holds(condition(step), release))
         .map(label),
-    ).toEqual(["actions/checkout", "actions/setup-node", RELEASE_SELECT]);
+    ).toEqual([
+      "actions/checkout",
+      "actions/setup-node",
+      // INF-16797: phone files leave git, so a release call writes them here and hands them to its Macs.
+      "./.github/actions/phone-files",
+      RELEASE_SELECT,
+      "Pack the phone's generated files for the phone Macs",
+      "actions/upload-artifact",
+    ]);
     const deal = steps.find((step) => step.id === RELEASE_SELECT)!;
     // A manual request, and a call naming one device, deal nothing here.
     expect(holds(condition(deal), { github: BRANCH_REQUEST, inputs: { evidence_run: "" } })).toBe(

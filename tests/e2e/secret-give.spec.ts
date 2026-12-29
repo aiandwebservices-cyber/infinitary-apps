@@ -19,6 +19,7 @@ import {
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
 import type { LaunchedApp } from "./launch";
+import { joinByLink } from "./replacedPage";
 import { readSavedData } from "./savedData";
 import { savedText } from "./savedText";
 import { GIVE_GOAL, GIVE_REPORT, giveElsewhere } from "./scenarios/giveElsewhere";
@@ -253,10 +254,7 @@ test("an approving window on another computer gives it with its own one confirma
     approver: Buffer.from(JSON.stringify(own)),
     env: { INFINITARY_DEVICE_NAME: computer },
   });
-  // Joining starts the window over as the home's, so the call is not awaited in it.
-  await there.page.evaluate((link) => {
-    void window.infinitary.devices.join(link);
-  }, invite.link);
+  await joinByLink(there.page, invite.link);
   await expect(there.page.locator("[data-remote-control]")).toHaveAttribute(
     "data-remote-control",
     "in-reach",

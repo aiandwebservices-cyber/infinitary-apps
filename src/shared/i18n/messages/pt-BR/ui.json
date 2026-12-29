@@ -208,6 +208,7 @@
     "other": "Programa encerrado neste computador · restam {processes} processos"
   },
   "uiTaskResourceRunReadingsUnavailable": "leituras indisponíveis",
+  "uiTaskResourceRunRebuild": "passa na frente: refaz uma alteração aprovada",
   "uiTaskResourceRunRunning": "Executando em {computer}",
   "uiTaskResourceRunRunningHere": "Executando neste computador",
   "uiTaskResourceRunUnavailable": "Status da execução indisponível em {computer}",

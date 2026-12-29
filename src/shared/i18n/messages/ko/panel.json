@@ -133,7 +133,7 @@
   "panelReadsActivity": "활동 피드",
   "panelReadsAllowance": "요금제 한도",
   "panelReadsAutomations": "내 자동화와 실행 시각",
-  "panelReadsClosedTasks": "키나 제목으로 찾은 종료된 작업",
+  "panelReadsClosedTasks": "안에 있는 단어로 찾은 종료된 작업과 일치한 단어",
   "panelReadsDirectionHistory": "상시 지침과 수정 기록",
   "panelReadsDirections": "내 상시 지침",
   "panelReadsKeptJobs": "작업이 끝난 뒤에도 계속 실행 중인 일",

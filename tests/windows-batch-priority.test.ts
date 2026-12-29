@@ -5,6 +5,7 @@ import {
 } from "../scripts/windows-batch-priority.mjs";
 import release from "./fixtures/unplaced-jobs/alpha-run-107.json";
 import cancelledBatch from "./fixtures/unplaced-jobs/batch-pull-105.json";
+import dead from "./fixtures/windows-batch-priority/batch-796-no-jobs.json";
 import reading from "./fixtures/windows-batch-priority/batch-2894.json";
 import { jobStarts, loadYamlFile } from "./helpers/releaseWorkflows.ts";
 
@@ -13,7 +14,15 @@ import { jobStarts, loadYamlFile } from "./helpers/releaseWorkflows.ts";
 const [paths, build, overlay, installed] = reading.jobs;
 if (!paths || !build || !overlay || !installed) throw new Error("Incomplete batch #2894 fixture");
 type Job = Parameters<typeof batchNeedsWindowsPlaces>[1][number];
-const running = { status: "in_progress", run_attempt: 1 };
+const running = {
+  status: "in_progress",
+  run_attempt: 1,
+  run_started_at: "2026-12-26T07:22:57Z",
+};
+const LIVE = ["requested", "queued", "pending", "waiting", "in_progress"];
+const minutesInto = (run: { run_started_at: string }, minutes: number) =>
+  Date.parse(run.run_started_at) + minutes * 60_000;
+const WEEK = 7 * 24 * 60;
 const started = (job: Job): Job => ({ ...job, status: "in_progress", conclusion: null });
 const queued = (job: Job): Job => ({ ...started(job), status: "queued", runner_id: null });
 const stopped = (job: Job, conclusion: string): Job => ({ ...job, conclusion });
@@ -35,17 +44,22 @@ describe("a requested Windows 11 check gives both batch journeys their places", 
       for (const [b, second, installedDone] of placeStates(installed)) {
         const jobs = [paths, build, first, second].filter((job) => job !== undefined);
         for (const order of [jobs, jobs.toReversed()]) {
-          expect(batchNeedsWindowsPlaces(running, order), `${a}; ${b}`).toBe(
-            !overlayDone || !installedDone,
-          );
+          for (const minutes of [0, WEEK]) {
+            expect(
+              batchNeedsWindowsPlaces(running, order, minutesInto(running, minutes)),
+              `${a}; ${b}; ${minutes} minutes in`,
+            ).toBe(!overlayDone || !installedDone);
+          }
         }
       }
     }
   });
 
   it("starts waiting before the installer build or either journey is listed", () => {
-    for (const status of ["requested", "queued", "pending", "waiting", "in_progress"]) {
-      expect(batchNeedsWindowsPlaces({ ...running, status }, [])).toBe(true);
+    for (const status of LIVE) {
+      expect(batchNeedsWindowsPlaces({ ...running, status }, [], minutesInto(running, 0))).toBe(
+        true,
+      );
     }
     expect(batchNeedsWindowsPlaces(running, [paths, started(build)])).toBe(true);
     expect(batchNeedsWindowsPlaces(running, [paths, build, overlay, overlay])).toBe(true);
@@ -85,6 +99,29 @@ describe("a requested Windows 11 check gives both batch journeys their places", 
       "51915010804/1",
     ]);
     expect(await at([paths, build, overlay, started(installed)])).toEqual([]);
+  });
+
+  // INF-20212: GitHub left run 47899484611 queued with no jobs on Dec 7, 2026
+  // and refused to cancel it, so it held every request until the wait limit.
+  it("stops waiting for a run that lists no jobs ten minutes after its attempt started", () => {
+    for (const status of LIVE) {
+      const run = { ...dead.run, status };
+      expect(batchNeedsWindowsPlaces(run, dead.jobs, minutesInto(run, 10) - 1), status).toBe(true);
+      expect(batchNeedsWindowsPlaces(run, dead.jobs, minutesInto(run, 10)), status).toBe(false);
+      expect(batchNeedsWindowsPlaces(run, [queued(paths)], minutesInto(run, WEEK)), status).toBe(
+        true,
+      );
+    }
+  });
+
+  it("waits for the real batch alone beside the run GitHub left queued", async () => {
+    const batch = { ...reading.run, ...running };
+    const at = (jobs: Job[]) =>
+      batchesWaitingForWindows([dead.run, batch], reading.run.repository.full_name, async (id) =>
+        id === batch.id ? jobs : dead.jobs,
+      );
+    expect(await at([paths, started(build)])).toEqual(["51915010804/1"]);
+    expect(await at([paths, build, started(overlay), started(installed)])).toEqual([]);
   });
 
   it("does not count the previous attempt's jobs against a rebuilt installer", () => {

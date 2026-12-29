@@ -1,7 +1,4 @@
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { freshDatabase } from "../../../tests/helpers/database";
 import {
   GITHUB_LIMIT_KINDS,
   type GithubLimitKind,
@@ -9,32 +6,32 @@ import {
   NAMED_SECONDS,
   SECONDARY_BODY,
 } from "../../../tests/helpers/githubRateLimitAnswers";
-import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import {
-  CREATED,
   OWNER,
   PROJECT,
-  type WatchedJob,
   type WatchedRunFixture,
-  watchedGitHub,
   watchedRun,
 } from "../../../tests/helpers/watchedGitHub";
-import { InboxStore } from "../storage/inboxStore";
-import { seedTask } from "../tasks/seedTask";
-import { TaskService } from "../tasks/taskService";
-import { RepoRegistry } from "../workspace/repoRegistry";
-import { seedProject } from "../workspace/seedProject";
-import { createChangeDelivery } from "./changeDelivery";
-import { ChangePresentations } from "./changePresentations";
-import { CHECK_WATCH_BOUND_MS, CheckWatcher } from "./checkWatch";
-import { RUN_WATCH_BOUND_MS, RunWatcher } from "./runWatch";
-import type { TypedWake } from "./wakes";
-import { WatchRound } from "./watchRound";
-import { WorkflowEvidenceService } from "./workflowEvidence";
+import {
+  ENDED,
+  FIRST_JOB,
+  FIRST_RUN,
+  GOING,
+  MINUTE,
+  move,
+  START,
+  STEP,
+  type State,
+  UPSTREAM,
+  unitTests,
+  watchWorld,
+} from "../../../tests/helpers/watchWorld";
+import { CHECK_WATCH_BOUND_MS } from "./checkWatch";
+import { RUN_WATCH_BOUND_MS } from "./runWatch";
 
 /**
- * INF-18500's approved plan, part 1: the minute's watches ask GitHub about
+ * INF-18500's approved plan, part 1: a round of watches asks GitHub about
  * every run and pushed version together. Two rules, from the plan's words:
  *
  * 1. Whatever a watched run goes through, and whether GitHub answers the
@@ -51,180 +48,7 @@ import { WorkflowEvidenceService } from "./workflowEvidence";
  * second: every kind of refusal at each read.
  */
 
-const MINUTE = 60_000;
-const START = Date.parse("2026-12-25T21:20:00Z");
-const ID = "infinitary-meter";
-const FIRST_RUN = 51_849_000_000;
-const FIRST_JOB = 160_298_000_000;
-const FIRST_PULL = 2_101;
-/** The project the fork `OWNER` holds was made from. */
-const UPSTREAM = "acme-upstream";
 const REST_CHECKS = "/check-runs";
-
-const JOB_START = CREATED;
-const JOB_END = "2026-12-25T21:19:22Z";
-
-const unitTests = (id: number, over: Partial<WatchedJob> = {}): WatchedJob => ({
-  id,
-  name: "unit-tests",
-  status: "in_progress",
-  conclusion: null,
-  started: JOB_START,
-  completed: null,
-  ...over,
-});
-const ended = (conclusion: string, failedStep?: string): Partial<WatchedJob> => ({
-  status: "completed",
-  conclusion,
-  completed: JOB_END,
-  ...(failedStep ? { failedStep } : {}),
-});
-
-/**
- * One task per run, each with a run watch on it and a check watch on its
- * version: a pushed branch's, or with `pulls` its own pull request's. With
- * `upstream` the last task publishes to the project the fork was made from.
- */
-function world(
-  count: number,
-  options: { runsATask?: number; since?: number; pulls?: true; upstream?: true } = {},
-) {
-  const perTask = options.runsATask ?? 1;
-  const since = options.since ?? START - 5 * MINUTE;
-  const db = freshDatabase();
-  let now = START;
-  const home = scratchDir("infinitary-watch-round-");
-  const repos = new RepoRegistry(db, join(home, "fleet"), {});
-  const tasks = new TaskService({ db, repos, strict: true, now: () => now });
-  const dir = join(home, PROJECT);
-  mkdirSync(dir, { recursive: true });
-  seedProject(db, {
-    id: ID,
-    name: PROJECT,
-    path: dir,
-    origin: `https://github.com/${OWNER}/${PROJECT}.git`,
-    delivery: "queue-pr",
-  });
-  const runs: WatchedRunFixture[] = [];
-  const taskIds: string[] = [];
-  for (let n = 0; n < count; n++) {
-    const id = `w${`${n}`.padStart(7, "0")}`;
-    const branch = `inf/watched-${n}`;
-    const head = `${n + 1}`.padStart(40, "c");
-    taskIds.push(id);
-    seedTask(tasks, {
-      id,
-      title: `Watch run ${n}`,
-      status: "idle",
-      repoId: ID,
-      branch,
-      worktreeDir: dir,
-    });
-    tasks.turns.markIdle(id, { at: since });
-    const own = Array.from({ length: perTask }, (_, at) =>
-      watchedRun(FIRST_RUN + n * perTask + at, {
-        head,
-        branch,
-        workflow: 1 + at,
-        ...(options.pulls ? { pull: FIRST_PULL + n, event: "pull_request" } : {}),
-        jobs: [unitTests(FIRST_JOB + n * perTask + at)],
-      }),
-    );
-    runs.push(...own);
-    seedDelivery(tasks, id, {
-      headSha: head,
-      ...(options.pulls
-        ? {
-            prNumber: FIRST_PULL + n,
-            prUrl: `https://github.com/${OWNER}/${PROJECT}/pull/${FIRST_PULL + n}`,
-          }
-        : {
-            changeLabel: branch,
-            prUrl: `https://github.com/${OWNER}/${PROJECT}/compare/${branch}`,
-          }),
-      ...(options.upstream && n === count - 1
-        ? { publicationOrigin: `https://github.com/${UPSTREAM}/${PROJECT}.git` }
-        : {}),
-      ci: "pending",
-      ciAt: since,
-      ciWatch: { head, since, nextAt: START, tries: 0 },
-      runWatches: own.map((run) => ({
-        runId: run.id,
-        name: "ci",
-        attempt: 1,
-        since,
-        nextAt: START,
-        failureSeen: false,
-      })),
-    });
-  }
-  const github = watchedGitHub(() => runs);
-  const upstream = watchedGitHub(() => runs, UPSTREAM);
-  const forgeFor = (repo?: { origin?: string | null }) =>
-    repo?.origin?.includes(UPSTREAM) ? upstream.forge : github.forge;
-  const delivery = createChangeDelivery({
-    tasks,
-    repos,
-    forgeFor,
-    presentations: new ChangePresentations({
-      tasks,
-      mediaDir: () => join(home, "media"),
-      head: async () => "",
-    }),
-    validateRange: async () => {},
-    now: () => now,
-    proofDir: (taskId) => join(home, "proof", taskId),
-  });
-  const evidence = new WorkflowEvidenceService({ tasks, repos, forgeFor, now: () => now });
-  const round = new WatchRound({
-    runPlace: (taskId) => evidence.runPlace(taskId),
-    changePlace: (taskId) => delivery.checks.changePlace(taskId),
-    readRun: (taskId, runId) => evidence.readWatched(taskId, runId),
-  });
-  const inbox = new InboxStore(db, { now: () => now });
-  const wakes = new Map<string, TypedWake["facts"][]>();
-  const steer = async (taskId: string, wake: TypedWake) => {
-    wakes.set(taskId, [...(wakes.get(taskId) ?? []), wake.facts]);
-    if (wake.once) inbox.enqueueSteerOnce(taskId, { ...wake, once: wake.once });
-  };
-  const runWatcher = new RunWatcher({
-    tasks,
-    inbox,
-    steer,
-    read: (taskId, runId) => evidence.readWatched(taskId, runId),
-    othersRunning: (taskId, own, at) => delivery.checks.othersRunning(taskId, own, at),
-    ask: (due, at) => round.askRuns(due, at),
-    held: (taskId, at) => round.runsHeld(taskId, at),
-  });
-  const checkWatcher = new CheckWatcher({
-    tasks,
-    inbox,
-    steer,
-    read: (taskId, afterTurn, asked) =>
-      delivery.checks.readWatched(taskId, afterTurn, round, asked),
-    othersRunning: (taskId, own, at) => delivery.checks.othersRunning(taskId, own, at),
-    ask: (due) => round.askVersions(due),
-    held: (taskId, at) => round.changeHeld(taskId, at),
-  });
-  return {
-    ...github,
-    upstream,
-    runs,
-    taskIds,
-    tasks,
-    /** The wakes a task got of one kind, in order. */
-    woken: (taskId: string, kind: "run-watch" | "checks-settled") =>
-      (wakes.get(taskId) ?? []).filter((facts) => facts?.kind === kind),
-    /** One pass `minute` minutes in, and the requests it made. */
-    tick: async (minute: number) => {
-      now = START + minute * MINUTE;
-      vi.setSystemTime(now);
-      const from = github.requests.length;
-      await Promise.all([checkWatcher.poll(now), runWatcher.poll(now)]);
-      return github.requests.slice(from);
-    },
-  };
-}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -234,39 +58,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-type State = "queued" | "running" | "failing" | "passed" | "failed" | "cancelled";
-const GOING: readonly State[] = ["queued", "running", "failing"];
-const ENDED: readonly State[] = ["passed", "failed", "cancelled"];
-const STEP = "Run the unit tests";
-
-/** Moves a run to `state`; one that goes on after a failure is GitHub's next attempt of it. */
-function move(run: WatchedRunFixture, state: State, minute: number) {
-  const [job] = run.jobs as [WatchedJob];
-  if (job.conclusion === "failure" && (state === "queued" || state === "running")) {
-    run.attempt += 1;
-    run.started = new Date(START + minute * MINUTE).toISOString();
-  }
-  run.updated = new Date(START + minute * MINUTE).toISOString();
-  run.status = state === "queued" ? "queued" : ENDED.includes(state) ? "completed" : "in_progress";
-  run.conclusion =
-    state === "passed"
-      ? "success"
-      : state === "failed"
-        ? "failure"
-        : state === "cancelled"
-          ? "cancelled"
-          : null;
-  const was: Record<State, Partial<WatchedJob>> = {
-    queued: { status: "queued" },
-    running: { status: "in_progress" },
-    failing: ended("failure", STEP),
-    passed: ended("success"),
-    failed: ended("failure", STEP),
-    cancelled: ended("cancelled"),
-  };
-  run.jobs = [unitTests(FIRST_JOB + run.id - FIRST_RUN + run.attempt * 1_000_000, was[state])];
-}
 
 /** Every sequence of 1 to `bound` steps where only the last may end the run. */
 function sequences<S>(going: readonly S[], last: readonly S[], bound: number): S[][] {
@@ -302,9 +93,9 @@ function expected(states: readonly State[]) {
   };
 }
 
-describe("the minute's reads asked together (INF-18500)", () => {
+describe("a round's reads asked together (INF-18500)", () => {
   it("asks once for 48 watched runs and 10 versions, and a quiet minute costs no more than 5 counted REST calls", async () => {
-    const w = world(10, { runsATask: 5 });
+    const w = watchWorld(10, { runsATask: 5 });
     w.runs.splice(48);
     // The last task watches two runs another task watches too.
     const shared = w.taskIds[9] as string;
@@ -316,7 +107,6 @@ describe("the minute's reads asked together (INF-18500)", () => {
       })),
     });
     await w.tick(0);
-    // The check watch reads every minute for its first ten reads.
     for (let minute = 1; minute <= 9; minute++) {
       // A run that goes on moves its own times every minute.
       for (const run of w.runs) run.updated = new Date(START + minute * MINUTE).toISOString();
@@ -344,7 +134,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
         ([first]) => first?.state === state && first.leftOut === leftOut,
       );
       expect(cases).toHaveLength(ENDED.includes(state) ? 1 : 1 + 12 + 6 * 12);
-      const w = world(cases.length);
+      const w = watchWorld(cases.length);
       for (let minute = 0; minute <= 3; minute++) {
         for (const [at, run] of w.runs.entries()) {
           const now = cases[at]?.[minute];
@@ -371,7 +161,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
 
   it("wakes for every run of a pull request as before, in every case up to three minutes", async () => {
     const cases = sequences(GOING, ENDED, 3);
-    const w = world(cases.length, { pulls: true });
+    const w = watchWorld(cases.length, { pulls: true });
     for (let minute = 0; minute <= 3; minute++) {
       for (const [at, run] of w.runs.entries()) {
         const state = cases[at]?.[minute];
@@ -391,7 +181,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   });
 
   it("reads a pull request's running checks from the batched answer alone", async () => {
-    const w = world(3, { pulls: true });
+    const w = watchWorld(3, { pulls: true });
     for (const minute of [0, 1]) {
       const made = await w.tick(minute);
       expect(made.filter((request) => request.path.includes(REST_CHECKS))).toEqual([]);
@@ -400,7 +190,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   });
 
   it("asks each run and version in the repository its task publishes to", async () => {
-    const w = world(2, { upstream: true });
+    const w = watchWorld(2, { upstream: true });
     const [fork, upstream] = w.runs as [WatchedRunFixture, WatchedRunFixture];
     await w.tick(0);
     const versions = (at: { requests: { path: string; body: string }[] }) =>
@@ -419,7 +209,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
 
   // A contribution's run may live in its fork (docs/forge.md, "Workflow logs and artifacts"); the plan keeps every wake.
   it("wakes for a run the contribution's fork hosts, apart from a task with no fork to read it in", async () => {
-    const w = world(2, { upstream: true });
+    const w = watchWorld(2, { upstream: true });
     const [contributor, forkless] = w.taskIds as [string, string];
     const [run] = w.runs as [WatchedRunFixture];
     const origin = (owner: string) => `https://github.com/${owner}/${PROJECT}.git`;
@@ -447,7 +237,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   });
 
   it("says once that a run is gone, and that a branch is once two reads found none", async () => {
-    const w = world(2);
+    const w = watchWorld(2);
     await w.tick(0);
     w.runs.shift();
     await w.tick(1);
@@ -463,7 +253,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   });
 
   it("wakes about a new push's checks on the minute that finds it, not the watched version's", async () => {
-    const w = world(1);
+    const w = watchWorld(1);
     await w.tick(0);
     const [was] = w.runs as [WatchedRunFixture];
     const pushed = watchedRun(FIRST_RUN + 9, {
@@ -486,7 +276,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   });
 
   it("ends a run watch at its bound with the failed step the run's own read names", async () => {
-    const w = world(1, { since: START - RUN_WATCH_BOUND_MS + 2 * MINUTE });
+    const w = watchWorld(1, { since: START - RUN_WATCH_BOUND_MS + 2 * MINUTE });
     move(w.runs[0] as WatchedRunFixture, "failing", 0);
     for (const minute of [0, 1, 2]) await w.tick(minute);
     const failed = [expect.objectContaining({ name: "unit-tests", failedAt: STEP })];
@@ -497,7 +287,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   });
 
   it("ends a check watch at its bound with the checks its version's own read names", async () => {
-    const w = world(1, { since: START - CHECK_WATCH_BOUND_MS + MINUTE });
+    const w = watchWorld(1, { since: START - CHECK_WATCH_BOUND_MS + MINUTE });
     const quiet = await w.tick(0);
     expect(quiet.filter((request) => request.path.includes(REST_CHECKS))).toEqual([]);
     const last = await w.tick(1);
@@ -518,7 +308,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
     async (...refused) => {
       const cases = sequences(GOING, ENDED, 3);
       expect(cases).toHaveLength(6 + 3 * 6 + 9 * 6);
-      const w = world(cases.length);
+      const w = watchWorld(cases.length);
       for (let minute = 0; minute <= 3; minute++) {
         w.control.refuse = (_method, path) =>
           path === "/graphql" && refused[minute]
@@ -595,7 +385,7 @@ describe("the minute's reads asked together (INF-18500)", () => {
   )(
     "asks GitHub nothing for the round between a %s refusal of %s and the time it named",
     async (kind, read) => {
-      const w = world(3);
+      const w = watchWorld(3);
       await w.tick(0);
       // The first run finishes on the minute GitHub refuses.
       move(w.runs[0] as WatchedRunFixture, "passed", 1);

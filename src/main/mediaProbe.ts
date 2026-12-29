@@ -127,6 +127,7 @@ function probeSession(): Session {
  * is a refusal rather than a blank frame the captain would meet.
  */
 const PROBE_SCRIPT = `(async () => {
+  const stills = [];
   const video = document.querySelector("video");
   const fail = (reason) => ({ ok: false, reason });
   const settle = (ok, start) => new Promise((resolve) => {
@@ -174,20 +175,31 @@ const PROBE_SCRIPT = `(async () => {
       if (video.error || video.readyState < 2) return fail("no picture decoded at " + where);
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    if (POSTER && at === duration / 2) {
-      const frame = document.createElement("canvas");
-      const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
-      frame.width = Math.max(1, Math.round(video.videoWidth * scale));
-      frame.height = Math.max(1, Math.round(video.videoHeight * scale));
-      frame.getContext("2d").drawImage(video, 0, 0, frame.width, frame.height);
-      poster = frame.toDataURL("image/jpeg", 0.85);
+    const middle = at === duration / 2;
+    if (STILLS || (POSTER && middle)) {
+      const scale = Math.min(1, STILL_EDGE / Math.max(video.videoWidth, video.videoHeight));
+      const still = document.createElement("canvas");
+      still.width = Math.max(1, Math.round(video.videoWidth * scale));
+      still.height = Math.max(1, Math.round(video.videoHeight * scale));
+      still.getContext("2d").drawImage(video, 0, 0, still.width, still.height);
+      const drawn = still.toDataURL("image/jpeg", 0.85);
+      if (STILLS) stills.push(drawn.split(",")[1]);
+      if (POSTER && middle) poster = drawn;
     }
   }
   if (typeof video.webkitDecodedFrameCount === "number" && video.webkitDecodedFrameCount < 1) {
     return fail("no picture decoded");
   }
-  return { ok: true, width: video.videoWidth, height: video.videoHeight, durationMs: Math.round(duration * 1000), ...(poster ? { poster } : {}) };
+  return { ok: true, width: video.videoWidth, height: video.videoHeight, durationMs: Math.round(duration * 1000), ...(poster ? { poster } : {}), ...(STILLS ? { stills } : {}) };
 })()`;
+
+/** A still's longest edge in pixels: enough to judge a clip and to stand as a card's poster. */
+const STILL_EDGE = 1280;
+
+function recordingScript(url: string, ask: { poster: boolean; stills: boolean }): string {
+  // i18n-exempt: a script for the probe's page, never shown
+  return `const POSTER = ${ask.poster}, STILLS = ${ask.stills}, STILL_EDGE = ${STILL_EDGE};\n${PROBE_SCRIPT.replace("RECORDING", url)}`;
+}
 
 /**
  * Runs in the probe's page for a sound clip: loads it, then seeks to its
@@ -313,18 +325,17 @@ function queued<T>(probe: () => Promise<T>): Promise<T> {
 
 /** The host's `MediaProbe`: one recording or sound clip at a time, each in a window of its own. */
 export function createMediaProbe(): MediaProbe {
-  return ({ bytes, contentType, poster }) =>
+  return ({ bytes, contentType, poster, stills }) =>
     queued(async () => {
       const sound = contentType.startsWith("audio/");
       return (
         await probeOnce<MediaProbeResult>(
           [{ bytes, contentType }],
           sound ? SOUND_PAGE : RECORDING_PAGE,
-          ([url]) =>
-            (sound
-              ? SOUND_PROBE_SCRIPT
-              : PROBE_SCRIPT.replace("POSTER", String(poster === true))
-            ).replace("RECORDING", url ?? ""),
+          ([url = ""]) =>
+            sound
+              ? SOUND_PROBE_SCRIPT.replace("RECORDING", url)
+              : recordingScript(url, { poster: poster === true, stills: stills === true }),
           sound ? "it played no sound" : "it showed no pictures",
         )
       ).answer;

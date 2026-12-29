@@ -49,6 +49,10 @@ export const secretRecipientFactsSchema = z.strictObject({
   cwd: z.string().min(1),
   env: z.record(z.string(), z.string()),
   delivery: z.literal("environment"),
+  /** The task's own environment there (`secret-runs-inside.md`), and who keeps its machine when it is not the person's. */
+  environment: z
+    .strictObject({ name: z.string().min(1), provider: z.string().min(1).optional() })
+    .optional(),
 });
 
 /**

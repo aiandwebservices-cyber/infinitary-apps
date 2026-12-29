@@ -40,11 +40,11 @@ export {
   dueIn,
   dueInRunning,
   dueRule,
+  removeNamedFiles,
   removeSavedFiles,
   rewrite as rewriteOutsideData,
   sessionIdsIn,
   storeDue,
-  textFilesUnder,
   writeDue as writeDueOutsideData,
 } from "./outsideDataFiles";
 export { FIRSTMATE_READER, OutsideReads, READ_HOUR_MS } from "./outsideReads";
@@ -106,3 +106,4 @@ export {
 } from "./service";
 export { IntegrationSettingsStore } from "./store";
 export { keptOutputs, keptTaskFolders, savedOutputs, taskWordFiles } from "./taskWordFiles";
+export { textFilesUnder } from "./textFiles";

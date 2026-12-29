@@ -19,13 +19,26 @@ import { decode } from "@toon-format/toon";
  */
 const ITEMS_READ = "infinitary-task-axi tasks --status live --marker-prefix item: --limit 25";
 const ITEM_MARKER = /^item:(\d+)$/;
+/** What a waiting task's goal and a step's goal hold whole. */
+const WAITING_TEXT = "When the work ends";
+const NEWS_TEXT = "Outside request (#";
 /** Every issue's waiting task names this section of the method in its goal, as the thank-yous rule relies on. */
-const WAITING_READ = 'infinitary-task-axi tasks --status live --side-effect true --text "When the work ends" --limit 100';
+const WAITING_READ = `infinitary-task-axi tasks --status live --side-effect true --text "${WAITING_TEXT}" --limit 100`;
 /** A step on an outside item opens its goal so ("The outside request first"). */
-const NEWS_READ = (since) => `infinitary-task-axi tasks --status closed --text "Outside request (#" --since ${since} --limit 100`;
+const NEWS_READ = (since) => `infinitary-task-axi tasks --status closed --text "${NEWS_TEXT}" --since ${since} --limit 100`;
+/**
+ * Which of `items` no live task names in its title or goal, by number or address. The record answers
+ * the numbers alone, so no goal reaches a saved file. MATERIALIZED reads the live tasks once: read
+ * again for each item, the query runs past the record's 2 seconds.
+ */
+const UNHELD_READ = (items) => {
+  const named = ["#", "issues/", "pull/"].map((before) => `words GLOB '*${before}' || n.value || '[^0-9]*'`).join(" OR ");
+  const live = "SELECT ' ' || title || ' ' || coalesce(goal, '') || ' ' AS words FROM v_tasks_v1 WHERE status NOT IN ('done','dropped')";
+  return `infinitary-task-axi sql --query "WITH live AS MATERIALIZED (${live}) SELECT n.value AS item FROM json_each('[${items.join(",")}]') n WHERE NOT EXISTS (SELECT 1 FROM live WHERE instr(words, n.value) AND (${named})) ORDER BY n.value"`;
+};
 const NEWS_GOAL = /^Outside request \(#(\d+)\)/;
 const CLOSED = new Set(["done", "dropped"]);
-const ANSWER_FILE = /^(?:tasks-(?:items|waiting|news)-\d+|goal-[A-Z][A-Z0-9]*-\d+)$/;
+const ANSWER_FILE = /^(?:tasks-(?:items|waiting|news|unheld)-\d+|goal-[A-Z][A-Z0-9]*-\d+)$/;
 
 /** One saved `infinitary-task-axi tasks` answer, decoded; an unreadable or refused one throws. */
 export function parseTaskAnswer(text, file = "answer") {
@@ -50,6 +63,41 @@ function rowsOf(answer, file) {
   throw new Error(`${file} holds no task list${said}: read it again from its first page`);
 }
 
+/**
+ * Whether a row is past a list's whole-text finds: the search lists every task whose title or goal
+ * holds the text before any that holds only some of its words, and `match.in` alone does not tell
+ * them apart, since such a word find can sit in a goal too. A row with no `match`, from an app that
+ * finds whole texts only, is never past them.
+ */
+function pastWhole(row, text) {
+  if (text === undefined || !row?.match) return false;
+  const held = `${row.title}\n${row.match.snippet ?? ""}`.toLowerCase();
+  return !held.includes(text.toLowerCase());
+}
+
+/**
+ * Every saved row of one list read, or with `text` only those holding it whole, as `{ rows, read }`;
+ * `read` is the next page still to save, absent once all are.
+ */
+function savedRows(answers, file, first, text) {
+  const limit = first.match(/--limit (\d+)$/)[1];
+  const rows = [];
+  let command = first;
+  for (let page = 1; ; page++) {
+    const name = `${file}-${page}`;
+    if (!(name in answers)) return { rows, read: { file: name, command } };
+    const answer = answers[name];
+    const found = rowsOf(answer, name);
+    rows.push(...found.filter((row) => !pastWhole(row, text)));
+    if (!answer.next || pastWhole(found.at(-1), text)) return { rows };
+    if (!/^[A-Za-z0-9_=-]+$/.test(String(answer.next))) throw new Error(`${name} holds a next page this script cannot name`);
+    command = `infinitary-task-axi tasks --next ${answer.next} --limit ${limit}`;
+  }
+}
+
+/** The live waiting tasks among the answers saved as `file`-1 on, as `savedRows` gives them. */
+export const waitingRows = (answers, file) => savedRows(answers, file, WAITING_READ, WAITING_TEXT);
+
 /** A goal answer's text, or null when the record holds no task by that key. */
 function goalOf(answer, file) {
   if (answer.field === "goal" && typeof answer.value === "string") return answer.value;
@@ -64,30 +112,17 @@ function goalOf(answer, file) {
  * Given `newsSince`, an ISO time, `news` holds each item a step on it closed since then, with when;
  * a step that merged is left out, since the item hears of it when a release holds the work ("When
  * the work ends"), and so is one dropped or replaced, which found nothing. Given `waitingTasks`, `waiting` holds each item a live waiting task names in its
- * title, and `unnamed` the keys of those whose title names none.
+ * title, and `unnamed` the keys of those whose title names none. Given `accepted`, item numbers,
+ * `unheld` holds each that no live task holds or names.
  */
-export function inFlightFrom(answers, { newsSince = null, waitingTasks = false } = {}) {
+export function inFlightFrom(answers, { newsSince = null, waitingTasks = false, accepted = null } = {}) {
   const reads = [];
-  /** Every saved row of one list read; its first page still to save is asked for. */
-  const rowsFrom = (file, first) => {
-    const limit = first.match(/--limit (\d+)$/)[1];
-    const rows = [];
-    let command = first;
-    for (let page = 1; ; page++) {
-      const name = `${file}-${page}`;
-      if (!(name in answers)) {
-        reads.push({ file: name, command });
-        return rows;
-      }
-      const answer = answers[name];
-      rows.push(...rowsOf(answer, name));
-      if (!answer.next) return rows;
-      if (!/^[A-Za-z0-9_=-]+$/.test(String(answer.next))) throw new Error(`${name} holds a next page this script cannot name`);
-      command = `infinitary-task-axi tasks --next ${answer.next} --limit ${limit}`;
-    }
+  const asked = ({ rows, read }) => {
+    if (read) reads.push(read);
+    return rows;
   };
   const tasks = [];
-  for (const row of rowsFrom("tasks-items", ITEMS_READ)) {
+  for (const row of asked(savedRows(answers, "tasks-items", ITEMS_READ))) {
     if (CLOSED.has(row.status)) continue;
     // A row without them would read as holding nothing, and its items would be listed again.
     if (!Array.isArray(row.matching_markers)) throw new Error(`${row.key}'s row in tasks-items holds no markers: read the list again`);
@@ -97,14 +132,14 @@ export function inFlightFrom(answers, { newsSince = null, waitingTasks = false }
   const waiting = new Set();
   const unnamed = [];
   if (waitingTasks) {
-    for (const row of rowsFrom("tasks-waiting", WAITING_READ)) {
+    for (const row of asked(waitingRows(answers, "tasks-waiting"))) {
       if (CLOSED.has(row.status)) continue;
       const numbers = [...String(row.title).matchAll(/#(\d+)\b/g)].map((m) => Number(m[1]));
       if (numbers.length) for (const n of numbers) waiting.add(n);
       else unnamed.push(row.key);
     }
   }
-  const finished = newsSince === null ? [] : rowsFrom("tasks-news", NEWS_READ(newsSince)).filter((row) => row.status !== "dropped" && row.closed_reason !== "merged" && row.closed_reason !== "superseded");
+  const finished = newsSince === null ? [] : asked(savedRows(answers, "tasks-news", NEWS_READ(newsSince), NEWS_TEXT)).filter((row) => row.status !== "dropped" && row.closed_reason !== "merged" && row.closed_reason !== "superseded");
 
   const goal = (key) => {
     const name = `goal-${key}`;
@@ -121,7 +156,16 @@ export function inFlightFrom(answers, { newsSince = null, waitingTasks = false }
     if (Number.isInteger(number)) news.push({ number, at: row.updated_at ?? newsSince });
   }
   const items = [...new Set(tasks.flatMap((task) => task.items))].sort((a, b) => a - b);
-  return { items, tasks, news, waiting: [...waiting].sort((a, b) => a - b), unnamed, reads };
+  let unheld = [];
+  if (accepted?.length) {
+    const answer = answers["tasks-unheld-1"];
+    if (!answer) reads.push({ file: "tasks-unheld-1", command: UNHELD_READ(accepted) });
+    else {
+      if (!Array.isArray(answer.rows) && answer.row_count !== 0) throw new Error("tasks-unheld-1 holds no rows: read it again");
+      unheld = (Array.isArray(answer.rows) ? answer.rows : []).map((row) => Number(row.item)).filter((number) => accepted.includes(number) && !items.includes(number));
+    }
+  }
+  return { items, tasks, unheld, news, waiting: [...waiting].sort((a, b) => a - b), unnamed, reads };
 }
 
 /** Every saved task record answer in `dir`, decoded, by file name. */

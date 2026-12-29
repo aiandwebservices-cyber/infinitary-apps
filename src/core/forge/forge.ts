@@ -130,8 +130,9 @@ export type ForgeCheck = {
   expected?: boolean;
   /**
    * A `neutral` check that failed or was cancelled where its project allows
-   * it to fail, such as a GitLab job with `allow_failure`: it holds nothing,
-   * as the host's own pipeline passes with it (`@shared/checkSnapshot`).
+   * it to fail, such as a GitLab job with `allow_failure` or a GitHub job
+   * with `continue-on-error`: it holds nothing, as the host's own pipeline
+   * passes with it (`@shared/checkSnapshot`).
    */
   failureAllowed?: boolean;
   /**
@@ -150,6 +151,12 @@ export type ForgeCheck = {
    * its jobs are the checks, so nothing re-runs it by its name.
    */
   summary?: boolean;
+  /**
+   * A `pending` row for a workflow the version is expected to run and has no
+   * run of yet (`awaitedWorkflows.ts`): the app's own marker, never a check
+   * that ran.
+   */
+  awaited?: true;
   ref?: string;
   /** A commit status's description, as the host keeps it; the batch check's words. */
   detail?: string;
@@ -775,8 +782,8 @@ export interface Forge {
    */
   runsRunning?(): Promise<{ id: number; head: string }[]>;
   /**
-   * The runs of the project by their numbers, read together for the minute's
-   * watches (docs/forge.md, "Batched watch reads"): each with its latest
+   * The runs of the project by their numbers, read together for a round
+   * of watches (docs/forge.md, "Batched watch reads"): each with its latest
    * attempt's jobs, a failed one naming no step. A run the host leaves out
    * is not in the answer and is read by `workflows`; a rate limit throws.
    * Absent on a host that answers one run at a time.
@@ -859,13 +866,18 @@ export function isFullCommitId(sha: string): boolean {
 
 /** A check state in a tool's words: `completed / <conclusion>`, or still running. */
 export function describeCheckState(
-  check: Pick<ForgeCheck, "state" | "manual" | "expected" | "failureAllowed" | "status">,
+  check: Pick<
+    ForgeCheck,
+    "state" | "manual" | "expected" | "failureAllowed" | "status" | "conclusion"
+  >,
 ): string {
   // i18n-exempt: a tool's words, served to the crew
   if (check.expected) return "expected / required by a rule on the base branch, not reported";
   if (check.manual) return "manual / waiting for a person to start it";
   if (check.failureAllowed) {
-    const ended = check.status ? `${check.status}, ` : "";
+    // GitHub says how a check ended in its conclusion, GitLab in its status.
+    const how = check.conclusion ?? check.status;
+    const ended = how ? `${how}, ` : "";
     return `completed / ${ended}allowed to fail, so it holds nothing`;
   }
   return check.state === "pending" ? "in_progress / -" : `completed / ${check.state}`;

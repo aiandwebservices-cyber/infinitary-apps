@@ -4,7 +4,12 @@ import { isCustomApiProvider } from "@shared/customApi";
 import { hereAs } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import { CLAUDE_PROVIDER_ID, isOneActiveProvider } from "@shared/providers";
-import { allowanceProviderOf, type QuotaProviderView, savedResetsNow } from "@shared/quota";
+import {
+  allowanceProviderOf,
+  learnsCredits,
+  type QuotaProviderView,
+  savedResetsNow,
+} from "@shared/quota";
 import type React from "react";
 import { useEffect, useState } from "react";
 import { SpendLine } from "../accounts/AccountSpend";
@@ -67,7 +72,11 @@ export function keepGoingItem(
   updateOff?: string,
 ): RowMenuItem {
   const provider = allowanceProviderOf(account.providerId);
-  const off = !account.keepGoingOnCredits && quotaRow?.credits?.state === "off";
+  // A learned state is one refusal's word, which only another try can change.
+  const off =
+    !account.keepGoingOnCredits &&
+    quotaRow?.credits?.state === "off" &&
+    !(provider && learnsCredits(provider));
   return {
     id: "keep-going",
     label: m.settingsSubscriptionsMenuKeepGoing(),

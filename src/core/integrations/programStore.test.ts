@@ -13,7 +13,9 @@ import { EARLIER_DELETED_NOTES, outsideDataDeletedNote } from "@shared/savedOuts
 import { X_CONTENT, X_DATA_FENCE, X_DATA_KEPT_DAYS } from "@shared/x";
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
+import { outsidePlaces } from "../../../tests/helpers/outsidePlaces";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import type { RunningOutput } from "../jobs/jobManager";
 import { appPathsFor, crewmateSessionsDir } from "../paths";
 import { openInMemoryDatabase } from "../storage/db";
 import { seedTask } from "../tasks/seedTask";
@@ -63,6 +65,8 @@ function world() {
   seedTask(tasks, { id: "t-lena", title: "Answer Lena", status: "idle" });
   const busy = new Set<string>();
   const released: string[] = [];
+  /** What the task's commands running now have printed. */
+  const running: RunningOutput[] = [];
   const placed: { asked: { task: string; store: boolean }[]; answers: PlacedOutsideVisit[] } = {
     asked: [],
     answers: [],
@@ -94,8 +98,8 @@ function world() {
         placed.asked.push({ task: id, store });
         return placed.answers.shift() ?? "unchanged";
       },
-      runs: { rewrite: () => 0 },
-      inbox: { rewrite: () => 0 },
+      places: outsidePlaces(),
+      running: () => running,
       now: () => clock.now,
       log: () => {},
     });
@@ -125,7 +129,18 @@ function world() {
     for (const file of filesUnder(sessions)) utimesSync(file, READ_AT / 1000, READ_AT / 1000);
     return { sessions, record, store, program: join(sessions, "antigravity") };
   };
-  return { ...start(), paths, clock, tasks, busy, released, placed, conversation, restart: start };
+  return {
+    ...start(),
+    paths,
+    clock,
+    tasks,
+    busy,
+    released,
+    running,
+    placed,
+    conversation,
+    restart: start,
+  };
 }
 
 describe("the Antigravity program's store of an open task", () => {
@@ -228,6 +243,35 @@ describe("the Antigravity program's store of an open task", () => {
     await w.restart().saved.sweep();
     expect(existsSync(next.store)).toBe(true);
     expect(w.released).toEqual(["t-lena"]);
+  });
+});
+
+// The rule INF-17915 carries: a saved output that is still due is by itself no sign
+// that the conversation held due words, while its own text is.
+describe("a store begun after the one that held the words went", () => {
+  it.each([
+    { due: "a command's saved output", stays: true },
+    { due: "the conversation's own text", stays: false },
+  ])("with only $due still due, stays: $stays", async ({ due, stays }) => {
+    const w = world();
+    const first = w.conversation(google());
+    w.reads.note("t-lena", READ_AT, GOOGLE_DATA_FENCE);
+    // Its command runs on past the first pass, so the task is visited again a minute later.
+    w.running.push({ text: google() });
+    w.clock.now = READ_AT + 31 * DAY;
+    await w.saved.sweep();
+    expect(existsSync(first.program)).toBe(false);
+
+    const next = w.conversation(stays ? "The print proof is aligned." : google());
+    const output = join(w.paths.crewmatesDir, "t-lena", "command-output", "b7k2x9qpd.txt");
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(output, stays ? google() : "Nothing of Google's.");
+    w.running.length = 0;
+    w.clock.now += 60_000;
+    await w.saved.sweep();
+    expect(existsSync(next.store), due).toBe(stays);
+    expect(w.released).toEqual(stays ? ["t-lena"] : ["t-lena", "t-lena"]);
+    expect(holding(w.paths.userData, GOOGLE)).toEqual([]);
   });
 });
 

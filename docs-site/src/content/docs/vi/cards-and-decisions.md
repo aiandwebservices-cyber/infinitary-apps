@@ -266,7 +266,7 @@ Câu hỏi này cũng có thể hiện ra khi bạn cho phép một trang web d�
 Sự đồng ý đó áp dụng cho mọi chương trình Infinitary khởi chạy, nên Infinitary dừng chương trình của thủy thủ mở camera hoặc micro và nêu tên chương trình đó trong Hoạt động của tác vụ.
 Việc này diễn ra ngay sau khi chương trình mở thiết bị, không phải trước đó, và chỉ trên tài khoản quản trị viên.
 
-Thẻ trên điện thoại của bạn, thẻ đã qua và thẻ được chia sẻ dưới dạng liên kết không dùng được cả hai.
+Thẻ trên điện thoại của bạn, thẻ trong trình duyệt, thẻ đã qua và thẻ được chia sẻ dưới dạng liên kết không dùng được cả hai.
 
 ## Chia sẻ thẻ {#sharing-a-card}
 
@@ -333,9 +333,20 @@ Một dòng phản biện ở cuối thẻ, ngay trên các nút, cho biết ph�
 Sau khi kế hoạch thay đổi, nút đổi thành **Phản biện lại**.
 Tự động quyết định và vuốt không bao giờ nhấn nút này.
 
-**Phản biện** và **Rà soát kỹ** mỗi nút có một mũi tên nhỏ bên cạnh chữ để chọn mô hình làm việc rà soát.
+**Phản biện**, **Tư vấn** và **Rà soát kỹ** mỗi nút có một mũi tên nhỏ bên cạnh chữ để chọn mô hình làm việc rà soát.
 **Tự động**, mặc định, để ứng dụng chọn như trước; mức hoặc mô hình bạn chọn hiện trên nút, chẳng hạn **Phản biện bằng Grok 5 Heavy**, và không bắt đầu gì cho đến khi bạn nhấn nút.
 Chọn lại **Tự động**, hoặc nhấn Delete trên mũi tên, để xóa lựa chọn.
+
+## Xin tư vấn về các phát hiện khi rà soát {#get-advice-on-a-reviews-findings}
+
+Khi một lần rà soát độc lập cần bạn lựa chọn, thẻ **Phát hiện khi rà soát** của nó có nút **Tư vấn** bên trái nút chính.
+Nhấn nút để một mô hình khác cân nhắc các phát hiện trước khi bạn trả lời: nó đọc thay đổi, thẻ, lời của bạn và các báo cáo, không bao giờ đọc cuộc trò chuyện của người rà soát hay người xây dựng, và cho biết với từng câu hỏi phát hiện có đúng không, nó sẽ chọn phương án nào và có thiếu phương án tốt hơn không.
+Không gì được trả lời hay đóng.
+Thẻ rời khỏi chồng thẻ của bạn và quay lại khi người rà soát đã trả lời phần tư vấn, hoặc quay lại ngay nếu tư vấn không chạy được; bạn có thể mở thẻ sớm bằng những cách giống như với kế hoạch đang vắng chờ phản biện.
+Người rà soát sửa chính thẻ đó: chuyển đề xuất, thêm phương án hoặc rút một phát hiện ở chỗ đồng ý, nói lý do ở chỗ không đồng ý, và gộp phần tư vấn vào thẻ.
+Nếu phần rà soát đã đóng, thẻ hiện phần tư vấn đúng như đã nhận.
+Sau khi thẻ thay đổi, nút đổi thành **Tư vấn lại**.
+Tự động quyết định và vuốt không bao giờ nhấn nút này.
 
 ## Những việc chỉ bạn mới làm được {#things-only-you-can-do}
 

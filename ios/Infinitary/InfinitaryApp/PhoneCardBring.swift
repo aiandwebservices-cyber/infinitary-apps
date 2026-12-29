@@ -45,7 +45,7 @@ extension PhoneCardPane {
                             HStack(alignment: .firstTextBaseline, spacing: 0) {
                                 Text(row.name).font(PhoneFont.mono).foregroundStyle(row.cannot == nil ? PhoneTheme.text : PhoneTheme.secondary)
                                 if let place = row.place {
-                                    Text(" · " + place).font(PhoneFont.callout).foregroundStyle(PhoneTheme.secondary) // i18n-exempt: a separator between a name and its place
+                                    Text(PhoneWords.following(place)).font(PhoneFont.callout).foregroundStyle(PhoneTheme.secondary)
                                 }
                             }
                             if let note = row.note {

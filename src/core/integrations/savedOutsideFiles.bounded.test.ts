@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { GOOGLE_DATA_KEPT } from "@shared/integrations";
 import { GOOGLE_DATA_FENCE } from "@shared/outsideData";
 import { expect, it } from "vitest";
+import { outsidePlaces } from "../../../tests/helpers/outsidePlaces";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { appPathsFor, crewmateTempDir } from "../paths";
 import { openInMemoryDatabase } from "../storage/db";
@@ -86,8 +87,7 @@ it("keeps a due file listed for the next sweep exactly while a place that can be
           firstmateClaudeSessions: () => [],
           conversations: { busy: () => false, release: async () => true, held: () => false },
           placed: async () => place.answer ?? "gone",
-          runs: { rewrite: () => 0 },
-          inbox: { rewrite: () => 0 },
+          places: outsidePlaces(),
           setAside: {
             sweep: async () => {},
             delete: async () => new Set(),

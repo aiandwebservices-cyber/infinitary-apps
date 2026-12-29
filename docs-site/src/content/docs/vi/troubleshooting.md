@@ -9,6 +9,7 @@ Mỗi sự cố dưới đây bắt đầu bằng những chữ Infinitary hiể
 
 Hãy chờ nếu các bước vẫn thay đổi. Sau 30 giây ở một bước hoặc tổng cộng 3 phút, hãy thử khởi động lại. Nếu không được, hãy thử khởi động tại đây.
 Nếu cửa sổ báo kết nối cục bộ bị từ chối sau khi khởi động, hãy kiểm tra xem phần mềm bảo mật có cho phép Infinitary kết nối cục bộ không.
+Trên máy Mac, nếu cửa sổ này báo thuyền phó của bạn không thể tiếp tục chạy nền, hãy nhấn Khởi động tại đây để chạy trong cửa sổ này. Sau đó mở Cài đặt hệ thống › Cài đặt chung › Mục đăng nhập và bật Infinitary nếu đang tắt. Ứng dụng có thể hiện dưới tên Infinitary Labs, Inc.
 
 Sao chép chi tiết lấy tối đa 50 dòng từ run.log. Báo cáo vấn đề này mở bản nháp để bạn xem lại và gửi bằng tài khoản GitHub.
 Kiểm tra thông tin riêng tư trong nhật ký đã sao chép trước khi chia sẻ. Bản nháp báo cáo công khai trên GitHub không chứa nhật ký.
@@ -40,7 +41,7 @@ Hãy bảo thuyền phó chờ, hoặc hỏi bạn trước, nếu bạn muốn 
 - Nhờ thuyền phó của bạn chuyển công việc sang một mô hình khác, hoặc tự [đổi mô hình của tác vụ](/vi/tasks-and-crewmates/#switch-a-tasks-model).
 
 Cài đặt → **Trí tuệ** cho biết hạn mức của từng gói còn lại bao nhiêu, và khi nào được đặt lại.
-Với Claude và Codex, **Tiếp tục dùng tín dụng** cho phép một tài khoản tiếp tục bằng tín dụng đã thiết lập với nhà cung cấp của bạn.
+Với Claude, Codex và OpenCode Go, **Tiếp tục dùng tín dụng** cho phép một tài khoản tiếp tục bằng tín dụng đã thiết lập với nhà cung cấp của bạn.
 
 ## Thuyền phó của bạn không trả lời {#your-first-mate-is-not-answering}
 
@@ -145,6 +146,8 @@ Việc này xảy ra khi một chương trình do thủy thủ chạy chạm t�
 Công việc của Infinitary hiếm khi cần dữ liệu của ứng dụng khác, nên với câu hỏi đó, **Không cho phép** thường không sao.
 
 Chương trình chờ cho đến khi có người tại máy Mac đó trả lời.
+Nếu không có ai dùng máy Mac đó, Infinitary kết thúc chương trình sau hai phút hoặc lâu hơn một chút và cho thủy thủ biết lý do để làm theo cách khác.
+Thủy thủ chỉ hỏi bạn trên thẻ khi công việc cần thư mục đó.
 Tác vụ của nó ghi “Đang chờ macOS”, kèm tên máy Mac, chương trình và thứ nó muốn đọc.
 Trong thẻ **Thông tin** của tác vụ, **Dừng lệnh** kết thúc chương trình đó và không cho phép gì cả.
 Trên một máy Mac khác, **Mở Chia sẻ màn hình** mở màn hình của máy Mac đó để bạn trả lời, nếu máy đó cho phép Chia sẻ màn hình.

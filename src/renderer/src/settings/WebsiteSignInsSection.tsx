@@ -112,7 +112,7 @@ function SignInList({
                       font: "inherit",
                       color: "var(--fg-1)",
                       background: "var(--bg-2)",
-                      border: "1px solid var(--line-2)",
+                      border: "1px solid var(--field-line, var(--line-2))",
                       borderRadius: "var(--radius-s)",
                       padding: "var(--space-1) var(--space-2)",
                     }}

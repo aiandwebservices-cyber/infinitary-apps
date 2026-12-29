@@ -14,6 +14,12 @@ extension ScrollGeometry {
     }
 }
 
+/// A pane's own hold on its open question, kept out of what draws it.
+@MainActor final class PhoneQuestionPlace {
+    var hold = PhoneQuestionHold()
+    var offset: Double = 0, content: Double = 0, height: Double = 0
+}
+
 struct PhoneCardPane: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let card: PhoneCard
@@ -76,6 +82,11 @@ struct PhoneCardPane: View {
     /// The scroller a voice move scrolls, and where it stood at its last change.
     @State var voicePosition = ScrollPosition()
     @State var voiceScroll = PhoneVoiceScroll()
+    /// Where the card's last version was being read, until this one's body is tall enough to go back there or a finger
+    /// moves the card (`keepPlace`).
+    @State var placeToKeep: PhoneReadPlace?
+    /// Where the words under the head begin in the scroller's content, once laid out.
+    @State var wordsTop: Double?
     /// The back's thread, scrolled by the top bar's leaving and return as the face's words are.
     @State var backPosition = ScrollPosition()
     /// Keep each side's words still while the top bar's leaving or return moves the card's top (`PhoneWordsHold`).
@@ -109,8 +120,11 @@ struct PhoneCardPane: View {
     @State var discardOffer: PhoneSwipeCardVersion?
     /// INF-16705: Review carefully on someone else's pull request whose author's record covers this version asks first.
     @State var carefulOffer: PhoneSwipeCardVersion?
-    /// Counts each layout of a question on the card's face (showsWhole).
-    @State var questionLaidOut = 0
+    /// Counts each time a question on the card's face is to be shown at the card's end: laid out (showsWhole), or brought
+    /// back (keepQuestion).
+    @State var questionMoves = 0
+    /// When that question is brought back (PhoneQuestionHold); an object, so a scroll's readings draw nothing.
+    @State var questionHold = PhoneQuestionPlace()
     @State var photoSelection: [NSItemProvider] = []
     @State var libraryOpen = false
     @State var look = PhonePhotoLook()
@@ -179,6 +193,9 @@ struct PhoneCardPane: View {
         // The draft is read only to make a body, so a pick on it never draws the view that makes this pane.
         let made = { Self.bodyHost(card, session, card.isPast ? card.value["answers"] : session.cardDrafts.fill(card.id)) }
         _host = State(initialValue: bodies?.body(card, make: made) ?? made())
+        if let place = desk.place, place.offer != card.faceID, place.read.fromTop > 0 {
+            _placeToKeep = State(initialValue: place.read)
+        }
         // A pane built again while its back shows starts on the back, with no turn.
         let showsBack = desk.side.turned && Self.hasBack(card, Self.messages(card, session))
         _flipped = State(initialValue: showsBack); _backMounted = State(initialValue: showsBack)
@@ -205,7 +222,7 @@ struct PhoneCardPane: View {
     static func messages(_ card: PhoneCard, _ session: ReadOnlySession) -> [PhoneJSON] {
         if card.isPast { return card.value["messages"].list }
         let thread = session.thread(card.id)?["messages"].list ?? []
-        // INF-3071: a card its author ended carries the computer's app line, as on the Mac, among the
+        // A card its author or its task's close ended carries the computer's app line, as on the Mac, among the
         // messages by when it ended, so a line written after it, naming the work a reply started, reads under it.
         guard let line = card.endedLine else { return thread }
         let at = card.value["ended"]["at"]
@@ -505,7 +522,7 @@ struct PhoneCardPane: View {
 
     /// The one note editor, under the part or in the foot, with the place the card's scroller keeps in view.
     var noteEditor: some View {
-        PhoneNoteEditor(pick: $pick, focused: $noteFocus, compact: noteInFoot, onQueue: queueNote)
+        PhoneNoteEditor(pick: $pick, focused: $noteFocus, compact: noteInFoot, onQueue: queueNote, onCancel: cancelNote)
             .background(alignment: .top) {
                 Color.clear.frame(height: noteEditorHeight + PhoneTyping.margin).allowsHitTesting(false).id(Self.noteRest)
             }
@@ -513,6 +530,20 @@ struct PhoneCardPane: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.paneSpace)) } action: { frame in
                 if pinsFrame { noteFootFrame = frame }
             }
+    }
+
+    /// Brings an open question back to the card's end when `PhoneQuestionHold` says so. While the end zone outlasts the
+    /// chrome's return (`chromeEndRoom`), a scroll to the end lands a whole zone past it, so the answer waits.
+    func keepQuestion() {
+        guard questionHold.height > 0, questionHold.content > 0 else { return }
+        let zone = tucked && messageContext.chromeHidden ? endZone : 0
+        let room = questionHold.height - zone
+        let reading = PhoneQuestionHold.Reading(offset: questionHold.offset, room: room, content: questionHold.content)
+        let follows = questionHold.hold.follows(
+            reading, slack: PhoneTheme.space3,
+            moves: messageContext.readerScrolls || messageContext.keyboardUp || replyFocus != nil || noteFocus,
+            settles: tucked && messageContext.chromeEndRoom && !messageContext.chromeHidden)
+        if follows, shown, !showsBack, discardOffer != nil || carefulOffer != nil { questionMoves += 1 }
     }
 
     /// A card's scroller closes the keyboard as a person starts to scroll it, never as the scroller follows the caret.
@@ -526,9 +557,24 @@ struct PhoneCardPane: View {
         if bounces != bouncesUntilRest { bouncesUntilRest = bounces }
         // INF-2568, the captain: "scrolling a card should dismiss the keyboard if keyboard is up".
         if phase == .interacting && messageContext.keyboardUp { dismissPhoneKeyboard() }
+        if phase == .interacting { placeToKeep = nil }
         if shown {
             messageContext.readerScrolls = phase == .tracking || phase == .interacting || phase == .decelerating
         }
+    }
+
+    /// A row joining an approval card while its words are read is a new version of the card, whose pane starts at its top:
+    /// it goes back to where the last version was being read as soon as its body has drawn that far.
+    func keepPlace(_ at: PhoneVoiceScroll) {
+        guard let wordsTop else { return }
+        guard let kept = placeToKeep else {
+            if !card.isPast { desk.place = (offer, PhoneReadPlace(fromTop: at.offset - at.top, wordsTop: wordsTop)) }
+            return
+        }
+        let place = kept.scroll(wordsTop: wordsTop)
+        guard at.end - at.top >= place else { return }
+        placeToKeep = nil
+        voicePosition.scrollTo(y: place + at.top)
     }
 
     /// INF-2737: a scroller only starts a drag when its content overflows or it bounces, so while the keyboard is up a
@@ -599,6 +645,9 @@ struct PhoneCardPane: View {
                         PhoneCardHeadRest(pane: self)
                         PhoneCardContent(pane: self).padding([.horizontal], PhoneTheme.space4).padding(.bottom, PhoneTheme.space4)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: Double.self) { $0.frame(in: .named(Self.contentSpace)).minY } action: { top in
+                                wordsTop = top; keepPlace(voiceScroll)
+                            }
                         if hasFoot && !pinsFrame { PhoneCardFoot(pane: self) }
                         Color.clear.frame(height: 0).id(Self.contentEnd)
                             .background { PhoneWordsHoldFinder(hold: frontHold).accessibilityHidden(true) }
@@ -612,6 +661,13 @@ struct PhoneCardPane: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 .frame(maxHeight: contentHeight > 0 ? contentHeight : nil)
+                // The room comes from the scroller's own height: as a new card's pager took its row, `ScrollGeometry` gave
+                // the first steps of the move and never the last, so a question cut off by that step stayed cut off. The
+                // height leaves out what the scroller draws under a bar or past the card's edge, as the readings do.
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    questionHold.height = height
+                    keepQuestion()
+                }
                 // Clipping draws nothing past the scroller but still hit-tests its content there: while reading has
                 // stepped the chrome aside, a tap on the strip under the card's edge pressed the thread's line scrolled
                 // out of sight below it and turned the card over. Taps reach only what the scroller shows.
@@ -637,7 +693,7 @@ struct PhoneCardPane: View {
                 } action: { _, reading in
                     if tucked && !showsBack { messageContext.chromeScrolled(offset: reading[0], travel: reading[1], zone: endZone) }
                 }
-                .onScrollGeometryChange(for: PhoneVoiceScroll.self) { $0.voiceScroll } action: { _, at in voiceScroll = at }
+                .onScrollGeometryChange(for: PhoneVoiceScroll.self) { $0.voiceScroll } action: { _, at in voiceScroll = at; keepPlace(at) }
                 .scrollBounceBehavior(bounce)
                 // A body that fits and is pulled down past its top, as it bounces, still has nothing below the choices.
                 .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -666,7 +722,12 @@ struct PhoneCardPane: View {
                 .onChange(of: revealedNote?.seq) {
                     withAnimation(reduceMotion ? nil : PhoneTheme.surfaceMove) { scroller.scrollTo(Self.noteReveal, anchor: .center) }
                 }
-                .onChange(of: questionLaidOut) { if !pinsFrame { scroller.scrollTo(Self.contentEnd, anchor: .bottom) } }
+                .onScrollGeometryChange(for: [Double].self) { [$0.fromTop, $0.contentSize.height] } action: { _, reading in
+                    questionHold.offset = reading[0]; questionHold.content = reading[1]
+                    keepQuestion()
+                }
+                .onChange(of: messageContext.chromeEndRoom) { keepQuestion() }
+                .onChange(of: questionMoves) { if !pinsFrame { scroller.scrollTo(Self.contentEnd, anchor: .bottom) } }
                 .onChange(of: replyGrew) {
                     if !pinsFrame { scroller.scrollTo(restsWithChoices ? Self.contentEnd : Self.replyRest, anchor: .bottom) }
                 }

@@ -1230,6 +1230,42 @@ describe("a board pushed from nothing", () => {
     f.db.close();
   });
 
+  // The freeze journey on a slower hosted Linux machine: the start's first pass came just after
+  // the board was built, and the next push viewed all 1,488 live rows again in one stretch of 246 ms.
+  it("reads again only the rows whose facts moved when the start's presentation pass lands once it is built", async () => {
+    const moved = new Set<string>();
+    const ids = ["notes", "changes", "summary", "review", "send"];
+    const f = turnByTurn({
+      boardPage: 2,
+      workPosture: (record) =>
+        moved.has(record.id)
+          ? { state: "active", reason: "turn" }
+          : { state: "idle", reason: "captain" },
+      earlierRun: (tasks) => {
+        for (const id of ids)
+          tasks.create({ id, title: `Draft the ${id}`, prompt: "Draft it", repoId: "r1" });
+      },
+    });
+    expect(f.protocol.builtBoard()).toBeUndefined();
+    while (f.turns.length > 0) f.next();
+    expect(f.protocol.builtBoard()?.tasks).toHaveLength(ids.length);
+    moved.add("review");
+    const getMany = vi.spyOn(f.tasks, "getMany");
+    let read: string[];
+    try {
+      f.protocol.refreshPresentation();
+      expect(f.changes.at(-1)?.taskIds.toSorted()).toEqual(ids.toSorted());
+      await f.settle();
+      read = getMany.mock.calls.flatMap(([rowIds]) => rowIds);
+    } finally {
+      getMany.mockRestore();
+    }
+    expect(read).toEqual(["review"]);
+    expect(f.boards()).toEqual([f.fresh()]);
+    f.protocol.dispose();
+    f.db.close();
+  });
+
   it("starts again when the rows vanish wholesale between the parts", async () => {
     const f = turnByTurn();
     f.tasks.create({ id: "notes", title: "Draft the notes", prompt: "Draft them", repoId: "r1" });

@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}（クリックで新しく公開で作成されます）",
   "listingStripWhere": "掲載先",
   "listingTakeBackButton": "取り下げる",
+  "listingTakeBackTitle": "{name} を取り下げる",
   "listingTaskTitle": "{name} を共有"
 }

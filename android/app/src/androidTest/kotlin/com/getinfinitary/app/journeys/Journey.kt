@@ -455,7 +455,7 @@ abstract class Journey {
             .take(DUMP_LIMIT)
     }
 
-    /** Keeps a picture of the screen in the journey's reports, as the iPhone's `picture(_:)` does. */
+    /** Keeps a picture of the screen, which the runner copies into the class's reports when it fails (`keepJourneyPictures`). */
     protected fun picture(name: String) {
         val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "journey-pictures").apply { mkdirs() }
         device.takeScreenshot(File(directory, "$name.png"))

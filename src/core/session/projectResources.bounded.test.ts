@@ -154,7 +154,7 @@ describe("what is served as a project's own comes from inside its working copy",
             expect(read, `AGENTS.md ${agents}, CLAUDE.md ${claude}, ${links} links`).toEqual({
               reader: read.reader,
               instructions: name && {
-                path: join(root, "repo", name),
+                path: name,
                 content: `${INSIDE} ${name}`,
               },
               skills: [],

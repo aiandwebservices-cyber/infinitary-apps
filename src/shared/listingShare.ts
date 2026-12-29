@@ -29,6 +29,41 @@ export const shareItemSchema = z.strictObject({
 });
 export type ShareItem = z.infer<typeof shareItemSchema>;
 
+/** What a press asks of the item's one share task: to share it, or a new version of it, or to take its listing back. */
+export const SHARE_ASKS = ["share", "take-back"] as const;
+export type ShareAskKind = (typeof SHARE_ASKS)[number];
+
+/** A press on an item of the person's own; one with no `ask` shares it. */
+export const shareRequestSchema = shareItemSchema.extend({ ask: z.enum(SHARE_ASKS).optional() });
+export type ShareRequest = z.infer<typeof shareRequestSchema>;
+
+/**
+ * How an item the person made stands in the public list: `unshared`, not
+ * listed as theirs; `shared`; `taken-back` by them; withdrawn as `harmful`, or
+ * because its files are `gone`; `signed-out`, listed under its id while no
+ * github.com sign-in says whose it is; `unread`, no list was ever read.
+ */
+export const MINE_STANDS = [
+  "unshared",
+  "shared",
+  "taken-back",
+  "harmful",
+  "gone",
+  "signed-out",
+  "unread",
+] as const;
+export type MineStands = (typeof MINE_STANDS)[number];
+
+export const mineItemSchema = shareItemSchema.extend({
+  name: z.string(),
+  stands: z.enum(MINE_STANDS),
+  /** The newest version listed as theirs. */
+  version: z.string().optional(),
+  /** What the item's open share task was asked for. */
+  open: z.enum(SHARE_ASKS).optional(),
+});
+export type MineItem = z.infer<typeof mineItemSchema>;
+
 /** The answer to Share in Settings: the task that prepares it, or why none started. */
 export const shareStartSchema = z.discriminatedUnion("started", [
   z.object({

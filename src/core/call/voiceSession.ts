@@ -207,6 +207,12 @@ export type VoiceSession = {
 /** What a press names beside its move, each only when the voice gave it. */
 export type VoicePressArgs = {
   card?: string;
+  /** For a go-to: the handles of every card the captain's words fit, joined by |, or none. */
+  fits?: string;
+  /** For a go-to: the captain's own words for the card. */
+  asked?: string;
+  /** For a go-to whose last result asked the voice to look again: whether the card is the very thing asked for. */
+  same?: string;
   section?: string;
   question?: string;
   value?: string;
@@ -215,7 +221,18 @@ export type VoicePressArgs = {
   version?: string;
 };
 
-const PRESS_ARGS = ["card", "section", "question", "value", "words", "button", "version"] as const;
+const PRESS_ARGS = [
+  "card",
+  "fits",
+  "asked",
+  "same",
+  "section",
+  "question",
+  "value",
+  "words",
+  "button",
+  "version",
+] as const;
 
 /**
  * One tool a voice may call. `work` takes the captain's `request` and the

@@ -630,7 +630,7 @@ describe("Find's earlier matches", () => {
   ]);
   const filter = { query: "search", projectId: null };
 
-  it("keeps done work the board does not list, once each, newest first", () => {
+  it("keeps done work the board does not list, once each, in the search's own order", () => {
     const found = [
       task({ id: "old1", key: "FI3-2", title: "Search older", status: "done", closedAt: 5 }),
       task({ id: "old2", key: "FI3-3", title: "Search oldest", status: "done", closedAt: 9 }),
@@ -649,7 +649,7 @@ describe("Find's earlier matches", () => {
       task({ id: "recent", key: "FI3-1", title: "Search history", status: "done", closedAt: 50 }),
     ];
     const earlier = boardEarlierOf(found, listed, filter);
-    expect(earlier.tiles.map((tile) => tile.task.key)).toEqual(["FI3-3", "FI3-2"]);
+    expect(earlier.tiles.map((tile) => tile.task.key)).toEqual(["FI3-2", "FI3-3"]);
     expect(earlier.capped).toBe(false);
   });
 
@@ -690,13 +690,33 @@ describe("Find's earlier matches", () => {
       ),
     ).toEqual(["WEB-2"]);
     expect(boardEarlierOf(found, listed, filter).tiles.map((tile) => tile.task.key)).toEqual([
-      "WEB-2",
       "FI3-2",
+      "WEB-2",
     ]);
     expect(boardEarlierOf(found, listed, { query: "  ", projectId: null })).toEqual({
       tiles: [],
       capped: false,
     });
+  });
+
+  // INF-8383's approved plan, part 2: Find lists what the search found by words
+  // outside the title. A home from before it sends no match and answers goal
+  // finds too, whose rows would say nothing of why they list.
+  it("keeps a row found by words its title lacks only when the search says where they are", () => {
+    const row = { status: "done" as const, closedAt: 5, projectId: "proj-web" };
+    const found = [
+      {
+        ...task({ id: "r", key: "WEB-3", title: "Shrink the archive", ...row }),
+        match: { in: "report" as const, ref: "7", snippet: "The search came back" },
+      },
+      task({ id: "g", key: "WEB-4", title: "Choose the format", ...row }),
+    ];
+    const keys = (projectId: string | null) =>
+      boardEarlierOf(found, listed, { query: "search", projectId }).tiles.map(
+        (tile) => tile.task.key,
+      );
+    expect(keys(null)).toEqual(["WEB-3"]);
+    expect(keys("proj-r1")).toEqual([]);
   });
 
   it("says an answer as long as the search's limit may have been cut, before narrowing it", () => {

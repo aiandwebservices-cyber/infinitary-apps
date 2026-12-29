@@ -25,16 +25,20 @@ export type AddedListing = z.infer<typeof addedListingSchema>;
 
 /**
  * What Settings and the phones show of a panel or runbook added from elsewhere
- * (docs/personal-panels.md, "Updates and withdrawals"). The last four are only an item's added by
- * its listing.
+ * (docs/personal-panels.md, "Updates and withdrawals"). `commit` and what
+ * follows it are only an item's added by its listing.
  */
 export const addedItemSchema = z.object({
   /** Its record's id, which Update, Remove and Turn back on name; an unreadable runbook's row has another. */
   id: z.string(),
+  /** Empty for a panel from a folder whose manifest names no maker. */
   author: z.string(),
   /** Where it came from: a repository's address with its folder, a package or a folder. */
   source: z.string(),
+  /** Empty for a panel from a folder whose manifest gives no version. */
   version: z.string(),
+  /** The commit its listing named for that version. */
+  commit: z.string().optional(),
   /** The newer version listed, which Update asks for. */
   update: z.string().optional(),
   /** A newer version's card waits for its answer. */

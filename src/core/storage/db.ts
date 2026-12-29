@@ -17,7 +17,7 @@ import {
 } from "./cardMigrations";
 import { addOriginalCaptainText } from "./correctionMigrations";
 import { addCrewResponses } from "./inboxMigrations";
-import { limitLogFile } from "./logFold";
+import { limitLogFile, syncFoldsFully } from "./logFold";
 import { migrateChanges } from "./migrateChanges";
 import { addCardAppNote } from "./migration-steps/card-app-note";
 import { addCardRowEndings } from "./migration-steps/card-row-endings";
@@ -221,6 +221,7 @@ export function openCheckedDatabase(
   const db = new Database(join(userDataDir, "firstmate.db"));
   db.pragma("journal_mode = WAL");
   limitLogFile(db);
+  syncFoldsFully(db);
   db.pragma("foreign_keys = ON");
   // Keep hot housekeeping pages in SQLite instead of repeatedly copying
   // them through the small default cache. Negative units are KiB (128 MiB),
@@ -232,6 +233,14 @@ export function openCheckedDatabase(
   registerViewFunctions(db);
   registerTaskSearch(db);
   migrate(db, throughVersion, options?.deferQueryIndexes === true);
+  // A nested write's undo pages stay in memory: past 64 KiB SQLite otherwise
+  // makes a temporary file for them inside the write, on this thread, and
+  // closes it in the commit, both of which macOS holds while it reserves disk
+  // space. The pages are never used for crash recovery. Set after the
+  // migrations, whose large sorts may still spill to disk, and before any
+  // temporary trigger or view, which changing this setting drops.
+  // i18n-exempt: SQL, never shown to a person
+  db.pragma("temp_store = MEMORY");
   // A home that already moved still names the older folder on a task held
   // elsewhere. Each move is repaired once, and a folder with no move record
   // is left alone (folderMove/taskFolders.ts).

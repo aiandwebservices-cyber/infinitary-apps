@@ -16,7 +16,8 @@ extension PhoneJourney {
         try await verifyCardReadiness()
         try await verifySharedSeen()
         try await verifyPagerRing()
-        try await verifyEndedCard()
+        try await verifyEndedCard("ended-card")
+        try await verifyEndedCard("task-ended-card")
         try await verifyNextAfterClose()
         try await verifyThreadReadAcrossDrop()
         try await verifyTheirPullRequest()
@@ -490,9 +491,10 @@ extension PhoneJourney {
     }
 
     /// INF-3071: a card its author ended after the captain saw it stays, as on the Mac, crewmates and the first mate
-    /// alike: its chip reads Ended, its thread ends with the computer's line, and its one Close takes it away.
-    private func verifyEndedCard() async throws {
-        let fixture = try await home("ended-card-fixture")
+    /// alike: its chip reads Ended, its thread ends with the computer's line, and its one Close takes it away. INF-18590:
+    /// so does a question whose task failed before the captain answered it.
+    private func verifyEndedCard(_ ended: String) async throws {
+        let fixture = try await home("\(ended)-fixture")
         let id = try XCTUnwrap(fixture["id"] as? String)
         let title = try XCTUnwrap(fixture["title"] as? String)
         showCard(title)
@@ -505,11 +507,11 @@ extension PhoneJourney {
         reveal(cue); tapOnPhone(cue)
         let back = app.descendants(matching: .any).matching(identifier: "card-back").firstMatch
         XCTAssertTrue(back.staticTexts[try XCTUnwrap(fixture["line"] as? String)].waitForPresence(timeout: 10), app.debugDescription)
-        picture("ended-card-thread")
+        picture("\(ended)-thread")
         tapOnPhone(app.buttons["thread-return"])
         XCTAssertTrue(back.waitForAbsence(timeout: 10), app.debugDescription)
         waitUntilEnabled(close)
-        picture("ended-card")
+        picture(ended)
         reveal(close); tapOnPhone(close)
         XCTAssertTrue(cardHeading(title).waitForAbsence(timeout: 10), app.debugDescription)
         let state = try await home("ended-card-state", body: "{\"id\":\"\(id)\"}")

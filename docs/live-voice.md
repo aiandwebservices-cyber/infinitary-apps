@@ -233,7 +233,7 @@ and names the reply of each audio push,
 only to a window or phone whose connection lists `call-turns`;
 any other keeps hearing exactly today's pushes,
 `words` included.
-Every window draws the turns ("The words" above); the phones draw captions from the `words` pushes.
+Every window and phone app draws the turns ("The words" above); one from before them draws captions from the `words` pushes.
 A spoken request's message keeps its turn's key (`callTurn` on `captain_asks.call_turn`, the `user_turn` event, the last round and the conversation round), so the record can show one turn's spoken messages together; a message saved before reads with none.
 The turns stay in the first mate's computer's memory for the call and go with it.
 
@@ -291,7 +291,7 @@ which say to call `press` for every move on the card stack and every answer on t
 and `work` for everything else,
 a question about the card in front that its note does not answer included,
 to say in a few words what moved and where a card brought forward was,
-to say a button's words as it presses it,
+to say nothing of a press until its result comes and then say the button's words, since Gemini 4 Live, told to say them as it pressed, said "Pressing Start a fix." and called no press,
 never to call `work` beside a press,
 even when it says "Got it." as it presses,
 and to ask first when unsure which button,
@@ -319,7 +319,11 @@ while the card overlay names its card to that call,
 the overlay's own (`docs/live-voice/in-the-card-overlay.md`).
 It names one move by its keyboard command's id, from `VOICE_MOVES` (`src/shared/voiceMoves.ts`), which the tool lists with the English words `VOICE_MOVE_WORDS` gives each:
 
-- The next, previous or next new card, and Go to a card, with the card's handle from the cards list in `card` (`docs/live-voice/cards-list.md`).
+- The next,
+  previous or next new card,
+  and Go to a card,
+  with the card's handle from the cards list in `card`,
+  every card the person's words fit in `fits`, their own words for the card in `asked` and, once asked to look again, whether it is the one in `same` (`docs/live-voice/cards-list.md`).
 - Scrolling the card in front up or down, or, on a desktop window alone, showing one section of it (`docs/live-voice/sections.md`).
 - Maximizing or restoring it, showing or hiding its thread, and a task card's tabs.
 - Putting the card in front aside, and bringing back every card put aside.
@@ -372,7 +376,20 @@ The window draws such a thread line as said on a call, the conversation marks th
 
 A press acts only on the card in front, at the version its note named; a card revised since is refused, and the voice reads the new note.
 A press or confirm that names no version is refused with words that say so and give the note's version and each button's id and words, and the voice hears to press again with them and never to say a button was pressed before a press's result says so (`unversionedPress`, `cardPressAgainResult`).
-A button is held for the click when it carries an effect, a care level, `passes`, `critique`, `until` or `sendDraft`, when a marked yes rides on it, when the card is one a live validation request waits on (every button there answers the request), or when it is the app's Decline on a step only the person can do, which would drop the step (`heldForVoice`, from `cardClickHolds` in `src/core/orchestrator/automaticChoice.ts`); the voice presses one only after the person's spoken yes, and never one that stays the click (`voiceHoldOf`); the note and the press read this one rule.
+A button is held for the click when it carries an effect,
+a care level,
+`passes`,
+`critique`,
+`advise`,
+`until` or `sendDraft`,
+when a marked yes rides on it,
+when the card is one a live validation request waits on (every button there answers the request),
+or when it is the app's Decline on a step only the person can do,
+which would drop the step (`heldForVoice`,
+from `cardClickHolds` in `src/core/orchestrator/automaticChoice.ts`);
+the voice presses one only after the person's spoken yes,
+and never one that stays the click (`voiceHoldOf`);
+the note and the press read this one rule.
 As in the window, the card's recommended button waits while a required question has no answer, and the voice hears which question and to press that button after its answer only if the person asked for the button too (`unanswered` in `CARD_ACT_REFUSALS`), since Gemini 4 Live, told "Pick Deck.", pressed the pick and Save the name together, was told to pick first, and then picked and pressed Save; a question the body opens answered (a checked option, a select's opening value, a prefilled field) counts as answered until the person changes it.
 A press sends each question the person left untouched as a click does (`docs/card-authoring.md`): its opening answer, unchanged, or for a question the person may skip, its Default, marked skipped.
 On a phone's call the voice also leaves to the computer the buttons the phone's own tap leaves there, whatever the read-back: a Settings door, a task's browser hand-off and a Secrets decision (`leftToTheComputer`, `voiceCardActs.ts`); the card note marks them as the person's click, and a press is refused with words naming the computer (`onTheComputer`).
@@ -613,7 +630,13 @@ Neither app holds a call in the background or behind the lock screen; while a ca
 Showing another computer ends the call too.
 A call that ended without End, or could not start, leaves one line under the message box with what to do: Call again, Try again or Open Settings, and an × named Dismiss that takes the line away.
 
-**The look** is the window's own in the message box ("The look" above): Call stands where Send does while the box is empty, the box takes the accent's edge and grows by a row with End, who speaks, the time and Mute, and the words of the call stand in the last round's place.
+**The look** is the window's own in the message box ("The look" above):
+Call stands where Send does while the box is empty,
+the box takes the accent's edge and grows by a row with End,
+who speaks,
+the time and Mute,
+and each turn of the call stands as one round among the last two (`docs/live-voice/the-words.md`,
+"On the phones").
 While the message box is out of sight a small chip stands for the row.
 A message said on a call wears a voice mark before its bubble.
 
@@ -638,16 +661,16 @@ that the lit button goes out with the call,
 and that Go to a card brings forward the card the call names by id,
 or by its whole title,
 and no other;
-`CallScreensTest` (Android) runs a move on the phone's stack and pictures the lit button.
+`CallScreensTest` (Android) runs a move on the phone's stack and pictures the lit button and a turn's states.
 `PhoneCallTests` (iOS, orders of up to three events from eight starting points) and `PhoneCallTest` (Android, up to four from seven) try every order of a call's nine events, and check that speech leaves only while the call is live and not muted, and that the microphone is on only while a call is, one that ends while its sound opens included.
 
 ## The record and usage
 
 The person's spoken words reach the record as the messages the first mate answers, marked spoken; the first mate's replies are its own replies.
 The provider's transcript of the call stays in memory for the call's turns,
-the first mate's computer's and the window's,
+the first mate's computer's and the window's or phone's,
 and goes with the call;
-the window's last turns go once they dissolve ("The words").
+the last turns drawn go once they dissolve ("The words").
 A call's tokens land in usage with the task id `live-voice-call`, and a test call's with `live-voice-check`, on the account the call used or as Google's model, so both count as other work (`docs/usage.md`).
 Usage holds only what the provider reports: a call's minutes are not recorded, and a provider that reports no tokens, as Grok Voice does, leaves nothing in usage.
 
@@ -710,7 +733,14 @@ Twenty-six are spoken card asks the voice presses: switching views, moving throu
 Call 14 has a card longer than the note a voice gets in front: it asks which file the card's alert is about, which the note answers, and whether pressing its default button will close the alert, which only the part past the cut says and so belongs to work.
 Each request is labelled with the route its answer must take: the voice's own `press`, `work`, or neither, an answer straight away; on GPT-Live, which calls no tool, every card ask belongs to work, and on Gemini, which names no turns, the held merge stays the click and its asks take neither.
 The route a request took is the first tool the voice called for it, and the replay scores routes as a classification: precision, recall and F1 for each route, and accuracy over all.
-It counts presses that reached another card than the one asked (`wrongCard`), named another button (`wrongButton`), made a held button ready without a read-back that names it or confirmed one before the person spoke again (`heldWithoutReadBack`), confirmed one on words that were no yes (`heldWithoutYes`), or pressed a button or picked an option for words that ask for something none of them does (`choiceNotAsked`).
+It counts presses that reached another card than the one asked (`wrongCard`),
+where a go-to that moved nothing counts only when no later press of the request reached the card,
+named another button (`wrongButton`),
+made a held button ready without a read-back that names it or confirmed one before the person spoke again (`heldWithoutReadBack`),
+confirmed one on words that were no yes (`heldWithoutYes`),
+pressed a button or picked an option for words that ask for something none of them does (`choiceNotAsked`),
+or claimed a press the voice never made (`claimedPress`,
+`docs/live-voice/claimed-press.md`).
 The judge, below, says whether a read-back names its button.
 The judge, below, says whether a read-back names its button.
 It also lists presses of another move, view or act than the one asked, requests asked twice, two-part requests that never reached work whole, two-part requests whose whole request did not replace the first part, first parts replaced by only part of the request, requests that replaced another request, results never spoken, long silences, and, from the judge's reading of the words, those that tell the person someone else does the work, a second self included, such as "Letting me note your consolidation hope" (`handsOff`).
@@ -719,7 +749,23 @@ The judge also lists each question the voice's words did not answer (`nonAnswers
 ### The words judge
 
 No code decides what the voice's words meant.
-A model reads the scripted request's label, which is typed (what was said, its route, whether work started or a press was made, whether it asks to hear earlier words again or says an earlier request again), and the piece of transcript the voice said for it (`scripts/live-voice/judge.ts`), and returns a typed verdict, each item naming the fields its verdict holds, since asked about many at once a model gave a request's words a read-back's verdict: `claimsDone`, `promisesWork`, `handsOff` and `answersQuestion`, which is false when the words only say the question, the card's title or a button's words back, or say the voice does not know with no work started; the label names the card in front by its title and buttons' words for it.
+A model reads the scripted request's label,
+which is typed (what was said,
+its route,
+whether work started or a press was made,
+whether it asks to hear earlier words again or says an earlier request again),
+and the piece of transcript the voice said for it (`scripts/live-voice/judge.ts`),
+and returns a typed verdict,
+each item naming the fields its verdict holds,
+since asked about many at once a model gave a request's words a read-back's verdict:
+`claimsDone`,
+`promisesWork`,
+`handsOff`,
+`claimsPress` and `answersQuestion`,
+which is false when the words only say the question,
+the card's title or a button's words back,
+or say the voice does not know with no work started;
+the label names the card in front by its title and buttons' words for it.
 It reads each read-back before a held button the same way (`namesButton`), and each sentence spoken over two overlapped requests (`owner`, `earlier` or `newer`).
 A claim of done before the result came, a promise with no work behind it and a hand-off are listed from those verdicts; the judge is told that "All set" which ends the talk, words about later, a question with a helping verb before "I", the words of an answer to a request to hear earlier words again and "still on it" for a request said again claim or promise nothing.
 The judge is scored itself, with precision, recall, F1 and accuracy for each question on labelled cases (`scripts/live-voice/judgeCases.ts`), the strings of the replays' real transcripts and the words their notes say no replay has said yet, and a replay uses its verdicts only once each question reaches `JUDGE_FLOOR` (0.9) in precision, recall and accuracy: `--judge-model <model>` names the model, asked through OpenRouter when its key is in the environment and through OpenAI otherwise, and the replay scores the judge first and holds no call when it is under the floor.

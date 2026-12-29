@@ -590,7 +590,7 @@ export class AntigravitySession implements ModelSession {
     // The program runs a crewmate's commands itself, so its heavy runs are the task's through it.
     const releaseRoot =
       acp.pid && this.spec.owner !== FIRSTMATE_SESSION_ID
-        ? processRoots.add(acp.pid, this.spec.owner, true)
+        ? processRoots.add(acp.pid, this.spec.owner, "session")
         : undefined;
     acp.onNotification((method, params) => this.onNotification(acp, method, params));
     acp.onExit(() => {

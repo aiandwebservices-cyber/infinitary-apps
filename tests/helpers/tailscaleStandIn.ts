@@ -14,6 +14,8 @@ export type StandInTailscaleConfig = {
   magicDnsEnabled?: boolean;
   httpsEnabled?: boolean;
   certDomains?: string[];
+  /** The certificate and key a cert request answers, as PEM text; absent, words no server can load. */
+  certificate?: { cert: string; key: string };
   /** Optional TCP port on 127.0.0.1 where the stand-in listens to simulate incoming Tailscale peer connections. */
   peerListenFile?: string;
   /** Caller metadata attached to every simulated incoming peer connection. */
@@ -70,6 +72,10 @@ export function writeTailscaleStandIn(dir: string, config: StandInTailscaleConfi
     magicDnsEnabled: config.magicDnsEnabled ?? true,
     httpsEnabled: config.httpsEnabled ?? true,
     certDomains: config.certDomains ?? ["infinitary-studio.tail1234.ts.net"],
+    certificate: config.certificate ?? {
+      cert: "-----BEGIN CERTIFICATE-----\nSTANDIN\n-----END CERTIFICATE-----\n",
+      key: "-----BEGIN PRIVATE KEY-----\nSTANDIN\n-----END PRIVATE KEY-----\n",
+    },
     peerListenFile: config.peerListenFile ?? "",
     caller: config.caller ?? {
       nodeName: "alex-iphone",
@@ -277,8 +283,8 @@ rl.on("line", (line) => {
         event: "cert",
         id: cmd.id,
         domain: cmd.domain || cfg.certDomains[0] || cfg.dnsName,
-        certPem: "-----BEGIN CERTIFICATE-----\\nSTANDIN\\n-----END CERTIFICATE-----\\n",
-        keyPem: "-----BEGIN PRIVATE KEY-----\\nSTANDIN\\n-----END PRIVATE KEY-----\\n",
+        certPem: cfg.certificate.cert,
+        keyPem: cfg.certificate.key,
       });
     }
   } else if (cmd.cmd === "logout") {

@@ -14,7 +14,7 @@ import {
   verbatim,
 } from "@shared/i18n/said";
 import { failureLine, failureSaid, SaidError } from "@shared/i18n/saidError";
-import type { LeftoversReport } from "@shared/leftoverPrograms";
+import { type LeftoversReport, reportsAnything } from "@shared/leftoverPrograms";
 import { AUTOMATIC_COMPUTER, type ComputerMove } from "@shared/placement";
 import { agoWords, leftBehindSaid, moveOutOfReach } from "@shared/recordBar";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
@@ -54,8 +54,10 @@ import { TaskService } from "../tasks/taskService";
 import { installSaid } from "../workspace/installText";
 import type { LandingRefusal } from "../workspace/landingRehearsal";
 import { defaultTaskBranch } from "../workspace/taskBranches";
+import { bringTaskBranch } from "../workspace/taskClone";
 import { type MovedFolders, packHomeCopy, packWork, unpackWork } from "../workspace/workMove";
 import type { DependencyInstall } from "../workspace/workspaceService";
+import { pathExists } from "../workspace/worktreeLink";
 import { ANSWER_BOUND, ComputerMoveEligibility } from "./computerMoveEligibility";
 import type { CrewSupervisorOptions } from "./crewSupervisorOptions";
 import { type MovePath, outcomeKind } from "./moveCrossing";
@@ -748,8 +750,10 @@ export class ComputerMoves {
             );
           out = { head: home.head, branch: home.branch, repoDir: home.repoDir };
         } else if (move.from === RUNS_ON_THIS_MAC) {
+          const cwd = record.worktreeDir || "";
+          await bringTaskBranch(cwd);
           const { manifest } = await packWork(
-            record.worktreeDir || "",
+            cwd,
             record.branch || "",
             this.localMoveFolders(taskId),
             pack,
@@ -781,7 +785,7 @@ export class ComputerMoves {
       if (move.to === RUNS_ON_THIS_MAC) {
         const model = this.eligibility.modelOfTask(record);
         const selecting = model
-          ? this.options.accounts?.selectForSpawn(taskId, model.provider)
+          ? this.options.accounts?.selectForSpawn(taskId, model.provider, { model: model.id })
           : undefined;
         accountId = selecting instanceof Promise ? await selecting : selecting;
         if (model && this.options.accounts && !accountId)
@@ -1210,7 +1214,10 @@ export class ComputerMoves {
     this.clearingMoves.add(taskId);
     try {
       if (move.from === RUNS_ON_THIS_MAC) {
-        if (move.fromDir && existsSync(move.fromDir))
+        const left = await this.options.leftovers?.leave?.(taskId);
+        if (left && reportsAnything(left))
+          this.tellLeftComputer(taskId, RUNS_ON_THIS_MAC, left, String(move.at));
+        if (move.fromDir && (await pathExists(move.fromDir)))
           await this.options.workspace.removeTaskWorktree({
             taskId,
             cwd: move.fromDir,

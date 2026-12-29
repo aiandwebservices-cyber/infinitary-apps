@@ -143,7 +143,7 @@
   "panelReadsActivity": "سجل النشاط",
   "panelReadsAllowance": "رصيد باقاتك",
   "panelReadsAutomations": "أتمتاتك وأوقات تشغيلها",
-  "panelReadsClosedTasks": "مهامك المغلقة، بالبحث عن رمز أو عنوان",
+  "panelReadsClosedTasks": "مهامك المغلقة، بالبحث عن كلمات فيها، مع الكلمات المطابقة",
   "panelReadsDirectionHistory": "توجيه دائم وسجل تعديلاته",
   "panelReadsDirections": "توجيهاتك الدائمة",
   "panelReadsKeptJobs": "الأعمال التي أُبقيت قيد التشغيل بعد إغلاق مهمتها",

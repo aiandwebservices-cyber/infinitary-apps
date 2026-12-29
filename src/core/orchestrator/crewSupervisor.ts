@@ -17,7 +17,6 @@ import {
   taskPolicyEditsSchema,
 } from "@shared/taskPolicies";
 import { RIGOR_WORDS } from "@shared/vocabulary";
-import type { AppToolWordsMode } from "../axi/appToolWords";
 import { resolveFirstmateCardId } from "../pi/cardTool";
 import type { PlacedHost } from "../placed/crewMachines";
 import type { HoursEnd } from "../placed/hoursEnd";
@@ -53,7 +52,7 @@ import { CrewToolHooks } from "./crewToolHooks";
 import { CrewTurns } from "./crewTurns";
 import { CrewUpdates } from "./crewUpdates";
 import { CrewWatch } from "./crewWatch";
-import { critiqueHolds } from "./critiqueHold";
+import { secondReadHolds } from "./critiqueHold";
 import { ForgeSignInWaits } from "./forgeSignInWaits";
 import { HoldRules } from "./holdRules";
 import { premiumRetryPossible } from "./holds";
@@ -68,7 +67,7 @@ import { mergeHold, standingAuthorization } from "./mergeAuthorization";
 import { MergeDirections } from "./mergeDirections";
 import { approvalOwner } from "./mergeIssuerWords";
 import { momentsUnsaid } from "./momentsUnsaid";
-import { endCritiqueAway } from "./planCritiques";
+import { endCritiqueAway, PLAN_CRITIQUE } from "./planCritiques";
 import {
   checkPlanDeclaration,
   type PlanStartHost,
@@ -82,10 +81,12 @@ import { RefusedModels } from "./refusedModels";
 import { ReportIntake } from "./reportIntake";
 import { RepositoryMoves } from "./repositoryMoves";
 import { RestartWatch } from "./restartWatch";
+import { endAdviceAway, REVIEW_ADVICE } from "./reviewAdvices";
 import { ReviewReads } from "./reviewReads";
 import { Reviews } from "./reviews";
 import { ownMergeThread, reworkHold } from "./reworkHold";
 import { RuleNotes, type RuleNotesRules } from "./ruleNotes";
+import { endReadsCutOff } from "./secondReads";
 import { SettleFacts } from "./settleCardFacts";
 import { createSettleOwners, type SettleOwners } from "./settleOwners";
 import { CrewStarts } from "./starts";
@@ -225,6 +226,7 @@ export class CrewSupervisor {
   private readonly storyNotes: StoryNoteReads;
   private readonly stopAllowedLinks: () => void;
   private readonly stopDirectionWatch: () => void;
+  private readonly stopMergeUseWatch: (() => void) | undefined;
   private readonly stopReportsHeard: () => void;
   /** Takes a sign-in card where projects live down once nothing waits on it (#2089). */
   readonly forgeSignInWaits: ForgeSignInWaits;
@@ -472,14 +474,11 @@ export class CrewSupervisor {
       readAfterTurn: (taskId) => {
         if (this.holdReadable) this.watch.readAfterTurn(taskId);
       },
-      critiqueBack: (card) => endCritiqueAway(options.tasks, card),
-      critiqueHold: (card, closeOut) =>
-        critiqueHolds(
-          card.taskId ? options.tasks.get(card.taskId) : undefined,
-          card,
-          closeOut,
-          this.now(),
-        ),
+      critiqueBack: (card) => {
+        endCritiqueAway(options.tasks, card);
+        endAdviceAway(options.tasks, card);
+      },
+      critiqueHold: (card, closeOut) => secondReadHolds(options.tasks, card, closeOut, this.now()),
       mergedLine: (card) => this.storyNotes.mergedLineOf(card),
       otherChangeOpen: (taskId) => this.storyNotes.otherChangeOpen(taskId),
       followupNotice: (taskId) => this.settleFacts.followupNotice(taskId),
@@ -691,7 +690,9 @@ export class CrewSupervisor {
       ...(this.mergeDirections
         ? {
             recheckMergeDecision: this.mergeDirections.recheck.bind(this.mergeDirections),
+            askMergeAgain: this.mergeDirections.askAgain.bind(this.mergeDirections),
             approvalsRead: this.mergeDirections.approvalsRead.bind(this.mergeDirections),
+            directionsHeard: this.mergeDirections.heard.bind(this.mergeDirections),
           }
         : {}),
       resolveTaskRef: (ref, param) => this.intake.resolveTaskRef(ref, param),
@@ -771,9 +772,12 @@ export class CrewSupervisor {
     this.stopDirectionWatch =
       options.knowledge?.onChange(() =>
         queueMicrotask(() => {
-          if (!this.disposed) this.directionsChanged();
+          if (this.disposed) return;
+          this.readDirectionsAhead();
+          this.directionsChanged();
         }),
       ) ?? (() => {});
+    this.stopMergeUseWatch = this.mergeDirections?.onTurnedOn(() => this.readDirectionsAhead());
     this.briefs = new CrewBrief(options, {
       cards: this.cards,
       machineOf: (taskId) => this.facts.machineOf(taskId),
@@ -781,7 +785,7 @@ export class CrewSupervisor {
         this.sessions.deliverHandover(taskId, path, name, sha256),
       knowledgeFor: (taskId) => this.toolHooks.knowledgeFor(taskId),
       backendOf: (taskId) => this.tasks.get(taskId)?.backend,
-      wordsOf: (taskId) => this.appToolWordsOf(taskId),
+      workspaceRetired: (taskId) => this.settling.closing.workspaceRetired(taskId),
       ruleNotesSection: (taskId) =>
         this.ruleNotes?.briefSection(taskId) ?? Promise.resolve(undefined),
     });
@@ -793,6 +797,7 @@ export class CrewSupervisor {
       steer: (taskId, wake) => this.steer.steerInternal(taskId, wake, SUPERVISOR_STEER),
       takeBack: (taskId, ids) => this.steer.takeBack(taskId, ids),
       unheardRows: (taskId) => this.facts.unheardRows(taskId),
+      stopped: (taskId) => this.facts.stopped(taskId),
       startTask: (spec) => this.starts.startTask(spec),
       reviewBuilderOf: (record) => this.reviewReads.reviewBuilderOf(record),
       heldModel: (deviceId, bucket) => this.starts.spent.held(deviceId, bucket),
@@ -903,7 +908,7 @@ export class CrewSupervisor {
       tasks: options.tasks,
       spawner: options.programProcess,
       filePart: (program, part) => this.crewPrograms.fileProgramPart(program, part),
-      closePart: (partId) => this.crewPrograms.closeProgramPart(partId),
+      replayPart: (partId) => this.turns.replayProgramPart(partId),
       ask: (program, prompt, schema) => this.crewPrograms.programAsk(program, prompt, schema),
       finish: (program, end) => this.crewPrograms.finishProgram(program, end),
       bounded: (program, calls) => this.crewPrograms.programBounded(program, calls),
@@ -972,6 +977,7 @@ export class CrewSupervisor {
       putOffAwaits: (taskId) => this.cards.putOffs.awaits(taskId),
       cardPutOff: (cardId) => this.cards.putOffs.kept(cardId) !== undefined,
       putOffsOnTasks: () => this.cards.putOffs.onTasks(),
+      putOffCards: () => this.cards.putOffs.cards(),
       ...(options.readCheckWatch || options.readRunWatch
         ? {
             checksWatched: (record: TaskRecord) =>
@@ -992,6 +998,7 @@ export class CrewSupervisor {
     });
     this.holdReadable = true;
     this.starts.spent.withdrawLeftovers();
+    endReadsCutOff(options.tasks, this.cards, [PLAN_CRITIQUE, REVIEW_ADVICE]);
     this.cards.recheckHeld("restart");
   }
 
@@ -1012,6 +1019,8 @@ export class CrewSupervisor {
     this.hooks = hooks;
     if (this.recoveredPendingSettles) return;
     this.recoveredPendingSettles = true;
+    // Read before the wait below, so a press of this run is never told as cut.
+    const cut = this.options.tasks.delivery.withUntoldPresses();
     // TaskService has already marked a turn left running by a dead process
     // interrupted. Resume the captain's durable intent only after the
     // Firstmate wake path is attached, so its eventual outcome is not lost.
@@ -1021,8 +1030,11 @@ export class CrewSupervisor {
       // up leaves that card down: it comes up now, and a card up is redrawn.
       for (const record of this.options.tasks.listLive())
         this.integrationAsks.showWaiting(record.id, true);
+      this.cardActions.tellCutPresses(cut);
       for (const record of this.options.tasks.listLive())
         this.cardActions.writeAsks.tellCutShares(record.id);
+      // Before any approval runs again, so a ban not read yet holds it.
+      this.readDirectionsAhead();
       this.settling.settle.resumePendingSettles();
       this.settling.kept.resumeMergeAuthorizations();
       // A direction revised or retired while the app was closed ends the
@@ -1055,10 +1067,8 @@ export class CrewSupervisor {
 
   /**
    * `CaptainOverrides.directionsChanged`, and each kept approval a direction
-   * issued that asks its question again (`KeptMerge.directionsChanged`), and
-   * the risk radar reading of each direction whose words have none kept
-   * (`MergeDirections.readAhead`), run from a hook or at start where a throw
-   * would be lost.
+   * issued that asks its question again (`KeptMerge.directionsChanged`), run
+   * from a hook or at start where a throw would be lost.
    */
   private directionsChanged(): void {
     try {
@@ -1071,9 +1081,22 @@ export class CrewSupervisor {
     } catch (caught) {
       console.warn("[crew] approvals issued under a direction could not be checked:", caught);
     }
-    this.mergeDirections?.readAhead().catch((caught) => {
-      console.warn("[crew] directions' risk radar readings could not be read ahead:", caught);
-    });
+  }
+
+  /**
+   * The readings of each direction whose words have none kept
+   * (`MergeDirections.readAhead`), which run the kept approvals again, since
+   * one the project's setting issued ends on a ban first read there.
+   */
+  private readDirectionsAhead(): void {
+    this.mergeDirections
+      ?.readAhead()
+      .then((read) => {
+        if (read && !this.disposed) this.settling.kept.directionsChanged();
+      })
+      .catch((caught) => {
+        console.warn("[crew] what directions say about merging could not be read ahead:", caught);
+      });
   }
 
   /**
@@ -1428,13 +1451,7 @@ export class CrewSupervisor {
       // The app merges from the task's open merge cards itself (INF-2744),
       // through the same gate as a card that goes up under autonomy; the
       // first mate is not woken for it.
-      const released = this.crewmateCards.mergeOpenCards(taskId);
-      if (
-        record.delivery?.captainWait?.cardId &&
-        released.includes(record.delivery.captainWait.cardId)
-      ) {
-        this.options.tasks.delivery.clearCaptainWait(taskId);
-      }
+      this.crewmateCards.mergeOpenCards(taskId);
       this.ladder.syncCaptainGate(taskId, this.now());
     }
     // Care that rises asks for more before a merge, so the merge card
@@ -1555,10 +1572,6 @@ export class CrewSupervisor {
     this.placedSessions.followFolder(taskIds, from, to);
   }
 
-  appToolWordsOf(taskId: string): AppToolWordsMode {
-    return this.placedSessions.appToolWordsOf(taskId);
-  }
-
   reportHeard(taskId: string): number | undefined {
     return this.placedSessions.reportHeard(taskId);
   }
@@ -1674,7 +1687,7 @@ export class CrewSupervisor {
   /** The corner only puts a card aside (INF-2794); it never reaches the card's author. */
   close(cardId: string): void {
     // An ended card's minus closes it: nothing on it can wait (INF-3071).
-    if (this.cards.ended.close(cardId)) return;
+    if (this.cards.ended.closedByCaptain(cardId)) return;
     const card = this.cards.shown(cardId);
     if (card) this.cards.dismiss(card);
   }
@@ -1689,7 +1702,7 @@ export class CrewSupervisor {
     // words go as the reply its field already sends, before it closes.
     if (this.cards.ended.has(cardId)) {
       if (words) this.cardActions.replyWithEndedClose(cardId, words);
-      this.cards.ended.close(cardId);
+      this.cards.ended.closedByCaptain(cardId);
       return;
     }
     const card = this.cards.shown(cardId);
@@ -1724,6 +1737,7 @@ export class CrewSupervisor {
     this.stopAllowedLinks();
     this.stopReportsHeard();
     this.stopDirectionWatch();
+    this.stopMergeUseWatch?.();
     this.forgeSignInWaits.dispose();
     // Each program runs again from its record at the next start.
     this.programs.dispose();

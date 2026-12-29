@@ -133,7 +133,7 @@
   "panelReadsActivity": "活动动态",
   "panelReadsAllowance": "你的套餐额度",
   "panelReadsAutomations": "你的自动化及其运行时间",
-  "panelReadsClosedTasks": "你已关闭的任务，按编号或标题查找",
+  "panelReadsClosedTasks": "你已关闭的任务，按其中的字词查找，并附上匹配的字词",
   "panelReadsDirectionHistory": "一条长期指引及其修改历史",
   "panelReadsDirections": "你的长期指引",
   "panelReadsKeptJobs": "任务关闭后仍在运行的工作",

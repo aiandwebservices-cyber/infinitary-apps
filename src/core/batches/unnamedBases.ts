@@ -2,7 +2,6 @@ import type { BatchChange, BatchRecord } from "@shared/batches";
 import type { RepoView } from "@shared/repos";
 import type { BatchesOptions } from "./batches";
 import { declarationsOf } from "./line";
-import { unread } from "./stackReplay";
 
 /** The task a change goes right behind and that task's branch, as `BatchChange` names them. */
 export type UnnamedBase = Required<Pick<BatchChange, "after" | "base">>;
@@ -68,11 +67,12 @@ export class UnnamedBases {
   }
 
   /**
-   * The record with each such change marked. A read the time limit cut ends a
-   * combine, as its own reads do, so no batch forms without the answer; a pass
-   * goes on without it, since one waiting change's branch must not hold up the
-   * open batch. A branch that cannot be read otherwise is the combine's to
-   * judge, and is read again next time.
+   * The record with each such change marked. A read that fails ends a combine,
+   * as its own reads do, so no batch forms without the answer; a pass goes on
+   * without it, since one waiting change's branch must not hold up the open
+   * batch. A branch read as gone or elsewhere is the combine's to judge, and
+   * is read again next time. Each mark is saved as it is found, so a pass that
+   * starts over goes on from there.
    */
   async mark(repo: RepoView, record: BatchRecord, by: "pass" | "combine"): Promise<BatchRecord> {
     const read = this.host.options.unnamedBase;
@@ -80,18 +80,21 @@ export class UnnamedBases {
     const alone = this.aloneAt(repo, record);
     let next = record;
     for (const change of this.toRead(repo, record, by)) {
-      const base = await read(change, repo).catch(by === "combine" ? unread : () => null);
+      const base = await read(change, repo).catch((caught: unknown) => {
+        if (by === "combine") throw caught;
+        return null;
+      });
       if (base === undefined) alone.add(keyOf(change));
-      if (!base) continue;
-      next = {
+      if (!base || !this.host.stillAt(repo)) continue;
+      next = this.host.save(repo.id, {
         ...next,
         line: next.line.map((entry) =>
           entry.taskId === change.taskId && entry.head === change.head
             ? { ...entry, ...base }
             : entry,
         ),
-      };
+      });
     }
-    return next === record || !this.host.stillAt(repo) ? record : this.host.save(repo.id, next);
+    return next;
   }
 }

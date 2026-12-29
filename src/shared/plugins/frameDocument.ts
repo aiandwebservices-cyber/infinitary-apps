@@ -201,6 +201,12 @@ export const panelFrameConfigSchema = z.strictObject({
    * mount alone. Absent, `invoke` rejects at once.
    */
   server: z.boolean().optional(),
+  /**
+   * The window hands its sound down to the document (FRAME_ALLOW_WITH_SOUND):
+   * the runtime loads the panel's module only once the window's first view
+   * state is here, which its press comes ahead of (`pressForSound`).
+   */
+  sound: z.literal(true).optional(),
 });
 export type PanelFrameConfig = z.infer<typeof panelFrameConfigSchema>;
 

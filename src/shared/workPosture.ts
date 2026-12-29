@@ -61,6 +61,12 @@ export const workPostureSchema = z.object({
    * on once known. Beside the job posture, so older views read background work.
    */
   critique: z.object({ model: z.string().min(1).optional() }).optional(),
+  /**
+   * Another model advises on its reviewer's findings while their card waits
+   * off the stack (docs/delivery-rigor.md, "Advising on review findings"),
+   * on the same terms as `critique`.
+   */
+  advice: z.object({ model: z.string().min(1).optional() }).optional(),
   /** Pending batch status on the offered version; older views keep their checks look. */
   batch: z.enum(["waiting", "in-batch", "paused"]).optional(),
   /**
@@ -101,6 +107,10 @@ export function workPostureLabel(posture: WorkPosture): string {
     return posture.critique.model
       ? m.taskPostureCritique({ model: posture.critique.model })
       : m.taskPostureCritiqueStarting();
+  if (posture.advice)
+    return posture.advice.model
+      ? m.taskPostureAdvice({ model: posture.advice.model })
+      : m.taskPostureAdviceStarting();
   if (posture.maintainers) return m.taskPostureMaintainers();
   if (posture.putOff === "event" && posture.outside)
     return m.taskPosturePutOffEvent({ source: posture.outside });

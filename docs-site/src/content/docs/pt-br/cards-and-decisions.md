@@ -266,7 +266,7 @@ A mesma pergunta pode aparecer quando você permite a câmera a um site no [nave
 Esse sim vale para todos os programas que o Infinitary inicia, então o Infinitary para o programa de um tripulante que abre a câmera ou o microfone e mostra o nome dele na Atividade da tarefa.
 Ele age logo depois que o programa os abre, não antes, e só em uma conta de administrador.
 
-Um cartão no seu celular, um cartão anterior e um cartão compartilhado como link não podem usar nenhum dos dois.
+Um cartão no seu celular, um cartão em um navegador, um cartão anterior e um cartão compartilhado como link não podem usar nenhum dos dois.
 
 ## Compartilhar um cartão {#sharing-a-card}
 
@@ -333,9 +333,20 @@ Uma linha de crítica no fim do cartão, logo acima dos botões, diz como está 
 Depois que o plano muda, o botão passa a ser **Criticar de novo**.
 Decidir automaticamente e deslizar nunca apertam esse botão.
 
-**Criticar** e **Revisar com cuidado** têm cada um uma pequena seta ao lado das palavras que escolhe o modelo que faz a revisão.
+**Criticar**, **Aconselhar** e **Revisar com cuidado** têm cada um uma pequena seta ao lado das palavras que escolhe o modelo que faz a revisão.
 **Auto**, o padrão, deixa o app escolher como antes; um nível ou modelo que você escolher aparece no botão, como **Criticar com Grok 5 Heavy**, e não inicia nada até você apertar o botão.
 Escolha **Auto** de novo, ou aperte Delete na seta, para limpar a escolha.
+
+## Pedir conselho sobre as constatações de uma revisão {#get-advice-on-a-reviews-findings}
+
+Quando uma revisão independente precisa da sua escolha, o cartão **Constatação da revisão** tem um botão **Aconselhar** à esquerda do botão principal.
+Aperte para que outro modelo pese as constatações antes de você responder: ele lê a mudança, o cartão, suas palavras e os relatórios, nunca a conversa do revisor nem a de quem construiu a mudança, e diz para cada pergunta se a constatação está correta, qual opção escolheria e se falta uma melhor.
+Nada é respondido nem fechado.
+O cartão sai da sua pilha e volta quando o revisor já respondeu ao conselho, ou na hora se o conselho não pôde rodar; você pode abri-lo antes das mesmas formas que um plano fora durante a crítica.
+O revisor revisa o mesmo cartão: move a recomendação, acrescenta uma opção ou retira uma constatação onde concorda, diz por quê onde não concorda e recolhe o conselho no cartão.
+Se a revisão já foi fechada, o cartão mostra o conselho como foi dado.
+Depois que o cartão muda, o botão passa a ser **Aconselhar de novo**.
+Decidir automaticamente e deslizar nunca apertam esse botão.
 
 ## Coisas que só você pode fazer {#things-only-you-can-do}
 

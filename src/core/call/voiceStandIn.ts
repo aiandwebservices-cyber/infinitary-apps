@@ -42,6 +42,9 @@ export type StandInMessage = Record<string, unknown> & { type: string };
 
 export class VoiceStandIn {
   readonly received: StandInMessage[] = [];
+  /** The setup each session opened with, in order: a session's later `session.update` is only in `received`. */
+  readonly setups: Record<string, unknown>[] = [];
+  private readonly setUp = new WeakSet<WebSocket>();
   readonly headers: Record<string, string | string[] | undefined>[] = [];
   readonly urls: string[] = [];
   private server: WebSocketServer | undefined;
@@ -158,7 +161,10 @@ export class VoiceStandIn {
     return callId;
   }
 
-  /** The captain asked aloud for a move on the card stack: the voice presses it, as a realtime voice does. */
+  /**
+   * The captain asked aloud for a move on the card stack: the voice presses it, as a realtime voice does.
+   * A go-to names its own card as the only one that fits and asks for it by its whole title, unless `more` says otherwise.
+   */
   press(move: string, card?: string, more: Readonly<Record<string, string>> = {}): string {
     const callId = `call-${++this.calls}`;
     this.speak([
@@ -167,11 +173,27 @@ export class VoiceStandIn {
         type: "response.function_call_arguments.done",
         call_id: callId,
         name: "press",
-        arguments: JSON.stringify({ move, ...(card ? { card } : {}), ...more }),
+        arguments: JSON.stringify({
+          move,
+          ...(card ? { card } : {}),
+          ...(card && move === "cards.go-to"
+            ? { fits: card, asked: this.listedTitle(card) ?? card }
+            : {}),
+          ...more,
+        }),
       },
       this.done(120, 8),
     ]);
     return callId;
+  }
+
+  /** The title the cards list in the newest session's instructions gives a handle. */
+  private listedTitle(handle: string): string | undefined {
+    const opening = `${handle.trim().toLowerCase()} "`;
+    const line = this.instructions()
+      ?.split("\n")
+      .find((one) => one.startsWith(opening));
+    return line?.slice(opening.length, line.lastIndexOf('" ('));
   }
 
   /** The tools the newest session offers, by name. */
@@ -333,6 +355,10 @@ export class VoiceStandIn {
     this.received.push(message);
     this.live = message.type.startsWith("session.") && message.type !== "session.update";
     if (message.type === "session.update" || message.type === "session.start") {
+      if (!this.setUp.has(socket)) {
+        this.setUp.add(socket);
+        this.setups.push(message.session as Record<string, unknown>);
+      }
       if (this.closeAtSetup) {
         socket.close(this.closeAtSetup);
         return;

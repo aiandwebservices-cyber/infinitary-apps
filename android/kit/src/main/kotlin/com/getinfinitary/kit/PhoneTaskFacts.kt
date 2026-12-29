@@ -124,6 +124,9 @@ class PhoneTaskFacts(task: PhoneTask, modelName: (String) -> String, unreadable:
             posture.critique?.let { critique ->
                 return critique.model?.let { PhoneMessages.taskPostureCritique(model = it) } ?: PhoneMessages.taskPostureCritiqueStarting()
             }
+            posture.advice?.let { advice ->
+                return advice.model?.let { PhoneMessages.taskPostureAdvice(model = it) } ?: PhoneMessages.taskPostureAdviceStarting()
+            }
             if (posture.maintainers == true) return PhoneMessages.taskPostureMaintainers()
             if (posture.putOff == "event" && posture.outside != null) return PhoneMessages.taskPosturePutOffEvent(source = posture.outside)
             if (posture.putOff == "date") return PhoneMessages.taskPosturePutOffDate()

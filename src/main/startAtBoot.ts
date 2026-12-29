@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { powerShellWord } from "@core/devices/joinCommand";
 import { bootPlist, bootUnit, runAgentEnv } from "@core/helper/background";
 import { type SystemdRuntime, systemdRuntime } from "@core/helper/linuxStartup";
-import { loginAgentFile, sessionAgentFile } from "@core/helper/runAgent";
+import { askAgentRunStop, loginAgentFile, sessionAgentFile } from "@core/helper/runAgent";
 import {
   type Launchctl,
   type Launcher,
@@ -259,6 +259,7 @@ export async function runStartAtBoot(asked: BootAsked, context: BootContext): Pr
     // The stop is asked whether or not the unit was there, so running this
     // again stops a run a refused stop left going. The unit goes first: a
     // shell that cannot reach this user's systemd (`su`) still takes it away.
+    askAgentRunStop(context.dataDir);
     const stopped = await systemd.stop(`${context.label}.service`);
     if (stopped.kept) return fail(1, BOOT_WORDS.linuxStopRefused(context.user, stopped.said));
     const lines = was ? BOOT_WORDS.off(context.user) : BOOT_WORDS.wasOff(context.user);
@@ -314,8 +315,11 @@ export async function runStartAtBoot(asked: BootAsked, context: BootContext): Pr
         )
       : 0;
     if (open && main !== holder) lines.push(...BOOT_WORDS.openNow);
-    else if ((await user(["restart", `${context.label}.service`])).ok)
-      lines.push(BOOT_WORDS.startedNow);
+    else {
+      askAgentRunStop(context.dataDir);
+      if ((await user(["restart", `${context.label}.service`])).ok)
+        lines.push(BOOT_WORDS.startedNow);
+    }
   }
   lines.push(BOOT_WORDS.log(`${context.label}.service`));
   return { code: 0, out: said(lines), error: "" };
@@ -363,6 +367,7 @@ async function macStartAtBoot(asked: BootAsked, context: BootContext): Promise<B
     // so only the agent in place says the job is this command's to stop: it
     // stays while launchd refuses, so running this again asks launchd again.
     if (launchctl && loaded) {
+      askAgentRunStop(context.dataDir);
       const stopped = await launchdLifecycle(launchctl, context.uid).stop(context.label);
       if (stopped.kept)
         return {
@@ -434,6 +439,7 @@ async function macStartNow(context: BootContext, agent: string, domain: string):
   const open = typeof holder === "number" && (context.alive ?? processAlive)(holder);
   if (open && !(await launchctl(["print", job])).ok) return [...BOOT_WORDS.openNow];
   // As the window loads its own agent, this same one.
+  askAgentRunStop(context.dataDir);
   const loaded = await launchdLifecycle(launchctl, context.uid).load({
     label: context.label,
     file: agent,

@@ -9,11 +9,19 @@ const BUILD = `${WINDOWS} / Merge batch · Build the Windows installer`;
 const FRESH = `${WINDOWS} / Merge batch · `;
 const STOP = `${BATCH_PULL_CHECKS}Merge batch · Stop after `;
 
+// GitHub can leave a run queued with no jobs for good and refuse to cancel it.
+// A real batch also lists none at first: the batch runs read in December
+// 2026 took at most 47 seconds, and one replacing an older version waits for that
+// run's cancellation, so ten minutes leaves room for both.
+const FIRST_JOB_MS = 10 * 60_000;
+
 const ended = ({ status }) => status === "completed";
 const endedWithoutSuccess = (job) => ended(job) && job.conclusion !== "success";
 
-export function batchNeedsWindowsPlaces(run, jobs) {
+export function batchNeedsWindowsPlaces(run, jobs, now = Date.now()) {
   if (!LIVE.includes(run.status)) return false;
+  // run_started_at is the attempt's own start; created_at stays the first attempt's.
+  if (!jobs.length && now - Date.parse(run.run_started_at) >= FIRST_JOB_MS) return false;
   // The stop fan-out may cancel the build before the fresh job rows exist.
   if (
     jobs.some(

@@ -6,7 +6,7 @@ Packaging (`pnpm package:mac` and `pnpm dist:mac`) also requires the Go toolchai
 Release signing is unchanged and is described in `docs/architecture.md` section 10.
 
 Keychain and signing access is sensitive and needs the captain's consent on a card before a crewmate uses it for validation (`docs/delivery-rigor.md`, the general validation resource rule).
-The crewmate prompt and `spawn_crewmate` guidance prefer reproductions under a scratch home with stand-in signing commands; a scratch home alone does not move the real keychain search list.
+A crewmate's `keychain` guide and `spawn_crewmate` guidance prefer reproductions under a scratch home with stand-in signing commands; a scratch home alone does not move the real keychain search list.
 Secrets remain off command lines and out of printed output.
 
 No install signs.

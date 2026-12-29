@@ -7,17 +7,19 @@ import type {
   CrewTranscriptTail,
 } from "@shared/crewTranscript";
 import type { FmEvent } from "@shared/events";
+import type { SecretAsk, ShownSecret } from "@shared/hiddenSecrets";
 import type { ValidationEvidence } from "@shared/liveValidation";
 import type { ModelChoice } from "@shared/modelChoice";
 import type { ModelReason } from "@shared/modelReason";
 import type { Slot } from "@shared/modelSlots";
+import type { KeptPutOff } from "@shared/putOff";
 import type { RepoDelivery } from "@shared/repos";
 import type { TaskBrowserFact } from "@shared/taskBrowser";
 import type { PolicyRepo, TaskRunsOn } from "@shared/taskPolicies";
-import type { TaskActionLine, TaskCardRow, TaskPlace, TaskView } from "@shared/tasks";
-import type { TaskTime } from "@shared/taskTime";
+import type { TaskActionLine, TaskCardRow, TaskDetail, TaskPlace, TaskView } from "@shared/tasks";
 import type { WorkPosture } from "@shared/workPosture";
 import type { CoreEventSink } from "../events";
+import type { HiddenText } from "../observe/hiddenText";
 import type { TaskEvent } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { ClosedTaskSearch, ClosedTaskSearchInput } from "../storage/taskSelection";
@@ -44,6 +46,8 @@ export type TaskProtocolOptions = {
   /** The open card stack: which decision card a task waits on. */
   cards: {
     listOpen(): Card[];
+    /** The cards put off and still kept, which a drop lets go. */
+    listPutOff?(): { card: Card; putOff: KeptPutOff }[];
     answerNoteForTask?(taskId: string): Card | undefined;
     /** The card the views draw in this one's place, a run card listing it (`CardService.shownAs`). */
     shownAs?(cardId: string): string;
@@ -98,6 +102,15 @@ export type TaskProtocolOptions = {
     tail(transcript: CrewTranscript, base: string): CrewTranscriptTail | null;
     result(record: TaskRecord, ref: string): CrewResultText | null;
     picture(record: TaskRecord, ref: string): CrewPicture | null;
+    /** The one hidden value a press asks for, read again and kept nowhere (docs/private-details.md). */
+    secret(
+      record: TaskRecord,
+      events: readonly TaskEvent[],
+      closed: boolean,
+      servedBrief: (receipt: TaskEvent) => string,
+      ask: SecretAsk,
+      writing: HiddenText,
+    ): ShownSecret | null;
   };
   /** Deliver the focusable stack before any board shortcuts to it. */
   beforePush?: () => void;
@@ -128,13 +141,13 @@ export type TaskProtocolOptions = {
   modelChoice?: (record: TaskRecord) => ModelChoice | undefined;
   /**
    * Where the task's time went, read from its kept records now (docs/task-record.md, "Where a task's time went");
-   * `evidence` is its card observations when the read already holds them.
+   * `evidence` is its card observations when the read already holds them. Both clocks are of one read.
    */
   time?: (
     record: TaskRecord,
     events: readonly TaskEvent[],
     evidence?: readonly CardObservation[],
-  ) => TaskTime | undefined;
+  ) => Required<Pick<TaskDetail, "time" | "splitTime">> | undefined;
   /** Live family spend through the cost-limit owner. */
   cost?: (record: TaskRecord) => TaskCostView | undefined;
   /** Where a task runs (`TaskDetail.runsOn`); absent when no other computer could run it. */

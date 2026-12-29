@@ -299,6 +299,10 @@ export class TaskWriter {
     return this.store.get(trimmed) ?? this.store.byKey(trimmed);
   }
 
+  repoOf(record: Pick<TaskRecord, "repoId">) {
+    return record.repoId ? this.options.repos?.get(record.repoId) : undefined;
+  }
+
   mergeWrites(
     record: TaskRecord,
     delivery: TaskDelivery | null,

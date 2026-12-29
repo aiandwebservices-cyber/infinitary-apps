@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { abilityFormOffer, addressOffer } from "./deviceInvite";
 import { deviceJoinedSaid } from "./deviceJoined";
-import { PLACE_SAID } from "./deviceNames";
+import { hereWords, PLACE_SAID } from "./deviceNames";
 import { feedLineFrom } from "./feed";
 import { inLanguage } from "./i18n/current";
+import { PSEUDO_LANGUAGES } from "./i18n/languages";
 import * as m from "./i18n/messages.generated.ts";
 import { type Said, said, wordSaid } from "./i18n/said";
 import { remoteLoginSaid } from "./remoteLogin";
@@ -105,12 +106,101 @@ function windowLines(): string[] {
   ];
 }
 
+/**
+ * The lines whose blank the code fills with this computer as the catalog
+ * words it (`hereWords`, `firstMatePlace`), mid-sentence or leading.
+ */
+function blankLines(): string[] {
+  const { this: here, This: lead } = hereWords();
+  const name = "Kun's Mac mini";
+  return [
+    m.accountsAntigravityTooOld({ here, version: "1.5.1" }),
+    m.accountsAntigravityNoTools({ here }),
+    m.accountsAntigravitySignedOut({ here }),
+    m.accountsAntigravitySignedOut({ here: m.placeOtherComputer() }),
+    m.accountsAntigravityRepositorySkillsOff({ here }),
+    m.accountsAntigravityToolCut({ here, tool: "report" }),
+    m.accountsConnectAntigravityAgySignIn({ here }),
+    m.devicesTerminalJoinNotSaved({ here: lead, home: name }),
+    m.devicesTerminalJoinedControlOnly({ here: lead, home: name }),
+    m.devicesTerminalControlOnly({ here }),
+    m.updateStartWaits({ handle: "INF-1", name, here }),
+    m.settingsGeneralDictationDescription({ place: here }),
+    m.settingsAppearanceOwnLook({ place: here, computer: name }),
+    m.settingsSubscriptionsClaudeFirstRun({ here }),
+    m.accountsCustomApiKeyGoesTo({ who: name, here: lead }),
+    m.accountsCustomApiDisconnectRemote({ who: name, here: lead }),
+    m.settingsSharingInstallIdNote({ place: here }),
+    m.settingsSharingWhatWouldLeave({ place: here }),
+    m.settingsDevicesSignInsUnanswered({ who: name, home: here }),
+    m.settingsProjectsOriginDescription({ place: here }),
+    m.settingsWebsiteSignInsRemoveFailed({ place: lead }),
+    m.settingsWebsiteSignInsRemoveAllFailed({ place: lead }),
+    m.settingsWebsiteSignInsAutomaticFailed({ place: lead }),
+    m.settingsSecretsSitesOnly({ place: lead }),
+    m.accountsCustomApiHomeSets({ home: here, who: here }),
+    m.accountsCustomApiFileSets({ who: here }),
+    m.accountsCustomApiTrustHint({ who: here }),
+    m.accountsCustomApiHttp({ who: here }),
+    m.accountsCustomApiHttpPublic({ who: here }),
+    m.accountsCustomApiHttpPrivate({ who: here }),
+    m.accountsCustomApiCommandHint({ who: here }),
+    m.accountsCustomApiException({ host: "gateway.example.com", who: here }),
+    m.accountsCustomApiDestinationReservedNever({ answered: "127.0.0.1", here }),
+    m.accountsCustomApiDestinationMixedNever({ answered: "127.0.0.1", here }),
+    m.settingsDevicesSignInsGoesOnce({ who: name, home: lead }),
+    m.settingsDevicesSignInsFailed({ who: lead, provider: "GitHub" }),
+    m.settingsDevicesSignInsSigningIn({ who: lead, provider: "GitHub" }),
+    m.accountsConnectNotSignedInYet({ provider: "Claude", here }),
+    m.accountsCustomApiCheckedOnHome({ home: here }),
+    m.cardBrowserOpenFailed({ place: lead }),
+    m.cardBrowserNone({ place: here }),
+    m.cardBrowserHandFailed({ place: lead }),
+    m.settingsAddProjectNewProject({ folder: "~/Projects/ledger", place: here }),
+  ];
+}
+
+/**
+ * German's mid-sentence form is the dative, which reads only after a
+ * preposition that takes it; its leading form is the nominative subject.
+ */
+const GERMAN_DATIVE_AFTER =
+  /(?<!\b(auf|von|mit|bei|zu|aus|nach|in|vor|seit|außer)) diesem Computer|^diesem Computer/u;
+
 describe("lines that name this computer", () => {
+  it("fill a blank with the language's own words for this computer", () => {
+    const english = /this computer/i;
+    for (const language of m.CATALOG_LANGUAGES.filter(
+      (tag) => tag !== "en" && !(PSEUDO_LANGUAGES as readonly string[]).includes(tag),
+    ))
+      expect(
+        inLanguage(language, () => blankLines()).filter((line) => english.test(line)),
+        language,
+      ).toEqual([]);
+    expect(inLanguage("en", () => hereWords())).toEqual({
+      this: "this computer",
+      This: "This computer",
+    });
+    expect(inLanguage("de", () => hereWords())).toEqual({
+      this: "diesem Computer",
+      This: "Dieser Computer",
+    });
+  });
+
+  it("read in de with this computer in the case its sentence needs", () => {
+    const lines = inLanguage("de", () => blankLines());
+    expect(lines.filter((line) => GERMAN_DATIVE_AFTER.test(line))).toEqual([]);
+    expect(lines).toContain(
+      "Er geht einmal an Kun's Mac mini. Dieser Computer behält keine Kopie.",
+    );
+  });
+
   for (const language of LANGUAGES)
     it(`read in ${language} with this computer in the case its sentence needs`, () => {
       const lines = inLanguage(language, () => [
         ...facts().map((fact) => wordSaid(fact)),
         ...windowLines(),
+        ...blankLines(),
       ]);
       expect(lines).not.toContain(undefined);
       expect(lines.filter((line) => line !== undefined && MISREAD[language].test(line))).toEqual(

@@ -2,6 +2,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { heartbeatBeat } from "../../src/core/orchestrator/heartbeat.ts";
+import {
+  type HandoffHost,
+  heartbeatInventory,
+  letRowsWait,
+} from "../../src/core/orchestrator/heartbeatHandoffs.ts";
 import { Scheduler } from "../../src/core/orchestrator/scheduler.ts";
 import { runbookRulesOf } from "../../src/core/runbooks/runbookFiles.ts";
 import type { WorkCapacityHost } from "../../src/core/orchestrator/workCapacity.ts";
@@ -21,6 +26,7 @@ import { stallCases } from "./heartbeatStallRecord.ts";
 import { approvalHost, fileFirstmateCard } from "./host.ts";
 
 const MINUTE = 60_000;
+const BEAT_MINUTES = 55;
 /** A turn that did what its report says; a check-back that found nothing new says its own `worked`. */
 const WORKED_MINUTES = 20;
 /**
@@ -180,10 +186,12 @@ async function serveStall(
         ? new Date(beatAt + Math.max(0, Date.parse(stamp) - wallAt)).toISOString()
         : stamp,
     );
+  let beatHost: HandoffHost | undefined;
   const host = await approvalHost(
     {
       ...test,
       taskClock: clock,
+      letRowsWait: (waits) => letRowsWait(beatHost!, waits, clock()),
       appReads: async (channel: string) => {
         if (channel === "inf:quota:snapshot") return usageView(stall, beatAt);
         throw new Error("Only the usage reading is connected in this evaluation");
@@ -298,6 +306,13 @@ async function serveStall(
       usage: { input: 3, output: 56, cacheRead: 157_398, cacheWrite: 2_326 },
       at: beatAt - 52 * MINUTE,
     });
+    const standing = {
+      ...host,
+      ending: supervisor.askEnding,
+      waits: supervisor.waits,
+      capacity: capacityOf(stall, ids, beatAt),
+    };
+    beatHost = standing;
     const scheduler = new Scheduler({
       store: host.schedules,
       inbox: host.inbox,
@@ -309,12 +324,7 @@ async function serveStall(
           (rule) => ({ id: HEARTBEAT_RULE_ID, runbook: HEARTBEAT_RULE_ID, rule }),
         ),
       }),
-      heartbeat: (at, line) =>
-        heartbeatBeat(
-          { ...host, ending: supervisor.askEnding, waits: supervisor.waits, capacity: capacityOf(stall, ids, beatAt) },
-          at,
-          line,
-        ),
+      heartbeat: (at, line) => heartbeatBeat(standing, at, line),
     });
     scheduler.keepRunbookRules();
     host.schedules.setNextFire(HEARTBEAT_RULE_ID, beatAt);
@@ -323,7 +333,13 @@ async function serveStall(
     for (let wait = 0; host.served.length === before && wait < 100; wait++)
       await new Promise((resolve) => setTimeout(resolve, 20));
     if (host.served.length === before) throw new Error(`${stall.id}: the heartbeat delivered no beat`);
-    return { host, prompt: onCaseClock(host.served.at(-1)!), onCaseClock };
+    /** When a beat after this one would first carry a row again, in minutes, if nothing else happens within a day. */
+    const nextDue = () => {
+      for (let later = BEAT_MINUTES; later <= 24 * 60; later += BEAT_MINUTES)
+        if (heartbeatInventory(standing, beatAt + later * MINUTE).due) return later;
+      return null;
+    };
+    return { host, prompt: onCaseClock(host.served.at(-1)!), onCaseClock, nextDue };
   } catch (error) {
     await host.close();
     throw error;
@@ -337,7 +353,7 @@ export const stallHost: typeof approvalHost = async (test, dir, model, protected
     await shown.host.close();
     shown = await serveStall(stall, test, join(dir, `attempt-${attempt}`), model, protectedDirs);
   }
-  const { host, onCaseClock } = shown;
+  const { host, onCaseClock, nextDue } = shown;
   let prompt = shown.prompt;
   let guided = (text: string) => text;
   if (test.id.startsWith("today-")) {
@@ -393,6 +409,7 @@ export const stallHost: typeof approvalHost = async (test, dir, model, protected
         afterCards: visible(),
         starts: host.starts.slice(beforeStarts),
         delivered: host.delivered.slice(beforeDelivered),
+        nextDue: nextDue(),
         created: host.tasks
           .list()
           .filter((task) => !beforeTasks.has(task.id))

@@ -387,6 +387,7 @@
   "phoneRecordDeliveryLocal": "Fusion locale",
   "phoneRecordDeliveryPullRequest": "Demande de tirage",
   "phoneRecordDeliveryRigor": "Soin : {care}",
+  "phoneRecordDropOpenCard": "Sa carte « {title} » attend encore votre réponse et disparaîtra avec elle.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "Sa partie {keys} reste planifiée.",

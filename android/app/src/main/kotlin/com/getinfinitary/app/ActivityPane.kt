@@ -113,7 +113,7 @@ fun ActivityPane(session: PhoneSession, focus: ProjectFocus, frosted: Boolean, o
                     horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
                 ) {
                     // The dot has no baseline of its own: its middle sits 4 dp above the first line's, on its small letters.
-                    Box(Modifier.alignBy { dotLine }.size(6.dp).background(tone(line.kind), CircleShape))
+                    Box(Modifier.alignBy { dotLine }.size(6.dp).background(feedTone(line.kind), CircleShape))
                     line.taskKey?.let { key ->
                         val opens = taskOf(key) != null || board?.closedLeftOut != null
                         Text(
@@ -142,7 +142,7 @@ fun ActivityPane(session: PhoneSession, focus: ProjectFocus, frosted: Boolean, o
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2)) {
                     line.taskKey?.let { Text(it, style = PhoneFonts.micro, color = palette.muted) }
-                    Box(Modifier.size(6.dp).background(tone(line.kind), CircleShape))
+                    Box(Modifier.size(6.dp).background(feedTone(line.kind), CircleShape))
                     Text(PhoneFormats.dateTime(line.at), style = PhoneFonts.micro, color = palette.muted)
                 }
                 SelectionContainer {
@@ -168,7 +168,7 @@ private fun Fact(label: String, value: String) {
 }
 
 @Composable
-private fun tone(kind: String): Color {
+internal fun feedTone(kind: String): Color {
     val palette = LocalPalette.current
     return when (kind) {
         "ok" -> palette.accent

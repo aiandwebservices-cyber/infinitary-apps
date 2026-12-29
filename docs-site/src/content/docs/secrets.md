@@ -98,6 +98,8 @@ The card says exactly what would receive it:
 
 - **Secret**: each secret, and the name the program gets it under.
 - **Runs**: the exact command.
+- **Runs inside**: the task's own container, when its commands [run in one](/projects/#working-copies).
+  The program starts there, and other programs in that container are not kept from the secret while it runs.
 - **Crewmate's reason**: the crewmate's reason, in its own words.
 
 **Everything that was checked** lists what Infinitary checked about the program, and what it could not check.

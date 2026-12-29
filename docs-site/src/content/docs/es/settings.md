@@ -51,6 +51,8 @@ Consulta [Tus otras computadoras](/es/your-other-computers/).
   Las notas propias de Infinitary, como las novedades tras una actualización, nunca envían notificaciones en ningún dispositivo al llegar; la respuesta a lo que contestes debajo de una sí.
 - **Mostrar datos personales** está desactivado desde el principio, así que los correos, las direcciones de red y las claves se ven como barras grises, y puedes compartir, grabar o transmitir tu pantalla sin mostrarlos.
   Apunta a una barra para ver qué oculta, y haz clic en ella, o pulsa Return sobre ella, para mostrarla; Esc la oculta de nuevo.
+  Las contraseñas y otros secretos en la pestaña **Tripulante** de una tarea y en sus informes guardados también son barras.
+  Cada uno espera su propio clic, incluso con el interruptor activado.
   ⌥⌘S (Ctrl+Alt+S en Linux y Windows) activa o desactiva el interruptor.
   Las imágenes se quedan como están, y nada de lo que leen tu primer oficial y tu tripulación cambia.
   Las notificaciones y las peticiones de Touch ID, contraseña o Windows Hello dicen [correo oculto] y similares en su lugar.
@@ -120,6 +122,7 @@ Con **Tus paneles** desactivado, la lista aparece debajo del interruptor en **Aj
   La fila muestra algunos; presiona **Mostrar los 15 temas** para ver los demás.
   Tu elección cambia al instante los colores de la ventana, sus tarjetas y sus paneles, y las flechas del teclado pasan de una opción a otra.
   Para tener un tema propio, descríbeselo a tu primer oficial, por ejemplo «una terminal verde antigua»: lo guarda en **Tuyos** y lo aplica al instante, e Infinitary mantiene cada color fácil de leer.
+  Un tema tuyo también puede cambiar el aspecto de Infinitary: pide esquinas rectas, líneas más marcadas, ningún resplandor, texto más blanco en las tarjetas o una barra de desplazamiento más ancha.
   **Describe el tuyo** empieza ese mensaje, y **Quitar** borra el tema tuyo que tienes puesto.
   Tus temas están en todas tus computadoras, así que **Quitar** lo saca de todas, y una computadora que lo tenía puesto vuelve a **Oscuro** o **Claro**.
 
@@ -177,13 +180,20 @@ Consulta [Manuales](/es/runbooks/).
 
 ## Comunidad {#community}
 
-Comunidad muestra los manuales y paneles que comparte la gente, y reúne los lugares donde se encuentran quienes usan Infinitary.
+Comunidad tiene cuatro pestañas y se abre en la última que usaste, hasta que cierras la ventana.
 
-Escribe en **Buscar un manual o panel** para buscar en las dos listas.
-Pulsa uno para leer los archivos de un manual o ver lo que lee un panel, con su licencia, su repositorio y **Denunciar**.
-**Agregar** abre la misma tarjeta que pedírselo a tu primer oficial, y no se agrega nada hasta que pulsas **Agregar** en ella.
+- **Buscar** muestra los manuales y paneles que comparte la gente.
+  Se abre con los más recientes de cada tipo, y **Mostrar los…** abre la lista completa de manuales o de paneles.
+  Escribe en **Buscar un manual o panel** para buscar en las dos listas, con las mejores coincidencias primero.
+  Pulsa uno para abrir su página, que dice qué contiene según sus propios archivos: cuándo se usa un manual y quién lo usa, sus habilidades y todos sus archivos, o lo que un panel lee, usa y cambia.
+  La página también tiene sus versiones, su licencia, su repositorio, **Denunciar** y más de la misma persona; el botón para volver o Esc te devuelve a donde estabas en la lista.
+  **Agregar** abre la misma tarjeta que pedírselo a tu primer oficial, y no se agrega nada hasta que pulsas **Agregar** en ella.
+- **Agregados** muestra cada manual y panel que agregaste de otra parte, con **Quitar**, y con **Actualizar** cuando hay una versión más nueva en la lista.
+- **Míos** muestra cada manual y panel que creaste, y si cada uno está compartido.
+  **Compartir**, **Compartir versión nueva** y **Retirar** ponen a trabajar a un tripulante, y nada se hace público ni se retira antes de que pulses el botón de su tarjeta.
+- **GitHub, Discord y X** reúne los lugares donde se encuentran quienes usan Infinitary.
 
-Cada botón debajo de las listas abre una página en tu navegador.
+Cada botón de esa última pestaña abre una página en tu navegador.
 
 - **Infinitary en GitHub** abre la página del proyecto, donde puedes darle la estrella tú.
   Infinitary nunca da estrellas por ti.

@@ -1,5 +1,5 @@
-import { cpSync, existsSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { PROBE_FILES } from "../scripts/affected-probes.ts";
 import {
@@ -15,6 +15,7 @@ import { directUnitReach } from "../scripts/unit-reach.ts";
 import {
   LINUX_SKIPS,
   laterParts,
+  linuxCannotProve,
   localRunNeeds,
   needsPart,
   owedRounds,
@@ -808,6 +809,44 @@ describe("the pull request's direct-reader round", () => {
       expect(lines).toContain(`- \`${portable}\` (no list says why)`);
     });
 
+    // INF-19794: edited_rounds runs main's script on a version whose new Windows-only test only that version lists.
+    it("reads the Windows-only list of the version it runs, and gives its other files all three rounds", () => {
+      const checkout = realpathSync(scratchDir("infinitary-windows-list-"));
+      // Named after this run's scratch folder, so no Windows-only list in the repository can ever name it.
+      // Joined, since a template that opens with a folder makes this file a reader of every file in it (scripts/unit-reach.ts).
+      const added = posix.join("src", basename(checkout), "added.windows.integration.test.ts");
+      mkdirSync(join(checkout, ".github", "windows-tests"), { recursive: true });
+      writeFileSync(
+        join(checkout, ".github", "windows-tests", "added.yml"),
+        `name: Added\ntest: ${added}\n`,
+      );
+      mkdirSync(join(checkout, "tests"));
+      for (const file of ["tsconfig.node.json", "tsconfig.web.json"])
+        cpSync(resolve(import.meta.dirname, "..", file), join(checkout, file));
+      for (const file of [added, portable]) {
+        mkdirSync(dirname(join(checkout, file)), { recursive: true });
+        writeFileSync(join(checkout, file), "");
+      }
+      expect(linuxCannotProve(added)).toBeUndefined();
+      expect(selectLinuxReach([added, portable], checkout).windows).toEqual([added]);
+      const run = vi.fn((_: string[], file: string) => {
+        const testResults = [
+          { name: join(checkout, added), assertionResults: [{ status: "skipped" }] },
+          { name: join(checkout, portable), assertionResults: [{ status: "passed" }] },
+        ];
+        writeFileSync(file, JSON.stringify({ testResults }));
+        return 0;
+      });
+      const lines: string[] = [];
+      expect(runEditedRounds([added, portable], run, (said) => lines.push(...said), checkout)).toBe(
+        0,
+      );
+      expect(run).toHaveBeenCalledTimes(3);
+      expect(lines).toContain(`- \`${added}\` (${linuxCannotProve(added, checkout)})`);
+      expect(linuxCannotProve(added, checkout)).toMatch(/Windows job/);
+      expect(lines).toContain(`All ${REPEATS} rounds of the edited test files passed.`);
+    });
+
     it("passes a listed file whose every case skips, and says these rounds do not prove it", () => {
       const [listed = ""] = Object.keys(LINUX_SKIPS);
       const lines: string[] = [];
@@ -901,13 +940,6 @@ describe("the pull request's direct-reader round", () => {
       expect(reachParts(files.toReversed(), timings)).toEqual(reachParts(files, timings));
     });
 
-    it("keeps a selection too light for two parts of REACH_PART_FLOOR whole", () => {
-      const { run } = selectLinuxReach(["src/shared/ambient.ts"]);
-      expect(run.length).toBeGreaterThan(0);
-      expect(seconds(run)).toBeLessThan(2 * REACH_PART_FLOOR);
-      expect(reachParts(run, timings)).toEqual([run]);
-    });
-
     // INF-8949's velocity review, the captain's pick "Split a branch check's
     // reached tests across the four part machines it already starts, with a
     // floor per part, instead of up to 900 seconds in part 1 alone": parts 2
@@ -927,6 +959,13 @@ describe("the pull request's direct-reader round", () => {
         }
         return picked;
       };
+
+      it("keeps a selection too light for two parts of REACH_PART_FLOOR whole", () => {
+        const selection = upTo(REACH_PART_FLOOR, REACH_PART_FLOOR / 2);
+        expect(seconds(selection)).toBeGreaterThanOrEqual(REACH_PART_FLOOR);
+        expect(seconds(selection)).toBeLessThan(2 * REACH_PART_FLOOR);
+        expect(reachParts(selection, timings)).toEqual([selection]);
+      });
 
       it("spreads 800 measured seconds over the four parts the floor fills, each file in exactly one", () => {
         const selection = upTo(800, 60);

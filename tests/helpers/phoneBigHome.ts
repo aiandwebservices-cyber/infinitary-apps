@@ -5,14 +5,16 @@ import type { Core } from "@core/index";
 import { seedTask } from "@core/tasks/seedTask";
 import type { PersonalSnapshot } from "@shared/personal/manifest";
 import { budgetTimer } from "./budgets";
-import { buildPanelLibrary, PHONE_PANEL_ID } from "./phonePanels";
+import { buildPanelLibrary, PHONE_PANEL_ID, PHONE_SHY_ID } from "./phonePanels";
 
 /**
  * The computer's side of the big-home phone part (docs/ios.md, "The check on a home of real size"): a made-up home the
  * size of the one that froze the Tasks tab, with what the part sends to it and reads of the phone's processes.
  *
  * The sizes are that record's, read for counts and lengths only: 1,715 tasks on the phone's board and 25 open cards,
- * 11 of them put aside with about 449,000 characters of body between them.
+ * 11 of them put aside with about 449,000 characters of body between them. The idle stretch is the freeze of INF-20376's:
+ * whole card lists of about 0.9 MB, five a minute, with panels that decide for themselves whether they show running out
+ * of sight.
  */
 export const BIG_HOME = {
   tasks: 1715,
@@ -23,6 +25,10 @@ export const BIG_HOME = {
   panels: 6,
   /** The pace of the captain's crew when their phone ran hot. */
   updatesPerMinute: 70,
+  listsPerMinute: 5,
+  listCharacters: 88_000,
+  /** What each panel that decides for itself reads. */
+  deciding: ["automation.list", "automation.list", "tasks.board", "tasks.board"],
 } as const;
 
 const LINE =
@@ -94,7 +100,9 @@ export function phoneBigHome(core: Core, frameLib: { dir: string; pins: Record<s
   const cards = core.services.supervisor.cards;
   const working: string[] = [];
   let pump: ReturnType<typeof setInterval> | undefined;
+  let lists: ReturnType<typeof setInterval> | undefined;
   let sent = 0;
+  let listed = 0;
 
   const card = (task: { id: string; title: string }, n: number, html: string) => {
     const id = cards.emitCrewmateCard(
@@ -123,11 +131,23 @@ export function phoneBigHome(core: Core, frameLib: { dir: string; pins: Record<s
     tasks.turns.recordReport(id, { text, summary: `Sounding ${n} is marked for the pilot` });
   };
 
-  const panels = async () => {
+  /** One more whole card list: a card put aside is revised, which nothing on the phone's screen shows. */
+  const list = () => {
+    const n = 1 + (listed++ % (BIG_HOME.asideCards - 1));
+    const id = card(
+      { id: `big-card-task-${n}`, title: `Chart harbour approach ${n} before the storm season` },
+      n,
+      `<p>Reading ${listed} of the season.</p>\n${body(BIG_HOME.listCharacters)}`,
+    );
+    cards.setMinimized(id, true);
+    cards.flushBroadcast();
+  };
+
+  const build = async (fixtureId: string, entries: { id: string; manifest: object }[]) => {
     Object.assign(frameLib.pins, (await buildPanelLibrary(frameLib.dir)).pins);
-    const fixture = join(process.cwd(), "tests", "fixtures", "phone-panels", PHONE_PANEL_ID);
-    const ids = Array.from({ length: BIG_HOME.panels }, (_, n) => `big-tally-${n + 1}`);
-    for (const id of ids) {
+    const fixture = join(process.cwd(), "tests", "fixtures", "phone-panels", fixtureId);
+    const ids = entries.map(({ id }) => id);
+    for (const { id, manifest: own } of entries) {
       const folder = join(core.paths.personalWorkspaceDir, id);
       // Each panel reads the board, and none needs its background work: the part only draws them.
       cpSync(fixture, folder, {
@@ -139,7 +159,7 @@ export function phoneBigHome(core: Core, frameLib: { dir: string; pins: Record<s
         manifest,
         JSON.stringify({
           ...JSON.parse(readFileSync(manifest, "utf8")),
-          title: `Tally ${id.slice(-1)}`,
+          ...own,
         }),
       );
     }
@@ -160,9 +180,63 @@ export function phoneBigHome(core: Core, frameLib: { dir: string; pins: Record<s
       });
       const timer = budgetTimer(() => {
         off();
-        reject(new Error("The six panels were not built"));
+        reject(new Error(`The panels were not built: ${ids.join(", ")}`));
       }, 120_000);
     });
+  };
+
+  const panels = () =>
+    build(
+      PHONE_PANEL_ID,
+      Array.from({ length: BIG_HOME.panels }, (_, n) => ({
+        id: `big-tally-${n + 1}`,
+        manifest: { title: `Tally ${n + 1}` },
+      })),
+    );
+
+  /** Adds the panels that decide for themselves, and waits until each one's page on the phone said it shows. */
+  const deciding = async () => {
+    const entries = BIG_HOME.deciding.map((read, n) => ({
+      id: `big-shy-${n + 1}`,
+      manifest: { title: `Shy ${n + 1}`, reads: [read] },
+    }));
+    const said = async () => {
+      for (const { id } of entries) {
+        const answer = await core.dispatch("inf:plugins:db", [
+          { op: "get", extensionId: id, key: "said" },
+        ]);
+        if ((answer as { value?: unknown }).value !== true) return false;
+      }
+      return true;
+    };
+    await new Promise<void>((resolve, reject) => {
+      const off = core.events.subscribe((channel) => {
+        if (channel !== "inf:plugins:db") return;
+        void said().then((all) => {
+          if (!all) return;
+          timer.cancel();
+          off();
+          resolve();
+        });
+      });
+      const timer = budgetTimer(() => {
+        off();
+        reject(new Error("A panel's page never said on the phone that it shows"));
+      }, 120_000);
+      const show = async () => {
+        await build(PHONE_SHY_ID, entries);
+        for (const { id } of entries)
+          await core.dispatch("inf:plugins:db", [
+            { op: "set", extensionId: id, key: "show", value: true },
+          ]);
+      };
+      show().catch((error) => {
+        timer.cancel();
+        off();
+        reject(error);
+      });
+    });
+    return { panels: entries.length };
   };
 
   return {
@@ -223,19 +297,30 @@ export function phoneBigHome(core: Core, frameLib: { dir: string; pins: Record<s
             60_000 / BIG_HOME.updatesPerMinute,
           );
           return { perMinute: BIG_HOME.updatesPerMinute };
+        case "POST big-home-deciding":
+          return deciding();
+        case "POST big-home-lists": {
+          clearInterval(lists);
+          for (let n = 1; n < BIG_HOME.asideCards; n++) list();
+          listed = 0;
+          lists = setInterval(list, 60_000 / BIG_HOME.listsPerMinute);
+          const now = await core.dispatch("inf:cards:list", []);
+          return { bytes: Buffer.byteLength(JSON.stringify(now)) };
+        }
         case "POST big-home-quiet":
           clearInterval(pump);
+          clearInterval(lists);
           return { sent };
         // The part's readings, kept in the check's log whether or not it passes.
         case "POST big-home-reading":
           console.log(`big-home reading: ${await request()}`);
           return { ok: true };
-        // The Android journey reads its own processor use around this wait.
+        // Android reads its own processor use around this wait, and both phones their main thread's holds.
         case "POST big-home-window": {
           const { seconds } = JSON.parse(await request()) as { seconds: number };
-          const first = sent;
+          const first = { sent, listed };
           await new Promise((done) => setTimeout(done, seconds * 1000));
-          return { updates: sent - first };
+          return { updates: sent - first.sent, lists: listed - first.listed };
         }
         case "POST big-home-processors": {
           const { simulator, seconds } = JSON.parse(await request()) as {
@@ -254,6 +339,9 @@ export function phoneBigHome(core: Core, frameLib: { dir: string; pins: Record<s
           return undefined;
       }
     },
-    close: () => clearInterval(pump),
+    close: () => {
+      clearInterval(pump);
+      clearInterval(lists);
+    },
   };
 }

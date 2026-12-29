@@ -365,6 +365,28 @@ describe("a call", () => {
     calls.end(callId);
   });
 
+  // INF-19806: the captain chose that an interrupted message "waits, marked Interrupted".
+  it("tells the voice an interrupted request did not finish, and records no answer for it", async () => {
+    const callId = await startCall();
+    const request = standIn.askForWork("What waits for me?");
+    await until(() => asked[0], "the request reaching the first mate");
+    broadcast({ type: "user_turn", text: "What waits for me?", spoken: true, askId: "ask-1" });
+    broadcast({ type: "firstmate_reply", text: "Interrupted", interrupted: true, askId: "ask-1" });
+
+    const output = await until(
+      () =>
+        standIn.received.find(
+          (message) =>
+            message.type === "conversation.item.create" &&
+            (message.item as { call_id?: string }).call_id === request,
+        ),
+      "a result for the interrupted request",
+    );
+    expect((output.item as { output: string }).output).toBe(WORK_FAILED_RESULT);
+    expect(spokenAnswers).toEqual([]);
+    calls.end(callId);
+  });
+
   it("says nothing for words the first mate said with no call on", () => {
     expect(calls.say("ask-1", "Two cards wait for you.")).toBe(false);
   });
@@ -807,8 +829,10 @@ describe("a call's moves on the card stack", () => {
       "card.merge",
       "__proto__",
     ];
-    // Every press names the merge card's handle, which only a go-to reads.
-    const pressed = new Map(names.map((name) => [standIn.press(name, "c1"), name]));
+    // Every press names the merge card's handle and words, which only a go-to reads.
+    const pressed = new Map(
+      names.map((name) => [standIn.press(name, "c1", { asked: "footer fix" }), name]),
+    );
     await until(
       () =>
         [...pressed.keys()].every(
@@ -914,7 +938,7 @@ describe("a call's moves on the card stack", () => {
 
   it("sends a go-to the named card's id and exact title, and names a card only on a go-to", async () => {
     const callId = await startMovingCall();
-    standIn.press("cards.go-to", "c2");
+    standIn.press("cards.go-to", "c2", { asked: "Release 0.29" });
     standIn.press("cards.next", "c2");
     await until(() => movesHeard()[1], "both moves pushed");
     expect(movesHeard().map(({ move, card, cardId }) => ({ move, card, cardId }))).toEqual([
@@ -928,7 +952,7 @@ describe("a call's moves on the card stack", () => {
     pickGrok();
     const started = await calls.start({}, { ...movingListener, ids: true });
     if (!started.started) throw new Error("call did not start");
-    standIn.press("cards.go-to", " C1 ");
+    standIn.press("cards.go-to", " C1 ", { asked: "footer fix" });
     const move = await until(() => movesHeard()[0], "the go-to pushed");
     expect(move).toMatchObject({ card: MERGE_CARD.title, cardId: MERGE_CARD.id });
     calls.end(started.callId);
@@ -953,7 +977,7 @@ describe("a call's moves on the card stack", () => {
   // INF-15559's approved plan: "the voice names the card's place when a move lands elsewhere".
   it("tells the voice where a card brought forward stood", async () => {
     const callId = await startMovingCall(MERGE_CARD.id);
-    const press = standIn.press("cards.go-to", "c2");
+    const press = standIn.press("cards.go-to", "c2", { asked: "Release 0.29" });
     await until(() => movesHeard()[0], "the move pushed to the window");
     calls.moved(callId, press, { ran: true, cardId: RELEASE_NOTE.id, from: "aside" });
     expect(await until(() => resultOf(press), "the move's result")).toBe(

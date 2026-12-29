@@ -17,6 +17,7 @@ import type { TaskService } from "@core/tasks/taskService";
 import { atUtilityQos } from "@core/utilityQos";
 import { fencedAnswer } from "@shared/outsideData";
 import { expect, vi } from "vitest";
+import { outsidePlaces } from "./outsidePlaces";
 import type { scaleMeter } from "./scaleWork";
 
 type Meter = ReturnType<typeof scaleMeter>;
@@ -165,8 +166,7 @@ export async function measureLogins(
     firstmateClaudeSessions: () => sessions,
     conversations: { busy: () => false, release: async () => true, held: () => false },
     placed: async () => "gone",
-    runs: { rewrite: () => 0 },
-    inbox: { rewrite: () => 0 },
+    places: outsidePlaces(),
     now: () => Date.now(),
     log: (line) => logged.push(line),
   });

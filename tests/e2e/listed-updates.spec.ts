@@ -24,6 +24,7 @@ import { regionShot } from "./pictures";
 import { promptInput } from "./prompt";
 import { servedInstructions } from "./providerRequest";
 import { feedLine } from "./rails";
+import { joinByLink } from "./replacedPage";
 import { ADD_LISTED_MARKER, listedAdds } from "./scenarios/listedAdds";
 import { settingRow } from "./settings";
 import { expectNoCard, showCard, shownCard } from "./stack";
@@ -154,6 +155,27 @@ const notesRow = (page: Page) => settingRow(page, `runbook-${NOTES_ID}`);
 const keptVersion = (userDataDir: string, id: string, file: string) =>
   JSON.parse(readFileSync(join(userDataDir, "plugins", id, file), "utf8")).version;
 
+/**
+ * Waits for an update to put `version` in place. The app moves the old folder
+ * away before it moves the new one in (`PluginInstaller.commit`), so a read
+ * between the two finds no file, and `expect.poll` stops at a read that throws.
+ * Only that missing file is waited out; any other failed read throws.
+ */
+const untilKept = (userDataDir: string, id: string, file: string, version: string) =>
+  expect
+    .poll(
+      () => {
+        try {
+          return keptVersion(userDataDir, id, file);
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === "ENOENT") return "no file";
+          throw error;
+        }
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(version);
+
 // biome-ignore lint/correctness/noEmptyPattern: Playwright requires a destructured fixture argument before testInfo.
 test("an added panel and runbook are marked, updated on a click and removed", async ({}, testInfo) => {
   test.setTimeout(240_000);
@@ -264,9 +286,7 @@ test("an added panel and runbook are marked, updated on a click and removed", as
       );
       expect(keptVersion(userDataDir, PANEL_ID, "manifest.json")).toBe("1.1.0");
       await pressKey(page.getByRole("button", { name: "Update it", exact: true }), "Enter");
-      await expect
-        .poll(() => keptVersion(userDataDir, PANEL_ID, "manifest.json"), { timeout: 30_000 })
-        .toBe("1.2.0");
+      await untilKept(userDataDir, PANEL_ID, "manifest.json", "1.2.0");
     });
 
     await test.step("a listing its author took back, or one gone, is a quiet line and nothing more", async () => {
@@ -419,10 +439,7 @@ test("a window on another computer updates, turns back on and removes at the fir
     );
     air = await launchApp({ env: { INFINITARY_DEVICE_NAME: "MacBook Air" } });
     const { page } = air;
-    // Joining starts the window over as the other computer's, so the call is not awaited in it.
-    await page.evaluate((link) => {
-      void window.infinitary.devices.join(link);
-    }, invite.link);
+    await joinByLink(page, invite.link);
     await expect(page.locator("[data-remote-control]")).toHaveAttribute(
       "data-remote-control",
       "in-reach",
@@ -435,9 +452,7 @@ test("a window on another computer updates, turns back on and removes at the fir
     const update = m.cardUpdateTitle({ name: NOTES });
     await showCard(page, update);
     await pressKey(page.getByRole("button", { name: m.cardUpdateIt(), exact: true }), "Enter");
-    await expect
-      .poll(() => keptVersion(home.userDataDir, NOTES_ID, "runbook.json"), { timeout: 30_000 })
-      .toBe("1.1.0");
+    await untilKept(home.userDataDir, NOTES_ID, "runbook.json", "1.1.0");
 
     index.serve(withdrawn("harmful"));
     await readList(page);

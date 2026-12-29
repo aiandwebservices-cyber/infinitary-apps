@@ -70,11 +70,39 @@ A consumer whose wording was tuned against a chat model **pins its served bytes*
 The kind question does exactly that, so the fingerprint does not move when the class is introduced around it.
 
 Since W1 S10 a Claude login answers too (the owner's answer 2), so a machine with only Claude signed in classifies work instead of failing soft to `high`.
-The session is the question's one-shot on the one session contract (`questionSessionSpec` in `session/questionSession.ts`, opened on the binding's backend's `SessionFactory`): Pi's is the in-process session with its 64-token cap (`pi/session.ts`), lifted for a set, a JSON answer or a reasoned question; Claude's (`claude/claudeOneShotSession.ts`) is ONE query to the machine's own client on its default login - the instruction as the only system prompt the app supplies (the client adds its own identity line, and a date reminder to the user message), no tools, no MCP servers and none of the person's settings or Claude notes (`tools: []`, `strictMcpConfig`, `settingSources: []`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`), no session title (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`, which skips the client's own naming request), the five-minute prompt cache switches only for a question whose `promptCache` asks ([Claude client](claude-client.md), "The prompt cache's lifetime"), one agent turn (`maxTurns: 1`) at low effort, no transcript (`persistSession: false`), and the client's model-specific output allowance - holding the account's shared store lease for its life.
+The session is the question's one-shot on the one session contract (`questionSessionSpec` in `session/questionSession.ts`,
+opened on the binding's backend's `SessionFactory`):
+Pi's is the in-process session with its 64-token cap (`pi/session.ts`),
+lifted for a set,
+a JSON answer or a reasoned question;
+Claude's (`claude/claudeOneShotSession.ts`) is ONE query to the machine's own client on its default login - the instruction as the only system prompt the app supplies (the client adds its own identity line,
+and a date reminder to the user message),
+no tools,
+no MCP servers,
+none of the person's Claude notes and none of their settings but their company access,
+proxy and certificate authority (`tools: []`,
+`strictMcpConfig`,
+`settingSources: []`,
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`),
+no session title (`CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1`,
+which skips the client's own naming request),
+the five-minute prompt cache switches only for a question whose `promptCache` asks ([Claude client](claude-client.md),
+"The prompt cache's lifetime"),
+one agent turn (`maxTurns: 1`) at low effort,
+no transcript (`persistSession: false`),
+and the client's model-specific output allowance - holding the account's shared store lease for its life.
 The question asks for one word, but Claude's output includes hidden thinking that cannot universally be disabled: imposing Pi's 64-token cap can leave no text at all (INF-1451).
 The adapter's 15-second wall clock bounds the whole call, and the question stays at low effort without an answer-only output cap on Claude.
 An answer the cap cuts short is still the answer, read as Pi reads it (the one option word in the text): `maxTurns` does not stop the client's own output-limit recovery, which re-asks within milliseconds up to three times, so the classifier reads the cut-short text off the first request (its typed `max_tokens` stop rides the streamed `message_delta`) and stops the client; the one re-ask already sent is dropped unanswered.
-Claude competes in the same low-first walk as every other provider (the owner's Q3 a); a Claude model binds only through its account, never the base runtime, and a backend with no factory is passed over.
+Claude competes in the same low-first walk as every other provider (the owner's Q3 a);
+a Claude model binds only through its account,
+never the base runtime,
+and so does any provider the person has an account of,
+on or off (`managed`);
+one with no account to take the question,
+such as one whose Use on leaves the project out,
+is passed over for the next model,
+and so is a backend with no factory.
 A typed cut-off the call sees is recorded on the account (`noteCutOff`, `docs/quota.md`), which takes the account's models out of the pool until a fact changes; the answer is the abstention with `provider` as its reason, like any failed turn.
 
 The adapter asks each question of a set in its own call, unless the asker sets `together` on its `DecisionCaller`.
@@ -297,34 +325,120 @@ The listed uses are:
   It also tells the model that the counts miss a removed row of a table of cases and a skip decided at run time, so a zero does not show that no test was deleted or skipped.
   It also tells the model that the files a project asks of every change, such as a release note, the docs a change makes stale and the translated words for text it adds leave a change's kind as it is, that any other file, and any source, script or configuration file even when only its words change, does not, and that a change under a direction's own exception, or missing a condition it sets such as a level of care, is that direction's ask.
   The radar is its own fact, each dimension listed under its declared level, or "none declared", so a direction naming a reading, such as one letting a change rated low on every dimension merge, is judged on the declared levels (`riskRadarFact`).
-  Which reading each direction's words name, a direction letting some changes merge at a level reading as that merge level, is its own question, asked once for each direction's words and kept (`readingQuestion`, `MergeReadings`, `src/core/decisions/mergeReadings.ts`): the app reads each standing direction when the first mate starts and whenever directions change, one request per direction asked three times with the majority kept, and a merge offer asks only for a direction it finds no kept reading for.
+  Which reading each direction's words name,
+  a direction letting some changes merge at a level reading as that merge level,
+  is its own question,
+  asked once for each direction's words and kept (`readingQuestion`,
+  `MergeReadings`,
+  `src/core/decisions/mergeReadings.ts`):
+  the app reads each standing direction when the first mate starts,
+  whenever directions change and once this use is turned on,
+  one request per direction asked three times with the majority kept,
+  and a merge offer asks only for a direction it finds no kept reading for.
+  What each direction's own words say about merging is a second question kept the same way (`wordsQuestion`, `WORDS_READING`, `src/core/decisions/mergeWords.ts`), and it is read before the first:
+  they permit some merges, permit some and forbid others, only ask first, forbid the app some merges, forbid it every merge, or say nothing about merging, such as an order for screenshots.
+  Words that let some changes merge and leave the others to ask first,
+  such as "everything else asks first",
+  permit some merges and forbid none:
+  a change counts as forbidden only when the app may not merge it even with the person's yes.
+  Only words read as permitting can carry a merge,
+  so an answer citing any other direction becomes unsure,
+  and the merge question offers no merge option for a direction whose words were read as permitting none.
+  A direction that forbids the app every merge makes the offer ask whatever else was answered (`banHolding`).
+  One that forbids only some merges is judged by the merge question, which offers to ask naming it:
+  an answer that names it asks,
+  one that says no direction covers the change or that another permits it weighed the ban and stands,
+  and an unsure, failed or missing answer did not weigh it, so where a setting would merge, that ban makes the change ask.
+  The merge question is told who would make the merge (`merge_made_with`, `mergeMadeWith`):
+  the host's name,
+  that the app merges there through the sign-in the person gave it,
+  the account that sign-in shows where the app knows it,
+  that this may be the person's own account,
+  and the ways of merging it may use, so a ban on one account or one way of merging is judged on facts.
+  On a plain Git host,
+  where the app holds no sign-in,
+  it says instead that the app pushes the change's own commits with git as a fast-forward,
+  through whatever sign-in the person's computer has there.
   A kept reading is a `merge-reading` row in the decisions ledger keyed by the direction, a hash of its words and the reading question's version, so a reworded direction or a new question version reads again; three different answers keep unsure, and two different answers beside a failed or abstained one, or fewer than two answers, keep nothing, so the next read asks again.
   Only an answer is a vote: a native model's abstention, below its floor, keeps nothing and is never answered for by the person's own model, which answers only a failed call; an adapter's unsure, or a native model's confident choice of it, counts as an answer because the question offers it as an option (`explicitAbstention`).
   Words most votes abstained on read as unsure for that offer only and are kept nowhere, so merges under directions the model reads stand while merges under that direction ask, and the next offer asks again.
   A kept unsure stops every merge under its direction until its words change, and a direction most votes abstained on asks at every offer until a model can read it, so for either the app says once in the feed, naming the direction by its id and opening words, with a told mark in the decisions ledger keeping it to once per words across restarts; the offer's Activity line names the direction whose unclear or missing reading stopped a merge answer, as covering the merge only when the answer named it.
   A read ahead skips words most votes just abstained on until a use switch moves, so a start or knowledge write does not ask the same model again; a merge offer still asks.
   The merge question is served each direction's kept reading as `risk_condition`, in words such as "merges when every dimension is rated low", beside `risk_condition_met`, already compared with the declared levels in code, so the model judges only the direction's other conditions; the automation run is served with its rule's name and schedule in English, so a direction naming a nightly sweep matches it; it is the run that started the work, such as a sweep starting a task another run or a report filed (`TaskCapture.startingRun`), else the run that filed it.
-  Both questions are reasoned (`reasoned` on the question): the adapter lets the model write at most three short sentences and reads the last line only when it is one option alone, after an optional label such as "Answer:" (`reasonedOption`); a reasoned turn on a model Pi serves opens without the single word's output allowance, as a set or JSON answer does.
+  All three questions are reasoned (`reasoned` on the question):
+  the adapter lets the model write at most three short sentences and reads the last line only when it is one option alone,
+  after an optional label such as "Answer:"
+  (`reasonedOption`);
+  a reasoned turn on a model Pi serves opens without the single word's output allowance,
+  as a set or JSON answer does.
   Code still only makes the answer safer: a met ask reading asks, and a merge becomes unsure when its direction's reading is not met or any direction's reading is missing (`mergeChoice`).
-  A reading that got no answer fails the offer's answer, so the next offer asks again, and the recorded version names both questions' versions, such as `merge14+reading11`.
+  A reading that got no answer fails the offer's answer, so the next offer asks again, and the recorded version names all three questions' versions, such as `merge15+reading11+words2`.
   For an instructed batch rebuild the app measures the offered commit from the batch or practice version it was rebuilt on, excluding other members’ work; an ordinary change is measured against its merge destination.
   Showing the same version with unchanged card words and facts reuses the recorded answer without another model call or Activity line.
   An explicit abstention counts as an answer; a timeout or failed call does not, so the next offer tries again.
   Changing the words or facts asks again; a kept approval waits without sending until that check finishes.
+  An answer that only a direction not read yet stopped,
+  because most votes on its words abstained or the read failed,
+  is never reused,
+  and one asked again for a kept approval is asked up to three times (`MergeDirections.askUntilRead`):
+  not without end,
+  since an open batch carrying the change waits for the answer,
+  so one direction no model can read would hold the other changes in it.
   Each answer keeps the card's words it read and a hash of each fact apart, so an approval the app took under a direction is asked again at the same version, with those words, once a direction is added, revised or retired or another fact changes, rather than ended (`MergeDirections.recheck`).
-  The approval stands on an answer naming a current, heard direction; any other answer, a timeout or a failed call ends it, so the project setting decides, in words naming each direction added, changed or no longer applying and each other fact that changed (`docs/delivery-rigor.md`, "Changing policy on open work").
+  The approval stands on an answer naming a current,
+  heard direction;
+  any other answer,
+  a direction still unread after those three asks,
+  a timeout or a failed call ends it,
+  so the project setting decides,
+  in words naming each direction added,
+  changed or no longer applying and each other fact that changed (`docs/delivery-rigor.md`,
+  "Changing policy on open work").
   Activity records each new answer with the offered version and any direction it names.
   The ledger row keeps the model's own answer beside the final choice: its option, how it came about, who answered, a failure's word and its detail, such as a native model's certainty, so an abstention can be told from a merge a reading stopped.
   A merge card the app does not merge from itself opens with the answer when a direction leaves the merge to the person or none covers it; an unsure answer, a timeout or a failed call adds nothing to the card.
   A contributor’s fork review stays with the maintainer and asks no merge question.
   No patch text goes to the model, and no change category has special standing.
   Only one current, heard direction from the person can permit the whole change; a contrary requirement to ask keeps the decision on the card.
-  The project setting stands when no direction decides, including after a timeout, failure or turning the use off.
-  A task the first mate set at its start to merge by itself under a direction's item is still asked at its offer, and only that direction holds it: the card waits for the person when that direction changed between the task's start and the card, its kept reading is missing or unsure, its risk reading is not met as `mergeChoice` compares it, or the answer asks naming it; any other answer merges, since the task's setting, not the answer, permits it, and a change to that direction after the card is up does not end it (`startHold`; `docs/delivery-rigor.md`, "Merging set at start from a direction").
+  The project setting stands while the use is off, and when no direction decides, including after a timeout or a failure, except where a ban holds the merge as above:
+  a project that merges by itself still merges on an unsure or failed answer while no direction whose words were read forbids it (INF-15048, the maintainer's choice).
+  A direction still out to be read for the first time,
+  as after it is recorded or after an update,
+  holds such a merge until that read ends,
+  also after an offer that ran out of time (`MergeDirections.unheard`);
+  an approval kept before then stands meanwhile and keeps its place in line,
+  one kept for a merge set at a task's start under that direction included,
+  while a new offer that runs out of time before the task's own direction was read shows its card to the person;
+  a card that goes up meanwhile keeps its merge button, and once that read ended the app merges from it unless a ban holds it (`MergeDirections.heard`);
+  a read that failed holds nothing in a project that merges by itself, and permits nothing anywhere.
+  A ban recorded, reworded or first read after an answer holds the setting's merge too, as a new question would (`MergeDirections.settingHeld`, `KeptMerge.directionsChanged`).
+  After an update that changed the questions,
+  an approval a setting gave whose old answer never weighed a ban on some merges,
+  or whose cited direction got no reading,
+  is asked again at the new version before it can end (`MergeDirections.askAgain`):
+  it goes on or ends as that answer says.
+  A task the first mate set at its start to merge by itself under a direction's item is still asked at its offer,
+  and only that direction or a ban holds it:
+  the card waits for the person when that direction changed between the task's start and the card,
+  its words were not read as permitting merges,
+  another direction forbids the merge as above,
+  its kept risk reading is missing or unsure,
+  its risk reading is not met as `mergeChoice` compares it,
+  or the answer asks naming it;
+  any other answer merges,
+  since the task's setting,
+  not the answer,
+  permits it,
+  and a change to that direction after the card is up does not end it,
+  while a ban read after that does (`startHold`;
+  `docs/delivery-rigor.md`,
+  "Merging set at start from a direction").
   The answer's ledger row keeps the cited direction and any hold (`start` on the merge receipt).
   `pnpm score:merge` asks the real low-tier Claude adapter about held-out public changes from this repository's history in `tests/fixtures/merge/eval.jsonl`, many read under several directions at once, some naming a risk radar reading, both letting a change merge and leaving it to the person; `--split development` selects the separate tuning cases, `--split all` both, `--model` another model, and `--out` writes each outcome, including the model’s reply on a miss when one arrived.
   `--decision-model jev` answers both questions on Jev first, as the app does with Jev picked, the Claude model answering only where a Jev call fails, reading `TYPESAFE_API_KEY` for that run only; the report counts which model answered each case, and the reading scorer counts a Jev abstention as its own outcome, `abstained`, since the app keeps nothing for it.
   `pnpm score:merge --question reading` asks the reading question alone about the direction wordings in `tests/fixtures/merge/readings.jsonl` and reports accuracy, macro precision, recall and F1 over the readings, the answer rate (wordings that got an option, not an abstention or a failure), each reading's own, loose misses (the wrong side of merge or ask) and lost asks (an ask wording read as anything but an ask).
+  `pnpm score:merge --question words` does the same for what a direction says about merging, over `tests/fixtures/merge/words.jsonl`,
+  counting as a wrong permission any wording read as permitting that does not, and as a lost ban any ban read as anything weaker.
   `pnpm score:merge --study` runs the separate [offline model comparison](merge-model-study.md) with fixed readings and no fallback to another model.
   Precision and recall count correctly attributed merges against all predicted and expected merges respectively; F1 combines them, and accuracy requires the exact option and direction.
   The answer rate counts the cases the merge question answered rather than abstained on or failed.
@@ -382,7 +496,11 @@ A decided power source is the positive class: precision counts decided answers t
 The report counts the time answers apart: `clockMissed` is a direction with hours whose answer would be kept past them, the number to keep at zero, and `clockNeedless` one asked again each quarter hour for nothing.
 
 `pnpm score:reviewers --cases <cases.jsonl> --decision-model jev --provider <p> --model <m>` scores the reviewer question the same way, over labeled cases of a builder's task, how its review started, the usual pick, the standing directions and the placed models, each with whether it can review now; the expected answer is usual, a model to prefer or a model to wait for.
-A case of a plan's critique also carries the words sent with the Critique press, which the question reads as a direction when they name a model, and is asked even with no standing direction.
+A case of a plan's critique,
+or of advice on a review's findings,
+also carries the words sent with the Critique or Advise press,
+which the question reads as a direction when they name a model,
+and is asked even with no standing direction.
 
 `pnpm score:inside-job --cases <cases.jsonl> --decision-model jev --provider <p> --model <m>` scores the inside-job question the same way, over labeled cases of a job a task was allowed and a later request no yes covers, each labeled inside or outside; besides accuracy it reports how many labeled-inside requests the answers run (`takes_of_belonging`) and how many labeled-outside requests they would run without a card (`wrong_yes`), the number the switch must keep at zero.
 Cases drawn from a person's recorded asks stay outside the project.

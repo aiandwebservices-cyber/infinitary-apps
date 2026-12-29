@@ -95,6 +95,7 @@ Decision cards,
 the cost limit,
 the folder,
 the computer,
+Runs in,
 the address,
 the name and the key stay in the app;
 `settings.json` takes no `tags` key,
@@ -204,7 +205,14 @@ A tree holding `server.ts` is refused by name, since a panel from a project's fo
 A folder's name is lowercase words joined by hyphens, at most 39 characters, and a repository brings at most 20 panel folders, those already added first and then by name, with the same per-folder caps as a runbook's.
 
 A panel arrives off and draws nothing until the captain adds it; each version a read finds is checked and built into the panel cache to name its faults, and none of it runs.
-Turning it on in Settings → Panels, under From your projects, puts up the host's add card, which names the repository and commit (From) and what it reads, which integrations it calls, which task moves it makes and which settings it changes.
+Turning it on in Settings → Panels,
+under From your projects,
+puts up the host's add card,
+whose title says the panel is from the project,
+never by it,
+and which names the repository and commit (From) and what it reads,
+which integrations it calls,
+which task moves it makes and which settings it changes.
 The captain's Add it copies the version the card showed into the data folder and records those grants; only that kept copy draws, and its first add sets it to show in its own project only (`panelProjects`, docs/personal-panels.md).
 Its id on the rails joins its folder's name and a mark of its repository and its path there, so two panels of one name, in two repositories or two places in one, never clash with each other or with a panel of the captain's own.
 Its saved data and settings are keyed by its repository and folder, so they stay across a new version and across the panel being turned off and on.

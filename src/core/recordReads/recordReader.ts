@@ -15,6 +15,7 @@ import type { WarmableTable } from "../storage/queryIndexes";
 import type { RetentionHold } from "../storage/retentionHolds";
 import type { LostSave, SavedWorkPage } from "../storage/savedWork";
 import type { SessionTurnsRead } from "../storage/sessionTurns";
+import type { TaskMatch } from "../storage/taskSearch";
 import type {
   ClosedTaskSearch,
   ClosedTaskSearchInput,
@@ -52,8 +53,9 @@ type Pending = {
 };
 
 /**
- * One read-only process, shared by concurrent starts and the agents' and
- * window's searches; never a synchronous fallback. It starts on the first
+ * One process that reads the record and writes only its word index, shared
+ * by concurrent starts and the agents' and window's searches; never a
+ * synchronous fallback. It starts on the first
  * read and goes once it has had nothing to answer for `idleMs`.
  *
  * SQLite runs a read to its end, so a slow one is stopped only by ending the
@@ -90,6 +92,13 @@ export class RecordReader {
     return this.read({ kind: "tasks", input }) as Promise<TaskSelection>;
   }
 
+  /** Where a later page of a kept text search's rows matched (`matchTasks`). */
+  taskMatches(input: { ids: string[]; text: string }): Promise<Record<string, TaskMatch>> {
+    return (
+      this.read({ kind: "taskMatches", input }) as Promise<{ matches: Record<string, TaskMatch> }>
+    ).then((answer) => answer.matches);
+  }
+
   /** The window's search of earlier work (`TaskProtocol.search`). */
   closed(input: ClosedTaskSearchInput): Promise<ClosedTaskSearch> {
     return this.read({ kind: "closed", input }) as Promise<ClosedTaskSearch>;
@@ -102,8 +111,9 @@ export class RecordReader {
 
   /**
    * Settings → Usage's reads (docs/usage.md), over the daily totals as the
-   * core last folded them: the caller folds first, since this process
-   * cannot write. The summary's models carry their recorded ids as names.
+   * core last folded them: the caller folds first, since these reads run on
+   * the process's read-only connection. The summary's models carry their
+   * recorded ids as names.
    */
   usageSummary(input: { query: UsageQuery; now: number }): Promise<UsageSummary> {
     return this.read({ kind: "usageSummary", input }) as Promise<UsageSummary>;
@@ -175,6 +185,13 @@ export class RecordReader {
   /** Reads a task's own rows so a by-key read of it finds them in memory (`warmTaskRows`). */
   async warmTask(taskId: string): Promise<void> {
     await this.read({ kind: "warmTask", input: { taskId } });
+  }
+
+  /** One step of the word index's writer (`TaskSearchIndex.step`); answers whether more is left. */
+  indexStep(): Promise<boolean> {
+    return (this.read({ kind: "indexStep", input: {} }) as Promise<{ more: boolean }>).then(
+      (answer) => answer.more,
+    );
   }
 
   /** Reads one rowid-bounded slice of a table so deferred index creation hits warm pages. */

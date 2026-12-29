@@ -394,6 +394,7 @@
   "phoneRecordDeliveryLocal": "Scalono lokalnie",
   "phoneRecordDeliveryPullRequest": "Pull request",
   "phoneRecordDeliveryRigor": "Staranność: {care}",
+  "phoneRecordDropOpenCard": "Karta „{title}” tego zadania nadal czeka na twoją odpowiedź i zniknie razem z nim.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "Jego część {keys} pozostaje zaplanowana.",

@@ -72,6 +72,7 @@ export function startHomeDecisions(options: {
     homeDir: paths.firstmateHomeDir,
     ...options.adapted,
     selectAccount,
+    managed: (provider) => vault.list(provider).length > 0,
     flagshipAccountId: () => settings.getFirstmateAccount(),
     runtimeFor: (accountId) => vault.runtimeFor(accountId),
     baseRuntime,

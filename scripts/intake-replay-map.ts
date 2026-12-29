@@ -26,6 +26,7 @@ export const STEP_MODULES: Record<IntakeStep, { modules: readonly string[]; case
       "lines-wake-thank-you-drop",
       "fence-wake-deferred-start",
       "lines-wake-list-digests",
+      "lines-wake-list-sweep",
       "lines-wake-send-priority",
       "lines-wake-review-waiting",
       "lines-wake-review-waiting-moved",
@@ -65,7 +66,7 @@ export const STEP_MODULES: Record<IntakeStep, { modules: readonly string[]; case
   },
   picks: {
     modules: ["scripts/evals/intakeReplayPicks.ts"],
-    cases: ["inc-22-picks-skip-and-welcome", "inc-23-picks-skip-with-welcome-words", "wave-picks-eight-places", "ideas-picks-older-asks"],
+    cases: ["inc-22-picks-skip-and-welcome", "inc-23-picks-skip-with-welcome-words", "wave-picks-eight-places", "ideas-picks-older-asks", "picks-recommended-under-direction"],
   },
   send: {
     modules: ["scripts/evals/intakeReplaySend1.ts", "scripts/evals/intakeReplaySend2.ts", "scripts/evals/intakeReplaySend3.ts"],
@@ -81,6 +82,7 @@ export const STEP_MODULES: Record<IntakeStep, { modules: readonly string[]; case
       "inc-21-send-misquote-and-closed",
       "high-send-welcomes",
       "ideas-send-wait-for-the-pick",
+      "lines-send-unmatched-thank-you",
     ],
   },
   thankyou: {
@@ -103,7 +105,7 @@ export const SECTION_TO_STEPS: Readonly<Record<string, readonly IntakeStep[]>> =
   "Which side works by each section": [],
   "The maintainer's directions": ["list"],
   "A large wave": ["wake"],
-  "The intake direction": ["send", "thankyou"],
+  "The intake direction": ["picks", "send", "thankyou"],
   "Standing answers": ["proposer", "picks", "send"],
   Offers: ["proposer", "picks"],
   "The list": ["list", "wake"],
@@ -112,6 +114,8 @@ export const SECTION_TO_STEPS: Readonly<Record<string, readonly IntakeStep[]>> =
   "A draft from GitHub": ["proposer"],
   "The picks": ["picks", "wake"],
   "What a round lists": ["list", "proposer", "picks"],
+  // A script decides it; what a round does with the answer is the list's lines.
+  "Whose turn it is": [],
   "What a round reads": ["reader", "proposer"],
   "What a round answers": ["proposer", "picks", "send"],
   "Which ideas to start, welcome or reject": ["proposer", "picks", "send"],
@@ -126,17 +130,21 @@ export const SECTION_TO_STEPS: Readonly<Record<string, readonly IntakeStep[]>> =
   "Once main passes": ["reader", "proposer"],
   "After the click": ["picks"],
   "The outside request first": ["proposer", "picks"],
+  // A builder reads it, and the wake writes it into the goals of the work it files.
+  "The line in the commit": ["wake"],
   "The review": ["wake", "proposer"],
   "Carrying it to the merge": ["wake"],
   "The send task": ["wake", "proposer", "picks", "send"],
   "What is odd": ["reader", "proposer", "picks", "send"],
   "When the work ends": ["wake", "proposer", "send", "thankyou"],
+  // Its workflow runs no model; the list runs its sweep and the wake follows what that asks for.
+  "Thanked on GitHub": ["list", "wake"],
   "The thank-you send task": ["send", "thankyou"],
   "A comment after the crew's last reply": ["proposer", "send", "thankyou"],
   "A version that conflicts with main": ["wake", "proposer"],
   "A fix the report did not lead to": ["proposer", "send", "thankyou"],
   "An offer still unanswered": ["proposer", "picks", "send", "thankyou"],
-  "A round for waiting tasks": ["wake", "proposer", "thankyou"],
+  "A round for waiting tasks": ["wake", "proposer", "send", "thankyou"],
   "What a round never does": ["list", "reader", "proposer", "picks", "send"],
   // It describes GitHub's side, whose agents' prompts do not carry it.
   "On GitHub": [],

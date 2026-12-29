@@ -200,6 +200,8 @@ export type WriteAskSent = {
   outcome: WriteAskOutcome;
   /** The host's answer as github_write renders it, when it answered. */
   answer?: string;
+  /** The answer holds words kept only for some days (`IntegrationAskSent`), so no file may keep it. */
+  dated?: true;
   /** The captain's Allow for the rest of this task the click kept (INF-2993). */
   allowance?: IntegrationAllowance;
   /**

@@ -1,6 +1,6 @@
 import type { AccountView } from "@shared/accounts";
 import type { AddedItem } from "@shared/addedItems";
-import { addedStateLine } from "@shared/addedItemWords";
+import { addedFromLine, addedStateLine } from "@shared/addedItemWords";
 import type {
   AutomationList,
   AutomationRule,
@@ -24,9 +24,12 @@ import { COST_LIMIT_DEFAULT_USD, type CostLimit } from "@shared/costLimit";
 import { isCustomApiProvider } from "@shared/customApi";
 import { DECISION_CARDS, DECISION_CARDS_WORDS, decisionCardsOf } from "@shared/decisionCards";
 import { hereAs } from "@shared/deviceNames";
+import { joinedRow } from "@shared/i18n/direction";
 import { formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import type { IntegrationsView } from "@shared/integrations";
+import type { ListedRefusal, ListingsView } from "@shared/listings";
+import { newestListed } from "@shared/newestListed";
 import { catalogEntry, isOneActiveProvider, type ProviderView } from "@shared/providers";
 import type { AccountSpend, QuotaSnapshotView } from "@shared/quota";
 import { hostTakesBatches, projectDeliveryChoices, type RepoView } from "@shared/repos";
@@ -76,6 +79,18 @@ import {
   runStateWords,
   runWords,
 } from "./automationWords";
+import {
+  communityLinks,
+  FIRST_ROWS,
+  MORE_ROWS,
+  noSharedItems,
+  refusalWords,
+  type SharedKind,
+  sharedItems,
+  sharedKindName,
+  staleListWords,
+  wordsAsked,
+} from "./communityWords";
 import {
   type OneActiveSeat,
   oneActiveCaption,
@@ -276,7 +291,8 @@ function accountRow(
     id: account.id,
     provider,
     name: account.label,
-    sub: view.sub,
+    // The plan or email that opens it is Latin where the words after it are the phone's language.
+    sub: joinedRow(view.sub.split(" · ")),
     dot: view.dot,
     dotLabel: view.dotLabel,
     marks: [
@@ -638,7 +654,10 @@ function pendingFacts(rule: AutomationRule): PhoneFact[] {
   return [
     {
       term: m.projectFilesAfter(),
-      value: `${pending.name || automationRuleTitle(pending)} · ${automationWhenWords(pending.spec)}`,
+      value: joinedRow([
+        pending.name || automationRuleTitle(pending),
+        automationWhenWords(pending.spec),
+      ]),
     },
     { term: m.settingsAutomationPrompt(), value: pending.prompt, prompt: true as const },
   ];
@@ -1013,7 +1032,10 @@ export function projectsPage(input: {
         groupOf.set(repo.id, {
           id: entry.project.id,
           name: entry.project.name,
-          line: `${entry.project.key} · ${m.settingsProjectsRepositoryCount({ count: entry.repos.length })}`,
+          line: joinedRow([
+            entry.project.key,
+            m.settingsProjectsRepositoryCount({ count: entry.repos.length }),
+          ]),
         });
   const projectOf = new Map<string, string>();
   for (const entry of entries)
@@ -1237,7 +1259,7 @@ function addedLines(
 ): Pick<PhoneRunbook, "from" | "notes" | "error" | "presses"> {
   const line = addedStateLine(added);
   return {
-    from: m.settingsAddedFrom(added),
+    from: addedFromLine(added),
     ...(line ? (added.stopped ? { error: line } : { notes: [line] }) : {}),
     presses: [
       ...(added.stopped
@@ -1336,6 +1358,145 @@ export function runbooksPage(input: { books: RunbookView[]; home: string }): Pho
   };
 }
 
+export type PhoneSharedItem = {
+  id: string;
+  name: string;
+  by: string;
+  description: string;
+  /** Why the row has no Add: it is added, or the organization blocks it. */
+  state?: string;
+  add?: { label: string; name: string };
+  /** Why the last Add put nothing up. */
+  error?: string;
+};
+
+export type PhoneCommunity = {
+  summary: string;
+  /** The shared runbooks and panels; absent on the sample and with a computer too old to answer. */
+  shared?: {
+    find: string;
+    none?: string;
+    /** One part per kind, each complete on its own, so the page may place them anywhere. */
+    sections: {
+      id: SharedKind;
+      label: string;
+      empty?: string;
+      items: PhoneSharedItem[];
+      more?: { label: string; shown: number };
+    }[];
+  };
+  notice?: { text: string; retry?: string };
+  links: {
+    label: string;
+    open: string;
+    rows: { id: string; title: string; line: string; url: string; name: string }[];
+  };
+};
+
+export type PhoneCommunityInput = {
+  /** The computer's last answer, or null when none came. */
+  view: ListingsView | null;
+  /**
+   * What stands between the phone and the list: `ready`, nothing; `away`, its computer is out of
+   * reach; `older`, that computer's Infinitary has no list; `sample`, there is no computer.
+   */
+  reach: "ready" | "away" | "older" | "sample";
+  asking: boolean;
+  /** Whether the computer refused the last read. */
+  failed: boolean;
+  starred: boolean;
+  words: string;
+  /** Rows shown of each kind, once Show more was pressed. */
+  shown: Partial<Record<SharedKind, number>>;
+  /** Why each item's last Add was refused, by its id. */
+  refused: Record<string, ListedRefusal>;
+  home: string;
+  now: number;
+};
+
+/**
+ * Settings → Community on the phone: what people share, then the project's pages. Every input is
+ * optional to the page's shape, so the links draw before any computer has answered.
+ */
+export function communityPage(input: PhoneCommunityInput): PhoneCommunity {
+  const { view, reach, home } = input;
+  const rows = communityLinks(input.starred);
+  const links = { label: m.settingsCommunityGroup(), open: m.settingsCommunityOpen(), rows };
+  if (reach === "sample") return { summary: links.label, links };
+  const summary = m.communityShared();
+  if (reach === "older")
+    return { summary, notice: { text: m.communityUpdateThere({ computer: home }) }, links };
+  const never = !view || view.readAt === null;
+  const notice = communityNotice(input, never);
+  const asked = wordsAsked(input.words);
+  const searching = asked.length > 0 && !never;
+  const section = (id: SharedKind) => {
+    const found = sharedItems(view?.listings ?? [], id, asked);
+    const shown = input.shown[id] ?? FIRST_ROWS;
+    return {
+      id,
+      label: sharedKindName(id),
+      // Out of reach with nothing read, the notice above already says why.
+      ...(found.length === 0 && !(never && reach === "away")
+        ? { empty: noSharedItems(id, never, input.asking) }
+        : {}),
+      items: found.slice(0, shown).map((listing): PhoneSharedItem => {
+        const { id: item, name, description, author } = listing;
+        const why = input.refused[item];
+        const state = view?.blocked?.includes(item)
+          ? m.settingsPolicyBlocked()
+          : view?.added?.includes(item)
+            ? m.communityAdded()
+            : undefined;
+        return {
+          id: item,
+          name,
+          by: m.communityBy({ author, version: newestListed(listing).version }),
+          description,
+          ...(state
+            ? { state }
+            : { add: { label: m.communityAdd(), name: m.communityAddNamed({ name }) } }),
+          ...(why && !state ? { error: refusalWords(why) } : {}),
+        };
+      }),
+      ...(found.length > shown
+        ? { more: { label: m.communityShowMore(), shown: shown + MORE_ROWS } }
+        : {}),
+    };
+  };
+  const all = [section("runbook"), section("panel")];
+  // A search leaves out a kind it found nothing in, and says so once when it found nothing at all.
+  const sections = all.filter(
+    (one) => one.items.length > 0 || (!searching && one.empty !== undefined),
+  );
+  const none = searching && sections.length === 0;
+  return {
+    summary,
+    shared: {
+      find: m.communityFind(),
+      ...(none ? { none: m.communityNoMatch({ words: input.words.trim() }) } : {}),
+      sections,
+    },
+    ...(notice ? { notice } : {}),
+    links,
+  };
+}
+
+/** Why the list is not the newest one, with Try again where the phone's computer can ask. */
+function communityNotice(
+  { view, reach, failed, home, now }: PhoneCommunityInput,
+  never: boolean,
+): PhoneCommunity["notice"] | null {
+  if (reach === "away")
+    return {
+      text: never
+        ? m.communityAwayRead({ computer: home })
+        : m.communityAwayAdd({ computer: home }),
+    };
+  const text = staleListWords(failed ? "out-of-reach" : view?.state, view?.readAt ?? null, now);
+  return text === null ? null : { text, retry: m.communityTryAgain() };
+}
+
 /** Every page by the name the phone asks for it. */
 export const PHONE_PAGES = {
   intelligence: intelligencePage,
@@ -1344,6 +1505,7 @@ export const PHONE_PAGES = {
   usage: usagePage,
   projects: projectsPage,
   runbooks: runbooksPage,
+  community: communityPage,
 } as const;
 
 export type PhonePageName = keyof typeof PHONE_PAGES;

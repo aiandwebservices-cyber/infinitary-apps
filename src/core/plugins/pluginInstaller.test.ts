@@ -37,6 +37,7 @@ import { Runbooks, stageRunbookSkills } from "../runbooks/runbooks";
 import { runbookAddedLine, runbookRemovedLine } from "../runbooks/words";
 import { SettingsStore } from "../storage/settingsStore";
 import { consentCardId } from "./pluginInstaller";
+import { fetchPluginSource } from "./pluginSource";
 
 // This file chains real git and is not about the utility-QoS clamp, so what
 // the product spawns runs at this run's own priority (tests/helpers/unclampedQos.ts).
@@ -157,10 +158,13 @@ describe("PluginInstaller", () => {
   });
 
   it("refuses what an added panel may not be, with one sentence and no card", async () => {
-    const h = await harness();
+    // Only the npm download is this computer's: its package holds the folder's files.
+    const h = await harness({
+      fetch: (request) => fetchPluginSource({ ...request, source: "path" }),
+    });
     const sentinel = join(h.root, "server-ran");
     mkdirSync(join(h.paths.personalWorkspaceDir, "mine"), { recursive: true });
-    const cases: [string, string, Record<string, string>][] = [
+    const cases: [string, string, Record<string, string>, "npm"?][] = [
       [
         "server-code",
         "ships server code (server.ts)",
@@ -171,9 +175,11 @@ describe("PluginInstaller", () => {
         },
       ],
       [
+        // A folder of the person's own may leave it out (#2052, `folderMaker.bounded.test.ts`).
         "no-version",
         "names no author name and version",
         { "manifest.json": manifest({ version: undefined }), "panel.tsx": PANEL },
+        "npm",
       ],
       [
         // INF-2334: a host of its own is retired; it names an integration instead.
@@ -218,8 +224,8 @@ describe("PluginInstaller", () => {
       ],
     ];
     try {
-      for (const [name, why, files] of cases) {
-        const said = await h.installer.install({ source: "path", spec: h.plugin(name, files) });
+      for (const [name, why, files, source = "path"] of cases) {
+        const said = await h.installer.install({ source, spec: h.plugin(name, files) });
         expect(said, name).toMatch(/^Not added: /);
         expect(said, name).toContain(why);
       }

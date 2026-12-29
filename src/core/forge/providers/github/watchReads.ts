@@ -5,11 +5,12 @@ import {
   type WatchedChecks,
   type WatchedRun,
 } from "../../forge";
+import { roundPoints } from "../../hostCalls";
 import type { WorkflowJobLine, WorkflowRun } from "../../workflows";
 import type { CheckRunJson, StatusJson, SuiteRunJson, VersionFacts } from "./checkReads";
 
 /**
- * The minute's reads of watched runs and pushed versions in batched GraphQL
+ * A round's reads of watched runs and pushed versions in batched GraphQL
  * requests (docs/forge.md, "Batched watch reads"), in place of two or three
  * REST reads each. A batched reading says what moved: the statuses. What
  * GraphQL cannot say as REST does (a run's name where its workflow sets
@@ -114,6 +115,10 @@ type WatchReads = {
 // i18n-exempt: part of a GraphQL query, never shown
 const LATEST = `checkRuns(first: ${CHECKS}, filterBy: {checkType: LATEST})`;
 
+/** The points the request itself costs, which a round of watches is paced by. */
+// i18n-exempt: part of a GraphQL query, never shown
+const COST = "rateLimit { cost }";
+
 export class GitHubWatchReads {
   constructor(private readonly options: WatchReads) {}
 
@@ -125,7 +130,9 @@ export class GitHubWatchReads {
           // i18n-exempt: a GraphQL query sent to GitHub, never shown
           `i${at}: resource(url: ${JSON.stringify(`${this.options.page}/actions/runs/${id}`)}) { ... on WorkflowRun { databaseId runAttempt checkSuite { status conclusion ${LATEST} { totalCount nodes { databaseId name status conclusion } } } } }`,
       );
-      const answer = await this.ask<Record<string, RunNode>>(`query { ${asked.join(" ")} }`);
+      const answer = await this.ask<Record<string, RunNode>>(
+        `query { ${COST} ${asked.join(" ")} }`,
+      );
       await Promise.all(
         some.map(async (id, at) => {
           const run = await this.runOf(id, answer?.[`i${at}`] ?? null);
@@ -147,7 +154,7 @@ export class GitHubWatchReads {
       );
       const answer = await this.ask<{ repository?: Record<string, VersionNode> | null }>(
         // i18n-exempt: a GraphQL query sent to GitHub, never shown
-        `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${asked.join(" ")} } }`,
+        `query { ${COST} repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${asked.join(" ")} } }`,
       );
       some.forEach((sha, at) => {
         const suites = suitesOf(sha, answer?.repository?.[`i${at}`] ?? null);
@@ -167,8 +174,13 @@ export class GitHubWatchReads {
    * One request's answer, or nothing when GitHub did not give one: each item
    * it asked about then takes the REST reads.
    */
-  private ask<T>(query: string): Promise<T | undefined> {
-    return unlessRefused(() => this.options.graphql(query) as Promise<T>);
+  private async ask<T>(query: string): Promise<T | undefined> {
+    const answer = (await unlessRefused(() => this.options.graphql(query))) as
+      | (T & { rateLimit?: { cost?: number } | null })
+      | undefined;
+    const cost = answer?.rateLimit?.cost;
+    if (cost !== undefined) roundPoints(cost);
+    return answer;
   }
 
   private async runOf(id: number, node: RunNode): Promise<WatchedRun | undefined> {

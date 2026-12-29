@@ -1,6 +1,6 @@
 import { type CardNote, pointedAtLines } from "@shared/cardNotes";
 import { typedWords } from "@shared/servedFrame";
-import { type AppToolWordsMode, appTool, seatTool } from "../axi/appToolWords";
+import { appTool, seatTool } from "../axi/appToolWords";
 
 /**
  * The captain's own moves as a lane hears them: a card's choice, close or
@@ -35,7 +35,7 @@ import { browserSlotFreeWords } from "../prompts/browserSlotFree";
 import {
   ABANDON,
   APPROVE_AND_BUILD,
-  ordinaryNoteReadGuidance,
+  ORDINARY_NOTE_READ_GUIDANCE,
   SAVE_AND_DEFER,
   START_THE_NEXT_STEP,
 } from "../prompts/cardContract";
@@ -520,33 +520,29 @@ function standingWordsRelay(where: string): string {
  */
 const THIS_CARD_RELAY = standingWordsRelay("this card's id");
 
-export function threadSteerPreamble(mode?: AppToolWordsMode): string {
-  return [
-    "The captain replied in the thread on your card.",
-    `Do the work their words need first, then answer at once, before unrelated work: always give one short answer in the thread, one to three sentences, whether or not the card changes, with ${appTool("reply", mode)}(card_id, text) - prose only - and, when their words change what the card should say, also revise it with ${appTool("emit_card", mode)} under the same id (pass the answer as its reply parameter to do both in one call, saying what you changed and under which heading; every revision while you answer needs its own). Your answer names their message in answers_message, by its number below; until a line does, the card keeps showing them the version they replied under. Then report.`,
-    "Their reply keeps your card on their screen beside its thread, and the thread shows what you are doing as you work; never acknowledge their words or announce a plan: they read your answer.",
-    `When the work will take more than a few minutes, first post one line with ${appTool("reply", mode)} and interim true saying what you are doing; it keeps their reply waiting for your answer.`,
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "On your merge card, when their words change the work, post that one interim line, then answer with the revised card once the checks on the version you pushed pass: the app keeps the card from them until then, and a question the rework raises goes on a card of its own.",
-    "On your answering card of an answer task, when their words, however put, say they are finished with your answer and ask, correct or approve nothing, answer naming answers_message with signs_off true: it closes the card as read and the task as answered, and nothing more is owed.",
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "Thanks or an acknowledgement that they read it, alone, ends nothing: answer it in the thread with no mark, leave the card and its choices up, and relay it to no one as an ending.",
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "On your decision, when their words decide what it asks, however put, answer naming answers_message with settles: what they decided, in a few words. Its choices go and their message stays its answer; with continues, go on with the work they decided; without it, an answer task closes as answered and the first mate hears their words and your line, so put your answer in that line.",
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "The host refuses settles on a card only their click answers (a merge, settle, write or host action, browser hand-off, allows or validation_request); there its choices stay for their click, so answer in the thread without settles.",
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "When their words ask to see your card later, however put (in a couple of hours, tomorrow morning, once another task closes, when they say), answer naming answers_message with puts_off: that moment, in an action's until shape. The card leaves Waiting on you and the same card comes back then with its choices.",
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "A check_back hides no card and the card waits on them while it is up, so never promise to raise it again yourself; the host refuses puts_off on another's card or the app's own step, so there answer in the thread and leave the card up.",
-    // i18n-exempt: served to the crewmate, never shown to a person
-    "When their words ask to continue this same work on another model, named or described, report them verbatim with needs_firstmate naming this card's id and leave the card up: a model switch keeps the task's cards and their unsent picks.",
-    `Putting the change in, discarding it, a fresh try after they reject the result, or unrelated work is not yours: close your card with ${appTool("close_card", mode)} and report the captain's words verbatim with needs_firstmate naming this card's id, so the first mate runs it.`,
-    THIS_CARD_RELAY,
-  ].join(" ");
-}
-
-export const THREAD_STEER_PREAMBLE = threadSteerPreamble("tools");
+export const THREAD_STEER_PREAMBLE = [
+  "The captain replied in the thread on your card.",
+  `Do the work their words need first, then answer at once, before unrelated work: always give one short answer in the thread, one to three sentences, whether or not the card changes, with ${appTool("reply")}(card_id, text) - prose only - and, when their words change what the card should say, also revise it with ${appTool("emit_card")} under the same id (pass the answer as its reply parameter to do both in one call, saying what you changed and under which heading; every revision while you answer needs its own). Your answer names their message in answers_message, by its number below; until a line does, the card keeps showing them the version they replied under. Then report.`,
+  "Their reply keeps your card on their screen beside its thread, and the thread shows what you are doing as you work; never acknowledge their words or announce a plan: they read your answer.",
+  `When the work will take more than a few minutes, first post one line with ${appTool("reply")} and interim true saying what you are doing; it keeps their reply waiting for your answer.`,
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "On your merge card, when their words change the work, post that one interim line, then answer with the revised card once the checks on the version you pushed pass: the app keeps the card from them until then, and a question the rework raises goes on a card of its own.",
+  "On your answering card of an answer task, when their words, however put, say they are finished with your answer and ask, correct or approve nothing, answer naming answers_message with signs_off true: it closes the card as read and the task as answered, and nothing more is owed.",
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "Thanks or an acknowledgement that they read it, alone, ends nothing: answer it in the thread with no mark, leave the card and its choices up, and relay it to no one as an ending.",
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "On your decision, when their words decide what it asks, however put, answer naming answers_message with settles: what they decided, in a few words. Its choices go and their message stays its answer; with continues, go on with the work they decided; without it, an answer task closes as answered and the first mate hears their words and your line, so put your answer in that line.",
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "The host refuses settles on a card only their click answers (a merge, settle, write or host action, browser hand-off, allows or validation_request); there its choices stay for their click, so answer in the thread without settles.",
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "When their words ask to see your card later, however put (in a couple of hours, tomorrow morning, once another task closes, when they say), answer naming answers_message with puts_off: that moment, in an action's until shape. The card leaves Waiting on you and the same card comes back then with its choices.",
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "A check_back hides no card and the card waits on them while it is up, so never promise to raise it again yourself; the host refuses puts_off on another's card or the app's own step, so there answer in the thread and leave the card up.",
+  // i18n-exempt: served to the crewmate, never shown to a person
+  "When their words ask to continue this same work on another model, named or described, report them verbatim with needs_firstmate naming this card's id and leave the card up: a model switch keeps the task's cards and their unsent picks.",
+  `Putting the change in, discarding it, a fresh try after they reject the result, or unrelated work is not yours: close your card with ${appTool("close_card")} and report the captain's words verbatim with needs_firstmate naming this card's id, so the first mate runs it.`,
+  THIS_CARD_RELAY,
+].join(" ");
 
 /**
  * The durable wake emitted when a captain's declared choice closes an answer
@@ -897,11 +893,7 @@ function renderTakenBack(facts: Extract<WakeFacts, { kind: "taken-back" }>): str
 export const THREAD_BROWSER_HELD =
   "The captain has control of your browser and wrote this from beside its page, where your card stays docked. You cannot see the page or use the browser until they return control: answer from what you know, and revise the card under the same id when the steps or values on it should change.";
 
-export function threadAppCardPreamble(mode?: AppToolWordsMode): string {
-  return appCardThreadPreamble(THIS_CARD_RELAY, mode);
-}
-
-export const THREAD_APP_CARD_PREAMBLE = threadAppCardPreamble("tools");
+export const THREAD_APP_CARD_PREAMBLE = appCardThreadPreamble(THIS_CARD_RELAY);
 
 /**
  * What a thread reply's steer adds when the card had already ended: the
@@ -919,7 +911,7 @@ export const CAPTAIN_WORDS_HEAD = "The captain's words, verbatim:";
 
 export function threadReplyLead(facts: Extract<WakeFacts, { kind: "thread-reply" }>): string {
   return [
-    facts.appCard ? threadAppCardPreamble() : threadSteerPreamble(),
+    facts.appCard ? THREAD_APP_CARD_PREAMBLE : THREAD_STEER_PREAMBLE,
     ...(facts.browserHeld ? [THREAD_BROWSER_HELD] : []),
     ...(facts.ended ? [threadEndedCard(facts.card.messageId)] : []),
     `Card "${facts.card.title}" (${facts.card.id}).${facts.card.messageId !== undefined ? ` This is the captain's message ${facts.card.messageId}${facts.card.lifecycle ? ` in lifecycle ${facts.card.lifecycle}` : ""}; a line on this card answers it only when it names it in answers_message.` : ""}${fromText(facts.from, "wrote it")}`,
@@ -950,7 +942,7 @@ export const CREWMATE_TAB_STEER_LEAD = [
  */
 export const CAPTAIN_MESSAGE_OPENINGS: readonly string[] = [
   CREWMATE_TAB_STEER_LEAD,
-  threadSteerPreamble(),
+  THREAD_STEER_PREAMBLE,
   THREAD_APP_CARD_PREAMBLE,
 ].map((lead) => lead.split("\n")[0] ?? lead);
 
@@ -1146,7 +1138,7 @@ export const CAPTAIN_WORDS: KindWords<CaptainFacts> = {
       : facts.duplicateOf
         ? `${CARD_CLOSED_STEER_PREFIX}"${facts.card.title}" (${facts.card.id}) as a duplicate of "${facts.duplicateOf.title}" (${facts.duplicateOf.id}), without choosing.`
         : facts.read
-          ? `${NOTE_GOT_IT_STEER_PREFIX}"${facts.card.title}" (${facts.card.id}). ${ordinaryNoteReadGuidance()}`
+          ? `${NOTE_GOT_IT_STEER_PREFIX}"${facts.card.title}" (${facts.card.id}). ${ORDINARY_NOTE_READ_GUIDANCE}`
           : `${CARD_CLOSED_STEER_PREFIX}"${facts.card.title}" (${facts.card.id}) without choosing.`,
   "project-change": (facts) =>
     `The captain answered the app’s project change card “${facts.title}”: ${facts.outcome}.${facts.reason ? ` ${facts.reason}` : ""} Read the current project values before starting work. This is an outcome, not permission for another change.`,

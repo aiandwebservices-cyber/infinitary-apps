@@ -163,7 +163,7 @@ private struct PhoneCallTimer: View {
 }
 
 /// The levels as drawn: up fast, down slowly, kept across frames.
-@MainActor private final class PhoneCallLevels {
+@MainActor final class PhoneCallLevels {
     private var captain = 0.0, mate = 0.0
     func step(_ call: PhoneCall) -> (captain: Double, mate: Double) {
         captain = Self.ease(captain, call.captainLevel); mate = Self.ease(mate, call.mateLevel)
@@ -292,14 +292,6 @@ struct PhoneCallChip: View {
                 }
             }.frame(height: 14)
         }.accessibilityHidden(true)
-    }
-}
-
-/// The voice mark before words the captain said on a call.
-struct PhoneSpokenMark: View {
-    var body: some View {
-        Image(systemName: "waveform").font(.system(size: 11, weight: .medium)).foregroundStyle(PhoneTheme.muted)
-            .accessibilityLabel(PhoneMessages.phoneCallSpoken()).accessibilityIdentifier("spoken-mark")
     }
 }
 

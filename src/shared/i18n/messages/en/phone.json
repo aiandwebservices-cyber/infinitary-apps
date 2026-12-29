@@ -380,6 +380,7 @@
   "phoneRecordDeliveryLocal": "Local merge",
   "phoneRecordDeliveryPullRequest": "Pull request",
   "phoneRecordDeliveryRigor": "{care} rigor",
+  "phoneRecordDropOpenCard": "Its card \"{title}\" still waits for your answer and goes away with it.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "one": "Its part {keys} stays planned.",

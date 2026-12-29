@@ -292,6 +292,35 @@ export async function readRemote(
   });
 }
 
+/**
+ * The commit `ref` names where the project lives, fetched into `into`, or null once that
+ * place says it holds no such ref. git fails a dropped connection and a missing ref with the
+ * same exit code, so only a listing that leaves the ref out reads it gone: a ref still listed
+ * is fetched once more, and a failed listing or second fetch fails the pass.
+ */
+export async function fetchedCommit(input: {
+  repoDir: string;
+  remote: string;
+  ref: string;
+  into: string;
+  timeoutMs?: number | undefined;
+}): Promise<string | null> {
+  const { repoDir, remote, ref, into, timeoutMs } = input;
+  const read = async () => {
+    await readRemote(
+      repoDir,
+      ["fetch", "--quiet", "--no-tags", remote, `+${ref}:${into}`],
+      timeoutMs,
+    );
+    return git(repoDir, ["rev-parse", "--verify", `${into}^{commit}`]);
+  };
+  return read().catch(async (caught: unknown) => {
+    unread(caught);
+    const listed = await readRemote(repoDir, ["ls-remote", "--refs", "--", remote, ref], timeoutMs);
+    return listed ? read() : null;
+  });
+}
+
 /** One remote advertisement rechecks the exact carrier refs together, including a fork's pull ref. */
 export async function stackRefsStand(
   dir: string,
@@ -302,14 +331,12 @@ export async function stackRefsStand(
   const refs = entries.map((c) =>
     c.fork === undefined ? `refs/heads/${c.branch}` : `refs/pull/${c.number}/head`,
   );
-  try {
-    const rows = (
-      await readRemote(dir, ["ls-remote", "--refs", "--", remote, ...refs], timeoutMs)
-    ).split("\n");
-    const advertised = new Set(rows);
-    return entries.every((c, i) => advertised.has(`${c.head}\t${refs[i]}`));
-  } catch (caught) {
+  const list = () => readRemote(dir, ["ls-remote", "--refs", "--", remote, ...refs], timeoutMs);
+  // A listing answers a missing ref with no row, so a failure says nothing about any ref.
+  const listed = await list().catch((caught: unknown) => {
     unread(caught);
-    return false;
-  }
+    return list();
+  });
+  const advertised = new Set(listed.split("\n"));
+  return entries.every((c, i) => advertised.has(`${c.head}\t${refs[i]}`));
 }

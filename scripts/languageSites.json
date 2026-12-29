@@ -237,6 +237,7 @@
           "ar-XB home/first-launch-under-card",
           "ar-XB home/merge-foot-row",
           "ar-XB home/settle-facts-seen",
+          "ar-XB home/settle-foot-section-stays-open",
           "ar-XB home/settle-foot-state-whole",
           "ar-XB home/settings-close-focus",
           "ar-XB home/stage-reveals-reply-focus",
@@ -311,6 +312,7 @@
           "pl home/first-launch-under-card",
           "pl home/merge-foot-row",
           "pl home/settle-facts-seen",
+          "pl home/settle-foot-section-stays-open",
           "pl home/settle-foot-state-whole",
           "pl home/settings-close-focus",
           "pl home/stage-reveals-reply-focus",
@@ -342,6 +344,7 @@
           "ar-XB home/card-close-flash",
           "ar-XB home/card-list-keys",
           "ar-XB home/card-list-room",
+          "ar-XB home/card-list-short",
           "ar-XB home/card-maximize-keys",
           "ar-XB home/card-maximize-wide",
           "ar-XB home/card-overlay-call-mic-first",
@@ -364,6 +367,7 @@
           "ar-XB home/keep-cards-maximized",
           "ar-XB home/last-card-fidget",
           "ar-XB home/phase4-cards",
+          "ar-XB home/phone-layout",
           "ar-XB home/stage-reveals-card-after-next",
           "ar-XB home/stage-reveals-plain-next",
           "ar-XB home/story-layout",
@@ -372,6 +376,7 @@
           "pl home/card-close-flash",
           "pl home/card-list-keys",
           "pl home/card-list-room",
+          "pl home/card-list-short",
           "pl home/card-maximize-keys",
           "pl home/card-maximize-wide",
           "pl home/card-overlay-call-mic-first",
@@ -394,6 +399,7 @@
           "pl home/keep-cards-maximized",
           "pl home/last-card-fidget",
           "pl home/phase4-cards",
+          "pl home/phone-layout",
           "pl home/stage-reveals-card-after-next",
           "pl home/stage-reveals-plain-next",
           "pl home/story-layout",
@@ -662,8 +668,10 @@
           "ar-XB home/crewmate-tab-files",
           "ar-XB home/crewmate-tab-long",
           "ar-XB home/crewmate-tab-pending-send",
+          "ar-XB home/crewmate-tab-said-marks",
           "ar-XB home/crewmate-tab-scroll-up",
           "ar-XB home/crewmate-tab-streaming",
+          "ar-XB home/hidden-secrets",
           "ar-XB home/task-browser-hide-page",
           "pl home/character-supernova",
           "pl home/character-warp",
@@ -674,8 +682,10 @@
           "pl home/crewmate-tab-files",
           "pl home/crewmate-tab-long",
           "pl home/crewmate-tab-pending-send",
+          "pl home/crewmate-tab-said-marks",
           "pl home/crewmate-tab-scroll-up",
           "pl home/crewmate-tab-streaming",
+          "pl home/hidden-secrets",
           "pl home/task-browser-hide-page"
         ],
         "issues": [
@@ -920,6 +930,7 @@
           "en-XA home/first-launch-under-card",
           "en-XA home/merge-foot-row",
           "en-XA home/settle-facts-seen",
+          "en-XA home/settle-foot-section-stays-open",
           "en-XA home/settle-foot-state-whole"
         ],
         "issues": [
@@ -1207,6 +1218,7 @@
           "en-XA home/focus-recovery-stack",
           "en-XA home/keep-cards-maximized",
           "en-XA home/last-card-fidget",
+          "en-XA home/phone-layout",
           "en-XA home/stage-reveals-card-after-next",
           "en-XA home/stage-reveals-plain-next",
           "en-XA home/story-layout",
@@ -1284,7 +1296,8 @@
       },
       {
         "on": [
-          "en-XA home/card-list-room"
+          "en-XA home/card-list-room",
+          "en-XA home/card-list-short"
         ],
         "issues": [
           "data-card-envelope horizontal overflow",
@@ -1417,8 +1430,10 @@
           "en-XA home/crewmate-tab-files",
           "en-XA home/crewmate-tab-long",
           "en-XA home/crewmate-tab-pending-send",
+          "en-XA home/crewmate-tab-said-marks",
           "en-XA home/crewmate-tab-scroll-up",
           "en-XA home/crewmate-tab-streaming",
+          "en-XA home/hidden-secrets",
           "en-XA home/task-browser-hide-page"
         ],
         "issues": [
@@ -1868,7 +1883,8 @@
         "on": [
           "ar-XB files",
           "ar-XB timeline",
-          "pl files"
+          "pl files",
+          "pl timeline"
         ],
         "issues": [
           "data-record-title vertical overflow",
@@ -1957,20 +1973,7 @@
           "data-record-title vertical overflow",
           "data-task-key-part text: SCR",
           "data-task-tabs vertical overflow",
-          "label horizontal overflow",
-          "label horizontal overflow",
-          "label horizontal overflow",
           "span text: <local time>"
-        ]
-      },
-      {
-        "on": [
-          "pl timeline"
-        ],
-        "issues": [
-          "data-record-title vertical overflow",
-          "data-task-tabs vertical overflow",
-          "label horizontal overflow"
         ]
       }
     ],
@@ -2204,23 +2207,12 @@
     "settings/subscriptions": [
       {
         "on": [
-          "ar-XB settings/subscriptions",
-          "pl settings/subscriptions"
-        ],
-        "issues": [
-          "fm-tab-strip vertical overflow"
-        ]
-      },
-      {
-        "on": [
           "en-XA settings/subscriptions"
         ],
         "issues": [
           "fm-connect-chip-note text: API key",
           "fm-custom-mono text: https://llm.example.test/v1",
           "fm-custom-mono text: qwen3-coder-480b",
-          "fm-tab-strip vertical overflow",
-          "fm-tab-strip-words text: This computer",
           "span text: Amazon Bedrock",
           "span text: Antigravity",
           "span text: Claude",

@@ -32,7 +32,6 @@ import {
   SCENE_OBSERVATIONS_SINCE,
   speaksSince,
 } from "@shared/contractFeatures";
-import { ENDED_CLOSE_LABEL, endedLineOf } from "@shared/endedCard";
 import type { FmEvent } from "@shared/events";
 import { englishOf, said } from "@shared/i18n/said";
 import { PROTOCOL_VERSION, VIEW_FLOOR } from "@shared/ipc";
@@ -61,7 +60,7 @@ import { disposableCustody } from "./disposableCustody";
 import { raiseAskedCard, raiseAskedOriginCards } from "./phoneAskedCards";
 import { phoneBackgroundWaits } from "./phoneBackgroundWaits";
 import { phoneBigHome } from "./phoneBigHome";
-import { BEFORE_CALLS, startPhoneCall } from "./phoneCall";
+import { BEFORE_CALLS, callAsks, startPhoneCall } from "./phoneCall";
 import { keepHarbourCardFiles } from "./phoneCardFiles";
 import { phoneCardReadControls } from "./phoneCardReads";
 import { carriedHeard, raiseCarriedCard, showCarriedPast } from "./phoneCarried";
@@ -74,9 +73,10 @@ import {
   controlListener,
 } from "./phoneControlBody";
 import { clearPhoneCards, phoneCrewCardCommand, raiseGoogleQuestionCard } from "./phoneCrewCards";
+import { raiseEndedCard, raiseTaskEndedCard } from "./phoneEndedCards";
 import { phoneGoogleControls, startPhoneGoogle } from "./phoneGoogle";
 import { phoneHeavyCards } from "./phoneHeavyCards";
-import type { PhoneHomeControls } from "./phoneHomeControls";
+import { type PhoneHomeControls, phoneHomeKeys } from "./phoneHomeControls";
 import { setPhoneHomeEnv } from "./phoneHomeEnv";
 import { phoneHomeUpdateStandIn } from "./phoneHomeUpdate";
 import { LAUNCH_HOME_NAME, phoneLaunchWorld, prepareLaunchHome } from "./phoneLaunchWorld";
@@ -90,7 +90,7 @@ import { pointSenderAtRelay, startPhonePushRelay } from "./phonePushRelay";
 import { CARD_RECORDINGS } from "./phoneRecordings";
 import { removeEveryDevice } from "./phoneRemove";
 import { raiseRevisedCard, reviseRevisedCard } from "./phoneRevisedCard";
-import { seedRowMoves, seedTalkFixture, seedTalkTags } from "./phoneRowMoves";
+import { seedRowMoves, seedTalkFixture, talkTasksCommand } from "./phoneRowMoves";
 import { phoneRunCardControls, phoneRunCardCrew } from "./phoneRunCard";
 import { phoneSceneFixture } from "./phoneScene";
 import { phoneSceneDrift } from "./phoneSceneDrift";
@@ -141,7 +141,7 @@ export async function startPhoneHome(
   // The move-reach part opens the connection again at another port (`reach-another-start`).
   let port = await claimedPort();
   setPhoneHomeEnv(port);
-  const provider = await startMockProvider({ scenarios: [phoneRunCardCrew] });
+  const provider = await startMockProvider({ scenarios: [phoneRunCardCrew, ...callAsks(options)] });
   const googleStandIn = await startPhoneGoogle();
   // INF-4794: the home's phone sender posts to a stand-in relay, which pushes to the part's simulator.
   const pushRelay = await startPhonePushRelay(controls?.push?.bind(controls));
@@ -174,7 +174,7 @@ export async function startPhoneHome(
     JSON.stringify(options.launch ? prepareLaunchHome(models) : models),
   );
   const settingsSeed = options.settings ? await seedPhoneSettings(root, userData) : undefined;
-  const call = options.call ? await startPhoneCall(userData) : undefined;
+  const call = options.call ? await startPhoneCall(userData, provider) : undefined;
   let secretConfirms = 0;
   /** INF-5265: the cards `homes-card` made on this home. */
   let homesCards = 0;
@@ -2335,38 +2335,13 @@ export async function startPhoneHome(
           result = { leader: "Sampler result", target: "Latency findings" };
           break;
         }
-        case "POST ended-card-fixture": {
-          // INF-3071: the first mate ends its own card after the captain saw it, so it stays, ended.
-          for (const card of core.services.supervisor.cards.snapshot())
-            await core.dispatch(
-              card.noteDone && !card.noteDone.closesTask
-                ? "inf:cards:note-done"
-                : "inf:cards:close",
-              [card.id],
-            );
-          const supervisor = core.services.supervisor;
-          const reason = "The crewmate on this task answered it under its own card.";
-          const id = supervisor.addFirstmateCard({
-            id: "meter-plan",
-            title: "The meter reads kWh",
-            body: "<p>The meter reads kilowatt-hours.</p>",
-            actions: [
-              { id: "build", label: "Approve and build", default: true },
-              { id: "defer", label: "Save and defer" },
-            ],
-          });
-          const shown = supervisor.cards.shown(id)!;
-          supervisor.cards.seen(id, shown.offerId!);
-          supervisor.closeCard(id, { kind: "firstmate" }, reason);
-          result = {
-            id,
-            title: shown.title,
-            chip: englishOf(said("uiCardKindEnded")),
-            close: ENDED_CLOSE_LABEL,
-            line: endedLineOf("firstmate", reason).line,
-          };
+        // A card its author ended (INF-3071), then a question its task's failure ended (INF-18590).
+        case "POST ended-card-fixture":
+          result = await raiseEndedCard(core);
           break;
-        }
+        case "POST task-ended-card-fixture":
+          result = await raiseTaskEndedCard(core);
+          break;
         case "POST ended-card-state": {
           let body = "";
           for await (const chunk of request) body += chunk.toString();
@@ -2574,12 +2549,11 @@ export async function startPhoneHome(
           break;
         case "POST key-tab":
         case "POST key-return":
+        case "POST key-down":
         case "POST key-escape":
           if (!controls?.key)
             throw new Error("Only the Duo or a part marked keys takes keys through its test home");
-          result = await controls.key(
-            command === "key-tab" ? "tab" : command === "key-return" ? "return" : "escape",
-          );
+          result = await controls.key(phoneHomeKeys[command as keyof typeof phoneHomeKeys]);
           observations.push({ check: "key", result });
           break;
         case "POST appearance-dark":
@@ -2978,9 +2952,6 @@ export async function startPhoneHome(
         case "POST talk-fixture":
           result = seedTalkFixture(core.services.tasks, heroId);
           break;
-        case "POST tags-fixture":
-          result = seedTalkTags(core.services.tasks, "phone-work");
-          break;
         case "POST task-list-seed":
           result = seedTaskList(core.services.tasks, await controlBody(request));
           break;
@@ -3080,7 +3051,7 @@ export async function startPhoneHome(
           result = { ok: true, before: { ...readings } };
           await removeEveryDevice(core, await controlBody(request));
           break;
-        // The stand-in Google (tests/helpers/phoneGoogle.ts) answers first; the heavy cards, the catch-up commands, the appearance commands, the take-over, the brings, a computer that cannot confirm, the secret uses, the project filter, the tasks-rest part, the run card, the launch pictures, the panels' runbook, app panel and press controls and the new cards answer every other request.
+        // The stand-in Google (tests/helpers/phoneGoogle.ts) answers first; the heavy cards, the catch-up commands, the appearance commands, the take-over, the brings, a computer that cannot confirm, the secret uses, the project filter, the tasks-rest part, the Tasks search of the talk-tasks part, the run card, the launch pictures, the panels' runbook, app panel and press controls and the new cards answer every other request.
         default:
           result = await phoneCrewCardCommand(core, `${request.method} ${command}`);
           result ??= await moveReach.command(`${request.method} ${command}`);
@@ -3095,6 +3066,7 @@ export async function startPhoneHome(
             (await secretUses.command(`${request.method} ${command}`));
           result ??= await projectFilterCommand(core, writes, until, command ?? "");
           result ??= await tasksRestCommand(core, command ?? "");
+          result ??= talkTasksCommand(core.services.tasks, `${request.method} ${command}`);
           // INF-5531 piece 2's live card, and INF-14427's card to share, a vote and a note from its link, and its links.
           result ??=
             (await cardReads.command(`${request.method} ${command}`)) ??

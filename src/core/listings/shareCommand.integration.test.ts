@@ -11,6 +11,7 @@ import * as m from "@shared/i18n/messages.generated";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SENTENCE } from "../../../scripts/contributor-agreement.mjs";
 import { freshDatabase } from "../../../tests/helpers/database";
+import { pngOf } from "../../../tests/helpers/pngs";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AUTHOR, REGISTRY, ShareGitHubStandIn } from "../../../tests/helpers/shareGitHub";
 import type { HeldIdentifier } from "../feedback/guard";
@@ -96,7 +97,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-function panel(extra: Record<string, string> = {}): string {
+function panel(extra: Record<string, string | Buffer> = {}): string {
   const dir = join(root, "made", "tokyo-clock");
   cpSync(join(process.cwd(), "tests/fixtures/personal-skills/tokyo-clock"), dir, {
     recursive: true,
@@ -138,6 +139,12 @@ describe("what stops a share before its card", () => {
       "a name the app knows",
       { "notes.md": "made by monalisa\n" },
       ["notes.md:", '"monalisa", the person\'s account name', "--public"],
+    ],
+    // docs/listing-share.md: "whatever the registry refuses, by the registry's own code".
+    [
+      "a preview picture the registry refuses",
+      { "preview-dark.png": pngOf(320, 200) },
+      ["preview-dark.png", "320 pixels wide"],
     ],
   ])("%s", async (_what, files, words) => {
     const folder = panel(files);

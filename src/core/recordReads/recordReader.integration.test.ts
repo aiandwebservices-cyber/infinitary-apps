@@ -83,6 +83,8 @@ describe("finding A: the actual background record reader", () => {
       );
       // Warm the process before counting progress, so startup alone cannot prove it.
       await reader.tasks({ text: "not present", limit: 1, skip: 0 });
+      // The word index as the app holds it at rest, written in the record process.
+      while (await reader.indexStep()) {}
       const scores = new PlacedWorkScores(db, new SettingsStore(db), (input) =>
         reader.placed(input),
       );
@@ -128,7 +130,13 @@ describe("finding A: the actual background record reader", () => {
         expect(scores.score(reading, AT, GROK.id, data).charge?.accountId).toBe(reading.accountId);
       expect(mainData).not.toHaveBeenCalled();
       mainData.mockRestore();
-      expect(found).toEqual({ ids: [`history-${AUDIT_RECORD_TASKS - 1}`], total: 1 });
+      // Its title holds every word; every other closed task's title holds
+      // "session" and "report", so the word search finds them after it.
+      expect(found).toEqual({
+        ids: [`history-${AUDIT_RECORD_TASKS - 1}`],
+        total: AUDIT_RECORD_TASKS,
+        matches: { [`history-${AUDIT_RECORD_TASKS - 1}`]: { in: "title" } },
+      });
       // The same matches, in the same order, as the selection read in this process.
       expect(earlierFound.ids).toHaveLength(11);
       expect(earlierFound).toEqual(tasks.searchClosed(earlierInput));

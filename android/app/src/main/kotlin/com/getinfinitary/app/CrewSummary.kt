@@ -441,17 +441,30 @@ internal fun FactDot(state: String) {
 @Composable
 internal fun SlotBadge(slot: String) {
     val palette = LocalPalette.current
-    val (label, color, bars) = when (slot) {
-        "premium" -> Triple(PhoneMessages.`uiSlotPremium`(), palette.slotPremium, 4)
-        "high" -> Triple(PhoneMessages.`uiSlotHigh`(), palette.slotHigh, 3)
-        "low" -> Triple(PhoneMessages.`uiSlotLow`(), palette.slotLow, 1)
-        else -> Triple(PhoneMessages.`uiSlotMedium`(), palette.slotMedium, 2)
+    val (label, color) = when (slot) {
+        "premium" -> PhoneMessages.`uiSlotPremium`() to palette.slotPremium
+        "high" -> PhoneMessages.`uiSlotHigh`() to palette.slotHigh
+        "low" -> PhoneMessages.`uiSlotLow`() to palette.slotLow
+        else -> PhoneMessages.`uiSlotMedium`() to palette.slotMedium
     }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-            for (i in 0 until 4) Box(Modifier.width(3.dp).height((4 + i * 2).dp).background(if (i < bars) color else palette.raised, RoundedCornerShape(1.dp)))
-        }
+        SlotBars(slot)
         Text(label.uppercase(), style = PhoneFonts.micro, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+    }
+}
+
+/** The badge's bars alone, in the level's color: a menu row names the level beside them. */
+@Composable
+internal fun SlotBars(slot: String) {
+    val palette = LocalPalette.current
+    val (color, bars) = when (slot) {
+        "premium" -> palette.slotPremium to 4
+        "high" -> palette.slotHigh to 3
+        "low" -> palette.slotLow to 1
+        else -> palette.slotMedium to 2
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        for (i in 0 until 4) Box(Modifier.width(3.dp).height((4 + i * 2).dp).background(if (i < bars) color else palette.raised, RoundedCornerShape(1.dp)))
     }
 }
 

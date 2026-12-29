@@ -37,6 +37,12 @@ export type TaskExecution = {
    * and nothing the host sends wakes it. Null while it is not there.
    */
   backlogSince: number | null;
+  /**
+   * The container runtime its commands run in, fixed as it starts
+   * (docs/worker-environments.md, "In the app"); null in a working copy.
+   * As saved: `savedRunsIn` reads it where a command would run.
+   */
+  runsIn: string | null;
   /** The current turn's declarations, under the delivery fields a record reads them as. */
   turn: Record<string, unknown> | null;
   /**
@@ -73,6 +79,7 @@ export const TURN_DECLARATION_FIELDS = [
   "finishedAt",
   "needsFirstmate",
   "checkBack",
+  "jobLeftAt",
   "reportCalls",
   "endedHold",
 ] as const;
@@ -88,6 +95,7 @@ export const EXECUTION_COLUMNS = {
   recoveryAt: "recovery_at",
   startNotice: "start_notice",
   backlogSince: "backlog_since",
+  runsIn: "runs_in",
 } as const;
 export type ExecutionField = keyof typeof EXECUTION_COLUMNS;
 
@@ -104,6 +112,7 @@ type Row = {
   recovery_at: number | null;
   start_notice: string | null;
   backlog_since?: number | null;
+  runs_in?: string | null;
   turn_json: string | null;
   conversations_json?: string | null;
   stay?: number | null;
@@ -125,6 +134,7 @@ export const NO_EXECUTION: TaskExecution = {
   recoveryAt: null,
   startNotice: null,
   backlogSince: null,
+  runsIn: null,
   turn: null,
   conversations: null,
   stay: 0,
@@ -156,6 +166,7 @@ function fromRow(row: Row): TaskExecution {
     recoveryAt: row.recovery_at,
     startNotice: row.start_notice,
     backlogSince: row.backlog_since ?? null,
+    runsIn: row.runs_in ?? null,
     turn: parseObject<Record<string, unknown>>(row.turn_json),
     conversations: parseObject<ConversationLane>(row.conversations_json ?? null),
     stay: row.stay ?? 0,

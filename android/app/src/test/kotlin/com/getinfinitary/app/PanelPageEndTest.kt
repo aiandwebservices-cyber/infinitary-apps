@@ -1,19 +1,12 @@
 package com.getinfinitary.app
 
 import android.app.Application
-import android.net.Uri
 import android.os.Looper
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.test.core.app.ApplicationProvider
-import androidx.webkit.JavaScriptExecutionException
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebMessageCompat
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import androidx.webkit.WebViewOutcomeReceiver
 import com.getinfinitary.kit.JoinedMac
 import com.getinfinitary.kit.PhoneCardFileOpening
 import com.getinfinitary.kit.PhoneCardFileStore
@@ -40,7 +33,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
-import org.robolectric.shadows.ShadowWebView
 
 /**
  * A panel offered Retry for one end in view (INF-18702): Android ended its page while the app was away, the app came back
@@ -56,14 +48,13 @@ import org.robolectric.shadows.ShadowWebView
 @RunWith(RobolectricTestRunner::class)
 @Config(
     application = Application::class, sdk = [35], instrumentedPackages = ["androidx.webkit"],
-    shadows = [PanelPageEndTest.Page::class, PanelPageEndTest.Messages::class, PanelPageEndTest.Features::class],
+    shadows = [PanelPageEndTest.Page::class, StandInMessages::class, StandInFeatures::class],
 )
 class PanelPageEndTest {
     @Implements(WebView::class)
-    class Page : ShadowWebView() {
+    class Page : StandInWebView() {
         /** The questions the page was asked and has not answered; one the app wants no answer to is left out. */
         val asked = mutableListOf<ValueCallback<String>>()
-        lateinit var listener: WebViewCompat.WebMessageListener
         lateinit var ending: WebViewClient
 
         @Implementation override fun setWebViewClient(client: WebViewClient) { ending = client }
@@ -73,36 +64,9 @@ class PanelPageEndTest {
         }
     }
 
-    @Implements(WebViewCompat::class)
-    class Messages {
-        companion object {
-            @Implementation @JvmStatic
-            fun addWebMessageListener(view: WebView, name: String, origins: Set<String>, listener: WebViewCompat.WebMessageListener) {
-                Shadow.extract<Page>(view).listener = listener
-            }
-
-            @Implementation @JvmStatic
-            fun removeWebMessageListener(view: WebView, name: String) = Unit
-        }
-    }
-
-    @Implements(WebViewFeature::class)
-    class Features {
-        companion object {
-            @Implementation @JvmStatic
-            fun isFeatureSupported(feature: String): Boolean = true
-        }
-    }
-
     private object Killed : RenderProcessGoneDetail() {
         override fun didCrash() = false
         override fun rendererPriorityAtExit() = WebView.RENDERER_PRIORITY_WAIVED
-    }
-
-    private object NoReply : JavaScriptReplyProxy() {
-        override fun postMessage(message: String) = Unit
-        override fun postMessage(arrayBuffer: ByteArray) = Unit
-        override fun executeJavaScript(script: String, answer: WebViewOutcomeReceiver<String, JavaScriptExecutionException>?) = Unit
     }
 
     private enum class Event { Leave, Return, End, Answer, Turn }
@@ -157,9 +121,7 @@ class PanelPageEndTest {
             if (page.generation == generation || page.waiting) return
             generation = page.generation
             view = page.makeView(context, dark = true, JsonNull, textScale = 1.0)
-            Shadow.extract<Page>(view).listener.onPostMessage(
-                view, WebMessageCompat("""{"id":1,"message":{"type":"mounted"}}"""), Uri.parse(PanelPage.ORIGIN), true, NoReply,
-            )
+            view.posts("""{"type":"mounted"}""")
             living = true
             answered = true
         }

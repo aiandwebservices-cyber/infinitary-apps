@@ -95,7 +95,7 @@ describe("a crewmate stuck at its provider", () => {
     ).toHaveLength(3);
     expect(stuckWakes(ops)).toHaveLength(1);
     expect(stuckWakes(ops)[0]).toContain(
-      `update_task task ${tasks.get(taskId)?.key} unstick restart`,
+      `infinitary-task-axi update task ${tasks.get(taskId)?.key} unstick restart`,
     );
     // No other provider serves in this harness, so no move is offered.
     expect(stuckWakes(ops)[0]).not.toContain("unstick move");
@@ -227,7 +227,7 @@ describe("a crewmate stuck at its provider", () => {
     expect(stuckWakes(ops)).toHaveLength(1);
     expect(stuckWakes(ops)[0]).toContain("in a new session or change your model");
     expect(stuckWakes(ops)[0]).toContain(
-      `update_task task ${tasks.get(taskId)?.key} unstick restart`,
+      `infinitary-task-axi update task ${tasks.get(taskId)?.key} unstick restart`,
     );
 
     const sessions = specs.length;
@@ -258,7 +258,7 @@ describe("a crewmate stuck at its provider", () => {
     expect(stuckWakes(ops)).toHaveLength(1);
     expect(stuckWakes(ops)[0]).toContain("turns permission bypass off");
     expect(stuckWakes(ops)[0]).toContain(
-      `update_task task ${tasks.get(taskId)?.key} unstick restart`,
+      `infinitary-task-axi update task ${tasks.get(taskId)?.key} unstick restart`,
     );
     // No second try however long it waits; the guidance is kept.
     clock.now += minutes(60);
@@ -387,7 +387,7 @@ describe("a crewmate stuck at its provider", () => {
     expect(specs.at(-1)?.resumeToken).toBeUndefined();
     expect(crewmate.promptCalls).toHaveLength(prompts + 1);
     expect(crewmate.promptCalls.at(-1)).toContain(
-      "the provider refused your earlier conversation's requests the same way several times in a row",
+      "another try in your earlier conversation would likely have been refused again, so the first mate restarted you in a new one",
     );
     expect(crewmate.promptCalls.at(-1)).toContain("carry on with the handoff");
 

@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { expect, it } from "vitest";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
 import {
   BATCH_GENERATOR_ARGUMENTS,
   BATCH_GENERATORS,
@@ -20,7 +20,7 @@ import {
   readCatalogs,
 } from "../scripts/generate-messages.ts";
 import { WORDING_FILE } from "../scripts/generate-review-fingerprints.ts";
-import { ORDER_FILE } from "../scripts/migration-order.ts";
+import { LIST_FILE, ORDER_FILE, orderText, STEPS_FOLDER } from "../scripts/migration-order.ts";
 import { changeBase } from "../scripts/review-records.ts";
 import { loadYamlFile, workflowString, workflowValue } from "./helpers/releaseWorkflows.ts";
 import { scratchDir } from "./helpers/scratchDirs";
@@ -149,6 +149,15 @@ it("writes the migration order, and the project marks the file it writes generat
   expect(BATCH_GENERATORS).toContain("scripts/migration-order.ts");
   expect(BATCH_GENERATOR_ARGUMENTS["scripts/migration-order.ts"]).toEqual(["--write"]);
   expect(notGenerated(process.cwd(), [ORDER_FILE])).toEqual([]);
+});
+
+// INF-16989: a clash only in files marked generated keeps a stale copy for the
+// batch to write again, and the batch's push signs in with its run's token,
+// which GitHub lets change no workflow file.
+it("marks no workflow file generated, since the batch could not write a stale one again", () => {
+  const workflows = readdirSync(".github/workflows").map((name) => `.github/workflows/${name}`);
+  expect(workflows).toContain(".github/workflows/release-job-order.generated.yml");
+  expect(notGenerated(process.cwd(), workflows)).toEqual(workflows);
 });
 
 // A change built on an older compiler carries only the message files that
@@ -407,4 +416,95 @@ it("still finds where the batch left main after the first job fetches a main tha
     },
   );
   expect(changeBase(job)).toBe(left);
+});
+
+/**
+ * INF-16989: a change rebuilt on a batch's or practice version passes `pnpm
+ * check` when only that version's stale generated files fail it. The project
+ * is the one INF-17571 was rebuilt on: two changes each added a migration, and
+ * the version kept one change's copy of the order.
+ */
+describe("pnpm check on a branch built on a version with a stale generated file", () => {
+  const order = resolve("scripts/migration-order.ts");
+  const added = ["index-open-cards", "keep-card-votes"] as const;
+
+  function rebuilt({ kept }: { kept: readonly string[] }) {
+    const dir = scratchDir("infinitary-check-on-a-version-");
+    const { gitEnv, git, write } = project(dir);
+    const root = join(dir, "work");
+    mkdirSync(root);
+    git(root, "init", "-q", "-b", "main");
+    write(root, ".gitattributes", `${ORDER_FILE} linguist-generated\n`);
+    write(root, LIST_FILE, "export const MIGRATIONS = [...MIGRATION_STEPS];\n");
+    write(root, ORDER_FILE, orderText([]));
+    // The project's own generators: the migration order's is the real one, and the others have nothing to write.
+    for (const script of BATCH_GENERATORS) write(root, script, "");
+    write(
+      root,
+      "scripts/migration-order.ts",
+      `import { spawnSync } from "node:child_process";
+process.exitCode = spawnSync(process.execPath, [${JSON.stringify(order)}, ...process.argv.slice(2)], { stdio: "inherit" }).status ?? 1;
+`,
+    );
+    const commit = (subject: string) => {
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", subject);
+      return git(root, "rev-parse", "HEAD");
+    };
+    const left = commit("chore: start");
+    git(root, "update-ref", "refs/remotes/origin/main", left);
+    for (const name of added)
+      write(root, `${STEPS_FOLDER}/${name}.ts`, "export const migration = {};\n");
+    write(root, ORDER_FILE, orderText(kept));
+    const version = commit("feat: two changes in one version");
+    write(root, "tests/limits.test.ts", "export {};\n");
+    commit("test: the rebuilt change");
+    const check = (base: string, ...steps: string[][]) =>
+      spawnSync(
+        process.execPath,
+        [resolve("scripts/check.ts"), ...steps.flatMap((step, at) => (at ? [",", ...step] : step))],
+        { cwd: root, env: { ...gitEnv, CHANGE_BASE: base }, encoding: "utf8" },
+      );
+    return {
+      root,
+      left,
+      version,
+      check,
+      orderNow: () => readFileSync(join(root, ORDER_FILE), "utf8"),
+    };
+  }
+  const readsOrder = [process.execPath, order];
+
+  it("passes once the batch's generators wrote the file again, and names it", () => {
+    const { version, check, orderNow } = rebuilt({ kept: [added[0]] });
+    const ran = check(version, readsOrder);
+    expect(ran.stderr).toContain(`${ORDER_FILE}: does not name each file`);
+    expect(ran.status, ran.stderr).toBe(0);
+    expect(ran.stdout).toContain(`changed ${ORDER_FILE}, and 1 of those steps passed`);
+    expect(orderNow()).toBe(orderText(added));
+  });
+
+  it("still fails a step the stale file did not cause, naming only that one", () => {
+    const { version, check } = rebuilt({ kept: [added[0]] });
+    const ran = check(version, readsOrder, [process.execPath, "-e", "process.exit(3)"]);
+    expect(ran.status).toBe(1);
+    expect(ran.stderr).toContain("pnpm check: 1 of 2 steps failed:");
+    expect(ran.stderr).toContain("-e process.exit(3)");
+  });
+
+  it("gives a failed step no second try when the version holds no stale file", () => {
+    const { version, check } = rebuilt({ kept: added });
+    const passesOnItsSecondRun =
+      "const { existsSync, writeFileSync } = require('node:fs'); if (!existsSync('../ran')) { writeFileSync('../ran', ''); process.exit(1); }";
+    expect(check(version, readsOrder, [process.execPath, "-e", passesOnItsSecondRun]).status).toBe(
+      1,
+    );
+  });
+
+  it("still refuses the stale file on a branch measured from where it left main, and writes nothing", () => {
+    const { left, check, orderNow } = rebuilt({ kept: [added[0]] });
+    const ran = check(left, readsOrder);
+    expect(ran.status).toBe(1);
+    expect(orderNow()).toBe(orderText([added[0]]));
+  });
 });

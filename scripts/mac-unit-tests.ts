@@ -31,7 +31,10 @@ export const MAC_UNIT_FILES = [
   "src/core/folderMove/copy.test.ts",
   "src/core/folderMove/move.test.ts",
   "tests/install-clones.test.ts",
+  "tests/copy-record.integration.test.ts",
   "src/core/tasks/restingTaskFiles.integration.test.ts",
+  // lsof's own fields for whether a stand-in virtual machine writes outside a task's folders.
+  "src/core/tasks/leftoverPrograms.integration.test.ts",
   "src/core/workspace/sharedFiles.integration.test.ts",
   "src/core/workspace/sharedFiles.bounded.test.ts",
   "src/core/standby/keeperClones.integration.test.ts",
@@ -65,6 +68,8 @@ export const MAC_UNIT_FILES = [
   "src/core/placed/loadLine.integration.test.ts",
   // The heavy-run wrapper's fork, whose group race only macOS has, under its own bash 3.2.
   "src/core/placed/loadWrapper.integration.test.ts",
+  // A waiting run the system refuses a process: bash 3.2 ends at once, where Linux's tries again first.
+  "src/core/placed/loadRefusedStart.integration.test.ts",
   // The disk floor reads native descriptors and process stops.
   "src/core/placed/diskBrake.integration.test.ts",
   // The guard's reading, wake and end of a server macOS paused (task_suspend, pid_suspend).

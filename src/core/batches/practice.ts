@@ -30,6 +30,7 @@ import { readingApprovals } from "./heldAnswers";
 import {
   carried,
   declarationsOf,
+  joinedSince,
   mainTold,
   mergedWith as mergedVersion,
   practiceTold,
@@ -38,10 +39,11 @@ import {
   standing,
   toldPractice,
 } from "./line";
-import { freeOf, goesBehind, without } from "./lineBehind";
+import { freeOf, goesBehind, waitingOn, without } from "./lineBehind";
 import { OwnEdits } from "./ownEdits";
 import { tellStackMain } from "./rebuild";
 import { trialStands } from "./repairSet";
+import { forgetAhead } from "./sentAhead";
 import {
   type PracticeReads,
   practiceBatchKey,
@@ -64,6 +66,8 @@ import {
   type Verdict,
   type WaitingTip,
 } from "./tip";
+import { combineKey } from "./turnOptions";
+import { turnGitRead } from "./turns";
 import { BATCH_WORDS } from "./words";
 
 /** Where a try beside the batch's own combine keeps what it fetches (`CombineInput.scratch`). */
@@ -72,7 +76,7 @@ const PRACTICE_BASE_REF = `${PRACTICE_REFS}base`;
 
 /**
  * How long a batch that forms before anything fits its tip tries the waiting changes itself: it
- * goes then with those that fit, and whoever writes the project's record waits no longer for it.
+ * goes then with those that fit, so its start waits no longer for the rest.
  */
 const FIRST_TRIES_MS = 30_000;
 
@@ -133,6 +137,7 @@ export type PracticeOwner = {
     | "combine"
     | "forgeFor"
     | "branchTask"
+    | "checksRunning"
     | "live"
     | "merged"
     | "mergedBase"
@@ -149,9 +154,19 @@ export type PracticeOwner = {
   save: (repoId: string, record: BatchRecord) => BatchRecord;
   stillAt: (repo: RepoView) => boolean;
   /** Tell a change's crewmate to rebuild on the open batch's version (`BatchRebuilds.tellRebuild`). */
-  tellOpen: (repoId: string, change: BatchChange, reason: string) => void;
+  tellOpen: (
+    repoId: string,
+    change: BatchChange,
+    reason: string,
+    /** `early`: the change's own checks still run, so it is not in line yet. */
+    told: { early?: true },
+  ) => void;
   /** Notify listeners when a project's waiting-line practice reading changed. */
   onPracticed?: (repoId: string) => void;
+  /** Every waiting change was tried and `tip` holds those that fit: once for each tip. */
+  fitted?: (repo: RepoView, tip: WaitingTip) => void;
+  /** A ref among `BatchRecord.practiced` that stays though no told rebuild names it. */
+  kept?: (repo: RepoView) => string | undefined;
   /**
    * One short turn at a project's record, in line with its passes and writes; absent, nothing
    * else writes it. No git and no host is read inside one.
@@ -179,6 +194,8 @@ type Plan = {
   /** The approved ones, in the order a batch takes them, less each that waits for another. */
   line: readonly BatchChange[];
   waiting: ReadonlyMap<string, { change: BatchChange; key: string }>;
+  /** Approved changes whose own checks still run: tried on the tip, never put on it. */
+  early: ReadonlyMap<string, { change: BatchChange; key: string }>;
   heldBack: BatchPracticeSnapshot["entries"];
   closed: (taskId: string) => boolean;
 };
@@ -202,6 +219,11 @@ type State = {
   /** Moves whenever a change leaves the tip, so what was tried on it is tried again. */
   epoch: number;
   verdicts: Map<string, Verdict>;
+  /**
+   * What the last try of each change whose checks still run said, and the tip it was tried on: one
+   * that fits is not on the tip, so whatever joins it later may still clash.
+   */
+  early: Map<string, { verdict: Verdict; tip: WaitingTip }>;
   /** What no change's own key names: the branch's version, the regenerate setting, the refs. */
   setting?: string;
   /** The tip as this clone last kept it (`keepTip`). */
@@ -218,8 +240,10 @@ type State = {
  * One that clashes has its crewmate told once to rebuild it (docs/forge.md, "A change rebuilt
  * while it waits"): on the default branch for a clash with it alone while no batch is open, on
  * the open batch's version while the tip holds nothing more, and otherwise on the tip, which the
- * app publishes only then, under a ref that is no branch (`PRACTICE_REF_PREFIX`), and deletes
- * once no told rebuild names it. A batch forms from the tip (`form`).
+ * app publishes for it under a ref that is no branch (`PRACTICE_REF_PREFIX`), and deletes
+ * once no told rebuild names it. A batch forms from the tip (`form`). An approved change whose own
+ * checks still run is tried and told the same way (`tryEarly`), and is kept here alone, never in
+ * the record's line: so no tip, batch or version told to another change can carry it.
  */
 export class BatchPractice {
   private readonly states = new Map<string, State>();
@@ -234,6 +258,9 @@ export class BatchPractice {
   >();
 
   private readonly snapshots = new Map<string, BatchPracticeSnapshot>();
+
+  /** Each project's changes to try while their own checks run, by task. */
+  private readonly early = new Map<string, Map<string, BatchChange>>();
 
   snapshot(repoId: string, record: BatchRecord): BatchPracticeSnapshot | undefined {
     const kept = this.snapshots.get(repoId);
@@ -375,9 +402,10 @@ export class BatchPractice {
     change: BatchChange,
     reason: string,
     target: { branch: string; head: string },
+    early = false,
   ): void {
     if (this.host.stillAt(repo) && this.host.approved?.(change.taskId, change.head, repo) === true)
-      tellStackMain(this.host, repo.id, this.host.record(repo.id), change, reason, target);
+      tellStackMain(this.host, repo.id, this.host.record(repo.id), change, reason, target, early);
   }
 
   /**
@@ -407,6 +435,24 @@ export class BatchPractice {
     return run.done;
   }
 
+  /**
+   * Try an approved change on the tip while its own checks run. In memory alone: a start runs
+   * every kept merge again, which asks this again.
+   */
+  tryEarly(repo: RepoView, change: BatchChange): Promise<void> {
+    const changes = this.early.get(repo.id) ?? new Map<string, BatchChange>();
+    this.early.set(repo.id, changes.set(change.taskId, change));
+    return this.run(repo);
+  }
+
+  /** A change that went in line, or whose task closed, is tried there or nowhere. */
+  endEarly(repoId: string, { taskId, head }: Pick<BatchChange, "taskId" | "head">): void {
+    const changes = this.early.get(repoId);
+    if (changes?.get(taskId)?.head !== head) return;
+    changes.delete(taskId);
+    this.states.get(repoId)?.early.delete(taskId);
+  }
+
   /** The end of the run under way for a project, or now with none. */
   settled(repoId: string): Promise<void> {
     return this.runs.get(repoId)?.done ?? Promise.resolve();
@@ -420,7 +466,13 @@ export class BatchPractice {
   private state(repo: RepoView): State {
     const known = this.states.get(repo.id);
     if (known?.path === repo.path) return known;
-    const state: State = { path: repo.path, epoch: 0, verdicts: new Map(), formed: 0 };
+    const state: State = {
+      path: repo.path,
+      epoch: 0,
+      verdicts: new Map(),
+      early: new Map(),
+      formed: 0,
+    };
     this.states.set(repo.id, state);
     return state;
   }
@@ -470,10 +522,44 @@ export class BatchPractice {
             { change, key: triedKey(record, change, this.merged) },
           ]),
         ),
+        early: new Map(
+          this.earlyOf(repo, record, line, closed).map((change) => [
+            change.taskId,
+            { change, key: triedKey(record, change, this.merged) },
+          ]),
+        ),
         heldBack: standing(record, closed).practice(line),
         closed,
       };
     });
+  }
+
+  /**
+   * The changes tried while their checks run: each approved now, with those checks still running at
+   * its version. One in line or in the open batch is read there, and a held batch's fix by the batch.
+   */
+  private earlyOf(
+    repo: RepoView,
+    record: BatchRecord,
+    line: readonly BatchChange[],
+    closed: (taskId: string) => boolean,
+  ): BatchChange[] {
+    const changes = [...(this.early.get(repo.id)?.values() ?? [])];
+    for (const change of changes)
+      if (!this.host.options.live(change.taskId)) this.endEarly(repo.id, change);
+    // An older version still in line is read there only while its own approval stands.
+    const inLine = ({ taskId, head }: BatchChange) =>
+      [...line, ...record.line.filter((entry) => entry.head === head)].some(
+        (entry) => entry.taskId === taskId,
+      );
+    return changes.filter(
+      (change) =>
+        !closed(change.taskId) &&
+        !inLine(change) &&
+        declarationsOf(record, change).length === 0 &&
+        this.host.options.checksRunning?.(change.taskId, change.head) === true &&
+        this.approved(repo, change.taskId, change.head),
+    );
   }
 
   /** One run: a try, a tell or a step of the tip at a time, until nothing is owed. */
@@ -495,7 +581,10 @@ export class BatchPractice {
     let plan = this.plan(repo);
     for (;;) {
       if (!plan || !this.host.stillAt(repo)) return;
-      if (plan.line.length === 0) return this.empty(repo, plan);
+      if (plan.line.length === 0) {
+        this.empty(repo, plan);
+        if (plan.early.size === 0) return;
+      }
       const formed = this.state(repo).formed;
       if (ground?.target !== plan.target || ground.formed !== formed)
         ground = await this.ground(repo, plan, formed);
@@ -511,22 +600,29 @@ export class BatchPractice {
         worked = true;
         plan = await this.try(repo, plan, ground, state, tip, next, ownEdits(plan));
       } else {
+        const owes = (change: BatchChange, verdict: Verdict | undefined) =>
+          verdict?.left?.clash &&
+          !verdict.answered &&
+          !later.has(change.taskId) &&
+          !this.keepsPlace(plan as Plan, verdict.left);
+        const changes = [...plan.early.values()].map(({ change }) => change);
+        // The line first: whether an early change fits is read on the tip the line leaves.
+        const early = changes.find((change) =>
+          this.untriedEarly(state, plan as Plan, ground, change),
+        );
         const owed = plan.trial
           ? undefined
-          : plan.line.find((change) => {
-              const verdict = state.verdicts.get(change.taskId);
-              return (
-                verdict?.left?.clash &&
-                !verdict.answered &&
-                !later.has(change.taskId) &&
-                !this.keepsPlace(plan as Plan, verdict.left)
-              );
-            });
+          : (plan.line.find((change) => owes(change, state.verdicts.get(change.taskId))) ??
+            changes.find((change) =>
+              owes(change, this.earlyVerdict(state, plan as Plan, ground, change)),
+            ));
         if (owed) {
           worked = true;
           const told = await this.answer(repo, plan, ground, state, tip, owed, ownEdits(plan));
           if (told === "later") later.add(owed.taskId);
-        } else if (await this.finish(repo, plan, ground, state, worked)) return;
+        } else if (early) await this.tryOneEarly(repo, plan, ground, state, tip, early);
+        else if (plan.line.length === 0) return;
+        else if (await this.finish(repo, plan, ground, state, worked)) return;
         await nextTurn();
         plan = this.plan(repo);
       }
@@ -604,7 +700,7 @@ export class BatchPractice {
     if (!known || known.changed || stood !== moved || state.setting !== setting) state.epoch += 1;
     state.setting = setting;
     state.tip = next;
-    state.kept ??= tip;
+    if (!read) state.kept = tip;
     return state;
   }
 
@@ -640,6 +736,33 @@ export class BatchPractice {
       return false;
     if (!change.admission?.parent && this.toldStands(state, plan, change)) return false;
     return !this.verdictOf(state, plan, ground, change);
+  }
+
+  /** Whether `change`, whose checks still run, is owed a try on the tip as it is. */
+  private untriedEarly(
+    state: State,
+    plan: Plan,
+    ground: Ground | undefined,
+    change: BatchChange,
+  ): boolean {
+    if (!change.admission?.parent && this.toldStands(state, plan, change)) return false;
+    return !this.earlyVerdict(state, plan, ground, change);
+  }
+
+  private earlyVerdict(
+    state: State,
+    plan: Plan,
+    ground: Ground | undefined,
+    change: BatchChange,
+  ): Verdict | undefined {
+    const tried = state.early.get(change.taskId);
+    if (!ground || !tried || tried.verdict.key !== plan.early.get(change.taskId)?.key)
+      return undefined;
+    const clash = tried.verdict.left?.clash === true;
+    if (!clash && tried.tip !== state.tip) return undefined;
+    return tried.verdict.on === this.restsOn(state, plan, ground, change, clash)
+      ? tried.verdict
+      : undefined;
   }
 
   private verdictOf(
@@ -850,8 +973,53 @@ export class BatchPractice {
   }
 
   /**
+   * One change whose checks still run, tried as `try` does one in line. What it says is kept
+   * beside the tip, which it never joins: its own checks passing put it in line, where it is tried
+   * again.
+   */
+  private async tryOneEarly(
+    repo: RepoView,
+    plan: Plan,
+    ground: Ground,
+    state: State,
+    tip: WaitingTip,
+    change: BatchChange,
+  ): Promise<void> {
+    const key = plan.early.get(change.taskId)?.key as string;
+    const { leftOut } = await (this.host.options.combine ?? combineChanges)({
+      ...this.combineInput(repo, plan, ground),
+      tip: membersOf(tip),
+      changes: [change],
+    });
+    const tried = leftOut[0];
+    await nextTurn();
+    await this.turn(repo, () => {
+      const now = this.stands(repo, plan, state, tip, [change]);
+      if (!now?.stands) return;
+      const { coming, line, closed } = now.plan;
+      // As the line holds back a change behind one whose approval does not stand (`without`): a
+      // clash over that one's work says nothing. What it was rebuilt on is read by the combine.
+      const waits =
+        tried &&
+        waitingOn(
+          tried.change,
+          coming,
+          new Set(line.map(({ taskId }) => taskId)),
+          closed,
+          new Map(coming.map(({ taskId, head }) => [taskId, head])),
+        );
+      const left = waits === undefined ? tried : undefined;
+      const on = this.restsOn(state, now.plan, ground, change, left?.clash === true);
+      state.early.set(change.taskId, { verdict: { key, on, ...(left ? { left } : {}) }, tip });
+      if (left?.stackMain && !plan.trial)
+        this.tellStackMain(repo, change, left.reason, left.stackMain, true);
+    });
+  }
+
+  /**
    * The record read again before anything is written: whether the batch, the tip, each change on
-   * it and each of `changes` stand as `plan` had them. Undefined once nothing can be tried.
+   * it and each of `changes` stand as `plan` had them, a change tried while its checks run only
+   * while they still do. Undefined once nothing can be tried.
    */
   private stands(
     repo: RepoView,
@@ -865,7 +1033,8 @@ export class BatchPractice {
       const now = this.plan(repo);
       if (!now) return undefined;
       const same = ({ taskId }: Pick<BatchChange, "taskId">) =>
-        now.waiting.get(taskId)?.key === plan.waiting.get(taskId)?.key;
+        now.waiting.get(taskId)?.key === plan.waiting.get(taskId)?.key &&
+        now.early.get(taskId)?.key === plan.early.get(taskId)?.key;
       return {
         plan: now,
         stands:
@@ -891,10 +1060,17 @@ export class BatchPractice {
     change: BatchChange,
     edits: OwnEdits,
   ): Promise<"done" | "later"> {
-    const verdict = state.verdicts.get(change.taskId) as Verdict;
+    const early = plan.early.has(change.taskId);
+    const tried = state.early.get(change.taskId);
+    const verdict = (early ? tried?.verdict : state.verdicts.get(change.taskId)) as Verdict;
     const left = verdict.left as Combined["leftOut"][number];
     const { open, record } = plan;
     const settle = (answered: Verdict["answered"]) => {
+      if (early) {
+        if (tried && state.early.get(change.taskId) === tried)
+          state.early.set(change.taskId, { ...tried, verdict: { ...verdict, answered } });
+        return "done" as const;
+      }
       if (state.verdicts.get(change.taskId) === verdict)
         state.verdicts.set(change.taskId, { ...verdict, answered });
       this.show(repo, plan, ground, state);
@@ -945,6 +1121,7 @@ export class BatchPractice {
           repo.id,
           change,
           left.holdsVersion ? left.reason : LEFT_OUT_WORDS.clashesBatch,
+          early ? { early } : {},
         );
         return settle("told");
       });
@@ -988,14 +1165,17 @@ export class BatchPractice {
       settle("told");
       this.host.options.taskNote(
         change.taskId,
-        members.length
-          ? BATCH_WORDS.rebuildWaiting(reason, target)
-          : BATCH_WORDS.rebuildMain(reason, target),
+        early
+          ? BATCH_WORDS.rebuildEarly(reason, target)
+          : members.length
+            ? BATCH_WORDS.rebuildWaiting(reason, target)
+            : BATCH_WORDS.rebuildMain(reason, target),
       );
       this.host.options.rebuild?.({
         change,
         reason,
         told: told.told,
+        ...(early ? { early: true as const } : {}),
         ...(open ? { open } : {}),
         carries: carries.map(({ taskId, title }) => ({ taskId, title })),
       });
@@ -1177,6 +1357,7 @@ export class BatchPractice {
     if (ended && state.kept !== tip && state.tip === tip) {
       await keepTip(repo.path, tip);
       state.kept = tip;
+      if (tip.members.length) this.host.fitted?.(repo, tip);
     }
     return ended;
   }
@@ -1205,9 +1386,29 @@ export class BatchPractice {
    * tried yet waits for the next batch, so a start waits for no try; only while the tip holds
    * nothing are the waiting changes tried here, for `FIRST_TRIES_MS`, or no batch would start. A
    * change found clashing is left out as it was read, and one refused for another reason is read
-   * again and left out with it. Undefined when nothing approved waits.
+   * again and left out with it. Undefined when nothing approved waits. A pass that starts over
+   * for a change that joined the line meanwhile goes on with the batch formed here.
    */
-  async form(
+  form(
+    repo: RepoView,
+    input: Omit<CombineInput, "changes" | "at">,
+    changes: readonly BatchChange[],
+    at: number,
+  ): Promise<Combined | undefined> {
+    return turnGitRead(
+      () => this.formNow(repo, input, changes, at),
+      () => {
+        // The whole line, since the tip can hold a change `changes` leaves waiting.
+        const record = this.host.record(repo.id);
+        const late = joinedSince(record, at);
+        const line = record.line.filter((change) => !late.includes(change));
+        const versions = line.map(({ taskId, head }) => [taskId, head]);
+        return `form:${JSON.stringify(versions)}:${combineKey({ ...input, changes, at })}`;
+      },
+    );
+  }
+
+  private async formNow(
     repo: RepoView,
     input: Omit<CombineInput, "changes" | "at">,
     changes: readonly BatchChange[],
@@ -1301,20 +1502,25 @@ export class BatchPractice {
     this.host.onPracticed?.(repoId);
   }
 
-  /** Delete each published practice version no told rebuild names any more. */
+  /** Delete each published practice version no told rebuild names any more, less one kept in use. */
   private async deleteUnnamed(repo: RepoView): Promise<void> {
     const record = this.host.record(repo.id);
-    const named = new Set((record.rebuilds ?? []).map((told) => told.branch));
+    const named = new Set([
+      ...(record.rebuilds ?? []).map((told) => told.branch),
+      this.host.kept?.(repo),
+    ]);
     const unnamed = (record.practiced ?? []).filter((ref) => !named.has(ref));
     if (unnamed.length === 0) return;
     const remote = repo.origin ? { remote: repo.origin } : {};
     const deleted: string[] = [];
     for (const ref of unnamed)
-      await deleteRef({ repoDir: repo.path, ref, ...remote }).then(
-        () => deleted.push(ref),
-        // The host cannot be reached now: the next pass tries again.
-        () => {},
-      );
+      await forgetAhead(repo.path, ref)
+        .then(() => deleteRef({ repoDir: repo.path, ref, ...remote }))
+        .then(
+          () => deleted.push(ref),
+          // The host cannot be reached now: the next pass tries again.
+          () => {},
+        );
     if (deleted.length === 0) return;
     await this.turn(repo, () => {
       const now = this.host.record(repo.id);

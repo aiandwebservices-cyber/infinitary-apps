@@ -208,6 +208,7 @@
     "other": "Programa terminado en esta computadora · quedan {processes} procesos"
   },
   "uiTaskResourceRunReadingsUnavailable": "sin lecturas",
+  "uiTaskResourceRunRebuild": "pasa delante: rehace un cambio aprobado",
   "uiTaskResourceRunRunning": "Ejecutándose en {computer}",
   "uiTaskResourceRunRunningHere": "Ejecutándose en esta computadora",
   "uiTaskResourceRunUnavailable": "Estado de ejecución no disponible en {computer}",

@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, 클릭하면 새 공개 저장소로 만들어져요",
   "listingStripWhere": "등록 위치",
   "listingTakeBackButton": "내리기",
+  "listingTakeBackTitle": "{name} 내리기",
   "listingTaskTitle": "{name} 공유"
 }

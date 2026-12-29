@@ -5,8 +5,11 @@ import { join } from "node:path";
 
 export type Claim = { id: string; owner: string; digest: string };
 
-/** `made`: the container existed. `setup`: its commands began. `ready` and `failed`: how create ended. */
-export type Mark = "made" | "setup" | "ready" | "failed" | "destroyed";
+/**
+ * `made`: the container existed. `setup`: its commands began. `ready` and
+ * `failed`: how create ended. `user`: whom its commands run as, when not root.
+ */
+export type Mark = "made" | "setup" | "user" | "ready" | "failed" | "destroyed";
 
 /**
  * What the driver must remember when a container is absent: whose an id is,

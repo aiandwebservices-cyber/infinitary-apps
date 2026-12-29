@@ -65,8 +65,11 @@ import type { CarefulReviewOwed, UnstartedReview } from "./carefulReview";
  *     the task. The crewmate's declaration, never a reading of its words.
  *     Below row 1, so it wakes once per task: at the report after his close,
  *     never at each report his replies under its card bring.
- *  2. The report filed follow-ups this turn: wake, as before. The filings
- *     ride the report wake and are the Firstmate's to triage.
+ *  2. The report started a program, or filed a follow-up the Firstmate reads
+ *     unasked (`firstmateReadsFiling`): wake. Such a follow-up wakes past
+ *     every quiet row, rows 0 and 1 included: they say whose turn this task
+ *     is, not the one it filed. A normal filing alone is not read here; any
+ *     wake the report makes lists it.
  *  2a. The task waits on work nobody has started (FI3-671): a task its
  *     standing baseline wait names, or a blocker holding its close, that
  *     only a start begins. Wake on any backend: only the Firstmate (or the
@@ -363,7 +366,7 @@ export type Witnesses = {
    * `TaskRecord.backlogSince`): it waits for a Start, so it is nobody's
    * turn to move it. The idle ladder never nudges, wakes or raises a card
    * for it, and its report wakes the first mate only to act on it, to close
-   * it or to triage what it filed.
+   * it or for a filing they read (`firstmateReadsFiling`).
    */
   inBacklog?: boolean;
   /**
@@ -383,8 +386,15 @@ export type Witnesses = {
 export type ReportSortFacts = Witnesses & {
   /** A typed stall or read-only recovery findings need the first mate, not a captain card. */
   recovery?: boolean;
-  /** The turn filed follow-ups (`filedThisTurn`). */
+  /** The turn filed follow-ups that wake the first mate, or started a program (`wakingFilings`). */
   filedFollowups: boolean;
+  /**
+   * One of them is a follow-up the first mate reads unasked
+   * (`firstmateReadsFiling`): a high or urgent one, or an unsafe data
+   * reader's. It wakes them past the captain's open card and unanswered
+   * reply, which speak for this task and not for the one it filed.
+   */
+  filedToRead?: boolean;
   /** The report declared its work finished (the report tool's `finished`). */
   finished?: boolean;
   /**
@@ -447,6 +457,16 @@ export type ReportSortResult = {
   nothingElse?: true;
   /** The record's summary: why this report was sorted the way it was. */
   reason: string;
+  /** The quiet row a filing the first mate reads woke past; it still holds the task itself. */
+  outranked?: ReportSortRule;
+};
+
+const FILED_FOLLOWUPS: ReportSortResult = {
+  rule: "filed-followups",
+  verdict: "captain",
+  wake: true,
+  reason:
+    "the report filed a high follow-up or a reader's, or started a program; the first mate reads it.",
 };
 
 const CARD_OWED: ReportSortResult = {
@@ -457,6 +477,13 @@ const CARD_OWED: ReportSortResult = {
 };
 
 export function sortReport(facts: ReportSortFacts): ReportSortResult {
+  const sorted = sortRows(facts);
+  return facts.filedToRead && !sorted.wake
+    ? { ...FILED_FOLLOWUPS, outranked: sorted.rule }
+    : sorted;
+}
+
+function sortRows(facts: ReportSortFacts): ReportSortResult {
   if (facts.threadAwaitingAuthor) {
     return {
       rule: "thread-unanswered",
@@ -475,8 +502,8 @@ export function sortReport(facts: ReportSortFacts): ReportSortResult {
         "the crewmate declared that the first mate must act on its report; the first mate's turn.",
     };
   }
-  // A started task in the backlog waits for a Start: only finished work and
-  // filed follow-ups still reach the first mate (INF-2062).
+  // A started task in the backlog waits for a Start: only finished work, a
+  // filing the first mate reads and a started program still reach them (INF-2062).
   if (facts.inBacklog && !facts.finished && !facts.filedFollowups) {
     return {
       rule: "in-backlog",
@@ -605,12 +632,7 @@ export function sortReport(facts: ReportSortFacts): ReportSortResult {
     };
   }
   if (facts.filedFollowups) {
-    return {
-      rule: "filed-followups",
-      verdict: "captain",
-      wake: true,
-      reason: "the report filed follow-ups; they are the first mate's to triage.",
-    };
+    return FILED_FOLLOWUPS;
   }
   if (facts.waitsOnUnstarted) {
     return {

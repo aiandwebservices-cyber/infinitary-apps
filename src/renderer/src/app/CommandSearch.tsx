@@ -166,13 +166,15 @@ function SearchPanel({
         shell,
         query,
         (card) => {
-          const task = cardTaskOf(card);
+          const away = taskKeyIndex.awayFrom(card.id);
+          // A closed reviewer's finding card finds its task through the builder it is away from.
+          const task = cardTaskOf(card) ?? away;
           return task
             ? {
                 project: projectNames.get(task.projectId),
                 key: task.key,
                 taskTitle: task.title,
-                away: task.awayCardId === card.id,
+                away: away !== undefined,
               }
             : {};
         },
@@ -190,6 +192,7 @@ function SearchPanel({
         grouping: groupingShown,
         presence: presenceWatched,
         severalProjects,
+        dictation: !thisDesktop().inBrowser,
         sectionLabel: (id) => {
           const section = pluginHost.settingsSections.get(id);
           // A section behind a gate (Secrets, Devices) is known only once read; none holds a listed row.

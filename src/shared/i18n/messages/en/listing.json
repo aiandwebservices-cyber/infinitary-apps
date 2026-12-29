@@ -30,5 +30,6 @@
   "listingStripRepositoryNew": "{name}, new and public, made by your click",
   "listingStripWhere": "Listed in",
   "listingTakeBackButton": "Take it back",
+  "listingTakeBackTitle": "Take back {name}",
   "listingTaskTitle": "Share {name}"
 }

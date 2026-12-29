@@ -4,6 +4,7 @@ import type { FmEvent } from "@shared/events";
 import { said, saidLine } from "@shared/i18n/said";
 import type { PanelRemoveAnswer } from "@shared/personal/panelRemoval";
 import { BUILTIN_SURFACES } from "@shared/surfaces";
+import type { ShareHost } from "../listings/shareCommand";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
 import type { Ticker } from "../orchestrator/ticker";
 import type { AppPaths } from "../paths";
@@ -42,7 +43,7 @@ export async function startHomePlugins({
   preferences,
   tasks,
   ticker,
-  listingsUrl,
+  sharing,
   addedChanged,
 }: {
   pluginRecords: PluginRecords;
@@ -68,8 +69,12 @@ export async function startHomePlugins({
   preferences: Pick<ShellPreferencesService, "get" | "clearPanel">;
   tasks: PanelRemovalParts["tasks"];
   ticker: Pick<Ticker, "register" | "now">;
-  /** The stand-in public list an unpackaged run names (`StandIns.listingsUrl`). */
-  listingsUrl?: string;
+  sharing: {
+    /** The stand-in public list an unpackaged run names (`StandIns.listingsUrl`). */
+    listUrl: string | undefined;
+    /** What the captain made, and their github.com sign-in. */
+    made: Pick<ShareHost, "items" | "login">;
+  };
   /** Tells every window its rows of added items read differently now. */
   addedChanged: () => void;
 }) {
@@ -95,7 +100,7 @@ export async function startHomePlugins({
   });
   const listings = new ListingIndex({
     file: paths.listingsFile,
-    ...(listingsUrl ? { url: listingsUrl } : {}),
+    ...(sharing.listUrl ? { url: sharing.listUrl } : {}),
     now: ticker.now,
     read: (listed) => added.read(listed),
   });
@@ -227,6 +232,8 @@ export async function startHomePlugins({
     listings: communityLists({
       listings,
       installer: pluginInstaller,
+      records: pluginRecords,
+      made: sharing.made,
       ...(pluginRecords.policy ? { policy: pluginRecords.policy } : {}),
     }),
     pluginInstaller,

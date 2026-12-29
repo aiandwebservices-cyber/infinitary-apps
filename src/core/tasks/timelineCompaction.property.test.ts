@@ -67,6 +67,7 @@ const GUARD_NOTES: Record<string, unknown>[] = [
   { startedRun: { kind: "automation", ruleId: "nightly-sweep", run: 4 } },
   { modelWait: "openai-codex/sol" },
   { rerouted: { from: "openai-codex/sol", to: "openai-codex/terra" } },
+  { lostQuestion: { cardId: "card-1", title: "Make the charts public?", choices: ["Yes"] } },
   { mainCheckReadProblem: { problem: "GitHub answered 403" } },
   { saved: { ref: "refs/infinitary/kept/started", sha: "a".repeat(40) } },
   { startGo: { by: "captain" } },
@@ -86,6 +87,7 @@ const GUARD_KEYS = [
   "startedRun",
   "modelWait",
   "rerouted",
+  "lostQuestion",
   "mainCheckReadProblem",
   "saved",
   "startGo",
@@ -99,6 +101,8 @@ function isGuardLine(event: TaskEvent): boolean {
   if (!FOLDS.has(event.kind)) return true;
   if (event.kind === "note" && GUARD_KEYS.some((key) => event.data?.[key] !== undefined))
     return true;
+  // The policy a task was filed with, which its Timeline tab reads (docs/task-record.md, "Where a task's time went").
+  if (event.kind === "created") return event.data?.startPolicy !== undefined;
   if (event.kind !== "note") return false;
   const data = event.data ?? {};
   const changes = data.changes as { startPolicy?: unknown } | undefined;

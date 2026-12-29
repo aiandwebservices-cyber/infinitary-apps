@@ -25,11 +25,13 @@ import java.util.regex.Pattern
  * The `settings-pages` part (scripts/android-test-plan.ts), what the iPhone's `testSettingsPages` checks: Settings shows
  * the computer's Projects, Intelligence, Runbooks, Usage and Automation in the computer's own words (docs/android.md,
  * "Settings pages in the computer's words"), with the changes the phone may make, and signing in, making, changing and
- * deleting stay on the computer.
+ * deleting stay on the computer. Community (docs/android/community.md) lists the runbooks and panels people share,
+ * whose Add raises the computer's consent card here, and the project's own pages, which need no computer.
  *
  * Data: the test home starts on the Settings data (`tests/helpers/phoneSettings.ts`): four accounts, the allowance
  * readings of three, two projects, a few weeks of recorded usage and four automations, each written by the app's own
- * writers. Completion: each page shows what the computer holds; each change made here is the computer's own afterwards
+ * writers, and reads a public list of two runbooks, one of them added, and two panels from its own loopback address.
+ * Completion: each page shows what the computer holds; each change made here is the computer's own afterwards
  * (`settings-state`); a new allowance reading reaches the open page, after the sandbox the script runs in has died; the
  * arrows, Tab and Enter reach and press every row; a phone that may only read, or that lost its computer, keeps the last
  * reading with its buttons off; and the script built the same page in the sandbox as in the web view, in the app's
@@ -59,13 +61,19 @@ class SettingsPagesJourney : TalkJourney() {
         // The list opens on its First mate side: the computer's row, then its five sections, each row saying its state
         // in the computer's words; Appearance waits on the This phone side (INF-14041).
         tap(By.res("settings-button"))
-        val names = listOf("computer", "projects", "intelligence", "runbooks", "usage", "automation")
+        val names = listOf("computer", "projects", "intelligence", "runbooks", "usage", "automation", "integrations", "community")
         val rows = names.map { By.res("settings-$it") }
         fact("The list shows the computer's sections in the computer's order") {
             for (row in rows) settingsReveal(row, "the $row row", 30_000)
             settingsToTop()
-            val tops = rows.map { settingsReveal(it, "$it").visibleBounds.top }
-            requireThat(tops == tops.sorted(), "The rows stand in the order ${names.zip(tops)}")
+            // The list is longer than a small screen and moves as a lower row is shown, so each row is held against the
+            // one over it in a single place of the list.
+            for ((above, below) in rows.zipWithNext()) {
+                val lower = settingsReveal(below, "$below").visibleBounds.top
+                val upper = requireVisible(above, "$above, over $below").visibleBounds.top
+                requireThat(upper < lower, "$below stands at $lower, over $above at $upper")
+            }
+            settingsToTop()
             requireThat(!exists(By.res("settings-appearance")), "Appearance shows on the First mate side")
         }
         rowSays("projects", "2 projects")
@@ -73,6 +81,7 @@ class SettingsPagesJourney : TalkJourney() {
         rowSays("runbooks", "$on on · ${books.length() - on} off")
         rowSays("usage", "19.00M tokens · Last 30 days")
         rowSays("automation", "1 active · 1 paused")
+        rowSays("community", "Runbooks and panels people share")
         settingsToTop()
         appearances("settings-pages", By.res("settings-computer"), "the Settings list")
         fact("The script ran in the sandbox where the system offers it, and in the web view otherwise") { engine() }
@@ -95,6 +104,7 @@ class SettingsPagesJourney : TalkJourney() {
         backToList()
         textSize()
         arabic()
+        community()
         requireEveryFact()
     }
 
@@ -509,6 +519,72 @@ class SettingsPagesJourney : TalkJourney() {
     }
 
     /**
+     * INF-17153's approved plan, "Community on the phone apps": the rows people share with their search, a refused add's
+     * reason, out of reach, and Add, which closes Settings on the computer's own consent card.
+     */
+    private fun community() {
+        tap(By.res("settings-button"))
+        pressRow("community")
+        val recap = By.res("community-item-evening-recap")
+        val clock = By.res("community-item-tokyo-clock")
+        val addRecap = By.res("community-add-evening-recap")
+        fact("A shared runbook names its author, its version and what it does, over the panels") {
+            for (words in listOf("Evening recap", "by ana-r · v1.0.0", "Gathers what each task did today into one evening note.")) {
+                requireWordsIn(recap, words, whole = false)
+            }
+            settingsToTop()
+            val top = settingsReveal(recap, "the shared runbook").visibleBounds.top
+            requireThat(top < settingsReveal(clock, "the shared panel").visibleBounds.top, "A panel stands over the runbooks")
+        }
+        settingsToTop()
+        appearances("settings-community", recap, "the shared runbook")
+
+        val field = By.res("community-find")
+        fact("The search keeps the rows that hold every word, and says when none does") {
+            type(field, "tokyo clock")
+            requireSoon("The runbook still shows for another item's words") { !exists(recap) }
+            settingsReveal(clock, "the panel the words name")
+            type(field, "abacus")
+            requireWordsIn(By.res("community-none"), "Nothing shared matches “abacus”.")
+            still("settings-community-none")
+            requireVisible(field, "the search").text = ""
+            settingsReveal(recap, "the shared runbook once the search is empty")
+        }
+        keyboardDownIfUp()
+        pressWhenOn(By.res("community-add-lost-clock"))
+        fact("An add the computer refuses says why on its row, and no card goes up") {
+            requireWordsIn(By.res("community-error-lost-clock"), "Its files could not be fetched. Try again later.")
+            keeps("shared.asks", "0")
+        }
+
+        home("offline")
+        fact("Out of reach the rows stay, nothing can be added, and the project's pages still open") {
+            settingsReveal(addRecap, "Add on the runbook")
+            requireSoon("Add stayed on out of reach", OUT_OF_REACH_MS + REACH_MS) { device.findObject(addRecap)?.let { !control(it).isEnabled } == true }
+            requireWordsIn(By.res("community-notice"), "Test Mac mini is out of reach, so nothing can be added now.")
+            for (link in listOf("github", "discord", "x")) {
+                requireThat(control(settingsReveal(By.res("community-$link"), "$link's Open")).isEnabled, "$link waits for the computer")
+            }
+        }
+        still("settings-community-away")
+        backInReach { home("online") }
+
+        settingsToTop()
+        pressWhenOn(addRecap)
+        val card = By.res("card-title").text("Add Evening recap?")
+        requireVisible(card, "the runbook's consent card", REACH_MS)
+        requireThat(waitForGone(By.res("settings-sheet")), "Settings stayed over the card")
+        waitForShownBodyRevealed()
+        still("settings-community-card")
+        keeps("shared.asks", "1")
+        keeps("shared.added.evening-recap", "false")
+        CardNodes.reveal(device) { CardNodes.bounds(instrumentation, "card-action-add") }
+        tap(By.res("card-action-add").enabled(true))
+        requireThat(waitForGone(card, REACH_MS), "The consent card stayed after Add it")
+        keeps("shared.added.evening-recap", "true")
+    }
+
+    /**
      * A computer that this phone may only read: the pages still show, and every switch and button is off. The test home
      * then takes the phone back as a computer of its own version.
      */
@@ -547,6 +623,13 @@ class SettingsPagesJourney : TalkJourney() {
             requireThat(!control(settingsReveal(By.res("project-delivery-local-only"), "local merge")).isEnabled, "Where changes go stayed on")
             requireThat(!control(settingsReveal(By.res("project-asks"), "Ask before merging")).isEnabled, "Ask before merging stayed on")
         }
+        backToList()
+        pressRow("community")
+        fact("A phone that may only read shows what people share with Add off") {
+            val add = settingsReveal(By.res("community-add-evening-recap"), "Add for a phone that only reads", 20_000)
+            requireThat(!control(add).isEnabled, "Add stayed on for a phone that only reads")
+        }
+        still("settings-community-read-only")
         backToList()
         pressRow("runbooks")
         home("offline")
@@ -643,7 +726,7 @@ class SettingsPagesJourney : TalkJourney() {
         speak("")
     }
 
-    /** Usage, Projects, a project, Runbooks and a rule's page, each pictured as `settings-<page>-<suffix>`. */
+    /** Usage, Projects, a project, Runbooks, a rule's page and Community, each pictured as `settings-<page>-<suffix>`. */
     private fun otherPages(suffix: String, how: String) {
         pressRow("usage")
         settingsReveal(By.res("usage-total"), "Usage's total $how", 20_000)
@@ -689,6 +772,11 @@ class SettingsPagesJourney : TalkJourney() {
         settingsReveal(By.res("rule-state"), "a rule's state $how", 20_000)
         settingsToTop()
         still("settings-rule-$suffix")
+        backToList()
+        pressRow("community")
+        settingsReveal(By.res("community-item-evening-recap"), "the shared runbook $how", 20_000)
+        settingsToTop()
+        still("settings-community-$suffix")
         backToList()
     }
 

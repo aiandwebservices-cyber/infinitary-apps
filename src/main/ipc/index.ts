@@ -83,6 +83,9 @@ import { openScreenSharing } from "./screenSharing";
 /** A Mac's Sharing settings, where Remote Login is turned on. */
 const SHARING_SETTINGS_URL = "x-apple.systempreferences:com.apple.Sharing-Settings.extension";
 
+/** The desktop app's own window runs in no browser (docs/browser-door.md, "Notifications"). */
+const NO_BROWSER_HERE = { state: "unsupported" } as const;
+
 const announcements = eventBatch((events) => send("inf:events", events));
 
 export function broadcast<C extends PushChannel>(channel: C, payload: PushPayload<C>): void {
@@ -222,6 +225,9 @@ export function registerIpc(options: IpcOptions): void {
   handleInvoke("inf:devices:show-first-mate", rendererSource, (_event, id) =>
     shell.showFirstMate(id),
   );
+  // Only a browser's page asks its browser; the desktop app has its own notifications.
+  handleInvoke("inf:browsers:notifications-here", rendererSource, () => NO_BROWSER_HERE);
+  handleInvoke("inf:browsers:notify-here", rendererSource, () => NO_BROWSER_HERE);
   handleInvoke("inf:devices:leave", rendererSource, async (_event, id) => {
     await shell.leave(id);
     return { ok: true as const };

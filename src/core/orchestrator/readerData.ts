@@ -3,6 +3,7 @@ import type { CardNote } from "@shared/cardNotes";
 import {
   ANYTHING_ELSE_ANSWER,
   type Card,
+  type CardAction,
   type CardAnswer,
   type CardMessage,
   type CardObservation,
@@ -176,6 +177,50 @@ export function answersWithAuthorWordsMarked(
   });
 }
 
+/** Strings in a choice's effect or put-off that are the app's own names, or an id it looked up. */
+const APP_NAMED: ReadonlySet<string> = new Set([
+  "kind",
+  "mode",
+  "after",
+  "target",
+  "section",
+  "op",
+  "task",
+]);
+
+/**
+ * A card's choice with its author's words passed through `mark`: its label,
+ * and every string of its effect and put-off but `APP_NAMED`, so a field
+ * added to either is marked until it is named there. The id stays, since an
+ * agent and the record name the choice by it.
+ */
+export function choiceWithAuthorWordsMarked<
+  T extends Pick<CardAction, "label" | "effect" | "until">,
+>(choice: T, mark: (words: string) => string): T {
+  return {
+    ...choice,
+    label: mark(choice.label),
+    ...(choice.effect ? { effect: stringsMarked(choice.effect, mark) } : {}),
+    ...(choice.until ? { until: stringsMarked(choice.until, mark) } : {}),
+  };
+}
+
+/** Every string in it, an inner record's keys too since an event filter's are free, but the top fields `APP_NAMED` holds. */
+function stringsMarked<T extends object>(value: T, mark: (words: string) => string): T {
+  const marked = (inner: unknown): unknown => {
+    if (typeof inner === "string") return mark(inner);
+    if (Array.isArray(inner)) return inner.map(marked);
+    if (typeof inner === "object" && inner !== null)
+      return Object.fromEntries(
+        Object.entries(inner).map(([key, item]) => [mark(key), marked(item)]),
+      );
+    return inner;
+  };
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, APP_NAMED.has(key) ? item : marked(item)]),
+  ) as T;
+}
+
 /**
  * The captain's notes on a card with its author's words passed through
  * `mark`: each excerpt, the line, question, heading and run card row it sits
@@ -307,6 +352,11 @@ function shownValue(value: unknown): unknown {
   }
   return shown ?? value;
 }
+
+/** An unsafe data reader's filing at high: a stranger's words must not raise a task (`filedPriority`). */
+export const READER_HIGH_REFUSED =
+  // i18n-exempt: a refusal served to the crewmate, never shown to a person
+  "Nothing was filed. An unsafe data reader sets no priority: file it again without priority. The first mate reads each of your filings with your report and sets its priority.";
 
 /**
  * Why an unsafe data reader's report is refused when it declares free text

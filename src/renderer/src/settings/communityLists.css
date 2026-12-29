@@ -1,5 +1,5 @@
 /* Settings, Community's shared runbooks and panels (CommunityLists.tsx): a
-   row's name, maker and line are one button that opens its details, with Add
+   row's name, maker and line are one button that opens its page, with Add
    beside it. The row's box is every Settings row's own (settingsScreen.css). */
 
 /* A landing marks a whole list, whose heading and boxes fill its edges: the
@@ -38,22 +38,13 @@
   cursor: pointer;
 }
 
-.fm-shared-open > svg {
+.fm-shared-chevron {
   flex: none;
   color: var(--fg-3);
-  transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.fm-shared-open:dir(rtl) > svg {
+.fm-shared-chevron:dir(rtl) {
   transform: scaleX(-1);
-}
-
-.fm-shared-open[aria-expanded="true"] > svg {
-  transform: rotate(90deg);
-}
-
-.fm-shared-open[aria-expanded="true"]:dir(rtl) > svg {
-  transform: rotate(-90deg) scaleX(-1);
 }
 
 .fm-shared-who {
@@ -83,38 +74,6 @@
   font-size: var(--text-sm);
 }
 
-.fm-shared-details {
-  display: grid;
-  /* Out over the row's own end padding, so the hairline meets both sides of its box. */
-  flex: 0 0 calc(100% + 18px);
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-3) var(--space-4);
-  align-items: baseline;
-  box-sizing: border-box;
-  min-width: 0;
-  margin: 0;
-  margin-inline-end: -18px;
-  padding-block: var(--space-3) var(--space-4);
-  padding-inline: 18px;
-  border-block-start: 1px solid var(--line-1);
-  font-size: var(--text-sm);
-}
-
-.fm-shared-details > dt {
-  color: var(--settings-quiet-fg, var(--fg-3));
-}
-
-.fm-shared-details > dd {
-  min-width: 0;
-  margin: 0;
-  color: var(--fg-1);
-  overflow-wrap: anywhere;
-}
-
-.fm-shared-details > dd > p {
-  margin: 0;
-}
-
 .fm-shared-link {
   padding: 0;
   border: none;
@@ -127,4 +86,132 @@
   text-underline-offset: 2px;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+
+/* An item's page (CommunityItem.tsx). */
+.fm-item {
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.fm-item-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* Room for the ring, with the chevron on the page's edge. */
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.fm-item-back:hover {
+  color: var(--fg-1);
+}
+
+.fm-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.fm-item-head > div {
+  min-width: 0;
+}
+
+.fm-item-head h2 {
+  margin: 0;
+  color: var(--fg-1);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.fm-item-head p {
+  margin: 0;
+  color: var(--settings-quiet-fg, var(--fg-3));
+  font-size: var(--text-sm);
+}
+
+.fm-item-line {
+  margin: var(--space-3) 0 0;
+  color: var(--fg-1);
+  font-size: var(--text-base);
+}
+
+.fm-item-part {
+  margin-top: var(--space-6);
+}
+
+.fm-item-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 168px) minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+  align-items: baseline;
+  margin: 0;
+  padding: 14px 18px;
+  font-size: var(--text-sm);
+}
+
+.fm-item-facts > dt {
+  color: var(--settings-quiet-fg, var(--fg-3));
+}
+
+.fm-item-facts > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--fg-1);
+}
+
+.fm-item-facts > dd > p {
+  margin: 0;
+}
+
+.fm-item-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+}
+
+.fm-item-more {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-item-door {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-1) 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--fg-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.fm-item-facts .fm-item-door:first-child {
+  padding-top: 0;
+}
+
+.fm-item-door-name {
+  margin-inline-end: var(--space-2);
+  color: var(--fg-1);
+  font-weight: 500;
+}
+
+.fm-item-door:hover .fm-item-door-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

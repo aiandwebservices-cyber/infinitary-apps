@@ -14,6 +14,7 @@ import { frameLibPlugin } from "./scripts/frame-lib";
 import { writeCompiledMessages } from "./scripts/generate-messages";
 import { minifyMainPlugin } from "./scripts/minify-main";
 import { pageBundleFencePlugin } from "./scripts/page-bundle-fence";
+import { webBridgePlugin } from "./scripts/web-bridge";
 import { contractChangeFiles } from "./src/core/connection/contractChanges";
 import { contractRevisionFiles } from "./src/core/prompts/contractVersion";
 import { PRODUCTION_CSP } from "./src/shared/csp";
@@ -91,11 +92,13 @@ export default defineConfig({
           // a runaway statement is stopped by killing it (src/core/sql/).
           sqlProcess: resolve(__dirname, "src/core/sql/sqlProcess.ts"),
           diskVolumeProcess: resolve(__dirname, "src/core/placed/diskVolumeProcess.ts"),
+          // Apart from main, which a fault in the driver reads would end.
+          graphicsProcess: resolve(__dirname, "src/core/placed/graphicsProcess.ts"),
           recordProcess: resolve(__dirname, "src/core/recordReads/recordProcess.ts"),
           // The voice helper, a utility process that holds the Whisper model
           // (src/main/voice/voiceHelper.ts, docs/architecture.md section 8).
           voiceHelper: resolve(__dirname, "src/main/voice/voiceHelperEntry.ts"),
-          // The process that runs one task command, also a utility process:
+          // The process task commands run in, also a utility process:
           // axi-sdk-js writes process.exitCode (src/core/axi/axiProcess.ts).
           axiProcess: resolve(__dirname, "src/core/axi/axiProcess.ts"),
           programProcess: resolve(__dirname, "src/core/program/programProcess.ts"),
@@ -207,6 +210,8 @@ export default defineConfig({
         resolve(__dirname, "src/shared/ipc.ts"),
         `${resolve(__dirname, "src/shared/channels")}/`,
       ]),
+      // The browser door's page entry, built on its own into out/web (scripts/web-bridge.ts).
+      webBridgePlugin(__dirname, resolve(__dirname, "out/web")),
     ],
   },
 });

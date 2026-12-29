@@ -22,7 +22,10 @@ export function answerDigest(valueText: string): string {
   return createHash("sha256").update(valueText).digest("base64url");
 }
 
-export type Outcome = { ok: true; value: unknown } | { ok: false; error: string };
+/** `unconfirmed`: the change is made, but the disk did not confirm its save (`SaveUnconfirmed`). */
+export type Outcome =
+  | { ok: true; value: unknown; unconfirmed?: boolean }
+  | { ok: false; error: string };
 
 /** How many of a list's items are written between two rests. */
 const JSON_BATCH = 50;
@@ -90,10 +93,12 @@ export function* resultParts(
   id: string | number,
   pieces: readonly string[],
   held: string | undefined,
+  unconfirmed = false,
 ): Parts<{ text: string; wholeBytes: number }> {
-  if (pieces.length === 0) return bareFrame({ t: "result", id, ok: true });
+  const said = unconfirmed ? { unconfirmed } : {};
+  if (pieces.length === 0) return bareFrame({ t: "result", id, ok: true, ...said });
   // The whole frame is built around the value's text, so an answer is written once.
-  const head = `{"t":"result","id":${JSON.stringify(id)},"ok":true,"value":`;
+  const head = `${JSON.stringify({ t: "result", id, ok: true, ...said }).slice(0, -1)},"value":`;
   let wholeBytes = Buffer.byteLength(head) + 1;
   // `answerDigest`, a piece at a time.
   const digest = held === undefined ? undefined : createHash("sha256");
@@ -131,8 +136,10 @@ export const HELD_LIMITS = { count: 128, bytes: 8 * 1024 * 1024 } as const;
  * read (`at`), so its next answer never has the digest of the last. Keeping it
  * had the view write and digest a long record's whole board at each read, and
  * the home digest it again, on the one main thread they share (INF-17207).
+ * A hidden secret's value lives in the window only until Esc
+ * (docs/private-details.md, "Hidden secrets").
  */
-const NEVER_HELD: ReadonlySet<string> = new Set(["inf:tasks:board"]);
+const NEVER_HELD: ReadonlySet<string> = new Set(["inf:tasks:board", "inf:tasks:secret"]);
 
 type Kept = { digest: string; text: string; bytes: number };
 

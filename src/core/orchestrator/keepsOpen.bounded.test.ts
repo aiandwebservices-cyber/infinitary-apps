@@ -1,11 +1,11 @@
 import { type Card, splitMergeClosesLine } from "@shared/cards";
 import type { DecisionCards } from "@shared/decisionCards";
 import {
+  APPROVAL_ROW_LIMIT,
   type BuildRowAsk,
   type ForgeWriteAsk,
   type IntegrationAsk,
   type WebReadAsk,
-  WRITE_ASK_CAP,
 } from "@shared/writeAsk";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -120,15 +120,27 @@ const row = (ask: ForgeWriteAsk | WebReadAsk | BuildRowAsk) => (h: Harness, id: 
   h.supervisor.integrationAsks.askForge(id, ask);
 };
 
-/** A send past the approval card's cap: it waits on a later card, not up while this one is. */
+/**
+ * A send past a full approval card: it waits on a later card, not up while
+ * this one is. The rows between the first and the last are kept naming the
+ * card already, since each arrival draws every row again.
+ */
 const beyondTheCard = (h: Harness, id: string) => {
-  for (let nth = 1; nth <= WRITE_ASK_CAP + 1; nth++) {
-    const ask = integrationAsk(nth > WRITE_ASK_CAP ? "sends" : "reads", nth);
+  const raise = (nth: number, effect: IntegrationAsk["effect"]) => {
+    const ask = integrationAsk(effect, nth);
     h.tasks.delivery.keepWriteAsk(id, ask);
     h.supervisor.integrationAsks.askIntegration(id, ask);
-  }
+    return h.tasks.get(id)?.delivery?.writeAsks?.find((kept) => kept.id === ask.id)?.card;
+  };
+  const full = raise(1, "reads");
+  for (let nth = 2; nth < APPROVAL_ROW_LIMIT; nth++)
+    h.tasks.delivery.keepWriteAsk(id, { ...integrationAsk("reads", nth), card: full });
+  raise(APPROVAL_ROW_LIMIT, "reads");
+  const later = raise(APPROVAL_ROW_LIMIT + 1, "sends");
   const up = h.supervisor.cards.snapshot().filter((card) => card.author === "host");
-  if (up.length !== 1) throw new Error(`${up.length} approval cards are up, not one`);
+  if (up.length !== 1 || up[0]?.id !== full)
+    throw new Error("the full approval card is not up alone");
+  if (!later || later === full) throw new Error("the send joined the full card");
 };
 
 const putOff = async (h: Harness, taskId: string) => {

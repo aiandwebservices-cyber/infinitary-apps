@@ -1,16 +1,12 @@
-import type { JobManager } from "../jobs/jobManager";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
 import type { FirstmateAgent } from "../orchestrator/firstmateAgent";
 import { TICK_PERIOD_MS, type Ticker } from "../orchestrator/ticker";
-import type { PanelOutsideData } from "../personal/panelOutsideData";
 import type { PlacedSessions } from "../placed/placedSessions";
-import type { InboxStore } from "../storage/inboxStore";
-import type { ScheduleStore } from "../storage/scheduleStore";
 import type { SettingsStore } from "../storage/settingsStore";
 import { readKeptIndex } from "../tasks/keptFilesFolder";
 import type { TaskService } from "../tasks/taskService";
+import { type HomePlaces, homeOutsidePlaces } from "./homeOutsidePlaces";
 import { FIRSTMATE_READER } from "./outsideReads";
-import { OverflowWords } from "./overflowWords";
 import { SavedOutsideData, type SavedOutsideDataOptions } from "./savedOutsideData";
 import type { IntegrationsService } from "./service";
 
@@ -36,17 +32,17 @@ export function startHomeSavedOutsideData({
 }: {
   paths: SavedOutsideDataOptions["paths"];
   outsideReads: SavedOutsideDataOptions["reads"];
-  panelOutside: PanelOutsideData;
-  tasks: Pick<
-    TaskService,
-    | "get"
-    | "list"
-    | "listClosedRetentionFields"
-    | "retentionFields"
-    | "heldByLiveWork"
-    | "withLeftCopies"
-    | "liveOrClosedSinceIds"
-  >;
+  tasks: HomePlaces["tasks"] &
+    Pick<
+      TaskService,
+      | "get"
+      | "list"
+      | "listClosedRetentionFields"
+      | "retentionFields"
+      | "heldByLiveWork"
+      | "withLeftCopies"
+      | "liveOrClosedSinceIds"
+    >;
   integrations: Pick<IntegrationsService, "kept" | "legacyCalls">;
   claudeLoginFolders: SavedOutsideDataOptions["claudeConfigDirs"];
   settings: Pick<
@@ -54,21 +50,19 @@ export function startHomeSavedOutsideData({
     "getFirstmateClaudeSession" | "getFirstmateSessionFile" | "getKeptFilesThere"
   >;
   firstmate: Pick<FirstmateAgent, "conversationBusy" | "releaseConversation" | "conversationHeld">;
-  supervisor: Pick<CrewSupervisor, "sessions">;
+  supervisor: Pick<CrewSupervisor, "sessions"> & {
+    cards: Pick<CrewSupervisor["cards"], "scheduleBroadcast">;
+  };
   placed: Pick<PlacedSessions, "deleteOutside" | "cleaningOutputs">;
   setAside: SavedOutsideDataOptions["setAside"];
-  scheduleStore: Pick<ScheduleStore, "rewriteRuns">;
-  inbox: Pick<InboxStore, "rewritePending">;
-  jobs: Pick<JobManager, "runningOutputs">;
   ticker: Pick<Ticker, "now" | "register">;
-}): SavedOutsideData {
+} & Pick<HomePlaces, "panelOutside" | "scheduleStore" | "inbox" | "jobs">): SavedOutsideData {
   const log = (line: string) => console.warn(`[infinitary] ${line}`);
   // Words from outside go once past their days, or now on the captain's delete or Google's removal
   // (docs/task-retention.md, "Words from outside"); a conversation is rewritten only between turns.
   const savedOutsideData = new SavedOutsideData({
     paths,
     reads: outsideReads,
-    panels: panelOutside,
     task: (id) => tasks.get(id),
     tasksWithLeftCopies: () => tasks.withLeftCopies(),
     tasks: () => tasks.list(),
@@ -97,16 +91,19 @@ export function startHomeSavedOutsideData({
     },
     // A crewmate on a computer that runs work: replaced there, by that computer.
     placed: (record, due, files, filesOnly) => placed.deleteOutside(record, due, files, filesOnly),
-    runs: { rewrite: (scrub) => scheduleStore.rewriteRuns(scrub) },
-    inbox: { rewrite: (scrub) => inbox.rewritePending(scrub) },
-    setAside,
-    overflow: new OverflowWords({
-      dir: paths.overflowDir,
-      reads: outsideReads,
-      running: () => jobs.runningOutputs(),
+    places: homeOutsidePlaces({
+      paths,
+      outsideReads,
+      panelOutside,
+      tasks,
+      scheduleStore,
+      inbox,
+      jobs,
+      asksChanged: () => supervisor.cards.scheduleBroadcast(),
       now: ticker.now,
       log,
     }),
+    setAside,
     running: (reader) => jobs.runningOutputs(reader),
     outputs: {
       computers: () => ["", ...placed.cleaningOutputs()],

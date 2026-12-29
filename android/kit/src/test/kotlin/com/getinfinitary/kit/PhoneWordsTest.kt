@@ -66,6 +66,15 @@ class PhoneWordsTest {
         assertEquals("Waiting for a computer to start it · start of wait not recorded", waits[2].line)
     }
 
+    /** A start wait that began today keeps its date, as the desktop's line does, so the phone and the desktop read alike. */
+    @Test fun keepsTheDateOnAWaitThatBeganToday() {
+        val now = System.currentTimeMillis().toDouble()
+        val wait = PhoneTask.QueueWait.read(json(mapOf(
+            "line" to "Wartet auf ihre Teile · seit heute", "since" to now, "said" to mapOf("m" to "taskQueueWaitParts"),
+        )))
+        assertEquals("Waiting for its parts · since ${PhoneFormats.monthDayTime(now)}", wait.line)
+    }
+
     /**
      * The captain's pick of a queued row's words: a wait for a set time says when it starts and nothing else, in the
      * phone's own language and time zone from the time the Mac sends, whatever language the Mac wrote its line in.

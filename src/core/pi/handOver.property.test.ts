@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { heldTools } from "../../../tests/helpers/fakeSession";
 import {
   fakeClockEachTest,
   notifyProse,
@@ -88,7 +89,7 @@ async function seat() {
     ],
   });
   await h.agent.converse("hello");
-  const tools = piToolsOf(h.specs[0]?.tools ?? []) as unknown as Tool[];
+  const tools = piToolsOf(heldTools(h.specs[0])) as unknown as Tool[];
   let call = 0;
   const run = async (tool: string, params: Record<string, unknown>) => {
     const ran = await tools.find(({ name }) => name === tool)?.execute(`c${call++}`, params);

@@ -456,12 +456,18 @@ describe("the whose-turn rule at the report's call site (S7c, R4.8)", () => {
     expect(reportWakes(ops)).toHaveLength(2);
   });
 
-  it("wakes for the follow-ups a report filed, whatever else is true", async () => {
+  // A normal follow-up leaves the sort alone; `filingWakes.test.ts` owns both.
+  it("wakes for the high follow-ups a report filed, whatever else is true", async () => {
     const crewmate = fakeCrewmate();
     const { ops, sorts, specs, taskId } = await reportedTask(crewmate, {
       hasRunningJobs: () => true,
     });
-    specs[0]?.onFollowup?.({ title: "Fix the flake", goal: "unflake it", why: "it is red" });
+    specs[0]?.onFollowup?.({
+      title: "Fix the flake",
+      goal: "unflake it",
+      why: "it is red",
+      priority: "high",
+    });
     await report(crewmate, taskId, "Filed one thing; still building.");
     expect(reportWakes(ops)).toHaveLength(1);
     expect(sorts.at(-1)).toEqual({ taskId, verdict: "captain", rule: "filed-followups" });

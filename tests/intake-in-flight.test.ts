@@ -106,6 +106,39 @@ describe("in-flight.mjs, the items live intake tasks already hold", () => {
     );
   });
 
+  it("stops at the page where the finds holding the whole text end", () => {
+    // INF-8383: after every task whose title or goal holds the text, a search lists the tasks
+    // holding only some of its words, which can be most of the live record.
+    const page = (snippet: string) =>
+      [
+        "shown: 2",
+        "total: 944",
+        "next: eyJjdXQiOiJkNzJkMDYyOSIsInNraXAiOjJ9",
+        "tasks[2]:",
+        "  - key: INF-15201",
+        "    status: open",
+        '    title: "Thank and close #1540"',
+        "    match:",
+        "      in: goal",
+        '      snippet: "…by its section When the work ends, once merged…"',
+        "  - key: INF-15202",
+        "    status: open",
+        '    title: "Thank and close #1541"',
+        "    match:",
+        "      in: goal",
+        `      snippet: "${snippet}"`,
+        "help[1]: Run `infinitary-task-axi tasks --key <KEY>` for a task's overview",
+      ].join("\n");
+    const files = (snippet: string) =>
+      inFlightFrom(answers({ ...LISTS, "tasks-waiting-1": page(snippet) }), {
+        waitingTasks: true,
+      }).reads.map((read) => read.file);
+    expect(files("…when the row's work stops, the spinner ends…")).toEqual([]);
+    expect(files("…by its section When the work ends, once released…")).toEqual([
+      "tasks-waiting-2",
+    ]);
+  });
+
   it("reads the next page a page names, and refuses a page whose read the app no longer keeps", () => {
     const token = "eyJjdXQiOiJkNzJkMDYyOS03MTA2LTQ4MTgtYjY1Yy1kODQ1MTE3MjMwOGQiLCJza2lwIjoyfQ";
     const first = MARKED_ROWS.replace("total: 3", `total: 40\nnext: ${token}`);
@@ -174,9 +207,83 @@ describe("in-flight.mjs, the items live intake tasks already hold", () => {
     expect(result.unnamed).toEqual(["INF-15202"]);
   });
 
+  it("leaves out a waiting task whose goal holds only some of the searched words", () => {
+    // INF-16648: after its whole-text finds, a search now lists tasks holding only some of the
+    // words, so a list that takes every row would name items nothing waits on.
+    const row = (key: string, title: string, snippet: string) => [
+      `  - key: ${key}`,
+      "    status: open",
+      `    title: "${title}"`,
+      "    match:",
+      "      in: goal",
+      `      snippet: "${snippet}"`,
+    ];
+    const waiting = [
+      "shown: 2",
+      "total: 2",
+      "tasks[2]:",
+      ...row(
+        "INF-15201",
+        "Thank and close #1540",
+        "…by its section When the work ends, once merged…",
+      ),
+      ...row(
+        "INF-17904",
+        "Fix the stuck row (#1602)",
+        "…when the row's work stops, the spinner ends…",
+      ),
+    ].join("\n");
+    const result = inFlightFrom(answers({ ...LISTS, "tasks-waiting-1": waiting }), {
+      waitingTasks: true,
+    });
+    expect(result.reads).toEqual([]);
+    expect(result.waiting).toEqual([1540]);
+    expect(result.unnamed).toEqual([]);
+  });
+
   it("refuses an answer the command refused", () => {
     expect(() =>
       parseTaskAnswer('error: "Unknown flag: --json"\ncode: VALIDATION_ERROR', "tasks-items-1"),
     ).toThrow("tasks-items-1 holds a refused read (Unknown flag: --json): read it again");
+  });
+});
+
+// The approved plan's part for whose turn it is: the day's first round names each accepted item no
+// open task holds (docs/outside-intake.md, "The list").
+describe("in-flight.mjs, the accepted items no open task holds", () => {
+  const UNHELD = [
+    "columns[1]: item",
+    "row_count: 2",
+    "elapsed_ms: 198.91",
+    "engine_cut: false",
+    "rows[2]{item}:",
+    "  371",
+    "  1540",
+  ].join("\n");
+  const NONE_UNHELD =
+    "columns[1]: item\nrow_count: 0\nelapsed_ms: 65.99\nengine_cut: false\nrows: 0 rows";
+
+  it("asks the record about the accepted items alone, and only once given them", () => {
+    const [read, ...others] = inFlightFrom(answers(LISTS), { accepted: [371, 1540] }).reads;
+    expect(others).toEqual([]);
+    expect(read!.file).toBe("tasks-unheld-1");
+    expect(read!.command).toContain("json_each('[371,1540]')");
+    for (const accepted of [null, []])
+      expect(inFlightFrom(answers(LISTS), { accepted }).reads).toEqual([]);
+  });
+
+  it("names those the record found in no live task, less one a live task is marked with", () => {
+    const from = (unheld: string) =>
+      inFlightFrom(answers({ "tasks-items-1": MARKED_ROWS, "tasks-unheld-1": unheld }), {
+        accepted: [371, 412, 1540],
+      }).unheld;
+    expect(from(UNHELD)).toEqual([371]);
+    expect(from(NONE_UNHELD)).toEqual([]);
+  });
+
+  it("refuses an answer that holds no rows, so an unread record never reads as every item held", () => {
+    expect(() =>
+      inFlightFrom(answers({ ...LISTS, "tasks-unheld-1": "elapsed_ms: 3" }), { accepted: [371] }),
+    ).toThrow("tasks-unheld-1 holds no rows");
   });
 });

@@ -50,6 +50,8 @@ const PUSHES: Record<Exclude<CorePushChannel, "inf:event">, ReadApi["onPush"]> =
     window.infinitary.devices.homeMove.onProgress(listener),
   // Settings -> Devices subscribes directly to where each copy stands.
   "inf:standby:views": (_channel, listener) => window.infinitary.devices.standby.onViews(listener),
+  // Settings -> Devices subscribes directly to the paired browsers.
+  "inf:browsers": (_channel, listener) => window.infinitary.devices.browsers.onBrowsers(listener),
   "inf:quota": (_channel, listener) => window.infinitary.quota.onSnapshot(listener),
   // Settings -> General subscribes directly to the administrator policy.
   "inf:policy": (_channel, listener) => window.infinitary.policy.onChange(listener),
@@ -94,6 +96,9 @@ const PUSHES: Record<Exclude<CorePushChannel, "inf:event">, ReadApi["onPush"]> =
   // The captain acted on a phone: the window's main process reads whether
   // this computer was touched just before (src/main/attendance.ts); no page hears.
   "inf:window:captain-on-phone": () => () => {},
+  // A save the disk did not confirm: the message box's line subscribes directly.
+  "inf:save:unconfirmed": (_channel, listener) =>
+    window.infinitary.app.onSaveUnconfirmed(() => listener({})),
   // A paired view started this computer's update: the update notice subscribes directly.
   "inf:update:asked": (_channel, listener) => window.infinitary.update.onAsked(listener),
   // The yes at this computer: its sheet subscribes directly.

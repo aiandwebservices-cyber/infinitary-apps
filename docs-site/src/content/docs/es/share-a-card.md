@@ -8,8 +8,6 @@ Quien tenga el enlace ve la tarjeta en una página web, dibujada como la dibuja 
 Puede votar sus opciones y botones y dejar notas sobre sus palabras e imágenes, en vivo con todos los demás que tienen el enlace, y tú ves lo que dijeron en la tarjeta en Infinitary.
 No hay cuentas ni permisos: el enlace es el acceso.
 
-Compartir funciona en las versiones alfa y estables a partir de 0.8.20.
-
 ## Compartir una tarjeta {#share-a-card}
 
 Abre el menú **⋯** de la tarjeta, en su esquina superior, y elige **Compartir…**, justo después de **Buscar en esta tarjeta**.

@@ -1,6 +1,11 @@
 import { ownInterval, REST_STEP_MS, type Repeat } from "../restClock";
 import type { AppDatabase } from "./db";
-import { type FoldedLog, type LogFolding, sqliteThread } from "./sqliteThread";
+import {
+  FOLDS_REACH_THE_DRIVE,
+  type FoldedLog,
+  type LogFolding,
+  sqliteThread,
+} from "./sqliteThread";
 
 /** How long a log is, in frames, before it is folded back: SQLite's own threshold. */
 export const LOG_FOLD_FRAMES = 1_000;
@@ -35,6 +40,16 @@ export const FOLDS_IN_A_ROW = 6;
 export function limitLogFile(db: AppDatabase): void {
   const pageSize = Number(db.pragma("page_size", { simple: true }));
   db.pragma(`journal_size_limit = ${LOG_LIMIT_FRAMES * pageSize}`);
+}
+
+/**
+ * Has this writer's own folds reach the drive (`FOLDS_REACH_THE_DRIVE`): those it
+ * makes at `LOG_LIMIT_FRAMES` and when it closes. It covers the header of a log
+ * that starts over too: one full sync inside that log's first commit, 6 ms at
+ * the middle on a Mac at rest, and on a busy one 10 at the middle and 59 at most.
+ */
+export function syncFoldsFully(db: AppDatabase): void {
+  db.pragma(FOLDS_REACH_THE_DRIVE);
 }
 
 export type LogFoldOptions = {

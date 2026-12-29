@@ -64,6 +64,41 @@ describe("whether a skill declares hooks", () => {
   });
 });
 
+// Outside request #1246's approved plan: "no shell command holds a Claude crewmate's turn for more
+// than two minutes", and a run that asked for 3 days "keeps the rest of them". Published clients
+// before 2.1.354 leave a moved command 30 minutes, so they are not handed the time.
+describe("the time a crewmate's command may hold its turn", () => {
+  const handed = (clientVersion?: string, seatOnly = false) => {
+    const coding = codingSpec({
+      binding: { backend: "claude", accountId: "acct_claude" },
+      cwd: ".",
+    });
+    return claudeSessionOptions({
+      spec: seatOnly ? { ...coding, builtins: "none" } : coding,
+      env: {},
+      executable: undefined,
+      ...(clientVersion ? { clientVersion } : {}),
+      stderr: () => {},
+      attachment: { session: { sessionId: randomUUID() } },
+    }).env?.CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS;
+  };
+
+  it.each(["2.1.354", "2.1.358", "2.2.0"])("is two minutes on client %s", (version) => {
+    expect(handed(version)).toBe("120000");
+  });
+
+  it.each(["2.1.234", "2.1.353", undefined])(
+    "stays the client's own on %s, which would cut a 3-day run short",
+    (version) => {
+      expect(handed(version)).toBeUndefined();
+    },
+  );
+
+  it("is never handed to the first mate's seat, which runs no shell", () => {
+    expect(handed("2.1.358", true)).toBeUndefined();
+  });
+});
+
 // INF-4201, the captain's answers: a crewmate's coding session loses
 // Workflow, ScheduleWakeup, ReportFindings and ListAgents and loads the app's
 // tools plugin; a fenced session, whose tools are its reads alone, gets

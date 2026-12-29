@@ -408,6 +408,7 @@
   "phoneRecordDeliveryLocal": "دمج محلي",
   "phoneRecordDeliveryPullRequest": "طلب سحب",
   "phoneRecordDeliveryRigor": "العناية: {care}",
+  "phoneRecordDropOpenCard": "لا تزال بطاقتها «{title}» تنتظر إجابتك، وستزول معها.",
   "phoneRecordDropPartsPlanned": {
     "plural": "count",
     "zero": "تبقى أجزاؤها الـ {count} ({keys}) مخططًا لها.",

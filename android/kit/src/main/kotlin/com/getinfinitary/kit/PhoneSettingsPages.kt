@@ -305,3 +305,27 @@ data class PhoneRunbooksPage(
     @Serializable data class Apply(val commit: String, val label: String)
     @Serializable data class Group(val id: String, val label: String, val empty: String? = null, val books: List<Book>)
 }
+
+/** Settings → Community: one section per kind of shared item, each whole on its own, and the project's pages. */
+@Serializable
+data class PhoneCommunityPage(
+    val summary: String,
+    /** Absent on the sample and with a computer too old to answer. */
+    val shared: Shared? = null,
+    val notice: Notice? = null,
+    val links: Links,
+) {
+    /** `by` is its author and version; `state` says why the row has no Add, and `error` why its last Add put no card up. */
+    @Serializable data class Item(
+        val id: String, val name: String, val by: String, val description: String,
+        val state: String? = null, val add: Button? = null, val error: String? = null,
+    )
+    /** A button's word and the longer name TalkBack reads. */
+    @Serializable data class Button(val label: String, val name: String)
+    @Serializable data class More(val label: String, val shown: Int)
+    @Serializable data class Section(val id: String, val label: String, val empty: String? = null, val items: List<Item>, val more: More? = null)
+    @Serializable data class Shared(val find: String, val none: String? = null, val sections: List<Section>)
+    @Serializable data class Notice(val text: String, val retry: String? = null)
+    @Serializable data class Link(val id: String, val title: String, val line: String, val url: String, val name: String)
+    @Serializable data class Links(val label: String, val open: String, val rows: List<Link>)
+}

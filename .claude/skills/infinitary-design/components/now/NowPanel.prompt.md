@@ -189,9 +189,11 @@ The first mate pins and unpins a task on the captain's words (`update_task` `pin
 ## Earlier work in the filter (FI3-579, piece 3)
 
 Typing in the filter also searches work the panel does not list: closed work older than seven days, and dropped work of any age.
-Matches are by key, title and goal, never by card or report text.
+Matches are by key, title and goal first, then by words in its reports, cards, card answers, the captain's messages and thread replies.
 Nothing earlier is listed until text is typed; clearing the field removes the group at once, and the normal groups (and their seven-day window) are unchanged.
-Matches appear as one more group labelled `earlier` after `done · 7d`, open (it exists only while text is typed), with the same row, status mark and accessible label as any row, newest closed first, at most 50.
+Matches appear as one more group labelled `earlier` after `done · 7d`, open (it exists only while text is typed), with the same row, status mark and accessible label as any row, in the search's own order, best first, at most 50.
+A row found outside its key and title adds one line under the title: where the words matched, ` · `, then the words around them ("In a report · …Columnar parquet came out"), `--text-xs` `--fg-3`, cut with an ellipsis at the row's end, and said at the end of the row's accessible label.
+A match in the key or title adds no line, since the row shows it.
 A row follows the same card-first rule as any row, including an answer or decision record the first mate owns.
 The project chips narrow earlier matches like any others; a query matching nothing shows no group.
 The panel stays read-only: this is a pointing gesture, never a write.
@@ -245,7 +247,7 @@ The crew summary and the task record read one set of task facts: status, task, N
 The summary draws them in that order, leaves the browser out, and adds a Project row under Task from the Tasks row's own project name, followed by where another computer runs it (`website · on Mac mini`).
 Its fact strip is one row (INF-2528, the captain's direction B: "the preview should remain concise and only the most critical information"): MODEL, the name alone, DIFFICULTY, the task's own level as its `SlotBadge`, then PULL REQUEST, the change's label with its checks as one state and its time (`#813 ○ running for 11m`, `passed in 14m`, `failed after 9m`); with no change the second cell is CHECKS.
 The row never wraps, and a pull request's number and the checks' time are never cut; what gives way, and in which order, is `components/mate/Crewmate`'s; a second row holds PRIORITY, the record's word for a priority other than normal (`Urgent`, `High`, `Low`), then a review's verdict.
-Reasoning, the footnote, the check counts, a refusal's reason, how long ago the checks finished and each watch's next read are the record's alone; a check the app cannot read keeps the warning dot and says `cannot read all checks`.
+Reasoning, the footnote, the check counts, a refusal's reason, how long ago the checks finished and each named watch are the record's alone; a check the app cannot read keeps the warning dot and says `cannot read all checks`.
 The status, the task title, the project and the tags wrap in full; other summary facts stay one line.
 The task record's Info tab is shaped like the summary (INF-2261): its relations as rows of keys and the goal with the captain's words folded under it lead, then Project, Now, Progress and the browser line, then the same one row of facts the summary ends with, grown by what the record adds - REASONING and REVIEW cells, DELIVERY, RUNS ON, a dim mono USE and a RUN cell - with the footnote under it, then a closed More row (`../cards/TaskRecord.prompt.md`, "The Info tab").
 The summary itself does not change.
@@ -355,7 +357,7 @@ Click or Enter brings back that task’s minimized cards with keyboard focus at 
 ## Recorded wait details
 
 Only desktop task cards enrich their existing fields with the optional structured wait projection; the hover preview keeps its short status and blocker keys (INF-2528), its status naming where a lone wait's line stops (INF-5578).
-Checks owns every named watch schedule; Blocked by or the existing hold explanation owns dependencies and their recorded dates.
+Checks owns every named watch; Blocked by or the existing hold explanation owns dependencies and their recorded dates.
 Remaining check-backs and holds replace the existing header reason; no generic Wait section or extra badge repeats them.
 Suppress a generic reason only when its typed source has another owner in that view; keep failure, interruption and access guidance.
 A wait with no recorded event shows no time, never a guessed or unknown one, except background work, whose task record and phone record say `running since` when it started - only when that start is known and no check-back owns the line, and never an estimate of its end; a past event says was due rather than resumed.

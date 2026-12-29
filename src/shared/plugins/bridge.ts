@@ -54,7 +54,7 @@ export const FRAME_PICTURE_SRC_MAX = 16 * 1024 * 1024;
 export const FRAME_FIND_TEXT_MAX = 16 * 1024 * 1024;
 /** A picture's alt in an `image` message. */
 export const FRAME_PICTURE_ALT_MAX = 4_096;
-/** A picture's `where` in an `image` message: a column's header or a heading, never a passage. */
+/** A picture's `where` in an `image` message: an option's number and words, a column's header or a heading, never a passage. */
 export const FRAME_PICTURE_WHERE_MAX = 60;
 /**
  * How much state one part of a body hands over when it opens full screen

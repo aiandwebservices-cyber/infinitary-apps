@@ -215,17 +215,12 @@ function valuesOf(
   return found;
 }
 
-/** `text` with `mark` for each value that follows its flag as a word of its own, and for an address's password. */
-export function hideSpacedValues(text: string, mark: string): string {
-  return NAMED_FORMS.spaced.reduce((read, form) => {
-    let out = "";
-    let at = 0;
-    for (const { start, end } of valuesOf(read, form, spacedValue)) {
-      out += read.slice(at, start) + mark;
-      at = end;
-    }
-    return out + read.slice(at);
-  }, text);
+/**
+ * Every value that follows its flag as a word of its own, or an address's password, as `form`, one of
+ * `NAMED_FORMS.spaced`, finds it. The redaction hides each form's values before it looks for the next form's.
+ */
+export function spacedValues(text: string, form: RegExp): ValueRange[] {
+  return valuesOf(text, form, spacedValue);
 }
 
 /** A stand-in for a value after `:` or `=`: `<token>`, `$TOKEN`, `${TOKEN}`, `$(…)` or `…`. */

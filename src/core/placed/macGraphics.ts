@@ -1,6 +1,5 @@
 import koffi from "koffi";
 import { hostPlatform } from "../platform";
-import type { ProcessReading } from "./processResources";
 
 /** Apple chips' own graphics driver; an Intel Mac has no such entry, so it answers nothing. */
 const CHIP = "AGXAccelerator";
@@ -250,15 +249,4 @@ function spentOn(native: GraphicsCalls, entry: Entry): number | undefined {
     }
     return sum / 1e6;
   });
-}
-
-/**
- * Adds to each row the time the graphics chip has spent on its program: 0 for
- * one that uses none, and nothing at all where the chip does not answer. It
- * starts no program; a read over 48 connections took 0.7 ms on a Mac mini.
- */
-export function addMacGraphics(rows: readonly ProcessReading[], read = readGraphicsTimes): void {
-  const times = read();
-  if (!times) return;
-  for (const row of rows) row.graphicsMs = times.get(row.pid) ?? 0;
 }

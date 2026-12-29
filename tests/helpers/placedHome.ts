@@ -31,6 +31,7 @@ import {
   OutsideReads,
   SavedOutsideData,
 } from "../../src/core/integrations";
+import { rowPlace } from "../../src/core/integrations/outsidePlaces";
 import { jobExitWake } from "../../src/core/jobs/jobManager";
 import { KnowledgeService } from "../../src/core/knowledge/knowledgeService";
 import {
@@ -88,6 +89,7 @@ import type { CatalogModelView } from "../../src/shared/quota";
 import { computerSelectors } from "./accountSelectors";
 import { STAND_IN_CLIENT_ID, STAND_IN_CLIENT_SECRET } from "./googleStandIn";
 import { integrationKeys } from "./integrationKeys";
+import { outsidePlaces } from "./outsidePlaces";
 
 /**
  * A home whose crew runs on a computer that runs work (docs/helper.md,
@@ -628,6 +630,7 @@ export function startPlacedHome(options: {
               const said = machineId === LOCAL_MACHINE_ID ? null : signIns.lastSaid(machineId);
               return said ? signInsNowOf(said, now()) : null;
             },
+            allows: () => true,
             workComputers: () => signIns.deviceIds(),
             sessions: {},
             bindAccount: async () => options.binding,
@@ -719,8 +722,12 @@ export function startPlacedHome(options: {
             computers: () => ["", ...placed.cleaningOutputs()],
             tasks: () => tasks.list(),
           },
-          runs: { rewrite: () => 0 },
-          inbox: { rewrite: (scrub) => inbox.rewritePending(scrub) },
+          places: outsidePlaces({
+            "waiting-messages": rowPlace({
+              now,
+              rewrite: (scrub) => inbox.rewritePending(scrub),
+            }),
+          }),
           now,
           log: options.log ?? (() => {}),
         })
@@ -744,8 +751,8 @@ export function startPlacedHome(options: {
     broadcastEvent: (event) => events.push(event),
     forgeNeeded: (deviceId, host, repo) =>
       supervisor.placement.projectForgeSignInNeeded(deviceId, host, repo),
-    forgeReady: (deviceId, host) =>
-      void supervisor.placement.resumeDeviceForgeSignInTasks(deviceId, host),
+    forgeReady: (deviceId, host, accounts) =>
+      void supervisor.placement.resumeDeviceForgeSignInTasks(deviceId, host, accounts),
   });
   // This home composes no first launch: its Firstmate answers, so no card waits for a subscription.
   setup.readsGate(() => false);

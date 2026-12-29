@@ -198,6 +198,7 @@
     "other": "Programm auf diesem Computer beendet · {processes} Prozesse übrig"
   },
   "uiTaskResourceRunReadingsUnavailable": "keine Messwerte verfügbar",
+  "uiTaskResourceRunRebuild": "hat Vorrang: baut eine freigegebene Änderung neu",
   "uiTaskResourceRunRunning": "Läuft auf {computer}",
   "uiTaskResourceRunRunningHere": "Läuft auf diesem Computer",
   "uiTaskResourceRunUnavailable": "Laufstatus auf {computer} nicht verfügbar",

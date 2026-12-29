@@ -1160,6 +1160,7 @@ describe("INF-3379's recorded phone requests", () => {
       "body-field",
       "card-questions",
       "panels-files",
+      "panels-folded",
       "call",
       "weak-link",
       "sent-rows",
