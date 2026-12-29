@@ -180,6 +180,10 @@ export type LoadRunHost = {
   stopOutside: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
   /** Holds their task is cancelling, each with whether its program still ran when the cancel read the table. */
   cancelling: Map<string, boolean>;
+  /** Holds inside a provisional pre-signal cancel check, paused from admission until refusal or confirmation. */
+  cancellingPending?: Set<string>;
+  /** Re-runs admission when a provisional cancel refuses and releases a waiting hold. */
+  admit?: () => void;
   left: Map<string, string>;
   peaks: Map<string, RunPeak>;
   verified: Map<string, number>;
@@ -251,10 +255,11 @@ export class LoadRunCalls {
     // for the program, so a living leader means the cancel ends a running program.
     const running =
       state === "running" && leader?.started === held.started && leader.exited !== true;
-    if (this.inFlight.has(hold))
+    const pending = this.host.cancellingPending ?? this.inFlight;
+    if (pending.has(hold) || this.host.cancelling.has(hold))
       // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
       throw new Error(`The run ${hold} is already being cancelled.`);
-    this.inFlight.add(hold);
+    pending.add(hold);
     const hadOver = current.over === true;
     const leftKey = `${held.pid}:${held.started}`;
     let confirmed = false;
@@ -317,8 +322,12 @@ export class LoadRunCalls {
           const isWindows = hostPlatform() === "win32";
           const stop = this.host.stopGroup();
           const groupState = { ended: false };
-          const shared = new Map<string, { pid: number; started: string; name: string }>();
-          const sharedPids = new Set<number>();
+          type SharedEntry = { pid: number; started: string; name: string };
+          const shared = new Map<string, SharedEntry>();
+          // Protected identities keyed by pid:started (shared runtimes and every observed
+          // descendant), mapped to their owning shared runtime so reparented children stay
+          // excluded across passes without ever protecting recycled PIDs.
+          const protectedOwner = new Map<string, SharedEntry>();
           let prefixes: string[] | undefined;
           let lastRows: ProcessReading[] | null = afterSave.rows;
           const folderPrefixes = async (): Promise<string[]> => {
@@ -339,18 +348,53 @@ export class LoadRunCalls {
             extra: readonly ProcessReading[],
           ): ProcessReading[] => {
             const byKey = new Map<string, ProcessReading>();
-            for (const row of prev) byKey.set(`${row.pid}:${row.started}`, row);
-            for (const row of extra) byKey.set(`${row.pid}:${row.started}`, row);
+            for (const row of prev) {
+              const key = `${row.pid}:${row.started}`;
+              if (!protectedOwner.has(key)) byKey.set(key, row);
+            }
+            for (const row of extra) {
+              const key = `${row.pid}:${row.started}`;
+              if (!protectedOwner.has(key)) byKey.set(key, row);
+            }
             return [...byKey.values()];
+          };
+          const markProtectedSubtree = (rows: readonly ProcessReading[]): void => {
+            if (protectedOwner.size === 0) return;
+            const below = new Map<number, ProcessReading[]>();
+            for (const row of rows) {
+              const list = below.get(row.parent);
+              if (list) list.push(row);
+              else below.set(row.parent, [row]);
+            }
+            const queue: Array<{ row: ProcessReading; owner: SharedEntry }> = [];
+            for (const row of rows) {
+              const owner = protectedOwner.get(`${row.pid}:${row.started}`);
+              if (owner) queue.push({ row, owner });
+            }
+            for (const item of queue) {
+              for (const child of below.get(item.row.pid) ?? []) {
+                const key = `${child.pid}:${child.started}`;
+                if (protectedOwner.has(key)) continue;
+                protectedOwner.set(key, item.owner);
+                queue.push({ row: child, owner: item.owner });
+              }
+            }
+          };
+          const skipFor = (rows: readonly ProcessReading[]): ReadonlySet<number> => {
+            const pids = new Set<number>();
+            for (const row of rows) {
+              if (protectedOwner.has(`${row.pid}:${row.started}`)) pids.add(row.pid);
+            }
+            return pids;
           };
           const findSharedSelfOrAncestor = (
             byPid: ReadonlyMap<number, ProcessReading>,
             pid: number,
-          ): { pid: number; started: string; name: string } | undefined => {
+          ): SharedEntry | undefined => {
             const seen = new Set<number>([pid]);
             let cur = byPid.get(pid);
             while (cur) {
-              const hit = shared.get(`${cur.pid}:${cur.started}`);
+              const hit = protectedOwner.get(`${cur.pid}:${cur.started}`);
               if (hit) return hit;
               if (seen.has(cur.parent)) break;
               seen.add(cur.parent);
@@ -371,7 +415,7 @@ export class LoadRunCalls {
             known: readonly ProcessReading[],
           ): Promise<Classified> => {
             let pass = initialPass;
-            let activeKnown = [...known];
+            let activeKnown = mergeKnown(known, []);
             const maxReverify = 3;
             for (let attempt = 0; attempt < maxReverify; attempt++) {
               if (!pass.rows)
@@ -386,13 +430,21 @@ export class LoadRunCalls {
               lastRows = pass.rows;
               if (!groupState.ended && !this.groupStillLives(held, pass.rows))
                 groupState.ended = true;
-              const opts = () => ({
+              markProtectedSubtree(pass.rows);
+              activeKnown = mergeKnown(activeKnown, []);
+              const opts = (rows: readonly ProcessReading[]) => ({
                 started: held.started,
                 groupLives: !groupState.ended,
-                skip: sharedPids,
+                skip: skipFor(rows),
               });
               const others = this.protectedGroups(pass.rows, taskId);
-              const candidates = startedOutside(held.pid, pass.rows, others, activeKnown, opts());
+              const candidates = startedOutside(
+                held.pid,
+                pass.rows,
+                others,
+                activeKnown,
+                opts(pass.rows),
+              );
               // Carry newly discovered outside identities through revalidation and unreadable retries.
               activeKnown = mergeKnown(activeKnown, candidates);
               const recipients = groupState.ended
@@ -401,7 +453,7 @@ export class LoadRunCalls {
                     (row) =>
                       row.exited !== true &&
                       (row.group === held.pid || isDirectPayload(row)) &&
-                      !sharedPids.has(row.pid),
+                      !protectedOwner.has(`${row.pid}:${row.started}`),
                   );
               const inspectByPid = new Map<number, ProcessReading>();
               for (const row of recipients) inspectByPid.set(row.pid, row);
@@ -447,17 +499,17 @@ export class LoadRunCalls {
                     waited = true;
                     const writes = await this.writesOf(row.pid, folderPrefixes);
                     if (mayBeShared(name, writes)) {
-                      shared.set(`${row.pid}:${row.started}`, {
-                        pid: row.pid,
-                        started: row.started,
-                        name,
-                      });
-                      sharedPids.add(row.pid);
+                      const entry: SharedEntry = { pid: row.pid, started: row.started, name };
+                      const key = `${row.pid}:${row.started}`;
+                      shared.set(key, entry);
+                      protectedOwner.set(key, entry);
+                      markProtectedSubtree(pass.rows);
                       continue;
                     }
                   }
                   verifiedName.set(`${row.pid}:${row.started}`, name);
                 }
+                activeKnown = mergeKnown(activeKnown, []);
               }
               let finalPass = pass;
               if (waited) {
@@ -472,10 +524,51 @@ export class LoadRunCalls {
                     groupReadable: false,
                     unsafeGroupShared: [],
                   };
-                finalPass = fresh;
                 lastRows = fresh.rows;
                 if (!groupState.ended && !this.groupStillLives(held, fresh.rows))
                   groupState.ended = true;
+                markProtectedSubtree(fresh.rows);
+                activeKnown = mergeKnown(activeKnown, []);
+                // On macOS, psPass supplies rows without names; re-read current names after slow
+                // awaits so a process that exec'd into a shared runtime during lsof is caught.
+                let freshNames = fresh.names;
+                if (inspectRuntimes && freshNames === undefined && this.host.processNames) {
+                  const freshOthers = this.protectedGroups(fresh.rows, taskId);
+                  const freshOutside = startedOutside(
+                    held.pid,
+                    fresh.rows,
+                    freshOthers,
+                    activeKnown,
+                    opts(fresh.rows),
+                  );
+                  const freshRecipients = groupState.ended
+                    ? []
+                    : fresh.rows.filter(
+                        (row) =>
+                          row.exited !== true &&
+                          (row.group === held.pid || isDirectPayload(row)) &&
+                          !protectedOwner.has(`${row.pid}:${row.started}`),
+                      );
+                  const recheckPids = new Set<number>();
+                  for (const row of freshRecipients) recheckPids.add(row.pid);
+                  for (const row of freshOutside) recheckPids.add(row.pid);
+                  if (recheckPids.size) {
+                    const reread = await this.host.processNames([...recheckPids]);
+                    if (reread === null)
+                      return {
+                        targets: activeKnown,
+                        signalable: [],
+                        readable: false,
+                        groupSafe: false,
+                        groupReadable: false,
+                        unsafeGroupShared: [],
+                      };
+                    freshNames = reread;
+                  } else {
+                    freshNames = new Map();
+                  }
+                }
+                finalPass = { rows: fresh.rows, names: freshNames };
               }
               const finalRows = finalPass.rows;
               if (!finalRows)
@@ -487,19 +580,9 @@ export class LoadRunCalls {
                   groupReadable: false,
                   unsafeGroupShared: [],
                 };
+              markProtectedSubtree(finalRows);
+              activeKnown = mergeKnown(activeKnown, []);
               const finalByPid = new Map(finalRows.map((row) => [row.pid, row]));
-              const hasUnnamedAncestor = (pid: number): boolean => {
-                if (!unnamedPids.size) return false;
-                const seen = new Set<number>([pid]);
-                let cur = finalByPid.get(pid);
-                while (cur) {
-                  if (unnamedPids.has(cur.pid)) return true;
-                  if (seen.has(cur.parent)) break;
-                  seen.add(cur.parent);
-                  cur = finalByPid.get(cur.parent);
-                }
-                return false;
-              };
               // Check every living broadcast/forwarded recipient and its ancestry for shared runtimes.
               const unsafeGroupShared = new Map<number, SharedLeftRunning>();
               const liveRecipients = groupState.ended
@@ -512,27 +595,74 @@ export class LoadRunCalls {
                 const hit = findSharedSelfOrAncestor(finalByPid, row.pid);
                 if (hit) unsafeGroupShared.set(hit.pid, { pid: hit.pid, name: hit.name });
               }
+              const finalOthers = this.protectedGroups(finalRows, taskId);
+              const finalTargets = startedOutside(
+                held.pid,
+                finalRows,
+                finalOthers,
+                activeKnown,
+                opts(finalRows),
+              );
+              const targetPids = new Set(finalTargets.map((row) => row.pid));
+              const recipientPids = new Set(liveRecipients.map((row) => row.pid));
+              // Inspect self and every tracked ancestor (in group, direct payload, or outside tree)
+              // so a changed/exec'd ancestor cannot let its unchanged child take a signal.
+              const inspectChainState = (pid: number): "ok" | "changed" | "unverified" => {
+                const seen = new Set<number>([pid]);
+                let cur = finalByPid.get(pid);
+                let result: "ok" | "changed" | "unverified" = "ok";
+                while (cur) {
+                  if (protectedOwner.has(`${cur.pid}:${cur.started}`)) return "unverified";
+                  const key = `${cur.pid}:${cur.started}`;
+                  const checkedName = verifiedName.get(key);
+                  const isSelfOrTracked =
+                    cur.pid === pid ||
+                    targetPids.has(cur.pid) ||
+                    recipientPids.has(cur.pid) ||
+                    checkedName !== undefined ||
+                    unnamedPids.has(cur.pid);
+                  if (isSelfOrTracked) {
+                    if (unnamedPids.has(cur.pid)) {
+                      if (waited && finalPass.names?.get(cur.pid)) return "changed";
+                      result = "unverified";
+                    } else if (checkedName === undefined) {
+                      return "changed";
+                    } else if (
+                      finalPass.names !== undefined &&
+                      finalPass.names.get(cur.pid) !== checkedName
+                    ) {
+                      return "changed";
+                    }
+                  }
+                  if (seen.has(cur.parent)) break;
+                  seen.add(cur.parent);
+                  cur = finalByPid.get(cur.parent);
+                }
+                return result;
+              };
               let inGroupUnverified = false;
               let needsReclassify = false;
-              if (inspectRuntimes && unsafeGroupShared.size === 0) {
-                for (const row of liveRecipients) {
-                  const key = `${row.pid}:${row.started}`;
-                  const checkedName = verifiedName.get(key);
-                  const freshName = finalPass.names?.get(row.pid);
-                  const changedOrNew =
-                    checkedName === undefined ||
-                    (finalPass.names !== undefined && freshName !== checkedName);
-                  if (changedOrNew || hasUnnamedAncestor(row.pid)) {
-                    if (
-                      waited &&
-                      changedOrNew &&
-                      !unnamedPids.has(row.pid) &&
-                      attempt + 1 < maxReverify
-                    ) {
+              if (inspectRuntimes) {
+                if (unsafeGroupShared.size === 0) {
+                  for (const row of liveRecipients) {
+                    const st = inspectChainState(row.pid);
+                    if (st === "changed") {
+                      if (waited && attempt + 1 < maxReverify) {
+                        needsReclassify = true;
+                        break;
+                      }
+                      inGroupUnverified = true;
+                    } else if (st === "unverified") {
+                      inGroupUnverified = true;
+                    }
+                  }
+                }
+                if (!needsReclassify && waited && attempt + 1 < maxReverify) {
+                  for (const row of finalTargets) {
+                    if (inspectChainState(row.pid) === "changed") {
                       needsReclassify = true;
                       break;
                     }
-                    inGroupUnverified = true;
                   }
                 }
               }
@@ -540,25 +670,8 @@ export class LoadRunCalls {
                 pass = finalPass;
                 continue;
               }
-              const finalOthers = this.protectedGroups(finalRows, taskId);
-              const finalTargets = startedOutside(
-                held.pid,
-                finalRows,
-                finalOthers,
-                activeKnown,
-                opts(),
-              );
               const signalable = inspectRuntimes
-                ? finalTargets.filter((row) => {
-                    const key = `${row.pid}:${row.started}`;
-                    const checkedName = verifiedName.get(key);
-                    return (
-                      checkedName !== undefined &&
-                      (finalPass.names === undefined ||
-                        finalPass.names.get(row.pid) === checkedName) &&
-                      !hasUnnamedAncestor(row.pid)
-                    );
-                  })
+                ? finalTargets.filter((row) => inspectChainState(row.pid) === "ok")
                 : finalTargets;
               const unsafeList = [...unsafeGroupShared.values()].sort((a, b) => a.pid - b.pid);
               const groupSafe =
@@ -693,8 +806,9 @@ export class LoadRunCalls {
         );
       await this.host.landed();
     } finally {
-      this.inFlight.delete(hold);
+      pending.delete(hold);
       if (confirmed) this.host.cancelling.delete(hold);
+      else this.host.admit?.();
     }
     if (survivors.length) {
       const sharedWords = leftShared.length

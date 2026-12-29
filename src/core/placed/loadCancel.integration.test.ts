@@ -518,8 +518,18 @@ if (opendir(my $dh, "/proc/$$/fd")) {
   closedir($dh);
   for my $fd (@fds) { POSIX::close($fd); }
 }
+sub birth_of {
+  my ($p) = @_;
+  open(my $s, '<', "/proc/$p/stat") or return "";
+  my $line = <$s> // "";
+  close $s;
+  $line =~ s/^.*\\)\\s+// or return "";
+  my @fields = split(/\\s+/, $line);
+  return defined($fields[19]) ? "linux:$fields[19]" : "";
+}
 open(my $f, '>', $ARGV[0]) or die "open: $!";
 my $sub = 0;
+my $sub_birth = "";
 if ($ARGV[1] eq 'child') {
   $sub = fork() // die "fork: $!";
   if ($sub == 0) {
@@ -528,9 +538,10 @@ if ($ARGV[1] eq 'child') {
     sleep 600;
     exit 0;
   }
+  $sub_birth = birth_of($sub);
 }
 open(my $m, '>', $ARGV[2]) or die "marker: $!";
-print $m "$sub\\n";
+print $m "$sub $sub_birth\\n";
 close $m;
 sleep 600;
 `;
@@ -551,14 +562,22 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const sharedMarker = process.argv[5];
 const ownMarker = process.argv[6];
 const pidsPath = process.argv[8];
-const shared = spawn(process.argv[2], [process.argv[4], "child", sharedMarker], { detached: true, stdio: "ignore" });
-const own = spawn(process.argv[3], [process.argv[7], "", ownMarker], { detached: true, stdio: "ignore" });
-writeFileSync(pidsPath, [shared.pid ?? 0, own.pid ?? 0].filter(Boolean).join(" "));
-const cleanup = (extraPid = 0) => {
-  for (const pid of [shared.pid, own.pid, extraPid]) {
-    if (pid) try { process.kill(pid, "SIGKILL"); } catch {}
+const birthOf = (pid) => {
+  try {
+    const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
+    const rest = stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\\s+/);
+    return rest[19] ? "linux:" + rest[19] : "";
+  } catch {
+    return "";
   }
 };
+const shared = spawn(process.argv[2], [process.argv[4], "child", sharedMarker], { detached: true, stdio: "ignore" });
+const own = spawn(process.argv[3], [process.argv[7], "", ownMarker], { detached: true, stdio: "ignore" });
+const entries = [shared.pid, own.pid]
+  .filter(Boolean)
+  .map((pid) => pid + " " + birthOf(pid))
+  .filter((line) => line.includes("linux:"));
+writeFileSync(pidsPath, entries.join("\\n") + "\\n");
 const waitFile = (path, timeoutMs = 10_000) => new Promise((resolve, reject) => {
   const deadline = Date.now() + timeoutMs;
   const timer = setInterval(() => {
@@ -572,15 +591,16 @@ const waitFile = (path, timeoutMs = 10_000) => new Promise((resolve, reject) => 
     }
   }, 50);
 });
-let sub = "";
+let subLine = "";
 try {
-  sub = await waitFile(sharedMarker);
+  subLine = await waitFile(sharedMarker);
   await waitFile(ownMarker);
 } catch (error) {
-  cleanup(Number(sub) || 0);
+  // Parent finally owns birth-verified fixture cleanup so detached PIDs are never killed twice.
   console.error(String(error));
   process.exit(1);
 }
+const sub = subLine.split(/\\s+/)[0];
 console.log("ready", shared.pid, sub, own.pid);
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
@@ -638,40 +658,52 @@ guard.unref();
       expect(await living([ownPid ?? 0])).toEqual([]);
       expect(line.snapshot().runs).toEqual([]);
     } finally {
-      if (launched.size > 0) {
-        for (const row of await living([...launched.keys()])) {
-          if (launched.get(row.pid) === row.started) process.kill(row.pid, "SIGKILL");
-        }
-      } else {
-        const fallbackPids = new Set<number>();
-        for (const path of [pidsFile, sharedMarker]) {
-          try {
-            for (const token of readFileSync(path, "utf8").trim().split(/\s+/)) {
-              const n = Number(token);
-              if (Number.isSafeInteger(n) && n > 1) fallbackPids.add(n);
+      const tracked = new Map<number, string>(launched);
+      for (const path of [pidsFile, sharedMarker]) {
+        try {
+          for (const rawLine of readFileSync(path, "utf8").split("\n")) {
+            const [pidToken, birth] = rawLine.trim().split(/\s+/);
+            const pid = Number(pidToken);
+            if (Number.isSafeInteger(pid) && pid > 1 && birth?.startsWith("linux:")) {
+              if (!tracked.has(pid)) tracked.set(pid, birth);
             }
-          } catch {
-            // Startup failed before writing this file.
           }
+        } catch {
+          // Startup did not reach writing this file.
         }
-        for (const row of await living([...fallbackPids])) process.kill(row.pid, "SIGKILL");
       }
-      program.child.stdin.end();
-      channel.close();
-      await Promise.race([
-        program.ended,
-        new Promise<void>((resolve) =>
-          setTimeout(() => {
+      if (tracked.size > 0) {
+        for (const row of await living([...tracked.keys()])) {
+          if (tracked.get(row.pid) === row.started) {
             try {
-              program.child.kill("SIGKILL");
+              process.kill(row.pid, "SIGKILL");
             } catch {
               // Already exited.
             }
-            resolve();
-          }, 5_000),
-        ),
+          }
+        }
+      }
+      program.child.stdin.end();
+      channel.close();
+      const settled = await Promise.race([
+        program.ended.then(() => true),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5_000)),
       ]);
-      await program.ended;
+      if (!settled) {
+        try {
+          if (program.child.pid) process.kill(-program.child.pid, "SIGKILL");
+        } catch {
+          try {
+            program.child.kill("SIGKILL");
+          } catch {
+            // Already exited.
+          }
+        }
+        await Promise.race([
+          program.ended,
+          new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+        ]);
+      }
     }
   });
 });

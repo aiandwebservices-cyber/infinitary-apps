@@ -281,6 +281,8 @@ export class LoadLine {
    * whichever pass sees the group end first, it keeps no place.
    */
   private readonly cancelling = new Map<string, boolean>();
+  /** Holds inside a provisional pre-signal cancel check: paused from admission without a terminal refusal. */
+  private readonly cancellingPending = new Set<string>();
   /**
    * When each hold's wrapper last asked, on this host lifetime's clock. Its group was alive
    * then, so a process table whose reading began earlier proves nothing about its end: the
@@ -479,6 +481,8 @@ export class LoadLine {
             }
           : stopOutside),
       cancelling: this.cancelling,
+      cancellingPending: this.cancellingPending,
+      admit: () => this.admit(),
       left: this.left,
       peaks: this.peaks,
       verified: this.verified,
@@ -1164,6 +1168,7 @@ export class LoadLine {
     const disk = off ? undefined : this.disk.pass(this.now(), this.held);
     // Lowest rank first, then least held, then in the order they joined; a running run is never in this order.
     for (const held of order) {
+      if (this.cancellingPending.has(held.id)) continue;
       const level = levels.get(held.taskId) ?? NORMAL_LEVEL;
       // No disk pass ran because the scheduler is off: each waiting run starts in this order.
       if (!disk) {
