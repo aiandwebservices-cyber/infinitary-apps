@@ -110,9 +110,10 @@ export type WaitingMovesFeed = {
   /**
    * The app moves this task for a wait by itself, has yet to try, or was
    * plainly told to leave it, so no card offers it. One it tried and could
-   * not move is offered.
+   * not move, or one on a computer whose System resource scheduler is off,
+   * is offered.
    */
-  movesItself(taskId: string): boolean;
+  movesItself(taskId: string, computerId?: string | null): boolean;
 };
 
 /** Why a move may not land, `unread` with no current reading to tell by; undefined when it may. */
@@ -153,14 +154,18 @@ export class WaitingMoves implements WaitingMovesFeed {
     return look;
   }
 
-  movesItself(taskId: string): boolean {
+  movesItself(taskId: string, computerId?: string | null): boolean {
     const record = this.host.task(taskId);
-    return (
-      record !== undefined &&
-      !this.unmoved.has(taskId) &&
-      this.host.automatic(record) &&
-      !staysPut(record)
-    );
+    if (
+      record === undefined ||
+      this.unmoved.has(taskId) ||
+      !this.host.automatic(record) ||
+      staysPut(record)
+    )
+      return false;
+    const on = computerId === undefined ? (record.deviceId ?? null) : computerId;
+    const load = this.host.snapshot().computers.find((each) => each.computerId === on)?.load;
+    return load?.status !== "fresh" || load.scheduler !== "off";
   }
 
   /**

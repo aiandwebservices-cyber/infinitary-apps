@@ -1,10 +1,16 @@
 import { join } from "node:path";
-import type { ResourceObservation } from "@shared/resources";
-import { afterEach, describe, expect, it } from "vitest";
+import type { ComputerResourcesView, ResourceObservation } from "@shared/resources";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import type { TypedWake } from "../orchestrator/wakes";
+import type { TaskRecord } from "../storage/taskRecords";
+import { attachComputerNotices } from "./computerNotices";
+import { LINE_WAIT_BOUND_MS } from "./lineWait";
 import { LoadLine } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
+import { QUIET_RUN_BOUND_MS } from "./quietRun";
+import { WaitingMoves } from "./waitingMoves";
 
 // The captain's ask: checks that must not overlap go one at a time, and a waiting one keeps its
 // place in line without holding processors or memory until it starts (docs/heavy-runs.md,
@@ -343,5 +349,166 @@ describe("runs that share a one-at-a-time name", () => {
       normal: "waiting",
       urgent: "running",
     });
+  });
+
+  it("still wakes on a quiet holder and offers a 30-minute move card for an Automatic task when the scheduler is off", async () => {
+    const folder = scratchDir("one-at-a-time-scheduler-off-notices-");
+    const clock = { now: 0 };
+    const quietGroup = (pid: number, cpuTime: string): ProcessReading[] =>
+      processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
+${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
+`) ?? [];
+    let rows: ProcessReading[] = [...quietGroup(5102, "0:00.03"), ...quietGroup(5202, "0:00.03")];
+    const line = new LoadLine({
+      stateFile: join(folder, "holds.json"),
+      now: () => clock.now,
+      wallClock: () => clock.now,
+      processes: async () => rows,
+      groupExists: () => true,
+      scheduler: () => false,
+    });
+    lines.push(line);
+
+    const view = (): ComputerResourcesView => ({
+      computers: [
+        {
+          computerId: null,
+          // i18n-exempt: test computer label
+          label: "Build box",
+          reading: { status: "fresh", ageMs: 0, memoryUsedBytes: 8 * GIB, observation: reading },
+          load: { status: "fresh", ...line.snapshot() },
+        },
+        {
+          computerId: "spare",
+          // i18n-exempt: test computer label
+          label: "Spare box",
+          reading: { status: "fresh", ageMs: 0, memoryUsedBytes: 8 * GIB, observation: reading },
+          load: { status: "fresh", runs: [] },
+        },
+      ],
+    });
+    const records = new Map<string, TaskRecord>([
+      ["holder", { id: "holder", key: "T-1", status: "active", priority: 2 } as TaskRecord],
+      ["waiter", { id: "waiter", key: "T-2", status: "active", priority: 2 } as TaskRecord],
+    ]);
+    const notified: TypedWake[] = [];
+    const steered: { taskId: string; wake: TypedWake }[] = [];
+    const autoMoved: string[] = [];
+    let observeView: ((next: ComputerResourcesView) => void) | undefined;
+
+    attachComputerNotices(
+      {
+        attachPressure: (observe) => {
+          observeView = observe;
+        },
+        computerResourceFeed: { snapshot: view },
+        computerResources: { acknowledgeDisk: () => {} },
+      },
+      {
+        tasks: {
+          get: (id) => records.get(id),
+          resolve: (id) => records.get(id),
+          leftoverNotes: () => [],
+          resolveLeftoverNote: () => {},
+          note: () => {},
+          noteProgress: () => {},
+          together: (run) => run(),
+        },
+        here: { list: async () => ({ stops: [], programs: [], runs: [], kept: [] }) },
+        moves: {
+          readMoveOptions: async () => ({
+            ok: true,
+            destinations: [{ id: "spare", label: "Spare box", unavailable: false }],
+          }),
+          eligibility: { moveWouldWaitFor: () => [] },
+        },
+        work: {
+          ask: async () => undefined,
+          inReach: () => true,
+          takesCurrentWork: () => true,
+        },
+        notify: (wake) => {
+          notified.push(wake);
+        },
+        steer: (taskId, wake) => {
+          steered.push({ taskId, wake });
+        },
+        steerOverAsk: () => {},
+        inbox: {
+          wokenNames: () => [],
+          wokenTimes: () => [],
+          recordOnce: () => true,
+          woken: () => false,
+        },
+        broadcast: () => {},
+        waitingMoves: (reach) =>
+          new WaitingMoves({
+            ...reach,
+            now: () => clock.now,
+            task: (id) => records.get(id),
+            active: () => [...records.values()],
+            automatic: () => true,
+            kept: () => false,
+            movable: () => true,
+            clear: () => true,
+            choose: async (_record, to) => to[0] ?? "stays",
+            asked: () => {},
+            move: async (taskId) => {
+              autoMoved.push(taskId);
+              return { ok: true, text: "" };
+            },
+          }),
+      },
+    );
+
+    line.observe(reading, rows);
+    const first = await line
+      .forTask("holder")
+      .claim({ pid: 5102, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
+    const second = await line
+      .forTask("waiter")
+      .claim({ pid: 5202, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
+    expect([first.state, second.state]).toEqual(["running", "waiting"]);
+    expect(line.snapshot().scheduler).toBe("off");
+
+    // Record initial CPU time, establish a working baseline so quiet time begins, then stay quiet for 10 minutes.
+    clock.now = 2_000;
+    line.observe(reading, rows);
+    clock.now = 4_000;
+    rows = [...quietGroup(5102, "0:01.03"), ...quietGroup(5202, "0:00.03")];
+    line.observe(reading, rows);
+    clock.now = 4_000 + QUIET_RUN_BOUND_MS;
+    rows = [...quietGroup(5102, "0:02.03"), ...quietGroup(5202, "0:00.03")];
+    line.observe(reading, rows);
+    observeView?.(view());
+    expect(steered).toContainEqual(
+      expect.objectContaining({
+        taskId: "holder",
+        wake: expect.objectContaining({
+          facts: expect.objectContaining({
+            kind: "heavy-run-quiet",
+            hold: first.id,
+            waiting: 1,
+          }),
+        }),
+      }),
+    );
+
+    // At 30 minutes, WaitingMoves leaves the scheduler-off box alone and LineWait offers the Automatic task.
+    clock.now = LINE_WAIT_BOUND_MS;
+    line.observe(reading, rows);
+    observeView?.(view());
+    await vi.waitFor(() => {
+      expect(notified).toContainEqual(
+        expect.objectContaining({
+          facts: expect.objectContaining({
+            kind: "line-wait",
+            computerId: null,
+            movable: [expect.objectContaining({ taskId: "waiter", key: "T-2" })],
+          }),
+        }),
+      );
+    });
+    expect(autoMoved).toEqual([]);
   });
 });

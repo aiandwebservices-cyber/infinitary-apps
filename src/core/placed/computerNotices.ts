@@ -208,9 +208,9 @@ export function attachComputerNotices(
       ? { cardId: (stable: string) => options.cards?.offerCardId(stable) ?? stable }
       : {}),
     ...reach,
-    // The app moves Automatic work itself, so the line's card offers only the rest.
+    // The app moves Automatic work itself while that computer's scheduler is on, so the line's card offers the rest.
     kept: (taskId, computerId) =>
-      kept(taskId, computerId) || waitingMoves?.movesItself(taskId) === true,
+      kept(taskId, computerId) || waitingMoves?.movesItself(taskId, computerId) === true,
     waitsFor: (taskId) => options.moves.eligibility.moveWouldWaitFor(taskId),
     notify: options.notify,
     heard,

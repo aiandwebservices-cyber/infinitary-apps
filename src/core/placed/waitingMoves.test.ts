@@ -106,6 +106,27 @@ describe("what the line's card then offers", () => {
     expect(w.sweep.movesItself("ledger")).toBe(itself);
     warn.mockRestore();
   });
+
+  it("leaves a waiting task to the line's card when its computer's scheduler is off", async () => {
+    const offView = () => ({
+      computers: w
+        .view()
+        .computers.map((each) =>
+          each.computerId === null && each.load?.status === "fresh"
+            ? { ...each, load: { ...each.load, scheduler: "off" as const } }
+            : each,
+        ),
+    });
+    const w = waitingWorld({
+      start: NOW,
+      overrides: { snapshot: offView },
+    });
+    w.waits(row);
+    expect(w.sweep.movesItself("ledger", null)).toBe(false);
+    expect(w.sweep.movesItself("ledger")).toBe(false);
+    await w.sweep.observe(offView());
+    expect(w.asked).toEqual([]);
+  });
 });
 
 /**

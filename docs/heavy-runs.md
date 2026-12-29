@@ -269,12 +269,14 @@ its cancel,
 its peak line,
 its release entry and its kept record,
 so the task's Timeline still counts it as Checks,
-and a quiet run's or a waiting run's wake never comes,
-since none waits;
-a run past its ask still wakes its crewmate,
-which needs no waiting run.
+and a run past its ask still wakes its crewmate;
+a quiet run's,
+finished-task blockage's and waiting run's wakes (`QuietRun`,
+`LineBlocked`,
+`LineWait`) still fire when a `--one-at-a-time` run waits there,
+while automatic waiting-work moves (`WaitingMoves`) leave those tasks to the line's move card.
 The crew's memory warnings, the Mac's disk-floor pause of a whole computer's work, Linux and Windows crew memory ceilings and placement are not the line, and stay as they are.
-Turning it off while runs wait there asks first, naming how many ([Devices](devices.md), "While it works"); each waiting run then starts at its next claim, and every running run keeps going.
+Turning it off while runs wait there asks first, naming how many ([Devices](devices.md), "While it works"); each waiting run not held by a `--one-at-a-time` name already going then starts at its next claim, and every running run keeps going.
 The first mate's card for it says the same count, and its press answers the question (`device-scheduler`).
 Turning it on is immediate: the runs already going count against the room, and the next claim waits its turn as before.
 Neither ever stops, pauses or re-queues a running run.
@@ -986,7 +988,7 @@ It reads the home's resource feed, looks the lines over at most every 15 seconds
   Activity says it when the move is asked and when it is done, naming the wait and both computers, in every catalog language; the phone apps word the same saved facts.
   A move that does not finish wakes the first mate with `computer-move-unfinished`, which says the app may ask again, and a cancelled one leaves the task on that computer for every later wait.
 
-The line's notice leaves these tasks to the app (`WaitingMoves.movesItself`), and reads where they may go by the same reach (`LineReach`).
+The line's notice leaves these tasks to the app (`WaitingMoves.movesItself`) while that computer's scheduler is on, and reads where they may go by the same reach (`LineReach`).
 Its card offers the rest, and a task the app tried and could not move:
 no move check passed,
 the answer was unsure or failed,
@@ -1221,7 +1223,7 @@ that they start in the order they asked,
 and that a held one keeps no other run waiting;
 it also covers the passing window a held run leaves unused across a restart,
 a smaller run of the same name with and without a recorded override,
-scheduler-off serialization,
+scheduler-off serialization and long-wait notices (`QuietRun`, `LineWait`, `WaitingMoves`),
 priority order among waiting runs of one name,
 and the names,
 unreadable-table changes and nested runs refused.
