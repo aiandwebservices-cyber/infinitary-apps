@@ -163,7 +163,7 @@ export type HomeDevices = {
     ) => Promise<SchedulerAnswer>;
     /** Whether the switches could be read, so one may turn. */
     canTurn: () => boolean;
-    /** How many runs wait in a computer's line now, as `set` counts them. */
+    /** How many waiting runs in a computer's line would start if its scheduler turned off, as `set` counts them. */
     waiting: (computerId: string | null) => number;
   };
   /** Stops the crew memory watch the line reads on Linux and Windows (`startCrewWatch`); the home calls it as it quits. */
@@ -962,7 +962,7 @@ export async function startHomeDevices(options: {
         if (waiting > 0) return { ok: false, refused: "waiting", waiting };
       }
       await switches.set(computerId, on);
-      // Each waiting run's held claim hears its start from this pass, or from the order's answer there.
+      // Each waiting run that can start hears its start from this pass, or from the order's answer there.
       if (computerId === null) loadLine.reconsider();
       else void computerLoads.refresh(computerId, true);
       devicesChanged();

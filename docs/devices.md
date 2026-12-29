@@ -139,7 +139,13 @@ Its line reads "Your crew's heavy runs wait their turn so Mac mini keeps enough 
 It is set from any window that controls the first mate, through `inf:devices:set-scheduler`, and the first mate's computer keeps it; the device view carries it as `scheduler`, and this computer's row reads its own from `inf:devices:own-name`.
 Asked for it, the first mate puts up a card whose press turns it, with the same question about waiting runs (`device-scheduler`).
 Turning it on happens at once.
-Turning it off happens at once while nothing waits there; while runs wait, the home refuses with their count and the row asks in place, "Turn off the System resource scheduler on Mac mini?", "3 runs waiting there start at once." and "Runs already going keep going.", with Keep it on focused and Turn off.
+Turning it off happens at once when no waiting run would start;
+while any waiting run would start (runs waiting for room and the first waiter of an unheld `--one-at-a-time` name,
+leaving out runs held behind another run of their name and lapsed admissions),
+the home refuses with their count and the row asks in place,
+"Turn off the System resource scheduler on Mac mini?",
+"3 runs waiting there start at once." and "Runs already going keep going.",
+with Keep it on focused and Turn off.
 Escape or Keep it on gives focus back to the switch, which is a Tab stop answering Space like every switch.
 Activity says each change, naming the window it was changed on when that was another computer's (`device_scheduler`).
 The phone apps show no list of computers, so they show no switch.
@@ -2813,7 +2819,7 @@ Asked to connect a Mac, or to remove one, the first mate calls `app_change`, and
 | `home-move { deviceId }`, in reach and on this version | "Move your first mate to Mac mini?": the first mate and its record would then run there, this computer would still control it and keep a copy, and turning on Runs your first mate on its row shows what differs first | Open Mac mini, beside Not now |
 | `standby-keep { deviceId }` | "Keep a copy of your first mate on Mac mini?": the live copy it keeps, so it could run the first mate, as Can run your first mate says on its row | Keep a copy, which starts it, beside Not now |
 | `device-ability { deviceId, ability, on }` | "Stop giving Mac mini work?", or the title for the switch and way asked, with what turning it does | Turn it on or Turn off, which turns it, beside Not now; for the last switch on, Remove, which opens the row's question |
-| `device-scheduler { deviceId, on }` | "Turn on the System resource scheduler on Mac mini?", or Settings' own question for turning it off, with how many runs wait there | Turn it on or Turn off, which turns it, beside Not now |
+| `device-scheduler { deviceId, on }` | "Turn on the System resource scheduler on Mac mini?", or Settings' own question for turning it off, with how many waiting runs would start | Turn it on or Turn off, which turns it, beside Not now |
 | `keep-home {}`, while two first mates answer | "Keep one of your two first mates": acts that cannot be undone wait until the captain keeps one, and Settings → Devices asks which | Open Devices, beside Not now |
 | `device-forge-sign-in { deviceId }`, in reach and not signed in | "Sign in to GitHub on Mac mini": its own sign-in, nothing from this computer's, and the code under its row | Sign in, beside Not now |
 

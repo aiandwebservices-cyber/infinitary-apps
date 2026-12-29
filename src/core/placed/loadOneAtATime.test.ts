@@ -9,7 +9,7 @@ import { ComputerLoads } from "./computerLoads";
 import { attachComputerNotices } from "./computerNotices";
 import { finishedTask, LineBlocked } from "./leftBehindNotices";
 import { LINE_WAIT_BOUND_MS } from "./lineWait";
-import { LoadLine, workLoadLine } from "./loadLine";
+import { LoadLine, UNCOLLECTED_MS, workLoadLine } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
 import { QUIET_RUN_BOUND_MS, QuietRun } from "./quietRun";
 import { WaitingMoves } from "./waitingMoves";
@@ -38,6 +38,11 @@ const pressed = { ...reading, memory: { ...reading.memory, memoryPressure: "warn
 const group = (pid: number): ProcessReading[] =>
   processesFromPs(`${pid} 1 ${pid} 0:00.03 3100 Tue Nov  3 21:25:10 2026
 ${pid + 1} ${pid} ${pid} 0:00.02 2800 Tue Nov  3 21:25:11 2026
+`) ?? [];
+/** Recorded Mac rows with selectable CPU time for quiet-stretch notice tests. */
+const quietGroup = (pid: number, cpuTime: string): ProcessReading[] =>
+  processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
+${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
 `) ?? [];
 const NAME = "staging-check";
 
@@ -357,10 +362,6 @@ describe("runs that share a one-at-a-time name", () => {
     const folder = scratchDir("one-at-a-time-scheduler-off-notices-");
     const clock = { now: 0 };
     let schedulerOn = false;
-    const quietGroup = (pid: number, cpuTime: string): ProcessReading[] =>
-      processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
-${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
-`) ?? [];
     let rows: ProcessReading[] = [
       ...quietGroup(5102, "0:00.03"),
       ...quietGroup(5202, "0:00.03"),
@@ -572,10 +573,6 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
     async (schedulerOn) => {
       const folder = scratchDir("one-at-a-time-quiet-scope-");
       const clock = { now: 0 };
-      const quietGroup = (pid: number, cpuTime: string): ProcessReading[] =>
-        processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
-${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
-`) ?? [];
       let rows: ProcessReading[] = [
         ...quietGroup(6102, "0:00.03"),
         ...quietGroup(6202, "0:00.03"),
@@ -720,6 +717,9 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
         "running",
         "waiting",
       ]);
+      if (!finishedHolder.id || !finishedUnrelated.id) throw new Error("Expected hold ids");
+      const holderId = finishedHolder.id;
+      const unrelatedId = finishedUnrelated.id;
 
       const records = new Map([
         ["finishedHolder", { id: "finishedHolder", key: "T-1", status: "done" as const }],
@@ -736,14 +736,14 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
             {
               task: "finishedHolder",
               key: "T-1",
-              id: finishedHolder.id,
+              id: holderId,
               state: "running",
               demand: { cpu: 1, memoryBytes: GIB },
             },
             {
               task: "finishedUnrelated",
               key: "T-2",
-              id: finishedUnrelated.id,
+              id: unrelatedId,
               state: "running",
               demand: { cpu: 1, memoryBytes: GIB },
             },
@@ -847,11 +847,27 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
         },
       ],
     };
+    const brokenSnapshot = {
+      runs: [
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          taskId: "bad-a",
+          demand: { cpu: 1, memoryBytes: GIB },
+          state: "waiting" as const,
+          ahead: 0,
+          waitingFor: "not-a-uuid",
+        },
+      ],
+    };
     const loads = new ComputerLoads({
       local,
       work: {
         ask: async (deviceId, _channel, args) =>
-          deviceId === "mini" ? remote.answer(args) : olderSnapshot,
+          deviceId === "mini"
+            ? remote.answer(args)
+            : deviceId === "broken"
+              ? brokenSnapshot
+              : olderSnapshot,
         inReach: () => true,
         takesCurrentWork: () => true,
         onWorkDevice: () => () => {},
@@ -873,14 +889,25 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
       ]);
       expect(loads.runsWaiting(null)).toBe(0);
 
-      // Remote computer holding a going named run and a named waiter also reports 0.
-      await askRemote("r-holder", 8402, 2, NAME);
-      await askRemote("r-waiter", 8502, 1, NAME);
-      await loads.refresh("mini", true);
+      // Remote computer holding a going named run and a named waiter succeeds and reports 0.
+      const rHolder = await askRemote("r-holder", 8402, 2, NAME);
+      const rWaiter = await askRemote("r-waiter", 8502, 1, NAME);
+      expect([rHolder.state, rWaiter.state]).toEqual(["running", "waiting"]);
+      expect(await loads.refresh("mini", true)).toBe(true);
+      const miniReading = loads.read("mini");
+      expect(miniReading?.status).toBe("fresh");
+      expect(miniReading?.runs.find((run) => run.taskId === "r-waiter")).toMatchObject({
+        state: "waiting",
+        waitingFor: rHolder.id,
+      });
       expect(loads.runsWaiting("mini")).toBe(0);
 
+      // A remote snapshot with malformed waitingFor is rejected and never stored.
+      expect(await loads.refresh("broken", true)).toBe(false);
+      expect(loads.read("broken")).toBeUndefined();
+
       // Older computer without waitingFor still counts every waiting run.
-      await loads.refresh("older", true);
+      expect(await loads.refresh("older", true)).toBe(true);
       expect(loads.runsWaiting("older")).toBe(2);
 
       // Adding an unnamed run blocked by room makes the count 1 (leaving named waiters out).
@@ -935,6 +962,152 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
       expect(byTask().first?.waitingFor).toBe(urgent.id);
       expect(byTask().second?.waitingFor).toBe(urgent.id);
       expect(loads.runsWaiting(null)).toBe(0);
+    } finally {
+      loads.dispose();
+    }
+  });
+
+  it("excludes a lapsed named admission from QuietRun, LineBlocked and runsWaiting while keeping ordinary unavailable waits", async () => {
+    const folder = scratchDir("one-at-a-time-lapsed-counts-");
+    const clock = { now: 0 };
+    let rows: ProcessReading[] = [
+      ...quietGroup(9202, "0:00.03"),
+      ...quietGroup(9302, "0:00.03"),
+      ...quietGroup(9402, "0:00.03"),
+    ];
+    const line = new LoadLine({
+      stateFile: join(folder, "holds.json"),
+      now: () => clock.now,
+      wallClock: () => clock.now,
+      processes: async () => rows,
+      groupExists: () => true,
+    });
+    lines.push(line);
+    const loads = new ComputerLoads({
+      local: line,
+      work: {
+        ask: async () => undefined,
+        inReach: () => false,
+        takesCurrentWork: () => false,
+        onWorkDevice: () => () => {},
+      },
+      overrides: () => [],
+      moving: () => [],
+    });
+
+    try {
+      // No reading yet: named claim waits ungranted, then the first reading admits it untold.
+      const lapsedClaim = await line
+        .forTask("lapsed")
+        .claim({ pid: 9202, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
+      expect(lapsedClaim.state).toBe("waiting");
+      expect(loads.runsWaiting(null)).toBe(1);
+
+      line.observe(reading, rows);
+      expect(line.snapshot().runs.find((run) => run.taskId === "lapsed")?.state).toBe("running");
+
+      // Advance past UNCOLLECTED_MS so the untold admission lapses with no other run of NAME.
+      clock.now = UNCOLLECTED_MS;
+      line.observe(reading, rows);
+      const lapsedRun = line.snapshot().runs.find((run) => run.taskId === "lapsed");
+      expect(lapsedRun).toMatchObject({
+        state: "waiting",
+        reason: "unavailable",
+        lapsed: true,
+      });
+      expect(lapsedRun).not.toHaveProperty("waitingFor");
+      expect(line.forTask("lapsed").read().runs[0]).not.toHaveProperty("lapsed");
+
+      // An unrelated running hold starts, works, then goes quiet for 10 minutes.
+      const unrelated = await line
+        .forTask("unrelated")
+        .claim({ pid: 9302, demand: { cpu: 1, memoryBytes: GIB } });
+      expect(unrelated.state).toBe("running");
+      if (!unrelated.id) throw new Error("Expected unrelated hold id");
+      const unrelatedId = unrelated.id;
+
+      clock.now += 2_000;
+      line.observe(reading, rows);
+      clock.now += 2_000;
+      rows = [
+        ...quietGroup(9202, "0:00.03"),
+        ...quietGroup(9302, "0:01.03"),
+        ...quietGroup(9402, "0:00.03"),
+      ];
+      line.observe(reading, rows);
+      clock.now += QUIET_RUN_BOUND_MS;
+      rows = [
+        ...quietGroup(9202, "0:00.03"),
+        ...quietGroup(9302, "0:02.03"),
+        ...quietGroup(9402, "0:00.03"),
+      ];
+      line.observe(reading, rows);
+
+      const view = (): ComputerResourcesView => ({
+        computers: [
+          {
+            computerId: null,
+            // i18n-exempt: test computer label
+            label: "Build box",
+            reading: { status: "fresh", ageMs: 0, observation: reading },
+            load: { status: "fresh", ...line.snapshot() },
+          },
+        ],
+      });
+      const steered: TypedWake[] = [];
+      const quiet = new QuietRun({
+        open: () => true,
+        woken: () => false,
+        steer: (_taskId, wake) => steered.push(wake),
+      });
+      const blockedWakes: TypedWake[] = [];
+      const records = new Map([
+        ["unrelated", { id: "unrelated", key: "T-1", status: "done" as const }],
+      ]);
+      const blocked = new LineBlocked({
+        finished: finishedTask((id) => records.get(id)),
+        leftBehind: async () => ({
+          stops: [],
+          programs: [],
+          runs: [
+            {
+              task: "unrelated",
+              key: "T-1",
+              id: unrelatedId,
+              state: "running",
+              demand: { cpu: 1, memoryBytes: GIB },
+            },
+          ],
+        }),
+        notify: (wake) => blockedWakes.push(wake),
+      });
+
+      // The lapsed named run is excluded from QuietRun, LineBlocked, and runsWaiting.
+      quiet.observe(view());
+      blocked.observe(view());
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(steered).toEqual([]);
+      expect(blockedWakes).toEqual([]);
+      expect(loads.runsWaiting(null)).toBe(0);
+
+      // An ordinary unavailable-reading wait is still counted by all three.
+      clock.now += 120_000;
+      const ordinary = await line
+        .forTask("ordinary")
+        .claim({ pid: 9402, demand: { cpu: 1, memoryBytes: GIB } });
+      expect(ordinary).toMatchObject({ state: "waiting", reason: "unavailable" });
+      expect(ordinary).not.toHaveProperty("lapsed");
+      expect(line.snapshot().runs.find((run) => run.taskId === "ordinary")).not.toHaveProperty(
+        "lapsed",
+      );
+      expect(loads.runsWaiting(null)).toBe(1);
+      quiet.observe(view());
+      blocked.observe(view());
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(steered).toHaveLength(1);
+      expect(steered[0]?.facts).toMatchObject({ kind: "heavy-run-quiet", waiting: 1 });
+      expect(blockedWakes).toHaveLength(1);
+      expect(blockedWakes[0]?.facts).toMatchObject({ kind: "line-blocked", waiting: 1 });
     } finally {
       loads.dispose();
     }

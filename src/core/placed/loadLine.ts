@@ -552,10 +552,10 @@ export class LoadLine {
       claim: (input, hold) => this.claims.claim(taskId, input, hold),
       receipt: (input, permitted) => this.runCalls.receipt(taskId, input, permitted),
       read: () => ({
-        // `waitingFor` may name another task's hold id, so a task read strips it.
+        // `waitingFor` may name another task's hold id, and `lapsed` is host-internal, so a task read strips both.
         runs: this.snapshot()
           .runs.filter((run) => run.taskId === taskId)
-          .map(({ waitingFor: _waitingFor, ...run }) => run),
+          .map(({ waitingFor: _waitingFor, lapsed: _lapsed, ...run }) => run),
         ...(this.scheduled() ? {} : { scheduler: "off" as const }),
       }),
       groups: () => {
@@ -840,7 +840,8 @@ export class LoadLine {
             ...(left ? { processesLeft: left } : {}),
           };
         }
-        // Not in line until its wrapper asks again, so no run behind it counts it.
+        // Not in line until its wrapper asks again, so no run behind it counts it,
+        // and neither running-run notices nor scheduler-off starts count it.
         if (this.uncollected.has(held.id))
           return {
             id: held.id,
@@ -851,7 +852,7 @@ export class LoadLine {
             ahead: this.aheadOf(held, levels, holdings, going),
             ...level(held),
             reason: "unavailable",
-            ...waitingFor(held),
+            lapsed: true,
             ...age(held),
           };
         const ahead = this.aheadOfBefore(held, order.slice(0, place.get(held.id) ?? 0), going);
@@ -985,13 +986,14 @@ export class LoadLine {
     const run = this.snapshot().runs.find((run) => run.id === id);
     if (!run) throw new Error("The requesting process group has ended.");
     // Admission age belongs to observation; a claim can withhold admission from a hold the line already runs.
-    // `waitingFor` may name another task's hold id, so claims strip it too.
+    // `waitingFor` may name another task's hold id, and `lapsed` is internal to host observation, so claims strip both.
     const {
       runningMs: _runningMs,
       quietMs: _quietMs,
       overAsk: _overAsk,
       fillsGraphics: _fillsGraphics,
       waitingFor: _waitingFor,
+      lapsed: _lapsed,
       ...claim
     } = run;
     return claim;

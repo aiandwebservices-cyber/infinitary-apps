@@ -189,7 +189,7 @@ function schedulerOffer(facts: SettingFacts, value: Record<string, unknown>): Se
     label: said("settingsDevicesAbilityTurnOff"),
     danger: true,
     ...(waiting > 0 ? { startWaiting: true as const } : {}),
-    // Settings' own question stays good while the count moves; whether any run waits is the fact.
+    // Settings' own question stays good while the count moves; whether any waiting run would start is the fact.
     holds: [title, waiting > 0],
   });
 }

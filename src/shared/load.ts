@@ -132,9 +132,17 @@ export const loadRunSchema = z.object({
    * The id of the run this waiting run waits on under `--one-at-a-time`:
    * either the going run of that name, or the first waiting run in line when
    * none of that name is going. Absent for a running run, a run that waits
-   * only for room, and from an older computer (`load-one-at-a-time-wait.md`).
+   * only for room, a lapsed admission, and from an older computer
+   * (`load-one-at-a-time-wait.md`).
    */
   waitingFor: z.string().uuid().optional(),
+  /**
+   * A waiting run whose admission lapsed uncollected and waits only for its
+   * wrapper's next verified claim, distinguishing it from a run waiting because
+   * resource readings are unavailable. Absent otherwise, and from an older
+   * computer (`load-one-at-a-time-wait.md`).
+   */
+  lapsed: z.literal(true).optional(),
 });
 export type LoadRun = z.infer<typeof loadRunSchema>;
 /**
@@ -145,31 +153,51 @@ export function runsNoCommand(run: Pick<LoadRun, "container" | "state">): boolea
   return run.container === true && run.state === "running";
 }
 /**
- * How many waiting runs in `runs` are held back by `runId`: every run waiting
- * for room, plus any run waiting specifically for `runId` under `--one-at-a-time`.
- * A waiting run held only by another run's name is not counted (`load-one-at-a-time-wait.md`).
+ * One pass over a line's runs that tallies non-lapsed waiting runs by what holds
+ * them back: `room` counts runs waiting for room (including the first waiter of an
+ * unheld `--one-at-a-time` name), and `byBlocker` counts runs waiting on a specific
+ * run id (`LoadRun.waitingFor`). Lapsed uncollected admissions (`LoadRun.lapsed`)
+ * are excluded from both (`load-one-at-a-time-wait.md`).
  */
-export function runsWaitingFor(
-  runs: readonly Pick<LoadRun, "state" | "waitingFor">[],
-  runId: string,
-): number {
-  let count = 0;
-  for (const run of runs)
-    if (run.state === "waiting" && (run.waitingFor === undefined || run.waitingFor === runId))
-      count += 1;
-  return count;
+export type WaitingTally = {
+  room: number;
+  byBlocker: ReadonlyMap<string, number>;
+  total: number;
+};
+export function tallyWaitingRuns(
+  runs: readonly Pick<LoadRun, "state" | "waitingFor" | "lapsed">[],
+): WaitingTally {
+  let room = 0;
+  let total = 0;
+  const byBlocker = new Map<string, number>();
+  for (const run of runs) {
+    if (run.state !== "waiting" || run.lapsed) continue;
+    total += 1;
+    if (run.waitingFor === undefined) room += 1;
+    else byBlocker.set(run.waitingFor, (byBlocker.get(run.waitingFor) ?? 0) + 1);
+  }
+  return { room, byBlocker, total };
+}
+/**
+ * How many non-lapsed waiting runs in `tally` are held back by `runId`: every run
+ * waiting for room, plus any run waiting specifically for `runId` under
+ * `--one-at-a-time` (`load-one-at-a-time-wait.md`).
+ */
+export function waitingForRun(tally: WaitingTally, runId: string): number {
+  return tally.room + (tally.byBlocker.get(runId) ?? 0);
 }
 /**
  * How many waiting runs in `runs` would start if the computer's System resource
- * scheduler turned off: every run waiting for room, including the first waiting
- * run of an unheld `--one-at-a-time` name, and none held behind another run of
- * its name (`load-one-at-a-time-wait.md`).
+ * scheduler turned off: every non-lapsed run waiting for room, including the first
+ * waiting run of an unheld `--one-at-a-time` name, and none held behind another
+ * run of its name (`load-one-at-a-time-wait.md`).
  */
 export function runsStartingWithoutScheduler(
-  runs: readonly Pick<LoadRun, "state" | "waitingFor">[],
+  runs: readonly Pick<LoadRun, "state" | "waitingFor" | "lapsed">[],
 ): number {
   let count = 0;
-  for (const run of runs) if (run.state === "waiting" && run.waitingFor === undefined) count += 1;
+  for (const run of runs)
+    if (run.state === "waiting" && !run.lapsed && run.waitingFor === undefined) count += 1;
   return count;
 }
 const crewBytesSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);

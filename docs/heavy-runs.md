@@ -203,10 +203,12 @@ The captain's recorded `load-line` override and turning the System resource sche
 A run whose program exited no longer counts as going, whatever it left running, as it reserves nothing either ("A whole group's lifetime").
 A held run counts as ahead of it the run going and the runs it really waits behind, and a run behind a held one does not count it (`aheadOf` in `src/core/placed/loadLine.ts`).
 In the computer's snapshot (`LoadRun.waitingFor`,
+`LoadRun.lapsed`,
 `load-one-at-a-time-wait.md`),
 a waiting run held behind another run of its name names that run's id (the going run,
-or the first waiting run in line when none of that name is going);
-task reads and claims omit it so one task never sees another task's hold id.
+or the first waiting run in line when none of that name is going),
+and a waiting run whose admission lapsed uncollected carries `lapsed: true` so readers tell it from an unavailable resource reading;
+task reads and claims omit both so one task never sees another task's hold id.
 Its wrapper prints `oneAtATime`, words naming the run's name and saying it starts once that run ends (`loadNameWords`).
 A name is 1 to 64 letters,
 digits,
@@ -283,15 +285,17 @@ while automatic waiting-work moves (`WaitingMoves`) leave those tasks to the lin
 In both `QuietRun` and `LineBlocked`,
 whether the scheduler is on or off,
 a run waiting under `--one-at-a-time` (`LoadRun.waitingFor`,
-`runsWaitingFor`) counts only for the run it waits on,
+`tallyWaitingRuns`,
+`waitingForRun`) counts only for the run it waits on,
+and a lapsed uncollected admission (`LoadRun.lapsed`) counts for none,
 so unrelated quiet or finished-task runs are neither woken nor reported as holding it back.
 The crew's memory warnings, the Mac's disk-floor pause of a whole computer's work, Linux and Windows crew memory ceilings and placement are not the line, and stay as they are.
-Turning it off while runs wait there asks first,
+Turning it off while any waiting run would start asks first,
 naming how many waiting runs would start (`ComputerLoads.runsWaiting`,
 `runsStartingWithoutScheduler`;
 [Devices](devices.md),
 "While it works"):
-runs waiting behind a going `--one-at-a-time` name are left out,
+runs waiting behind a going `--one-at-a-time` name and lapsed uncollected admissions are left out,
 and when several wait under one unheld name only the first of them counts;
 each of those waiting runs then starts at its next claim,
 and every running run keeps going.
@@ -424,7 +428,11 @@ It also carries what finished tasks left on that computer, when the list names a
 Each task share carries its state when the task is open: `waiting-in-line` while a heavy run of it waits in that computer's line, else `working` while a heavy run of it runs there, its crewmate's turn runs or starts, or its work posture reads a turn or background job, else `idle` (`pressureTaskState`).
 The wake carries the reading's tied machines with each one's task keys (`machines`; `docs/helper.md`, "A task's machines"), and tells the first mate that its one card names each task's holding, its memory and machines by kind and size, a machine two or more tasks tie as shared, and each task's state, and may offer, for an idle task, one press that asks that task with `steer_crewmate` to shut down what it holds, such as a simulator, emulator or virtual machine, until it needs it again.
 The crewmate decides whether shutting down costs more than it frees; the app stops nothing, and a working or waiting task is never asked this way.
-When a finished task's run still counts as running in a computer's line while another run waits there, the first mate hears it once for that run (`line-blocked`, `LineBlocked` in `src/core/placed/leftBehindNotices.ts`), with the same list; this reads the line facts the resource feed already carries and stops nothing.
+When a finished task's run still counts as running in a computer's line while another non-lapsed run waits for room or waits on it under `--one-at-a-time` (`waitingForRun`),
+the first mate hears it once for that run (`line-blocked`,
+`LineBlocked` in `src/core/placed/leftBehindNotices.ts`),
+with the same list;
+this reads the line facts the resource feed already carries and stops nothing.
 It tells only once that computer's own list names the run, which it does only after the task's close has finished its own cleanup there; a list that cannot be read, or a computer without the list, tells nothing.
 A computer's line wakes the first mate (`line-wait`,
 `LineWait` in `src/core/placed/lineWait.ts`) only when it holds a choice:
@@ -584,14 +592,26 @@ It deletes only the captain's explicit picks, after reading each owner's status 
 
 ## A quiet run
 
-A running run whose processes use almost no processor for 10 minutes while another run waits in its line wakes its task's crewmate once (INF-11418, the captain's "the stuck-run wake").
+A running run whose processes use almost no processor for 10 minutes while another non-lapsed run waits for room or waits on it under `--one-at-a-time` wakes its task's crewmate once (INF-11418,
+the captain's "the stuck-run wake").
 The line measures each running run's quiet stretch from its group's processor time in each process table: the stretch goes on while the group's processes together used at most `QUIET_CPU` (5 percent of one processor, `src/core/placed/quietStretch.ts`) on average since it began, and begins again at the reading where they used more.
 A process new since the last table counts all the processor time it ever used, a run whose program exited has no stretch, and a group with a process whose processor time could not be read has none, since not knowing is not quiet.
 A stretch begins only once the group has been seen working: its processes had used at least `WORKED_TOTAL_MS` (5 seconds) in all at the first table the line reads them in, as after a restart, or used more than `QUIET_CPU` between two tables.
 A run that holds its place with a placeholder program while its work runs in another process group, as a listed command may ("A listed command"), never works in its own group and so is never quiet; nor is a run that used under 5 seconds before the line first read it and nothing since.
 The stretch lives in memory, so a restart starts it again, and it rides the run as `quietMs`.
-The home reads it from the resource feed (`QuietRun`, `src/core/placed/quietRun.ts`): once a fresh line reading shows a running run quiet for `QUIET_RUN_BOUND_MS` (10 minutes) and at least one run waiting there, the run's open or active task hears a `heavy-run-quiet` wake through its own lane, once per run, remembered across restarts by `heavy-run-quiet:<computer or home>:<hold>`.
-It names the computer, the run's hold, its declaration, how long it has been quiet and has run, and how many runs wait, and tells the crewmate to cancel the run with its own command if its program is stuck, or leave it if it is still working.
+The home reads it from the resource feed (`QuietRun`,
+`src/core/placed/quietRun.ts`):
+once a fresh line reading shows a running run quiet for `QUIET_RUN_BOUND_MS` (10 minutes) and at least one non-lapsed run waiting for room or waiting on that run under `--one-at-a-time` (`waitingForRun`),
+the run's open or active task hears a `heavy-run-quiet` wake through its own lane,
+once per run,
+remembered across restarts by `heavy-run-quiet:<computer or home>:<hold>`.
+It names the computer,
+the run's hold,
+its declaration,
+how long it has been quiet and has run,
+and how many runs wait on it or for room,
+and tells the crewmate to cancel the run with its own command if its program is stuck,
+or leave it if it is still working.
 It only informs: the line never ends, pauses or slows a run, and a run waiting on the network is told the same.
 
 ## What a program holds
@@ -1243,8 +1263,8 @@ it also covers the passing window a held run leaves unused across a restart,
 a smaller run of the same name with and without a recorded override,
 scheduler-off serialization,
 long-wait notices (`QuietRun`, `LineBlocked`, `LineWait`, `WaitingMoves`),
-`waitingFor` snapshot scoping and task-read stripping,
-`ComputerLoads.runsWaiting` counts for turning the scheduler off,
+`waitingFor` and `lapsed` snapshot scoping and task-read stripping,
+`ComputerLoads.runsWaiting` counts for turning the scheduler off (including lapsed named admissions, ordinary unavailable readings, and rejected remote snapshots),
 priority order among waiting runs of one name,
 and the names,
 unreadable-table changes and nested runs refused.

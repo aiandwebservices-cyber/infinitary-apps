@@ -1,4 +1,4 @@
-import { type LoadDemand, runsWaitingFor } from "@shared/load";
+import { type LoadDemand, tallyWaitingRuns, waitingForRun } from "@shared/load";
 import type { ComputerResourcesView } from "@shared/resources";
 import type { TypedWake } from "../orchestrator/wakes";
 
@@ -18,15 +18,16 @@ export type QuietRunFacts = {
   demand: LoadDemand;
   quietMs: number;
   runningMs?: number;
-  /** How many runs wait in that line. */
+  /** How many non-lapsed runs wait for room or wait on this run under `--one-at-a-time`. */
   waiting: number;
 };
 
 /**
  * Tells a task's crewmate, once per run, that its running heavy run has used
- * almost no processor for `QUIET_RUN_BOUND_MS` while other runs wait. It only
- * informs: the crewmate alone knows whether the run is stuck, and nothing here
- * stops, pauses or slows it.
+ * almost no processor for `QUIET_RUN_BOUND_MS` while another non-lapsed run
+ * waits for room or waits on it under `--one-at-a-time`. It only informs: the
+ * crewmate alone knows whether the run is stuck, and nothing here stops,
+ * pauses or slows it.
  */
 export class QuietRun {
   private readonly told = new Set<string>();
@@ -44,9 +45,11 @@ export class QuietRun {
   observe(view: ComputerResourcesView): void {
     for (const { computerId, label, load } of view.computers) {
       if (load?.status !== "fresh") continue;
+      const tally = tallyWaitingRuns(load.runs);
+      if (tally.total === 0) continue;
       for (const run of load.runs) {
         if (run.state !== "running" || (run.quietMs ?? 0) < QUIET_RUN_BOUND_MS) continue;
-        const waiting = runsWaitingFor(load.runs, run.id);
+        const waiting = waitingForRun(tally, run.id);
         if (waiting === 0) continue;
         const once = `${ONCE_PREFIX}${computerId ?? "home"}:${run.id}`;
         if (this.told.has(once) || !this.options.open(run.taskId)) continue;

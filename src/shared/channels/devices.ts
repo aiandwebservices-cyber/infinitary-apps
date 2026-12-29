@@ -402,8 +402,9 @@ export const deviceChannels = {
   },
   // The captain turning a computer's System resource scheduler on or off
   // (docs/heavy-runs.md, "When the scheduler is off"): null is the first mate's
-  // own computer. Off while runs wait is refused, naming how many, until the
-  // third argument says to start them.
+  // own computer. Off while any waiting run would start is refused, naming how
+  // many would start (leaving out runs held by another `--one-at-a-time` run
+  // and lapsed admissions), until the third argument says to start them.
   "inf:devices:set-scheduler": {
     effect: "change",
     surface: "core",

@@ -1,5 +1,5 @@
 import { LEFT_BEHIND_ORDER, type LeftBehind, leftBehindSchema } from "@shared/leftoverPrograms";
-import { type LoadDemand, runsWaitingFor } from "@shared/load";
+import { type LoadDemand, tallyWaitingRuns, waitingForRun } from "@shared/load";
 import { type ComputerResourcesView, RESOURCE_READ_TIMEOUT_MS } from "@shared/resources";
 import type { TypedWake } from "../orchestrator/wakes";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -13,7 +13,7 @@ export type LeftBehindFacts = {
   runs: (LeftBehind["runs"][number] & { key: string })[];
 };
 
-/** A finished task's run still counted as running in a line where another waits. */
+/** A finished task's run still counted as running while another non-lapsed run waits for room or waits on it. */
 export type LineBlockedRun = { taskId: string; key: string; id: string; demand: LoadDemand };
 
 type Finished = (taskId: string) => { key: string } | undefined;
@@ -86,8 +86,9 @@ export function leftBehindReader(options: {
 
 /**
  * The once-per-run notice that a finished task's run still counts as
- * running in a computer's heavy-run line while another run waits there
- * (docs/heavy-runs.md, "Capacity and pressure"). It reads the line facts the
+ * running in a computer's heavy-run line while another non-lapsed run waits
+ * for room or waits on it under `--one-at-a-time` (docs/heavy-runs.md,
+ * "Capacity and pressure"). It reads the line facts the
  * resource feed already carries, and tells only once that computer's own
  * list names the run, which it does only after the task's close finished its
  * own cleanup there; a computer whose list cannot be read is asked again on
@@ -108,9 +109,11 @@ export class LineBlocked {
   observe(view: ComputerResourcesView): void {
     for (const { computerId, label, load } of view.computers) {
       if (load?.status !== "fresh") continue;
+      const tally = tallyWaitingRuns(load.runs);
+      if (tally.total === 0) continue;
       for (const run of load.runs) {
         if (run.state !== "running") continue;
-        const waiting = runsWaitingFor(load.runs, run.id);
+        const waiting = waitingForRun(tally, run.id);
         if (waiting === 0) continue;
         const task = this.options.finished(run.taskId);
         if (!task) continue;
