@@ -35,19 +35,34 @@ function output(reply: ChannelReply<IntegrationChannelAnswer>): string {
   return `${encode(answered(reply))}\n`;
 }
 
-/** The words a cancel answers with: which run stopped, as what, and how. */
+/** The words a cancel answers with: which run stopped, as what, how, and what may still run. */
 function cancelled(data: LoadCancel): string {
   // i18n-exempt: a command answer served to a model in English
   const how =
     data.signal === "none"
-      ? "Its programs had already ended"
+      ? "Its group and the programs still tied to it had already ended"
       : data.signal === "KILL"
-        ? "What was left of its programs 5 seconds after the termination signal was killed"
-        : "Its programs ended on a termination signal";
+        ? "What was left of its group and the programs still tied to it 5 seconds after the termination signal was killed"
+        : "Its group and the programs still tied to it ended on a termination signal";
   // i18n-exempt: a command answer served to a model in English
   const was = data.state === "running" ? "its program had started" : "it was waiting in line";
+  const shared = data.shared?.length
+    ? // i18n-exempt: a command answer served to a model in English
+      ` Left shared ${data.shared.length === 1 ? "runtime" : "runtimes"} still running: ${data.shared.map((each) => `${each.name} (process ${each.pid})`).join(", ")}.`
+    : "";
   // i18n-exempt: a command answer served to a model in English
-  return `${encode({ cancelled: data.id, was: data.state, signal: data.signal })}\n${encode({ result: `${how}; ${was}. It left this computer's line and keeps no place in it.` })}\n`;
+  const reach =
+    data.state === "running"
+      ? " A cancel reaches only programs still tied to the run: on a Mac a detached server whose starter ended, on Linux one orphaned after the run's own program ended, and a service started by a system manager cannot be found and may still run."
+      : "";
+  const table = {
+    cancelled: data.id,
+    was: data.state,
+    signal: data.signal,
+    ...(data.shared?.length ? { left: data.shared.map((each) => each.pid) } : {}),
+  };
+  // i18n-exempt: a command answer served to a model in English
+  return `${encode(table)}\n${encode({ result: `${how}; ${was}. It left this computer's line and keeps no place in it.${shared}${reach}` })}\n`;
 }
 
 /**
@@ -177,7 +192,7 @@ export function loadAxi(
       cancel: {
         usage: "cancel <id>",
         description:
-          "Stop one of this task's own runs, waiting or running, by the id the bare command lists, or one of this task's own background jobs whose start named this command, by the id it gave: its whole process group, and every program it started outside the group (long-lived helpers such as a build tool's daemon included, never another task's run), takes a termination signal, and a kill if any still lives 5 seconds later. A job's stop reaches the groups of the programs it started too, answers once they have ended, naming any process it found still running, and its end reaches you once, as a job you stopped. A run or job of another task reads as none at all.",
+          "Stop one of this task's own runs, waiting or running, by the id the bare command lists, or one of this task's own background jobs whose start named this command, by the id it gave: its whole process group, and each living program outside the group still tied to the run by its parent chain (long-lived helpers such as a build tool's daemon included; never another task's run, an app group, or a shared virtual machine or container runtime, which is left running and named in the answer), takes a termination signal, and a kill if any still lives 5 seconds later. A cancel reaches only programs still tied to the run: on a Mac a detached server whose starter ended, on Linux one orphaned after the run's own program ended, and a service started by a system manager cannot be found and may still run. A job's stop reaches the groups of the programs it started too, answers once they have ended, naming any process it found still running, and its end reaches you once, as a job you stopped. A run or job of another task reads as none at all.",
         flags: {},
         run: async (args, connection) => {
           const [hold, ...rest] = args.positional;

@@ -792,10 +792,14 @@ On Linux, when memory and swap run out, the kernel's out-of-memory killer stops 
 `infinitary-load-axi cancel <id>` stops one of the task's own runs, waiting or running, by the id the bare command lists.
 The app finds the hold only among the asking task's runs: a hold of another task answers exactly as one that does not exist, so a task can never stop, or learn of, another task's run.
 A run whose group was never shown to be the task's is refused, with no signal sent and its hold left as it was ("Whose group it is").
-It reads the process table first and never signals a group whose leader carries another birth stamp than the saved one, a reused process number; a group whose leader has ended but whose other processes live on still takes the signals, since its number cannot have been reused while the group exists, and a group that already ended just leaves the line.
+It reads the process table first, saves the hold as `over` on disk, and reads the process table again after the save before its first signal, since a busy disk can take seconds.
+It never signals a group whose leader carries another birth stamp than the saved one, a reused process number;
+a group whose leader has ended but whose other processes live on still takes the signals,
+since its number cannot have been reused while the group exists,
+and a group that already ended just leaves the line.
 A group the table lists with exited processes alone has already ended and takes no signal (#1139).
 The whole group takes a termination signal, and a kill if a process in it still lives after `CANCEL_GRACE_MS` (5 seconds).
-So does every program the run started that left the group,
+So does every living program outside the group still tied to the run,
 such as a command under `timeout`,
 which leads a group of its own,
 or a database server in a session of its own:
@@ -804,22 +808,30 @@ they would keep what they inherited from the run,
 a lock file's descriptor among them,
 and hold up every later run that waits for it.
 The table shows them by their parents:
-every living program below one of the group's,
+every living program below one of the group's while the group still lives with its saved birth,
 and below each one found,
 whatever its group (`startedOutside`).
+Once the group has ended or its leader carries another birth,
+cancel stops following the group number and walks only the programs already found.
 A run another task declared,
 the app's own groups,
+a shared virtual machine or container runtime (`mayBeShared`, `src/core/placed/sharedRuntimes.ts`),
 and everything below them take no signal,
 and a program gets its kill only while its number still carries the birth found with it.
+Linux reads each program's name in the same process pass;
+a Mac reads the names of the outside programs found through `ps`,
+and a matched runtime's open write files come from `/proc` or `lsof` against the task's working copy and temp folder.
+A shared runtime left running is named in the cancel answer.
 A long-lived helper the run started,
 such as a build tool's daemon,
 ends with it too,
 even when another run has begun to use it.
 The answer comes once all of them have ended;
 the cancel refuses,
-naming each by its number,
+naming each living outside program by its number even when the group itself outlives the kill,
 when one outlives the kill or the table can no longer be read.
-Three kinds stay out of reach:
+Three kinds stay out of reach,
+and both the cancel help and answer name them:
 on a Mac,
 a program whose starter ended,
 since the system takes it over and no reading ties it to the run;
@@ -1207,8 +1219,13 @@ a Mac refusal over another user's living process still refusing,
 and a bounded check that a cancel finds exactly the programs a run started outside its group,
 in every tree of four programs,
 with the signals they take,
-one another task's run or an app group below them never does,
-and a reused number among them never does.
+re-reading after the save,
+stopping the group walk once the group ends or its leader changes birth,
+sparing another task's run,
+an app group,
+a shared virtual machine or container runtime and everything below them,
+naming outside survivors when the group outlives its kill,
+and sparing a reused number among them.
 `src/core/placed/loadOwnPlace.integration.test.ts` runs the real wrapper through the task channel in a working copy whose settings file lists one of its scripts, and checks that the listed script starts at once from a folder inside it with no hold or journal entry, keeping its output and exit status, while an unlisted program and a project listing none still take a hold.
 `src/core/placed/loadPeak.test.ts` checks on the real line that the peak a wrapper reads is the one its release entry writes, in every order of readings, the program's end, the request and the group's end, that a run no reading measured says so, that a cancelled run's release keeps the cancel as its reason when the request sees its group end first, and a bounded check that the answer says the task cancelled the run exactly when the cancel found its program running, for a program running or already ended at the cancel and every order of the group's end, the request, a sampler's pass and a second passing; `src/core/placed/loadPeak.integration.test.ts` runs real native wrappers through the task channel with real process readings and checks the end line after the program's output and its release entry.
 `src/core/placed/loadCancel.integration.test.ts` runs real native wrappers through the task channel:

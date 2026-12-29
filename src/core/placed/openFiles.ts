@@ -88,3 +88,71 @@ export async function procWrittenFiles(pid: number): Promise<string[]> {
   );
   return written.filter((file) => file !== "");
 }
+
+/** Process numbers to base names from Mac `ps -ww -p ... -o pid=,comm=`. */
+export function parseMacProcessNames(text: string): Map<number, string> {
+  const names = new Map<number, string>();
+  for (const line of text.split("\n")) {
+    const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+    if (!match) continue;
+    const pid = Number(match[1]);
+    const raw = match[2];
+    const slash = raw.lastIndexOf("/");
+    const name = slash >= 0 ? raw.slice(slash + 1) : raw;
+    if (pid > 0 && name) names.set(pid, name);
+  }
+  return names;
+}
+
+/** Base names of specific living programs on a Mac, or null if `ps` failed or timed out. */
+export async function macProcessNames(
+  pids: readonly number[],
+  timeoutMs: number,
+): Promise<Map<number, string> | null> {
+  if (!pids.length) return new Map();
+  const end = await programEnd(
+    {
+      file: "/bin/ps",
+      args: ["-ww", "-p", pids.join(","), "-o", "pid=,comm="],
+      env: hostEnv({ LC_ALL: "C" }),
+      maxBuffer: 1024 * 1024,
+    },
+    timeoutMs,
+  );
+  // ps exits 1 when none of the named processes still exist; stdout is then empty.
+  if (end && !end.over && (end.code === 0 || end.code === 1))
+    return parseMacProcessNames(end.stdout);
+  return null;
+}
+
+/** Files and block devices `targetPid` has open for writing in `lsof -F pfatn` output. */
+export function writtenFilesFromLsof(text: string, targetPid: number): string[] {
+  const written: string[] = [];
+  let pid = 0;
+  let access = "";
+  let type = "";
+  for (const line of text.split("\n")) {
+    const field = line[0];
+    const value = line.slice(1);
+    if (field === "p") pid = Number(value);
+    else if (field === "f") {
+      access = "";
+      type = "";
+    } else if (field === "a") access = value;
+    else if (field === "t") type = value;
+    else if (
+      field === "n" &&
+      pid === targetPid &&
+      (access === "w" || access === "u") &&
+      (type === "REG" || type === "BLK")
+    )
+      written.push(value);
+  }
+  return written;
+}
+
+/** Files and disks a single program on a Mac has open for writing, or null if lsof failed. */
+export async function macWrittenFiles(pid: number, timeoutMs: number): Promise<string[] | null> {
+  const listed = await readLsof(["-p", String(pid), "-F", "pfatn"], { timeoutMs });
+  return listed === null ? null : writtenFilesFromLsof(listed, pid);
+}

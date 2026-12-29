@@ -14,6 +14,7 @@ import {
   NORMAL_PRIORITY,
   runsNoCommand,
 } from "@shared/load";
+import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import {
   memoryHeld,
   RESOURCE_MAX_AGE_MS,
@@ -78,11 +79,13 @@ import {
 import { LoadSaves } from "./loadSaves";
 import { LoadStoreFailure, messageOf, refusalOf, STOP_WORDS, stopCauseOf } from "./loadStopped";
 import { awaitsLinux, memoryUsedBytes } from "./memoryUsed";
-import { type ProcessReading, readProcesses } from "./processResources";
+import { macProcessNames } from "./openFiles";
+import { type ProcessReading, readProcesses, readProcessPass } from "./processResources";
 import { processRoots } from "./processRoots";
 import { emptyCapacity, pressureBlocksAdmission, resourceCapacity } from "./resourceCapacity";
 import type { CpuWindow, ProcessWindow } from "./resourceSampler";
 import { heldGroups, RunStretches } from "./runStretches";
+import type { Writes } from "./sharedRuntimes";
 import { windowsJobs } from "./windowsProcesses";
 
 export { PASSING_WINDOW_MS } from "./loadFront";
@@ -385,6 +388,12 @@ export class LoadLine {
       stopGroup?: (group: number, signal: "SIGTERM" | "SIGKILL") => void;
       /** Sends one program a cancelled run started outside its group a signal (`stopOutside`). */
       stopOutside?: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
+      /** Reads base names for specific PIDs when the process pass omits them (macOS / tests). */
+      processNames?: (pids: readonly number[]) => Promise<ReadonlyMap<number, string> | null>;
+      /** Returns a task's own folders (working copy and temp) so cancel spares shared runtimes. */
+      taskFolders?: (taskId: string) => readonly string[];
+      /** Reads where a runtime writes, for tests; production reads `/proc` or `lsof`. */
+      runtimeWrites?: (pid: number) => Promise<Writes>;
       /**
        * Where task programs run under the crew's memory ceiling, in groups on
        * Linux or the crew job on Windows, that ceiling (`startCrewWatch`): the
@@ -440,13 +449,25 @@ export class LoadLine {
       levels: () => this.levels(),
       ordered: (levels) => this.ordered(levels),
     });
+    const readRows = options.processes;
     this.runCalls = new LoadRunCalls({
       check: () => this.check(),
       now: () => this.now(),
       held: () => this.held,
       commit: (next, why, keep, ending) => this.commit(next, why, keep, ending),
       landed: () => this.saves.landed(),
-      processes: () => (options.processes ?? readProcesses)(),
+      processes: () => (readRows ?? readProcesses)(),
+      processPass: readRows ? async () => ({ rows: await readRows() }) : readProcessPass,
+      processNames:
+        options.processNames ??
+        (readRows
+          ? undefined
+          : (pids) =>
+              hostPlatform() === "darwin"
+                ? macProcessNames(pids, RESOURCE_READ_TIMEOUT_MS)
+                : Promise.resolve(new Map())),
+      taskFolders: options.taskFolders,
+      runtimeWrites: options.runtimeWrites,
       rowsFor: (pid) => this.rowsFor(pid),
       groupLives: (held) => this.groupLives(held),
       owners: options.owners,

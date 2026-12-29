@@ -1,9 +1,17 @@
 {
-  "entries": [],
-  "exclusions": [
+  "entries": [
     {
       "id": "cancelled-run-ends-every-program",
-      "reason": "Internal: cancelling a crew command's heavy run now also ends the programs it started outside its process group, such as a command under a time limit or a throwaway database server, so they no longer keep a lock file the run held; nothing a person sees or sets changes."
+      "kind": "fix",
+      "area": "crewmates",
+      "title": "Cancelling a heavy run stops the programs it started outside its process group",
+      "body": "When a crewmate cancelled a heavy run, programs that had moved into another process group or detached session — such as a command with a time limit or a throwaway database server on Linux — kept running and held onto lock files so later runs waited behind them. Cancelling a run now also stops living programs still tied to it while leaving other tasks' runs, the app's own groups and shared virtual machines or container runtimes running.",
+      "noPicture": "No screen changes: what changes is which background programs a cancelled heavy run stops and what its cancel answer reports.",
+      "noDocsSite": "No page on the docs site describes how heavy-run cancellation signals child process groups.",
+      "provenance": {
+        "origin": "change"
+      }
     }
-  ]
+  ],
+  "exclusions": []
 }

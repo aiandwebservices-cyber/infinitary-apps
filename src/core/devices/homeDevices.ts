@@ -380,6 +380,14 @@ export async function startHomeDevices(options: {
     },
     changed: () => tasks.invalidatePresentation("load-line"),
     owners: { shells: (group) => options.shellGroups.of(group) },
+    taskFolders: (taskId) => {
+      const record = tasks.get(taskId);
+      if (!record || record.deviceId) return [];
+      const temp = join(paths.crewmatesDir, record.id, TEMP_DIR_NAME);
+      return record.worktreeDir && record.workspaceState === "present"
+        ? [record.worktreeDir, temp]
+        : [temp];
+    },
     ...(options.step ? { step: options.step } : {}),
   });
   const localResources = new ResourceSampler({

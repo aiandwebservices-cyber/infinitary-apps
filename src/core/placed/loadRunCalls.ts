@@ -1,12 +1,16 @@
 import type { LoadDemand, LoadEnding } from "@shared/load";
 import { loadDemandSchema } from "@shared/load";
+import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import { z } from "zod";
 import { hostPlatform } from "../platform";
 import { appGroupsOf, type GroupOwners, NOT_SIGNALLED, neverATasks } from "./groupOwners";
 import { startedOutside } from "./loadGroup";
+import { macWrittenFiles, procWrittenFiles } from "./openFiles";
 import type { ProcessReading } from "./processResources";
 import { readReceiptProcess } from "./processResources";
+import { isRuntime, mayBeShared, type Writes } from "./sharedRuntimes";
 import { isWindowsBirth } from "./windowsProcesses";
+import { prefixesOf, under } from "./workingFolders";
 
 export const heldSchema = z.object({
   id: z.string().uuid(),
@@ -99,14 +103,18 @@ export function tableLaunch(
       first = row;
   return first && { pid: first.pid, started: first.started };
 }
+/** A shared virtual machine or container runtime left running when a run is cancelled. */
+export type SharedLeftRunning = { pid: number; name: string };
 /**
- * What a cancel did: the run's state when it was stopped, and the last signal
- * the run's programs took, or none when its group had already ended.
+ * What a cancel did: the run's state when it was stopped, the last signal
+ * the run's programs took (or none when its group had already ended), and any
+ * shared virtual machine or container runtime left running.
  */
 export type LoadCancel = {
   id: string;
   state: "waiting" | "running";
   signal: "TERM" | "KILL" | "none";
+  shared?: SharedLeftRunning[];
 };
 /**
  * What a run's wrapper prints when its program ends: the declaration beside the
@@ -151,6 +159,17 @@ export type LoadRunHost = {
   /** Resolves once every change so far is on the disk; rejects when the disk refuses one. */
   landed: () => Promise<void>;
   processes: () => Promise<ProcessReading[] | null>;
+  /** Optional full pass carrying Linux program names beside the process rows. */
+  processPass?: () => Promise<{
+    rows: ProcessReading[] | null;
+    names?: ReadonlyMap<number, string>;
+  }>;
+  /** Reads base names for specific PIDs when the pass carries none (macOS). */
+  processNames?: (pids: readonly number[]) => Promise<ReadonlyMap<number, string> | null>;
+  /** The asking task's own folders (working copy and temp), for `mayBeShared`. */
+  taskFolders?: (taskId: string) => readonly string[];
+  /** Optional open-write check for a candidate runtime (tests); production reads `/proc` or `lsof`. */
+  runtimeWrites?: (pid: number) => Promise<Writes>;
   rowsFor: (pid: number) => Promise<ProcessReading[] | null>;
   /** Whether the hold's group still exists, as far as the line may ask (`LoadLine.groupLives`). */
   groupLives: (held: Held) => boolean;
@@ -190,7 +209,11 @@ export class LoadRunCalls {
       throw new Error(
         `This task has no run ${hold} in this computer's line; nothing was stopped. Run infinitary-load-axi to list this task's runs.`,
       );
-    const rows = await this.host.processes();
+    const readTable = async (): Promise<{
+      rows: ProcessReading[] | null;
+      names?: ReadonlyMap<number, string>;
+    }> => (this.host.processPass ? this.host.processPass() : { rows: await this.host.processes() });
+    const rows = (await readTable()).rows;
     this.host.check();
     if (rows === null)
       // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
@@ -202,13 +225,19 @@ export class LoadRunCalls {
       !shownTheTasks(held, this.host.owners)
     )
       throw new Error(NOT_SIGNALLED);
-    const leader = rows.find((row) => row.pid === held.pid);
-    const members = rows.filter((row) => row.group === held.pid);
-    // The leader's birth is the group's identity: a reused number is another program's.
-    // A group of exited processes alone has already ended (`noneLiving`, #1139).
-    const same =
-      !(members.length && members.every((row) => row.exited === true)) &&
-      (leader ? leader.started === held.started : members.length > 0 || this.host.groupLives(held));
+    const sameGroup = (table: readonly ProcessReading[]) => {
+      const top = table.find((row) => row.pid === held.pid);
+      const groupMembers = table.filter((row) => row.group === held.pid);
+      // The leader's birth is the group's identity: a reused number is another program's.
+      // A group of exited processes alone has already ended (`noneLiving`, #1139).
+      const alive =
+        !(groupMembers.length && groupMembers.every((row) => row.exited === true)) &&
+        (top
+          ? top.started === held.started
+          : groupMembers.length > 0 || this.host.groupLives(held));
+      return { leader: top, alive };
+    };
+    const { leader, alive: same } = sameGroup(rows);
     const current = find();
     if (!current) throw new Error(`The run ${hold} has already ended; nothing was stopped.`);
     const state = current.state;
@@ -223,6 +252,7 @@ export class LoadRunCalls {
     // on Windows a waiting wrapper outlives the termination and reads this refusal.
     this.host.left.set(`${held.pid}:${held.started}`, CANCELLED_GONE[state]);
     let survivors: ProcessReading[] = [];
+    let leftShared: SharedLeftRunning[] = [];
     try {
       // Saved before the signal: the app may stop during the grace, and the next start
       // would otherwise read this run as ended by that stop.
@@ -235,34 +265,146 @@ export class LoadRunCalls {
         // A line that cannot save, as on a full disk, must still let its task stop the run.
       }
       if (same) {
-        const stop = this.host.stopGroup();
-        const others = this.protectedGroups(rows, taskId);
-        // Found before the group's signal: once the group ends, nothing ties them to the run.
-        const outside = startedOutside(held.pid, rows, others);
-        const took = await this.sent(stop, held.pid, "SIGTERM");
-        if (took || outside.length) signal = "TERM";
-        const [groupEnded, slow] = await Promise.all([
-          took ? this.ended(held, CANCEL_GRACE_MS) : true,
-          this.endOutside(held.pid, taskId, outside, rows, "SIGTERM"),
-        ]);
-        if (!groupEnded || slow.length) {
-          // Read again: no program takes a kill on a birth read before the grace.
-          const now = await this.host.processes();
-          const left = now
-            ? startedOutside(held.pid, now, this.protectedGroups(now, taskId), slow)
-            : slow;
-          const killed = !groupEnded && (await this.sent(stop, held.pid, "SIGKILL"));
-          if (killed || left.length) signal = "KILL";
-          const [gone, living] = await Promise.all([
-            killed ? this.ended(held, CANCEL_KILL_MS) : true,
-            this.endOutside(held.pid, taskId, left, now, "SIGKILL"),
-          ]);
-          if (!gone)
-            // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
-            throw new Error(
-              `The run ${hold} took a kill signal and its group has not ended yet; run infinitary-load-axi again to see whether it left the line.`,
+        // Re-read after the disk save: a busy disk can take seconds, during which a
+        // process number from the earlier reading may have changed hands.
+        const afterSave = await readTable();
+        this.host.check();
+        if (afterSave.rows === null)
+          // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+          throw new Error(
+            "This computer's process list could not be read, so the run's group could not be checked; nothing was stopped. Try again.",
+          );
+        if (neverATasks(held.pid, appGroupsOf(afterSave.rows, this.host.owners)))
+          throw new Error(NOT_SIGNALLED);
+        if (sameGroup(afterSave.rows).alive) {
+          const stop = this.host.stopGroup();
+          const groupState = { ended: false };
+          const shared = new Map<string, { pid: number; started: string; name: string }>();
+          const sharedPids = new Set<number>();
+          const checkedRuntimes = new Set<string>();
+          let prefixes: string[] | undefined;
+          let lastRows: ProcessReading[] | null = afterSave.rows;
+          const folderPrefixes = async (): Promise<string[]> => {
+            if (!prefixes) prefixes = await prefixesOf(this.host.taskFolders?.(taskId) ?? []);
+            return prefixes;
+          };
+          const classify = async (
+            pass: { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> },
+            known: readonly ProcessReading[],
+          ): Promise<{ targets: ProcessReading[]; readable: boolean }> => {
+            if (!pass.rows) return { targets: [...known], readable: false };
+            lastRows = pass.rows;
+            if (!groupState.ended && !this.groupStillLives(held, pass.rows))
+              groupState.ended = true;
+            const opts = {
+              started: held.started,
+              groupLives: !groupState.ended,
+              skip: sharedPids,
+            };
+            const others = this.protectedGroups(pass.rows, taskId);
+            const candidates = startedOutside(held.pid, pass.rows, others, known, opts);
+            const unchecked = candidates.filter(
+              (row) => !checkedRuntimes.has(`${row.pid}:${row.started}`),
             );
-          survivors = living;
+            if (unchecked.length) {
+              const names =
+                pass.names ??
+                (this.host.processNames
+                  ? await this.host.processNames(unchecked.map((row) => row.pid))
+                  : undefined);
+              if (names === null) return { targets: candidates, readable: false };
+              let addedShared = false;
+              const belowShared = new Set<number>();
+              for (const row of candidates) {
+                if (sharedPids.has(row.parent) || belowShared.has(row.parent)) {
+                  belowShared.add(row.pid);
+                  continue;
+                }
+                const key = `${row.pid}:${row.started}`;
+                if (checkedRuntimes.has(key)) continue;
+                checkedRuntimes.add(key);
+                const name = names?.get(row.pid);
+                if (!name || !isRuntime(name)) continue;
+                const writes = await this.writesOf(row.pid, folderPrefixes);
+                if (mayBeShared(name, writes)) {
+                  shared.set(key, { pid: row.pid, started: row.started, name });
+                  sharedPids.add(row.pid);
+                  addedShared = true;
+                }
+              }
+              if (addedShared)
+                return {
+                  targets: startedOutside(held.pid, pass.rows, others, known, opts),
+                  readable: true,
+                };
+            }
+            return { targets: candidates, readable: true };
+          };
+          const initial = await classify(afterSave, []);
+          const took = await this.sent(stop, held.pid, "SIGTERM");
+          if (!took) groupState.ended = true;
+          if (took || (initial.readable && initial.targets.length)) signal = "TERM";
+          const [groupEnded, slow] = await Promise.all([
+            took
+              ? this.ended(held, CANCEL_GRACE_MS).then((ok) => {
+                  if (ok) groupState.ended = true;
+                  return ok;
+                })
+              : true,
+            this.endOutside(
+              initial.targets,
+              initial.readable ? afterSave : { rows: null },
+              "SIGTERM",
+              readTable,
+              classify,
+            ),
+          ]);
+          if (!groupEnded || slow.length) {
+            // Read again: no program takes a kill on a birth read before the grace.
+            const beforeKill = await readTable();
+            const next = await classify(beforeKill, slow);
+            const killed = !groupEnded && (await this.sent(stop, held.pid, "SIGKILL"));
+            if (killed || (next.readable && next.targets.length)) signal = "KILL";
+            const [gone, living] = await Promise.all([
+              killed
+                ? this.ended(held, CANCEL_KILL_MS).then((ok) => {
+                    if (ok) groupState.ended = true;
+                    return ok;
+                  })
+                : true,
+              this.endOutside(
+                next.targets,
+                next.readable ? beforeKill : { rows: null },
+                "SIGKILL",
+                readTable,
+                classify,
+              ),
+            ]);
+            leftShared = this.livingShared(shared, lastRows);
+            if (!gone) {
+              const extra = [
+                living.length
+                  ? // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+                    `Programs it started outside its group are still running too: process ${living.map((row) => row.pid).join(", ")}.`
+                  : "",
+                leftShared.length
+                  ? // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+                    `Shared ${leftShared.length === 1 ? "runtime" : "runtimes"} left running: ${leftShared.map((each) => `${each.name} (process ${each.pid})`).join(", ")}.`
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ");
+              // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+              throw new Error(
+                extra
+                  ? `The run ${hold} took a kill signal and its group has not ended yet. ${extra} Run infinitary-load-axi again to see whether it left the line.`
+                  : `The run ${hold} took a kill signal and its group has not ended yet; run infinitary-load-axi again to see whether it left the line.`,
+              );
+            }
+            survivors = living;
+          } else {
+            leftShared = this.livingShared(shared, lastRows);
+          }
         }
       }
       if (find())
@@ -275,12 +417,58 @@ export class LoadRunCalls {
     } finally {
       this.host.cancelling.delete(hold);
     }
-    if (survivors.length)
+    if (survivors.length) {
+      const sharedWords = leftShared.length
+        ? // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+          ` Shared ${leftShared.length === 1 ? "runtime" : "runtimes"} left running: ${leftShared.map((each) => `${each.name} (process ${each.pid})`).join(", ")}.`
+        : "";
       // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
       throw new Error(
-        `The run ${hold} left the line, but programs it started outside its group did not end: process ${survivors.map((row) => row.pid).join(", ")}.`,
+        `The run ${hold} left the line, but programs it started outside its group did not end: process ${survivors.map((row) => row.pid).join(", ")}.${sharedWords}`,
       );
-    return { id: hold, state, signal };
+    }
+    return { id: hold, state, signal, ...(leftShared.length ? { shared: leftShared } : {}) };
+  }
+
+  /** Whether the run's original group still has any living member with matching leader birth. */
+  private groupStillLives(held: Held, rows: readonly ProcessReading[]): boolean {
+    const leader = rows.find((row) => row.pid === held.pid);
+    if (leader && leader.started !== held.started) return false;
+    return rows.some((row) => row.group === held.pid && row.exited !== true);
+  }
+
+  /** Where a matched runtime writes relative to the asking task's folders, for `mayBeShared`. */
+  private async writesOf(pid: number, folderPrefixes: () => Promise<string[]>): Promise<Writes> {
+    if (this.host.runtimeWrites) return this.host.runtimeWrites(pid);
+    const prefixes = await folderPrefixes();
+    if (!prefixes.length) return { inside: false, outside: false };
+    const platform = hostPlatform();
+    const written =
+      platform === "linux"
+        ? await procWrittenFiles(pid)
+        : platform === "darwin"
+          ? await macWrittenFiles(pid, RESOURCE_READ_TIMEOUT_MS)
+          : null;
+    if (!written) return { inside: false, outside: false };
+    const inside = written.filter((file) => under(file, prefixes)).length;
+    return { inside: inside > 0, outside: inside < written.length };
+  }
+
+  private livingShared(
+    shared: ReadonlyMap<string, { pid: number; started: string; name: string }>,
+    rows: readonly ProcessReading[] | null,
+  ): SharedLeftRunning[] {
+    const result: SharedLeftRunning[] = [];
+    for (const entry of shared.values()) {
+      if (
+        !rows ||
+        rows.some(
+          (row) => row.pid === entry.pid && row.started === entry.started && row.exited !== true,
+        )
+      )
+        result.push({ pid: entry.pid, name: entry.name });
+    }
+    return result.sort((a, b) => a.pid - b.pid);
   }
 
   /** Groups that a cancel's outside walk must never enter: the app's own and other tasks' runs. */
@@ -293,34 +481,48 @@ export class LoadRunCalls {
   /**
    * Sends each program outside the group `signal` once and waits for all of them to
    * end, up to the signal's own time; answers those still living. Each reading may
-   * add a program one of them, or the group, started since, which takes the signal
-   * too. With no readable table nothing is signalled, and those known count as living.
+   * add a program one of them (or the group, while it still lives) started since,
+   * which takes the signal too. With no readable table or runtime names nothing is
+   * signalled, and those known count as living.
    */
   private async endOutside(
-    group: number,
-    taskId: string,
     known: ProcessReading[],
-    table: ProcessReading[] | null,
+    initialPass: { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> },
     signal: "SIGTERM" | "SIGKILL",
+    readTable: () => Promise<{
+      rows: ProcessReading[] | null;
+      names?: ReadonlyMap<number, string>;
+    }>,
+    classify: (
+      pass: { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> },
+      known: readonly ProcessReading[],
+    ) => Promise<{ targets: ProcessReading[]; readable: boolean }>,
   ): Promise<ProcessReading[]> {
     const until = Date.now() + (signal === "SIGTERM" ? CANCEL_GRACE_MS : CANCEL_KILL_MS);
     const took = new Set<string>();
     let living = known;
-    let rows = table;
+    let pass = initialPass;
+    let first = true;
     while (living.length) {
-      if (rows) {
-        living = startedOutside(group, rows, this.protectedGroups(rows, taskId), living);
-        if (!living.length) break;
-        for (const row of living) {
-          const program = `${row.pid}:${row.started}`;
-          if (took.has(program)) continue;
-          took.add(program);
-          this.host.stopOutside(row.pid, signal);
+      if (pass.rows) {
+        const { targets, readable } = first
+          ? { targets: living, readable: true }
+          : await classify(pass, living);
+        living = targets;
+        if (readable) {
+          if (!living.length) break;
+          for (const row of living) {
+            const program = `${row.pid}:${row.started}`;
+            if (took.has(program)) continue;
+            took.add(program);
+            this.host.stopOutside(row.pid, signal);
+          }
         }
       }
+      first = false;
       if (Date.now() >= until) break;
       await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
-      rows = await this.host.processes();
+      pass = await readTable();
     }
     return living;
   }

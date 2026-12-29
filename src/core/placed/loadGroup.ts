@@ -65,21 +65,38 @@ export function stopLoadGroup(
   };
 }
 
+export type OutsideOptions = {
+  /** The run's leader birth stamp: when `group` now carries another birth, stop following it. */
+  started?: string;
+  /** False once the run's group has already ended, so a reused group number is never followed. */
+  groupLives?: boolean;
+  /** Process numbers whose subtrees stay untouched (such as shared virtual machines or runtimes). */
+  skip?: ReadonlySet<number>;
+};
+
 /**
  * The living programs a run started that are no longer in its group: every
- * program below one of the group's, or below one of `known`, those an earlier
- * reading found, as long as the table still lists it with the same birth.
- * `others` are the groups other tasks' runs or the app lead: such a group and
- * everything below it takes no signal. On Windows every program a run starts
- * stays in its job.
+ * program below one of the group's (while the group still lives with its saved
+ * birth), or below one of `known`, those an earlier reading found, as long as
+ * the table still lists it with the same birth. `others` are the groups other
+ * tasks' runs or the app lead, and `options.skip` are shared runtimes: such
+ * programs and everything below them take no signal. On Windows every program
+ * a run starts stays in its job.
  */
 export function startedOutside(
   group: number,
   rows: readonly ProcessReading[],
   others: ReadonlySet<number>,
   known: readonly ProcessReading[] = [],
+  options: OutsideOptions = {},
 ): ProcessReading[] {
   if (hostPlatform() === "win32") return [];
+  const skip = options.skip;
+  const leader = rows.find((row) => row.pid === group);
+  const followGroup =
+    options.groupLives !== false &&
+    !neverATasks(group, others) &&
+    (!options.started || !leader || leader.started === options.started);
   const below = new Map<number, ProcessReading[]>();
   for (const row of rows) {
     const children = below.get(row.parent);
@@ -89,16 +106,24 @@ export function startedOutside(
   const births = new Map(known.map((row) => [row.pid, row.started]));
   const found = rows.filter(
     (row) =>
-      row.group === group ||
-      (!neverATasks(row.pid) &&
-        !neverATasks(row.group, others) &&
-        births.get(row.pid) === row.started),
+      !skip?.has(row.pid) &&
+      ((followGroup && row.group === group) ||
+        (!neverATasks(row.pid) &&
+          !neverATasks(row.group, others) &&
+          (followGroup || row.group !== group) &&
+          births.get(row.pid) === row.started)),
   );
   const seen = new Set(found.map((row) => row.pid));
   // The list grows while it is walked, so each found program's own children are walked too.
   for (const row of found)
     for (const child of below.get(row.pid) ?? []) {
-      if (seen.has(child.pid) || neverATasks(child.pid) || neverATasks(child.group, others))
+      if (
+        seen.has(child.pid) ||
+        skip?.has(child.pid) ||
+        neverATasks(child.pid) ||
+        neverATasks(child.group, others) ||
+        (!followGroup && child.group === group)
+      )
         continue;
       seen.add(child.pid);
       found.push(child);
