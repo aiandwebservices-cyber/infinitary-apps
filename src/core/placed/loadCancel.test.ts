@@ -442,14 +442,9 @@ describe("a group left holding only exited processes (#1139)", () => {
 });
 
 /**
- * #2982: cancelling a heavy run left commands started under `timeout` and a throwaway Postgres
- * server started by `pg_ctl` running, because both left the run's process group, and they kept
- * inherited lock file descriptors open. Rule: a cancel ends every living program the run started,
- * directly or through programs it started, whatever group it moved to, and no other program;
- * a run another task declared, an app process group, and what they started take no signal.
- * Fixture: ps rows in the shape the recorded ones above have, for the tree the failure left:
- * `timeout` leading a group with a worker in it, and a server whose workers each lead their own.
- * Failure: a started program missed, or a program of another task, the app, or none signalled.
+ * #2982: cancel ends every living program a run started outside its process group while sparing
+ * unrelated processes, process 1 and below, app groups, other tasks' runs, reused PIDs/groups,
+ * and shared VM or container runtimes and their subtrees.
  */
 describe("programs a cancelled run started outside its group (#2982)", () => {
   const born = "Tue Nov  3 21:25:10 2026";
@@ -469,8 +464,8 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
   const nm = (spec: string) =>
     new Map(
       spec.split(" ").map((e) => {
-        const i = e.indexOf(":");
-        return [Number(e.slice(0, i)), e.slice(i + 1)] as const;
+        const [k, v] = e.split(":");
+        return [Number(k), v ?? ""] as const;
       }),
     );
   const overOnDisk = (file: string) => {
@@ -506,8 +501,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     });
     if (refuseMsg) {
       await failCancel(f, refuseMsg, 400);
-      expect(f.groupSignals).toEqual([]);
-      expect(f.signals).toEqual([]);
+      expect([...f.groupSignals, ...f.signals]).toEqual([]);
     } else {
       expect(await runCancel(f, 400)).toEqual(ok(f, "TERM", [sh(execPid)]));
       expect(sigs(f.signals)).toEqual(["5003:SIGTERM"]);
@@ -515,11 +509,8 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
   };
 
   it("finds exactly the ones it started, in every tree of four programs", () => {
-    // Bounded check: 4 programs under init, run leader or an earlier one, in run's group, own group
-    // or another task's run (9,720 trees x 2 row orders = 19,440 cases).
-    const run = 4302;
-    const pids = [5001, 5002, 5003, 5004];
-    const kinds = ["run's group", "own group", "another task's run"] as const;
+    // Bounded check: 4 programs under init, run leader or earlier (9,720 trees x 2 row orders = 19,440 cases).
+    const [run, pids, kinds] = [4302, [5001, 5002, 5003, 5004], ["run", "own", "other"] as const];
     type Placed = { pid: number; parent: number; kind: (typeof kinds)[number] };
     const trees = pids.reduce<Placed[][]>(
       (acc, pid, at) =>
@@ -532,28 +523,26 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     );
     expect(trees).toHaveLength(9_720);
     const row = new Map(
-      [1, run, ...pids].flatMap((parent) =>
-        pids.flatMap((pid) =>
-          [run, pid].map((group) => [`${pid} ${parent} ${group}`, p(pid, parent, group)]),
-        ),
+      [1, run, ...pids].flatMap((par) =>
+        pids.flatMap((pid) => [run, pid].map((g) => [`${pid} ${par} ${g}`, p(pid, par, g)])),
       ) as [string, ProcessReading][],
     );
     const top = p(run, 4301, run);
     const wrong: string[] = [];
     for (const t of trees) {
       const at = new Map(t.map((e) => [e.pid, e]));
-      const started = (e: Placed): boolean => {
-        if (e.kind === "another task's run") return false;
-        const parent = at.get(e.parent);
-        return parent ? parent.kind === "run's group" || started(parent) : e.parent === run;
-      };
-      const expected = t.filter((e) => e.kind !== "run's group" && started(e)).map((e) => e.pid);
+      const started = (e: Placed): boolean =>
+        e.kind !== "other" &&
+        (at.get(e.parent)
+          ? at.get(e.parent)?.kind === "run" || started(at.get(e.parent) as Placed)
+          : e.parent === run);
+      const expected = t.filter((e) => e.kind !== "run" && started(e)).map((e) => e.pid);
       const rows = t.map(({ pid, parent, kind }) => {
-        const found = row.get(`${pid} ${parent} ${kind === "run's group" ? run : pid}`);
+        const found = row.get(`${pid} ${parent} ${kind === "run" ? run : pid}`);
         if (!found) throw new Error("each placed program has its row");
         return found;
       });
-      const others = new Set(t.flatMap((e) => (e.kind === "another task's run" ? [e.pid] : [])));
+      const others = new Set(t.flatMap((e) => (e.kind === "other" ? [e.pid] : [])));
       for (const listed of [[top, ...rows], [...rows].reverse().concat(top)]) {
         const found = startedOutside(run, listed, others).map((e) => e.pid);
         if (String(found.sort()) !== String(expected)) wrong.push(JSON.stringify({ t, found }));
@@ -606,10 +595,6 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     if (extra.spyPlatform) {
       vi.spyOn(platform, "hostPlatform").mockReturnValue(extra.spyPlatform);
       vi.spyOn(processResources, "readProcesses").mockImplementation(async () => table.rows);
-      const snap = () => ({
-        rows: table.rows,
-        ...(getNames ? { names: new Map(getNames()) } : {}),
-      });
       if (extra.spyPlatform === "darwin")
         vi.spyOn(openFiles, "macCancelPass").mockImplementation(async () => ({
           rows: table.rows,
@@ -617,7 +602,8 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
         }));
       else
         vi.spyOn(processResources, "readProcessPass").mockImplementation(async () => ({
-          ...snap(),
+          rows: table.rows,
+          ...(getNames ? { names: new Map(getNames()) } : {}),
           began: 0,
           ended: 0,
           beganWall: 0,
@@ -712,7 +698,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       "5101:SIGTERM",
       "5102:SIGTERM",
     ]);
-    expect(f.line.snapshot().runs.map((run) => run.taskId)).toEqual(["B"]);
+    expect(f.line.snapshot().runs.map((r) => r.taskId)).toEqual(["B"]);
   });
 
   it("leaves the app's own process groups alone and refuses process 1 and below", async () => {
@@ -1019,11 +1005,6 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
   });
 
   it("leaves a shared virtual machine or container runtime and its children running, and names it", async () => {
-    const writesByPid = new Map<number, Writes>([
-      [5001, sharedWrite],
-      [5003, ownWrite],
-      [5005, ownWrite],
-    ]);
     const f = await cancelling(
       tree(
         [4303, 4302, 4302],
@@ -1037,12 +1018,16 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       {
         names:
           "4302:infinitary-load 4303:bash 5001:dockerd 5002:containerd-shim 5003:qemu-system-x86_64 5004:postgres 5005:virtiofsd",
-        runtimeWrites: async (pid) => writesByPid.get(pid) ?? { inside: false, outside: false },
+        runtimeWrites: async (pid) =>
+          pid === 5001
+            ? sharedWrite
+            : pid === 5003 || pid === 5005
+              ? ownWrite
+              : { inside: false, outside: false },
       },
     );
     expect(await runCancel(f)).toEqual(ok(f, "TERM", [sh(5001), sh(5005, "virtiofsd")]));
     expect(sigs(f.signals).sort()).toEqual(["5003:SIGTERM", "5004:SIGTERM"]);
-
     const macPass = parseMacCancelPass(
       `  5001  4303  5001 S   ${born} /Applications/Docker.app/Contents/MacOS/com.docker.backend\n  5002  4303  5002 S   ${born} /usr/local/bin/vfkit\n  5003  4303  5003 S   ${born} /Applications/Docker.app/Contents/MacOS/Docker Desktop\n  5004  4303  5004 Z   ${born} (defunct)`,
     );
@@ -1081,8 +1066,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     ] as const) {
       const f = await cancelling([...rows], () => false, { names, runtimeWrites: sharedWrite });
       await failCancel(f, expected);
-      expect(f.groupSignals).toEqual([]);
-      expect(f.signals).toEqual([]);
+      expect([...f.groupSignals, ...f.signals]).toEqual([]);
     }
 
     // Direct supervisor payload in its own group with Mac-format UTC receipt.
@@ -1100,8 +1084,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       runtimeWrites: sharedWrite,
     });
     await failCancel({ line: rel.line, id: f2.id }, "dockerd (process 5001)");
-    expect(rel.groupSignals).toEqual([]);
-    expect(rel.signals).toEqual([]);
+    expect([...rel.groupSignals, ...rel.signals]).toEqual([]);
   });
 
   it("preserves Windows job cancellation when the production pass carries no process names", async () => {

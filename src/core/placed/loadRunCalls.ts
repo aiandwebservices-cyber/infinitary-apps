@@ -499,22 +499,11 @@ export class LoadRunCalls {
             }
             return unreadableEval(activeKnown);
           };
-          const sharedRefusal = (
-            list: readonly SharedLeftRunning[],
-            beforeTerm: boolean,
-          ): Error => {
-            const n = list.length;
-            const tail = beforeTerm
-              ? "nothing was stopped."
-              : "run infinitary-load-axi again to see whether it left the line.";
-            const verb = beforeTerm
-              ? "cannot be stopped by signalling its group"
-              : "was not killed";
-            // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
-            return new Error(
-              `The run ${hold} ${verb} because shared ${rtWord(n)} ${fmtShared(list)} ${n === 1 ? "is" : "are"} in its group or its direct payload; ${tail}`,
+          const sharedRefusal = (list: readonly SharedLeftRunning[], beforeTerm: boolean): Error =>
+            // i18n-exempt: refusals the crewmate's command reads, served to a model in English
+            new Error(
+              `The run ${hold} ${beforeTerm ? "cannot be stopped by signalling its group" : "was not killed"} because shared ${rtWord(list.length)} ${fmtShared(list)} ${list.length === 1 ? "is" : "are"} in its group or its direct payload; ${beforeTerm ? "nothing was stopped." : "run infinitary-load-axi again to see whether it left the line."}`,
             );
-          };
           const waitGroup = (ms: number) =>
             this.ended(held, ms).then((ok) => {
               if (ok) groupState.ended = true;
@@ -578,6 +567,7 @@ export class LoadRunCalls {
               ]
                 .filter(Boolean)
                 .join(" ");
+              // i18n-exempt: refusals the crewmate's command reads, served to a model in English
               const head = groupUnverified
                 ? `This computer's process list could not be read before killing run ${hold}, so its group took no kill signal`
                 : `The run ${hold} took a kill signal and its group has not ended yet`;

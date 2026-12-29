@@ -31,7 +31,8 @@ The caller's program and arguments stay in that shell, never crossing the task c
 The wrapper cannot run inside a protected run with a secret (`docs/secrets.md`, "The crew's pre-check"): such a run starts outside the task's shell, so the wrapper finds no channel, and the crew's check refuses it as `task-command`; a heavy run that needs a secret runs without the wrapper.
 After fresh admission the group leader becomes a small native supervisor, which creates the payload once in the same group with inherited input, output, error, environment, arguments and working directory.
 The supervisor forwards termination and interrupt signals, waits for the payload and returns its exit status; it never stops a payload for load or a missing receipt.
-On Linux it also takes in every program below it whose starter ends (`PR_SET_CHILD_SUBREAPER`) and collects each as it ends, so a server that left its starter still reads as below the run while the run's program runs ("Cancelling a run").
+On Linux it also takes in every program below it whose starter ends (`PR_SET_CHILD_SUBREAPER`) and collects each as it ends,
+so a server that left its starter still reads as below the run while the run's program runs ("Cancelling a run").
 It exports the inherited hold before payload creation; verified nesting execs in that same group without creating another supervisor or changing its startup charge.
 A shell asynchronous payload would inherit ignored interrupt handling, so `scripts/load-supervisor.c` owns fork, signal forwarding and waiting instead.
 The build compiles this helper for both Mac chips or the current Linux architecture, following the existing native git-launcher pattern, and ships it outside the archive in `load-bin`; Windows builds none ("On Windows").
@@ -774,7 +775,10 @@ Restored verified launches retain their startup charge until a current-lifetime 
 Older code ignores the additive launch field and restores the full declaration conservatively.
 Disposal ends observation, not running work, and leaves the saved reservations for restart reconciliation.
 
-Processes that escape the group, including work a system service starts, cannot be contained or attributed by a process-group reservation; a cancel still ends those the run itself started ("Cancelling a run").
+Processes that escape the group,
+including work a system service starts,
+cannot be contained or attributed by a process-group reservation;
+a cancel still ends those the run itself started ("Cancelling a run").
 The caller includes that work's needs in its declaration and keeps the wrapped run alive until it finishes.
 This project's local virtual Macs borrow a virtual place through `borrow-virtual-mac` instead (`docs/testing.md`, "A virtual Mac as a runner").
 Their phone and journey gates reuse `BORROWED_PLACE` and do not ask this load line; the virtual Mac appears here only as measured load.
@@ -789,18 +793,53 @@ On Linux, when memory and swap run out, the kernel's out-of-memory killer stops 
 The app finds the hold only among the asking task's runs: a hold of another task answers exactly as one that does not exist, so a task can never stop, or learn of, another task's run.
 A run whose group was never shown to be the task's is refused, with no signal sent and its hold left as it was ("Whose group it is").
 It reads the process table first, saves the hold as `over` on disk, and reads the process table again after the save before its first signal, since a busy disk can take seconds.
-It never signals a group whose leader carries another birth stamp than the saved one, a reused process number; a group whose leader has ended but whose other processes live on still takes the signals, since its number cannot have been reused while the group exists, and a group that already ended just leaves the line.
+It never signals a group whose leader carries another birth stamp than the saved one,
+a reused process number;
+a group whose leader has ended but whose other processes live on still takes the signals,
+since its number cannot have been reused while the group exists,
+and a group that already ended just leaves the line.
 A group the table lists with exited processes alone has already ended and takes no signal (#1139).
 The whole group takes a termination signal, and a kill if a process in it still lives after `CANCEL_GRACE_MS` (5 seconds).
-So does every living program outside the group still tied to the run, such as a command under `timeout`, which leads a group of its own, or a database server in a session of its own: left running, they would keep what they inherited from the run, a lock file's descriptor among them, and hold up every later run that waits for it.
+So does every living program outside the group still tied to the run,
+such as a command under `timeout`,
+which leads a group of its own,
+or a database server in a session of its own:
+left running,
+they would keep what they inherited from the run,
+a lock file's descriptor among them,
+and hold up every later run that waits for it.
 The table shows them by their parents: every living program below one of the group's while the group still lives with its saved birth, and below each one found, whatever its group (`startedOutside`).
 Once the group has ended or its leader carries another birth, cancel stops following the group number and walks only the programs already found.
-A run another task declared, the app's own groups, a shared virtual machine or container runtime (`mayBeShared`, `src/core/placed/sharedRuntimes.ts`), and everything below them take no signal, and a program gets its kill only while its number still carries the birth found with it.
-Linux reads each program's name in the same `/proc` pass as its group and birth; a Mac reads groups, births, and base names together in one `ps` pass for the cancel, and a matched runtime's open write files come from `/proc` or `lsof` against the task's working copy and temp folder.
-A shared runtime outside the group is left running and named in the cancel answer; if a shared runtime or its child is in the run's group or is its direct payload (so signalling the group would hit it), cancel refuses without sending a signal, names the runtime, and leaves the run's place in the line intact.
+A run another task declared,
+the app's own groups,
+a shared virtual machine or container runtime (`mayBeShared`,
+`src/core/placed/sharedRuntimes.ts`),
+and everything below them take no signal,
+and a program gets its kill only while its number still carries the birth found with it.
+Linux reads each program's name in the same `/proc` pass as its group and birth;
+a Mac reads groups,
+births,
+and base names together in one `ps` pass for the cancel,
+and a matched runtime's open write files come from `/proc` or `lsof` against the task's working copy and temp folder.
+A shared runtime outside the group is left running and named in the cancel answer;
+if a shared runtime or its child is in the run's group or is its direct payload (so signalling the group would hit it),
+cancel refuses without sending a signal,
+names the runtime,
+and leaves the run's place in the line intact.
 A long-lived helper the run started, such as a build tool's daemon, ends with it too, even when another run has begun to use it.
-The answer comes once all of them have ended; the cancel refuses, naming each living outside program by its number even when the group itself outlives the kill, when one outlives the kill or the table can no longer be read.
-Three kinds stay out of reach, and both the cancel help and answer name them: on a Mac, a program whose starter ended, since the system takes it over and no reading ties it to the run; on Linux, the same once the run's own program has ended; and work a system service started for the run, such as a container.
+The answer comes once all of them have ended;
+the cancel refuses,
+naming each living outside program by its number even when the group itself outlives the kill,
+when one outlives the kill or the table can no longer be read.
+Three kinds stay out of reach,
+and both the cancel help and answer name them:
+on a Mac,
+a program whose starter ended,
+since the system takes it over and no reading ties it to the run;
+on Linux,
+the same once the run's own program has ended;
+and work a system service started for the run,
+such as a container.
 Signals cannot tell a group of zombies alone from a living one: a Mac refuses any signal to it with EPERM, as it does for a group holding another user's process, and Linux answers signal zero for it as for a living group.
 So a cancel whose signal is refused, or whose group still answers when a wait ends, reads the process table again, and a group with no living process there has ended.
 Windows has no signals: the termination ends every program in the run's job with status 143 except its leader, the wrapper, and the kill ends the whole job.
@@ -1178,7 +1217,15 @@ and a bounded check that a cancel signals a group only while a process in it liv
 in every leader and group state up to two other processes,
 with Mac and Linux signal answers,
 a Mac refusal over another user's living process still refusing,
-and a bounded check that a cancel finds exactly the programs a run started outside its group in every tree of four programs (19,440 ordered cases), plus separate bounded option checks for ended/replaced group identities and skipped known subtrees in both row orders, and unit and Linux integration tests (`src/core/placed/loadCancel.test.ts`, `src/core/placed/loadCancel.integration.test.ts`) for re-reading after the disk save, revalidating targets and group identity after delayed runtime reads and before SIGKILL, refusing unsafe group broadcasts to shared runtimes and restoring pre-signal state on refusal, sparing shared virtual machines or container runtimes through the real Linux process and open-file readers, naming outside survivors when the group outlives its kill, and sparing reused process numbers.
+and a bounded check that a cancel finds exactly the programs a run started outside its group in every tree of four programs (19,440 ordered cases),
+plus separate bounded option checks for ended/replaced group identities and skipped known subtrees in both row orders,
+and unit and Linux integration tests (`src/core/placed/loadCancel.test.ts`,
+`src/core/placed/loadCancel.integration.test.ts`) for re-reading after the disk save,
+revalidating targets and group identity after delayed runtime reads and before SIGKILL,
+refusing unsafe group broadcasts to shared runtimes and restoring pre-signal state on refusal,
+sparing shared virtual machines or container runtimes through the real Linux process and open-file readers,
+naming outside survivors when the group outlives its kill,
+and sparing reused process numbers.
 `src/core/placed/loadOwnPlace.integration.test.ts` runs the real wrapper through the task channel in a working copy whose settings file lists one of its scripts, and checks that the listed script starts at once from a folder inside it with no hold or journal entry, keeping its output and exit status, while an unlisted program and a project listing none still take a hold.
 `src/core/placed/loadPeak.test.ts` checks on the real line that the peak a wrapper reads is the one its release entry writes, in every order of readings, the program's end, the request and the group's end, that a run no reading measured says so, that a cancelled run's release keeps the cancel as its reason when the request sees its group end first, and a bounded check that the answer says the task cancelled the run exactly when the cancel found its program running, for a program running or already ended at the cancel and every order of the group's end, the request, a sampler's pass and a second passing; `src/core/placed/loadPeak.integration.test.ts` runs real native wrappers through the task channel with real process readings and checks the end line after the program's output and its release entry.
 `src/core/placed/loadCancel.integration.test.ts` runs real native wrappers through the task channel:
