@@ -54,6 +54,95 @@ afterEach(async () => {
   }
 });
 
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function boxView(line: LoadLine, withSpare = false): ComputerResourcesView {
+  return {
+    computers: [
+      {
+        computerId: null,
+        // i18n-exempt: test computer label
+        label: "Build box",
+        reading: { status: "fresh", ageMs: 0, memoryUsedBytes: 8 * GIB, observation: reading },
+        load: { status: "fresh", ...line.snapshot() },
+      },
+      ...(withSpare
+        ? [
+            {
+              computerId: "spare",
+              // i18n-exempt: test computer label
+              label: "Spare box",
+              reading: {
+                status: "fresh" as const,
+                ageMs: 0,
+                memoryUsedBytes: 8 * GIB,
+                observation: reading,
+              },
+              load: { status: "fresh" as const, runs: [] },
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+function quietFixture(prefix: string, pids: readonly number[], scheduler?: () => boolean) {
+  const clock = { now: 0 };
+  const buildRows = (active: ReadonlySet<number>, cpuTime: string): ProcessReading[] =>
+    pids.flatMap((pid) => quietGroup(pid, active.has(pid) ? cpuTime : "0:00.03"));
+  let rows = buildRows(new Set(), "0:00.03");
+  const line = new LoadLine({
+    stateFile: join(scratchDir(prefix), "holds.json"),
+    now: () => clock.now,
+    wallClock: () => clock.now,
+    processes: async () => rows,
+    groupExists: () => true,
+    ...(scheduler ? { scheduler } : {}),
+  });
+  lines.push(line);
+  return {
+    line,
+    clock,
+    observe: () => line.observe(reading, rows),
+    /** Establishes a working baseline on `activePids` and then keeps them quiet for QUIET_RUN_BOUND_MS. */
+    goQuiet: (activePids: readonly number[]) => {
+      const active = new Set(activePids);
+      clock.now += 2_000;
+      line.observe(reading, rows);
+      clock.now += 2_000;
+      rows = buildRows(active, "0:01.03");
+      line.observe(reading, rows);
+      clock.now += QUIET_RUN_BOUND_MS;
+      rows = buildRows(active, "0:02.03");
+      line.observe(reading, rows);
+    },
+  };
+}
+
+function lineBlockedFixture(
+  doneTasks: readonly { id: string; key: string; runId: string }[],
+  wakes: TypedWake[],
+): LineBlocked {
+  const records = new Map(
+    doneTasks.map(({ id, key }) => [id, { id, key, status: "done" as const }]),
+  );
+  return new LineBlocked({
+    finished: finishedTask((id) => records.get(id)),
+    leftBehind: async () => ({
+      stops: [],
+      programs: [],
+      runs: doneTasks.map(({ id, key, runId }) => ({
+        task: id,
+        key,
+        id: runId,
+        state: "running" as const,
+        demand: { cpu: 1, memoryBytes: GIB },
+      })),
+    }),
+    notify: (wake) => wakes.push(wake),
+  });
+}
+
 type Ask = { pid: number; cpu: number; memoryBytes?: number; name?: string };
 
 function setup(
@@ -359,43 +448,14 @@ describe("runs that share a one-at-a-time name", () => {
   });
 
   it("still wakes on a quiet holder and offers a 30-minute move card for an Automatic task when the scheduler is off", async () => {
-    const folder = scratchDir("one-at-a-time-scheduler-off-notices-");
-    const clock = { now: 0 };
     let schedulerOn = false;
-    let rows: ProcessReading[] = [
-      ...quietGroup(5102, "0:00.03"),
-      ...quietGroup(5202, "0:00.03"),
-      ...quietGroup(5302, "0:00.03"),
-    ];
-    const line = new LoadLine({
-      stateFile: join(folder, "holds.json"),
-      now: () => clock.now,
-      wallClock: () => clock.now,
-      processes: async () => rows,
-      groupExists: () => true,
-      scheduler: () => schedulerOn,
-    });
-    lines.push(line);
-
+    const q = quietFixture(
+      "one-at-a-time-scheduler-off-notices-",
+      [5102, 5202, 5302],
+      () => schedulerOn,
+    );
     let snapshots = 0;
-    const view = (): ComputerResourcesView => ({
-      computers: [
-        {
-          computerId: null,
-          // i18n-exempt: test computer label
-          label: "Build box",
-          reading: { status: "fresh", ageMs: 0, memoryUsedBytes: 8 * GIB, observation: reading },
-          load: { status: "fresh", ...line.snapshot() },
-        },
-        {
-          computerId: "spare",
-          // i18n-exempt: test computer label
-          label: "Spare box",
-          reading: { status: "fresh", ageMs: 0, memoryUsedBytes: 8 * GIB, observation: reading },
-          load: { status: "fresh", runs: [] },
-        },
-      ],
-    });
+    const view = () => boxView(q.line, true);
     const records = new Map<string, TaskRecord>([
       ["holder", { id: "holder", key: "T-1", status: "active", priority: 2 } as TaskRecord],
       ["waiter", { id: "waiter", key: "T-2", status: "active", priority: 2 } as TaskRecord],
@@ -439,11 +499,7 @@ describe("runs that share a one-at-a-time name", () => {
           }),
           eligibility: { moveWouldWaitFor: () => [] },
         },
-        work: {
-          ask: async () => undefined,
-          inReach: () => true,
-          takesCurrentWork: () => true,
-        },
+        work: { ask: async () => undefined, inReach: () => true, takesCurrentWork: () => true },
         notify: (wake) => {
           notified.push(wake);
         },
@@ -461,7 +517,7 @@ describe("runs that share a one-at-a-time name", () => {
         waitingMoves: (reach) => {
           const sweep = new WaitingMoves({
             ...reach,
-            now: () => clock.now,
+            now: () => q.clock.now,
             task: (id) => records.get(id),
             active: () => [...records.values()],
             automatic: () => true,
@@ -489,55 +545,35 @@ describe("runs that share a one-at-a-time name", () => {
     );
     await Promise.all(sweeps.splice(0));
 
-    line.observe(reading, rows);
-    const first = await line
+    q.observe();
+    const first = await q.line
       .forTask("holder")
       .claim({ pid: 5102, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
-    const second = await line
+    const second = await q.line
       .forTask("waiter")
       .claim({ pid: 5202, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
-    const third = await line
+    const third = await q.line
       .forTask("waiter2")
       .claim({ pid: 5302, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
     expect([first.state, second.state, third.state]).toEqual(["running", "waiting", "waiting"]);
-    expect(line.snapshot().scheduler).toBe("off");
+    expect(q.line.snapshot().scheduler).toBe("off");
 
-    // Record initial CPU time, establish a working baseline so quiet time begins, then stay quiet for 10 minutes.
-    clock.now = 2_000;
-    line.observe(reading, rows);
-    clock.now = 4_000;
-    rows = [
-      ...quietGroup(5102, "0:01.03"),
-      ...quietGroup(5202, "0:00.03"),
-      ...quietGroup(5302, "0:00.03"),
-    ];
-    line.observe(reading, rows);
-    clock.now = 4_000 + QUIET_RUN_BOUND_MS;
-    rows = [
-      ...quietGroup(5102, "0:02.03"),
-      ...quietGroup(5202, "0:00.03"),
-      ...quietGroup(5302, "0:00.03"),
-    ];
-    line.observe(reading, rows);
+    q.goQuiet([5102]);
     observeView?.(view());
     await Promise.all(sweeps.splice(0));
     expect(steered).toContainEqual(
       expect.objectContaining({
         taskId: "holder",
         wake: expect.objectContaining({
-          facts: expect.objectContaining({
-            kind: "heavy-run-quiet",
-            hold: first.id,
-            waiting: 2,
-          }),
+          facts: expect.objectContaining({ kind: "heavy-run-quiet", hold: first.id, waiting: 2 }),
         }),
       }),
     );
 
     // At 30 minutes, WaitingMoves completes a real sweep and leaves the scheduler-off box alone,
     // while LineWait offers both Automatic waiters without rebuilding snapshots per waiter.
-    clock.now = LINE_WAIT_BOUND_MS;
-    line.observe(reading, rows);
+    q.clock.now = LINE_WAIT_BOUND_MS;
+    q.observe();
     snapshots = 0;
     observeView?.(view());
     await Promise.all(sweeps.splice(0));
@@ -562,8 +598,7 @@ describe("runs that share a one-at-a-time name", () => {
     // With the scheduler back on, LineWait skips both Automatic waiters with 0 snapshot rebuilds inside isKept.
     schedulerOn = true;
     snapshots = 0;
-    const onView = view();
-    observeView?.(onView);
+    observeView?.(view());
     expect(snapshots).toBe(0);
     await Promise.all(sweeps.splice(0));
   });
@@ -571,53 +606,29 @@ describe("runs that share a one-at-a-time name", () => {
   it.each([true, false])(
     "wakes only the quiet run holding a --one-at-a-time name, not an unrelated quiet run, with scheduler on: %s",
     async (schedulerOn) => {
-      const folder = scratchDir("one-at-a-time-quiet-scope-");
-      const clock = { now: 0 };
-      let rows: ProcessReading[] = [
-        ...quietGroup(6102, "0:00.03"),
-        ...quietGroup(6202, "0:00.03"),
-        ...quietGroup(6302, "0:00.03"),
-        ...quietGroup(6402, "0:00.03"),
-        ...quietGroup(6502, "0:00.03"),
-      ];
-      const line = new LoadLine({
-        stateFile: join(folder, "holds.json"),
-        now: () => clock.now,
-        wallClock: () => clock.now,
-        processes: async () => rows,
-        groupExists: () => true,
-        scheduler: () => schedulerOn,
-      });
-      lines.push(line);
+      const q = quietFixture(
+        "one-at-a-time-quiet-scope-",
+        [6102, 6202, 6302, 6402, 6502],
+        () => schedulerOn,
+      );
       const steered: { taskId: string; wake: TypedWake }[] = [];
       const quiet = new QuietRun({
         open: () => true,
         woken: () => false,
         steer: (taskId, wake) => steered.push({ taskId, wake }),
       });
-      const view = (): ComputerResourcesView => ({
-        computers: [
-          {
-            computerId: null,
-            // i18n-exempt: test computer label
-            label: "Build box",
-            reading: { status: "fresh", ageMs: 0, observation: reading },
-            load: { status: "fresh", ...line.snapshot() },
-          },
-        ],
-      });
 
-      line.observe(reading, rows);
-      const holder = await line
+      q.observe();
+      const holder = await q.line
         .forTask("holder")
         .claim({ pid: 6102, demand: { cpu: 1, memoryBytes: GIB }, oneAtATime: NAME });
-      const unrelated = await line
+      const unrelated = await q.line
         .forTask("unrelated")
         .claim({ pid: 6202, demand: { cpu: 1, memoryBytes: GIB } });
-      const otherNamed = await line
+      const otherNamed = await q.line
         .forTask("otherNamed")
         .claim({ pid: 6302, demand: { cpu: 1, memoryBytes: GIB }, oneAtATime: "other-check" });
-      const waiter = await line
+      const waiter = await q.line
         .forTask("waiter")
         .claim({ pid: 6402, demand: { cpu: 1, memoryBytes: GIB }, oneAtATime: NAME });
       expect([holder.state, unrelated.state, otherNamed.state, waiter.state]).toEqual([
@@ -627,34 +638,14 @@ describe("runs that share a one-at-a-time name", () => {
         "waiting",
       ]);
       // The host snapshot names the holder, while task reads and claims omit waitingFor.
-      expect(line.snapshot().runs.find((run) => run.taskId === "waiter")?.waitingFor).toBe(
+      expect(q.line.snapshot().runs.find((run) => run.taskId === "waiter")?.waitingFor).toBe(
         holder.id,
       );
       expect(waiter).not.toHaveProperty("waitingFor");
-      expect(line.forTask("waiter").read().runs[0]).not.toHaveProperty("waitingFor");
+      expect(q.line.forTask("waiter").read().runs[0]).not.toHaveProperty("waitingFor");
 
-      clock.now = 2_000;
-      line.observe(reading, rows);
-      clock.now = 4_000;
-      rows = [
-        ...quietGroup(6102, "0:01.03"),
-        ...quietGroup(6202, "0:01.03"),
-        ...quietGroup(6302, "0:01.03"),
-        ...quietGroup(6402, "0:00.03"),
-        ...quietGroup(6502, "0:00.03"),
-      ];
-      line.observe(reading, rows);
-      clock.now = 4_000 + QUIET_RUN_BOUND_MS;
-      rows = [
-        ...quietGroup(6102, "0:02.03"),
-        ...quietGroup(6202, "0:02.03"),
-        ...quietGroup(6302, "0:02.03"),
-        ...quietGroup(6402, "0:00.03"),
-        ...quietGroup(6502, "0:00.03"),
-      ];
-      line.observe(reading, rows);
-      quiet.observe(view());
-
+      q.goQuiet([6102, 6202, 6302]);
+      quiet.observe(boxView(q.line));
       expect(steered).toEqual([
         {
           taskId: "holder",
@@ -670,14 +661,14 @@ describe("runs that share a one-at-a-time name", () => {
 
       if (schedulerOn) {
         // Once an unnamed run waits for room, unrelated quiet runs hear only the room waiter.
-        const roomWaiter = await line
+        const roomWaiter = await q.line
           .forTask("roomWaiter")
           .claim({ pid: 6502, demand: { cpu: 7, memoryBytes: GIB } });
         expect(roomWaiter.state).toBe("waiting");
-        expect(line.snapshot().runs.find((run) => run.taskId === "roomWaiter")?.waitingFor).toBe(
+        expect(q.line.snapshot().runs.find((run) => run.taskId === "roomWaiter")?.waitingFor).toBe(
           undefined,
         );
-        quiet.observe(view());
+        quiet.observe(boxView(q.line));
         expect(steered.slice(1)).toEqual([
           {
             taskId: "unrelated",
@@ -718,55 +709,19 @@ describe("runs that share a one-at-a-time name", () => {
         "waiting",
       ]);
       if (!finishedHolder.id || !finishedUnrelated.id) throw new Error("Expected hold ids");
-      const holderId = finishedHolder.id;
-      const unrelatedId = finishedUnrelated.id;
-
-      const records = new Map([
-        ["finishedHolder", { id: "finishedHolder", key: "T-1", status: "done" as const }],
-        ["finishedUnrelated", { id: "finishedUnrelated", key: "T-2", status: "done" as const }],
-        ["waiter", { id: "waiter", key: "T-3", status: "active" as const }],
-      ]);
-      const wakes: TypedWake[] = [];
-      const blocked = new LineBlocked({
-        finished: finishedTask((id) => records.get(id)),
-        leftBehind: async () => ({
-          stops: [],
-          programs: [],
-          runs: [
-            {
-              task: "finishedHolder",
-              key: "T-1",
-              id: holderId,
-              state: "running",
-              demand: { cpu: 1, memoryBytes: GIB },
-            },
-            {
-              task: "finishedUnrelated",
-              key: "T-2",
-              id: unrelatedId,
-              state: "running",
-              demand: { cpu: 1, memoryBytes: GIB },
-            },
-          ],
-        }),
-        notify: (wake) => wakes.push(wake),
-      });
       const currentLine = lines.at(-1);
       if (!currentLine) throw new Error("Expected active LoadLine");
-      const view = (): ComputerResourcesView => ({
-        computers: [
-          {
-            computerId: null,
-            // i18n-exempt: test computer label
-            label: "Build box",
-            reading: { status: "fresh", ageMs: 0, observation: reading },
-            load: { status: "fresh", ...currentLine.snapshot() },
-          },
+      const wakes: TypedWake[] = [];
+      const blocked = lineBlockedFixture(
+        [
+          { id: "finishedHolder", key: "T-1", runId: finishedHolder.id },
+          { id: "finishedUnrelated", key: "T-2", runId: finishedUnrelated.id },
         ],
-      });
+        wakes,
+      );
 
-      blocked.observe(view());
-      await new Promise((resolve) => setImmediate(resolve));
+      blocked.observe(boxView(currentLine));
+      await settle();
       expect(wakes).toEqual([
         expect.objectContaining({
           facts: expect.objectContaining({
@@ -780,8 +735,8 @@ describe("runs that share a one-at-a-time name", () => {
       if (schedulerOn) {
         const roomWaiter = await f.ask("roomWaiter", { pid: 7402, cpu: 7 });
         expect(roomWaiter.state).toBe("waiting");
-        blocked.observe(view());
-        await new Promise((resolve) => setImmediate(resolve));
+        blocked.observe(boxView(currentLine));
+        await settle();
         expect(wakes).toHaveLength(2);
         expect(wakes[1]).toEqual(
           expect.objectContaining({
@@ -968,23 +923,9 @@ describe("runs that share a one-at-a-time name", () => {
   });
 
   it("excludes a lapsed named admission from QuietRun, LineBlocked and runsWaiting while keeping ordinary unavailable waits", async () => {
-    const folder = scratchDir("one-at-a-time-lapsed-counts-");
-    const clock = { now: 0 };
-    let rows: ProcessReading[] = [
-      ...quietGroup(9202, "0:00.03"),
-      ...quietGroup(9302, "0:00.03"),
-      ...quietGroup(9402, "0:00.03"),
-    ];
-    const line = new LoadLine({
-      stateFile: join(folder, "holds.json"),
-      now: () => clock.now,
-      wallClock: () => clock.now,
-      processes: async () => rows,
-      groupExists: () => true,
-    });
-    lines.push(line);
+    const q = quietFixture("one-at-a-time-lapsed-counts-", [9202, 9302, 9402]);
     const loads = new ComputerLoads({
-      local: line,
+      local: q.line,
       work: {
         ask: async () => undefined,
         inReach: () => false,
@@ -997,63 +938,31 @@ describe("runs that share a one-at-a-time name", () => {
 
     try {
       // No reading yet: named claim waits ungranted, then the first reading admits it untold.
-      const lapsedClaim = await line
+      const lapsedClaim = await q.line
         .forTask("lapsed")
         .claim({ pid: 9202, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
       expect(lapsedClaim.state).toBe("waiting");
       expect(loads.runsWaiting(null)).toBe(1);
 
-      line.observe(reading, rows);
-      expect(line.snapshot().runs.find((run) => run.taskId === "lapsed")?.state).toBe("running");
+      q.observe();
+      expect(q.line.snapshot().runs.find((run) => run.taskId === "lapsed")?.state).toBe("running");
 
       // Advance past UNCOLLECTED_MS so the untold admission lapses with no other run of NAME.
-      clock.now = UNCOLLECTED_MS;
-      line.observe(reading, rows);
-      const lapsedRun = line.snapshot().runs.find((run) => run.taskId === "lapsed");
-      expect(lapsedRun).toMatchObject({
-        state: "waiting",
-        reason: "unavailable",
-        lapsed: true,
-      });
+      q.clock.now = UNCOLLECTED_MS;
+      q.observe();
+      const lapsedRun = q.line.snapshot().runs.find((run) => run.taskId === "lapsed");
+      expect(lapsedRun).toMatchObject({ state: "waiting", reason: "unavailable", lapsed: true });
       expect(lapsedRun).not.toHaveProperty("waitingFor");
-      expect(line.forTask("lapsed").read().runs[0]).not.toHaveProperty("lapsed");
+      expect(q.line.forTask("lapsed").read().runs[0]).not.toHaveProperty("lapsed");
 
       // An unrelated running hold starts, works, then goes quiet for 10 minutes.
-      const unrelated = await line
+      const unrelated = await q.line
         .forTask("unrelated")
         .claim({ pid: 9302, demand: { cpu: 1, memoryBytes: GIB } });
       expect(unrelated.state).toBe("running");
       if (!unrelated.id) throw new Error("Expected unrelated hold id");
-      const unrelatedId = unrelated.id;
+      q.goQuiet([9302]);
 
-      clock.now += 2_000;
-      line.observe(reading, rows);
-      clock.now += 2_000;
-      rows = [
-        ...quietGroup(9202, "0:00.03"),
-        ...quietGroup(9302, "0:01.03"),
-        ...quietGroup(9402, "0:00.03"),
-      ];
-      line.observe(reading, rows);
-      clock.now += QUIET_RUN_BOUND_MS;
-      rows = [
-        ...quietGroup(9202, "0:00.03"),
-        ...quietGroup(9302, "0:02.03"),
-        ...quietGroup(9402, "0:00.03"),
-      ];
-      line.observe(reading, rows);
-
-      const view = (): ComputerResourcesView => ({
-        computers: [
-          {
-            computerId: null,
-            // i18n-exempt: test computer label
-            label: "Build box",
-            reading: { status: "fresh", ageMs: 0, observation: reading },
-            load: { status: "fresh", ...line.snapshot() },
-          },
-        ],
-      });
       const steered: TypedWake[] = [];
       const quiet = new QuietRun({
         open: () => true,
@@ -1061,49 +970,33 @@ describe("runs that share a one-at-a-time name", () => {
         steer: (_taskId, wake) => steered.push(wake),
       });
       const blockedWakes: TypedWake[] = [];
-      const records = new Map([
-        ["unrelated", { id: "unrelated", key: "T-1", status: "done" as const }],
-      ]);
-      const blocked = new LineBlocked({
-        finished: finishedTask((id) => records.get(id)),
-        leftBehind: async () => ({
-          stops: [],
-          programs: [],
-          runs: [
-            {
-              task: "unrelated",
-              key: "T-1",
-              id: unrelatedId,
-              state: "running",
-              demand: { cpu: 1, memoryBytes: GIB },
-            },
-          ],
-        }),
-        notify: (wake) => blockedWakes.push(wake),
-      });
+      const blocked = lineBlockedFixture(
+        [{ id: "unrelated", key: "T-1", runId: unrelated.id }],
+        blockedWakes,
+      );
 
       // The lapsed named run is excluded from QuietRun, LineBlocked, and runsWaiting.
-      quiet.observe(view());
-      blocked.observe(view());
-      await new Promise((resolve) => setImmediate(resolve));
+      quiet.observe(boxView(q.line));
+      blocked.observe(boxView(q.line));
+      await settle();
       expect(steered).toEqual([]);
       expect(blockedWakes).toEqual([]);
       expect(loads.runsWaiting(null)).toBe(0);
 
       // An ordinary unavailable-reading wait is still counted by all three.
-      clock.now += 120_000;
-      const ordinary = await line
+      q.clock.now += 120_000;
+      const ordinary = await q.line
         .forTask("ordinary")
         .claim({ pid: 9402, demand: { cpu: 1, memoryBytes: GIB } });
       expect(ordinary).toMatchObject({ state: "waiting", reason: "unavailable" });
       expect(ordinary).not.toHaveProperty("lapsed");
-      expect(line.snapshot().runs.find((run) => run.taskId === "ordinary")).not.toHaveProperty(
+      expect(q.line.snapshot().runs.find((run) => run.taskId === "ordinary")).not.toHaveProperty(
         "lapsed",
       );
       expect(loads.runsWaiting(null)).toBe(1);
-      quiet.observe(view());
-      blocked.observe(view());
-      await new Promise((resolve) => setImmediate(resolve));
+      quiet.observe(boxView(q.line));
+      blocked.observe(boxView(q.line));
+      await settle();
       expect(steered).toHaveLength(1);
       expect(steered[0]?.facts).toMatchObject({ kind: "heavy-run-quiet", waiting: 1 });
       expect(blockedWakes).toHaveLength(1);
