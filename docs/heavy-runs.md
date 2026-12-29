@@ -818,10 +818,10 @@ the app's own groups,
 a shared virtual machine or container runtime (`mayBeShared`, `src/core/placed/sharedRuntimes.ts`),
 and everything below them take no signal,
 and a program gets its kill only while its number still carries the birth found with it.
-Linux reads each program's name in the same process pass;
-a Mac reads the names of the checked group,
-direct-payload,
-and outside programs through `ps`,
+Linux reads each program's name in the same `/proc` pass as its group and birth;
+a Mac reads groups,
+births,
+and base names together in one `ps` pass for the cancel,
 and a matched runtime's open write files come from `/proc` or `lsof` against the task's working copy and temp folder.
 A shared runtime outside the group is left running and named in the cancel answer;
 if a shared runtime or its child is in the run's group or is its direct payload (so signalling the group would hit it),

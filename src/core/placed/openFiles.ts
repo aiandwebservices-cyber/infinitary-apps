@@ -3,6 +3,7 @@ import { readdir, readFile, readlink, stat } from "node:fs/promises";
 import { hostEnv } from "../hostEnv";
 import { programEnd, programFailure } from "../programThread";
 import { execFailure } from "./execFailure";
+import type { ProcessReading } from "./processResources";
 
 /**
  * What programs hold open, as the system lists it: lsof on a Mac, /proc on
@@ -106,41 +107,80 @@ export async function procWrittenFilesComplete(pid: number): Promise<string[] | 
   return readProcWrittenFiles(pid, true);
 }
 
-/** Process numbers to base names from Mac `ps -ww -p ... -o pid=,comm=`. */
-export function parseMacProcessNames(text: string): Map<number, string> {
+/**
+ * One consistent Mac process snapshot from `ps -ww -axo pid=,ppid=,pgid=,stat=,lstart=,comm=`,
+ * pairing each program's group, parent, birth stamp, exit state, and base name from the same read.
+ * Returns null if the listing is empty or malformed.
+ */
+export function parseMacCancelPass(
+  text: string,
+): { rows: ProcessReading[]; names: Map<number, string> } | null {
+  const rows: ProcessReading[] = [];
   const names = new Map<number, string>();
   for (const line of text.split("\n")) {
-    const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
-    if (!match) continue;
+    if (!line.trim()) continue;
+    const match =
+      /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4})(?:\s+(.*?))?\s*$/.exec(
+        line,
+      );
+    if (!match) return null;
     const pid = Number(match[1]);
-    const raw = match[2];
-    if (!raw) continue;
-    const slash = raw.lastIndexOf("/");
-    const name = slash >= 0 ? raw.slice(slash + 1) : raw;
-    if (pid > 0 && name) names.set(pid, name);
+    const parent = Number(match[2]);
+    const group = Number(match[3]);
+    const stat = match[4] ?? "";
+    const started = match[5] ?? "";
+    if (
+      !Number.isSafeInteger(pid) ||
+      pid <= 0 ||
+      !Number.isSafeInteger(parent) ||
+      parent < 0 ||
+      !Number.isSafeInteger(group) ||
+      group < 0 ||
+      !started
+    )
+      return null;
+    const bornMs = Date.parse(started);
+    rows.push({
+      pid,
+      parent,
+      group,
+      started,
+      residentBytes: 0,
+      ...(Number.isFinite(bornMs) ? { bornMs } : {}),
+      ...(stat.includes("Z") || stat.includes("X") ? { exited: true } : {}),
+      ...(stat.includes("T") || stat.includes("t") ? { stopped: true } : {}),
+    });
+    const raw = match[6]?.trim() ?? "";
+    if (raw) {
+      const slash = raw.lastIndexOf("/");
+      const name = slash >= 0 ? raw.slice(slash + 1) : raw;
+      if (name) names.set(pid, name);
+    }
   }
-  return names;
+  return rows.length ? { rows, names } : null;
 }
 
-/** Base names of specific living programs on a Mac, or null if `ps` failed or timed out. */
-export async function macProcessNames(
-  pids: readonly number[],
+/**
+ * One consistent Mac process snapshot (groups, births, and base names read together in one `ps`
+ * call), or `{ rows: null }` if `ps` failed, timed out, or returned an unreadable table.
+ */
+export async function macCancelPass(
   timeoutMs: number,
-): Promise<Map<number, string> | null> {
-  if (!pids.length) return new Map();
+): Promise<{ rows: ProcessReading[] | null; names?: Map<number, string> }> {
   const end = await programEnd(
     {
       file: "/bin/ps",
-      args: ["-ww", "-p", pids.join(","), "-o", "pid=,comm="],
+      args: ["-ww", "-axo", "pid=,ppid=,pgid=,stat=,lstart=,comm="],
       env: hostEnv({ LC_ALL: "C" }),
-      maxBuffer: 1024 * 1024,
+      maxBuffer: 16 * 1024 * 1024,
     },
     timeoutMs,
   );
-  // ps exits 1 when none of the named processes still exist; stdout is then empty.
-  if (end && !end.over && (end.code === 0 || end.code === 1))
-    return parseMacProcessNames(end.stdout);
-  return null;
+  if (end && !end.over && end.code === 0) {
+    const parsed = parseMacCancelPass(end.stdout);
+    if (parsed) return parsed;
+  }
+  return { rows: null };
 }
 
 /** Files and block devices `targetPid` has open for writing in `lsof -F pfatn` output. */

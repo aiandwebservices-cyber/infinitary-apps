@@ -79,7 +79,7 @@ import {
 import { LoadSaves } from "./loadSaves";
 import { LoadStoreFailure, messageOf, refusalOf, STOP_WORDS, stopCauseOf } from "./loadStopped";
 import { awaitsLinux, memoryUsedBytes } from "./memoryUsed";
-import { macProcessNames } from "./openFiles";
+import { macCancelPass } from "./openFiles";
 import { type ProcessReading, readProcesses, readProcessPass } from "./processResources";
 import { processRoots } from "./processRoots";
 import { emptyCapacity, pressureBlocksAdmission, resourceCapacity } from "./resourceCapacity";
@@ -390,8 +390,11 @@ export class LoadLine {
       stopGroup?: (group: number, signal: "SIGTERM" | "SIGKILL") => void;
       /** Sends one program a cancelled run started outside its group a signal (`stopOutside`). */
       stopOutside?: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
-      /** Reads base names for specific PIDs when the process pass omits them (macOS / tests). */
-      processNames?: (pids: readonly number[]) => Promise<ReadonlyMap<number, string> | null>;
+      /** Reads one consistent process snapshot (rows and names together) for cancel, for tests. */
+      cancelPass?: () => Promise<{
+        rows: ProcessReading[] | null;
+        names?: ReadonlyMap<number, string>;
+      }>;
       /** Returns a task's own folders (working copy and temp) so cancel spares shared runtimes. */
       taskFolders?: (taskId: string) => readonly string[];
       /** Reads where a runtime writes, for tests; production reads `/proc` or `lsof`. */
@@ -459,12 +462,14 @@ export class LoadLine {
       commit: (next, why, keep, ending) => this.commit(next, why, keep, ending),
       landed: () => this.saves.landed(),
       processes: () => (readRows ?? readProcesses)(),
-      processPass: readRows ? async () => ({ rows: await readRows() }) : readProcessPass,
-      processNames:
-        options.processNames ??
-        (readRows || hostPlatform() !== "darwin"
-          ? undefined
-          : (pids) => macProcessNames(pids, RESOURCE_READ_TIMEOUT_MS)),
+      processPass:
+        options.cancelPass ??
+        (readRows
+          ? async () => ({ rows: await readRows() })
+          : () =>
+              hostPlatform() === "darwin"
+                ? macCancelPass(RESOURCE_READ_TIMEOUT_MS)
+                : readProcessPass()),
       taskFolders: options.taskFolders,
       runtimeWrites: options.runtimeWrites,
       isProgramOver: (id) => this.exited.has(id) && !this.unclaimed.has(id),

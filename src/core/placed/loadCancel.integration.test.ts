@@ -513,19 +513,26 @@ exit 7;`;
     // filename, unlike Node which resets its process name.
     const runtimeBody = `#!/usr/bin/perl
 use POSIX ();
-if (opendir(my $dh, "/proc/$$/fd")) {
+my $fd_dir = -d "/proc/$$/fd" ? "/proc/$$/fd" : (-d "/dev/fd" ? "/dev/fd" : "");
+if ($fd_dir && opendir(my $dh, $fd_dir)) {
   my @fds = grep { /^\\d+$/ && $_ > 2 } readdir($dh);
   closedir($dh);
   for my $fd (@fds) { POSIX::close($fd); }
 }
 sub birth_of {
   my ($p) = @_;
-  open(my $s, '<', "/proc/$p/stat") or return "";
-  my $line = <$s> // "";
-  close $s;
-  $line =~ s/^.*\\)\\s+// or return "";
-  my @fields = split(/\\s+/, $line);
-  return defined($fields[19]) ? "linux:$fields[19]" : "";
+  if (open(my $s, '<', "/proc/$p/stat")) {
+    my $line = <$s> // "";
+    close $s;
+    $line =~ s/^.*\\)\\s+// or return "";
+    my @fields = split(/\\s+/, $line);
+    return defined($fields[19]) ? "linux:$fields[19]" : "";
+  }
+  local $ENV{LC_ALL} = "C";
+  my $out = \`/bin/ps -p $p -o lstart= 2>/dev/null\`;
+  $out //= "";
+  $out =~ s/^\\s+|\\s+$//g;
+  return $out;
 }
 open(my $f, '>', $ARGV[0]) or die "open: $!";
 my $sub = 0;
@@ -541,7 +548,7 @@ if ($ARGV[1] eq 'child') {
   $sub_birth = birth_of($sub);
 }
 open(my $m, '>', $ARGV[2]) or die "marker: $!";
-print $m "$sub $sub_birth\\n";
+print $m "$sub\\t$sub_birth\\n";
 close $m;
 sleep 600;
 `;
@@ -557,7 +564,7 @@ sleep 600;
     const pidsFile = join(dir, "spawned-pids");
     writeFileSync(
       launcherScript,
-      `import { spawn } from "node:child_process";
+      `import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const sharedMarker = process.argv[5];
 const ownMarker = process.argv[6];
@@ -568,15 +575,25 @@ const birthOf = (pid) => {
     const rest = stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\\s+/);
     return rest[19] ? "linux:" + rest[19] : "";
   } catch {
-    return "";
+    try {
+      return execFileSync("/bin/ps", ["-p", String(pid), "-o", "lstart="], {
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: "C" },
+      }).trim();
+    } catch {
+      return "";
+    }
   }
 };
 const shared = spawn(process.argv[2], [process.argv[4], "child", sharedMarker], { detached: true, stdio: "ignore" });
 const own = spawn(process.argv[3], [process.argv[7], "", ownMarker], { detached: true, stdio: "ignore" });
 const entries = [shared.pid, own.pid]
   .filter(Boolean)
-  .map((pid) => pid + " " + birthOf(pid))
-  .filter((line) => line.includes("linux:"));
+  .map((pid) => {
+    const birth = birthOf(pid);
+    return birth ? pid + "\\t" + birth : "";
+  })
+  .filter(Boolean);
 writeFileSync(pidsPath, entries.join("\\n") + "\\n");
 const waitFile = (path, timeoutMs = 10_000) => new Promise((resolve, reject) => {
   const deadline = Date.now() + timeoutMs;
@@ -600,7 +617,7 @@ try {
   console.error(String(error));
   process.exit(1);
 }
-const sub = subLine.split(/\\s+/)[0];
+const sub = subLine.split("\\t")[0];
 console.log("ready", shared.pid, sub, own.pid);
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
@@ -637,15 +654,9 @@ guard.unref();
       ownDisk,
       pidsFile,
     ]);
-    const launched = new Map<number, string>();
     try {
       await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^ready \d+ \d+ \d+\n$/);
       const [sharedPid, childPid, ownPid] = program.output().trim().split(" ").slice(1).map(Number);
-      for (const row of await living(
-        [sharedPid ?? 0, childPid ?? 0, ownPid ?? 0].filter(Boolean),
-      )) {
-        launched.set(row.pid, row.started);
-      }
       const [held] = line.forTask("INF-2982").groups();
       if (!held?.id) throw new Error("the run holds a place");
 
@@ -658,15 +669,17 @@ guard.unref();
       expect(await living([ownPid ?? 0])).toEqual([]);
       expect(line.snapshot().runs).toEqual([]);
     } finally {
-      const tracked = new Map<number, string>(launched);
+      // Clean up using only launch-time verified identities recorded at spawn, never a
+      // post-readiness sample that could match a recycled PID.
+      const tracked = new Map<number, string>();
       for (const path of [pidsFile, sharedMarker]) {
         try {
           for (const rawLine of readFileSync(path, "utf8").split("\n")) {
-            const [pidToken, birth] = rawLine.trim().split(/\s+/);
-            const pid = Number(pidToken);
-            if (Number.isSafeInteger(pid) && pid > 1 && birth?.startsWith("linux:")) {
-              if (!tracked.has(pid)) tracked.set(pid, birth);
-            }
+            const tab = rawLine.indexOf("\t");
+            if (tab <= 0) continue;
+            const pid = Number(rawLine.slice(0, tab).trim());
+            const birth = rawLine.slice(tab + 1).trim();
+            if (Number.isSafeInteger(pid) && pid > 1 && birth) tracked.set(pid, birth);
           }
         } catch {
           // Startup did not reach writing this file.
