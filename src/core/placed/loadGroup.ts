@@ -103,14 +103,38 @@ export function startedOutside(
     if (children) children.push(row);
     else below.set(row.parent, [row]);
   }
+  // Exclude entire protected/skipped subtrees before seeding so a descendant already
+  // carried in `known` cannot be re-seeded independently, in any row order.
+  // PID <= 1 is blocked individually below so init never blocks the whole table,
+  // and a reused run group is blocked individually rather than walking into an
+  // already-known older child whose parent field matches the number.
+  const blocked = new Set<number>();
+  const blockQueue: number[] = [];
+  for (const row of rows) {
+    if (skip?.has(row.pid) || others.has(row.group)) {
+      if (!blocked.has(row.pid)) {
+        blocked.add(row.pid);
+        blockQueue.push(row.pid);
+      }
+    } else if (!followGroup && row.group === group) {
+      blocked.add(row.pid);
+    }
+  }
+  for (const pid of blockQueue) {
+    for (const child of below.get(pid) ?? []) {
+      if (blocked.has(child.pid)) continue;
+      if (followGroup && child.group === group && !skip?.has(child.pid)) continue;
+      blocked.add(child.pid);
+      blockQueue.push(child.pid);
+    }
+  }
   const births = new Map(known.map((row) => [row.pid, row.started]));
   const found = rows.filter(
     (row) =>
-      !skip?.has(row.pid) &&
+      !blocked.has(row.pid) &&
       ((followGroup && row.group === group) ||
         (!neverATasks(row.pid) &&
           !neverATasks(row.group, others) &&
-          (followGroup || row.group !== group) &&
           births.get(row.pid) === row.started)),
   );
   const seen = new Set(found.map((row) => row.pid));
@@ -119,10 +143,9 @@ export function startedOutside(
     for (const child of below.get(row.pid) ?? []) {
       if (
         seen.has(child.pid) ||
-        skip?.has(child.pid) ||
+        blocked.has(child.pid) ||
         neverATasks(child.pid) ||
-        neverATasks(child.group, others) ||
-        (!followGroup && child.group === group)
+        neverATasks(child.group, others)
       )
         continue;
       seen.add(child.pid);

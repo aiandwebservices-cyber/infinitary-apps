@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ResourceObservation } from "@shared/resources";
@@ -499,5 +499,121 @@ exit 7;`;
     for (const row of left) process.kill(row.pid, "SIGKILL");
     expect(left).toHaveLength(1);
     expect(code).toBe(7);
+  });
+
+  it("spares a shared runtime and its child while ending the task's own runtime through real readers", async () => {
+    const dir = scratchDir("infinitary-load-runtime-");
+    const taskDir = join(dir, "task-area");
+    const outsideDir = join(dir, "shared-area");
+    const bins = join(dir, "bins");
+    mkdirSync(taskDir, { recursive: true });
+    mkdirSync(outsideDir, { recursive: true });
+    mkdirSync(bins, { recursive: true });
+    // Shebang perl scripts set Linux /proc/<pid>/stat comm (and Mac ps comm) to the script's own
+    // filename, unlike Node which resets its process name.
+    const runtimeBody = `#!/usr/bin/perl
+use POSIX ();
+if (opendir(my $dh, "/proc/$$/fd")) {
+  my @fds = grep { /^\\d+$/ && $_ > 2 } readdir($dh);
+  closedir($dh);
+  for my $fd (@fds) { POSIX::close($fd); }
+}
+open(my $f, '>', $ARGV[0]) or die "open: $!";
+my $sub = 0;
+if ($ARGV[1] eq 'child') {
+  $sub = fork() // die "fork: $!";
+  if ($sub == 0) {
+    close $f;
+    POSIX::setsid();
+    sleep 600;
+    exit 0;
+  }
+}
+open(my $m, '>', $ARGV[2]) or die "marker: $!";
+print $m "$sub\\n";
+close $m;
+sleep 600;
+`;
+    const fakeDocker = join(bins, "dockerd");
+    const fakeQemu = join(bins, "qemu-system-x86");
+    writeFileSync(fakeDocker, runtimeBody);
+    writeFileSync(fakeQemu, runtimeBody);
+    chmodSync(fakeDocker, 0o755);
+    chmodSync(fakeQemu, 0o755);
+    const sharedDisk = join(outsideDir, "shared.img");
+    const ownDisk = join(taskDir, "own.img");
+    const launcherScript = join(dir, "start-runtimes.mjs");
+    writeFileSync(
+      launcherScript,
+      `import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+const sharedMarker = process.argv[5];
+const ownMarker = process.argv[6];
+const shared = spawn(process.argv[2], [process.argv[4], "child", sharedMarker], { detached: true, stdio: "ignore" });
+const own = spawn(process.argv[3], [process.argv[7], "", ownMarker], { detached: true, stdio: "ignore" });
+const waitFile = (path) => new Promise((resolve) => {
+  const timer = setInterval(() => {
+    if (existsSync(path)) {
+      const text = readFileSync(path, "utf8").trim();
+      if (text) { clearInterval(timer); resolve(text); }
+    }
+  }, 50);
+});
+const sub = await waitFile(sharedMarker);
+await waitFile(ownMarker);
+console.log("ready", shared.pid, sub, own.pid);
+setInterval(() => {}, 60_000);
+`,
+    );
+    const line = new LoadLine({
+      stateFile: join(dir, "load.json"),
+      now: stillClock,
+      wallClock: stillClock,
+      taskFolders: () => [taskDir],
+    });
+    lines.push(line);
+    line.observe(busy, null);
+    const channel = await AxiChannel.open({
+      spawner: forkChildProcess(entry),
+      binDir: bin,
+      version: "9.9.9-test",
+      keysDir: join(dir, "keys"),
+    });
+    channels.push(channel);
+    const shell = channel.grant("INF-2982", { load: line.forTask("INF-2982") });
+    const sharedMarker = join(dir, "shared-ready");
+    const ownMarker = join(dir, "own-ready");
+    const program = run(shell, dir, [
+      process.execPath,
+      launcherScript,
+      fakeDocker,
+      fakeQemu,
+      sharedDisk,
+      sharedMarker,
+      ownMarker,
+      ownDisk,
+    ]);
+    let spawned: number[] = [];
+    try {
+      await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^ready \d+ \d+ \d+\n$/);
+      const [sharedPid, childPid, ownPid] = program.output().trim().split(" ").slice(1).map(Number);
+      spawned = [sharedPid ?? 0, childPid ?? 0, ownPid ?? 0].filter(Boolean);
+      const [held] = line.forTask("INF-2982").groups();
+      if (!held?.id) throw new Error("the run holds a place");
+
+      const stopped = await command(shell, dir, ["cancel", held.id]);
+      expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: TERM`);
+      expect(stopped.stdout).toContain(`dockerd (process ${sharedPid})`);
+      expect((await living([sharedPid ?? 0, childPid ?? 0])).map((row) => row.pid).sort()).toEqual(
+        [sharedPid ?? 0, childPid ?? 0].sort(),
+      );
+      expect(await living([ownPid ?? 0])).toEqual([]);
+      expect(line.snapshot().runs).toEqual([]);
+    } finally {
+      for (const row of await living(spawned)) process.kill(row.pid, "SIGKILL");
+      program.child.stdin.end();
+      channel.close();
+      await program.ended;
+    }
   });
 });

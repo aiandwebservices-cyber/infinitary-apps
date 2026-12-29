@@ -1217,15 +1217,14 @@ in every leader and group state up to two other processes,
 with Mac and Linux signal answers,
 a Mac refusal over another user's living process still refusing,
 and a bounded check that a cancel finds exactly the programs a run started outside its group,
-in every tree of four programs,
-with the signals they take,
-re-reading after the save,
-stopping the group walk once the group ends or its leader changes birth,
-sparing another task's run,
-an app group,
-a shared virtual machine or container runtime and everything below them,
+in every tree of four programs (19,440 ordered cases),
+plus separate bounded option checks for ended/replaced group identities and skipped known subtrees in both row orders,
+and unit and Linux integration tests for re-reading after the disk save,
+revalidating targets and group identity after delayed runtime reads and before SIGKILL,
+refusing unsafe group broadcasts to shared runtimes and restoring pre-signal state on refusal,
+sparing shared virtual machines or container runtimes through the real Linux process and open-file readers,
 naming outside survivors when the group outlives its kill,
-and sparing a reused number among them.
+and sparing reused process numbers.
 `src/core/placed/loadOwnPlace.integration.test.ts` runs the real wrapper through the task channel in a working copy whose settings file lists one of its scripts, and checks that the listed script starts at once from a folder inside it with no hold or journal entry, keeping its output and exit status, while an unlisted program and a project listing none still take a hold.
 `src/core/placed/loadPeak.test.ts` checks on the real line that the peak a wrapper reads is the one its release entry writes, in every order of readings, the program's end, the request and the group's end, that a run no reading measured says so, that a cancelled run's release keeps the cancel as its reason when the request sees its group end first, and a bounded check that the answer says the task cancelled the run exactly when the cancel found its program running, for a program running or already ended at the cancel and every order of the group's end, the request, a sampler's pass and a second passing; `src/core/placed/loadPeak.integration.test.ts` runs real native wrappers through the task channel with real process readings and checks the end line after the program's output and its release entry.
 `src/core/placed/loadCancel.integration.test.ts` runs real native wrappers through the task channel:
