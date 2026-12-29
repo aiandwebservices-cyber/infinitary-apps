@@ -593,8 +593,7 @@ export class LoadRunCalls {
             triedTerm && !took && initial.targets.length
               ? await classify(await readTable(), initial.targets)
               : initial;
-          if (took || termOutside.signalable.length) signal = "TERM";
-          const [groupEnded, slow] = await Promise.all([
+          const [groupEnded, termResult] = await Promise.all([
             took
               ? this.ended(held, CANCEL_GRACE_MS).then((ok) => {
                   if (ok) groupState.ended = true;
@@ -603,6 +602,8 @@ export class LoadRunCalls {
               : true,
             this.endOutside(termOutside.targets, termOutside, "SIGTERM", readTable, classify),
           ]);
+          if (took || termResult.sent) signal = "TERM";
+          const slow = termResult.living;
           if (!groupEnded || slow.length) {
             // Read again: no program or group takes a kill on a birth read before the grace.
             const beforeKill = await readTable();
@@ -627,8 +628,7 @@ export class LoadRunCalls {
               triedKill && !killed && next.targets.length
                 ? await classify(await readTable(), next.targets)
                 : next;
-            if (killed || killOutside.signalable.length) signal = "KILL";
-            const [gone, living] = await Promise.all([
+            const [gone, killResult] = await Promise.all([
               groupUnverified
                 ? false
                 : killed
@@ -639,6 +639,8 @@ export class LoadRunCalls {
                   : true,
               this.endOutside(killOutside.targets, killOutside, "SIGKILL", readTable, classify),
             ]);
+            if (killed || killResult.sent) signal = "KILL";
+            const living = killResult.living;
             leftShared = this.livingShared(shared, lastRows);
             if (!gone) {
               const extra = [
@@ -781,7 +783,7 @@ export class LoadRunCalls {
       pass: { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> },
       known: readonly ProcessReading[],
     ) => Promise<{ targets: ProcessReading[]; signalable: ProcessReading[]; readable: boolean }>,
-  ): Promise<ProcessReading[]> {
+  ): Promise<{ living: ProcessReading[]; sent: boolean }> {
     const until = Date.now() + (signal === "SIGTERM" ? CANCEL_GRACE_MS : CANCEL_KILL_MS);
     const took = new Set<string>();
     let living = known;
@@ -804,7 +806,7 @@ export class LoadRunCalls {
       if (Date.now() >= until) break;
       await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
     }
-    return living;
+    return { living, sent: took.size > 0 };
   }
 
   /**

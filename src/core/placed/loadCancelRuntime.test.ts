@@ -1102,4 +1102,87 @@ describe("cancel shared-runtime isolation and one-reading revalidation (#2982)",
     // 5001 and 5002 took zero signals; 5003 took only TERM while still "sh" and was spared SIGKILL after exec.
     expect(f.signals).toEqual([[5003, "SIGTERM"]]);
   });
+
+  it("reports KILL and TERM when endOutside sends the signal only after recovering from a missed first reading", async () => {
+    // Subcase A (KILL): group 4302 ends on TERM, outside 5001 survives TERM, first beforeKill
+    // snapshot is unreadable, and the next poll recovers and sends SIGKILL -> answer reports KILL.
+    let dropKillRead = false;
+    let droppedKillOnce = false;
+    const fA = await cancelling(
+      [...leader(4302), program(5001, 4302, 5001, born)],
+      (_pid, signal) => signal === "SIGTERM",
+      {
+        cancelPass: async () => {
+          if (dropKillRead && !droppedKillOnce) {
+            droppedKillOnce = true;
+            return { rows: null };
+          }
+          return {
+            rows: fA.table.rows,
+            names: new Map([
+              [4302, "infinitary-load"],
+              [5001, "sleep"],
+            ]),
+          };
+        },
+      },
+    );
+    const ansA = fA.line.forTask("A").cancel(fA.id);
+    await overSaved(fA.line);
+    await vi.advanceTimersByTimeAsync(4_900);
+    dropKillRead = true;
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(droppedKillOnce).toBe(true);
+    expect(await ansA).toEqual({ id: fA.id, state: "running", signal: "KILL" });
+    expect(fA.signals).toEqual([
+      [5001, "SIGTERM"],
+      [5001, "SIGKILL"],
+    ]);
+
+    // Subcase B (TERM): group 4302 ends via EPERM zombie refusal (took = false), the first
+    // post-EPERM snapshot is unreadable, and the next poll recovers and sends SIGTERM -> answer reports TERM.
+    let rowsB: ProcessReading[] = [...leader(4302), program(5001, 4302, 5001, born)];
+    let epermSeen = false;
+    let droppedTermOnce = false;
+    const signalsB: [number, Signal][] = [];
+    const lineB = new LoadLine({
+      stateFile: join(scratchDir("load-cancel-late-term-"), "holds.json"),
+      now: () => 0,
+      wallClock: () => 0,
+      processes: async () => rowsB,
+      cancelPass: async () => {
+        if (epermSeen && !droppedTermOnce) {
+          droppedTermOnce = true;
+          return { rows: null };
+        }
+        return {
+          rows: rowsB,
+          names: new Map([
+            [4302, "infinitary-load"],
+            [5001, "sleep"],
+          ]),
+        };
+      },
+      groupExists: (group) => rowsB.some((row) => row.group === group),
+      stopGroup: () => {
+        epermSeen = true;
+        rowsB = [program(4302, 4301, 4302, `${born} Z`), program(5001, 1, 5001, born)];
+        throw Object.assign(new Error("EPERM"), { code: "EPERM" });
+      },
+      stopOutside: (pid, signal) => {
+        signalsB.push([pid, signal]);
+        rowsB = rowsB.filter((row) => row.pid !== pid);
+      },
+    });
+    lines.push(lineB);
+    lineB.observe(reading, rowsB);
+    const runB = await lineB.forTask("A").claim({ pid: 4302, demand: small });
+    if (!runB.id) throw new Error("runB holds a place");
+    const ansB = lineB.forTask("A").cancel(runB.id);
+    await overSaved(lineB);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(droppedTermOnce).toBe(true);
+    expect(await ansB).toEqual({ id: runB.id, state: "running", signal: "TERM" });
+    expect(signalsB).toEqual([[5001, "SIGTERM"]]);
+  });
 });
