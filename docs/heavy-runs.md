@@ -276,7 +276,11 @@ finished-task blockage's and waiting run's wakes (`QuietRun`,
 `LineWait`) still fire when a `--one-at-a-time` run waits there,
 while automatic waiting-work moves (`WaitingMoves`) leave those tasks to the line's move card.
 The crew's memory warnings, the Mac's disk-floor pause of a whole computer's work, Linux and Windows crew memory ceilings and placement are not the line, and stay as they are.
-Turning it off while runs wait there asks first, naming how many ([Devices](devices.md), "While it works"); each waiting run not held by a `--one-at-a-time` name already going then starts at its next claim, and every running run keeps going.
+Turning it off while runs wait there asks first,
+naming how many ([Devices](devices.md),
+"While it works");
+each waiting run not held by a `--one-at-a-time` name already going then starts at its next claim,
+and every running run keeps going.
 The first mate's card for it says the same count, and its press answers the question (`device-scheduler`).
 Turning it on is immediate: the runs already going count against the room, and the next claim waits its turn as before.
 Neither ever stops, pauses or re-queues a running run.
