@@ -127,6 +127,22 @@ describe("what the line's card then offers", () => {
     await w.sweep.observe(offView());
     expect(w.asked).toEqual([]);
   });
+
+  it("reads no snapshot per waiter when the caller supplies the fresh scheduler state", () => {
+    const w = waitingWorld({ start: NOW });
+    let snapshots = 0;
+    w.onSnapshot(() => {
+      snapshots += 1;
+    });
+    for (const id of ["ledger", "meter", "relay"]) w.waits({ ...row, taskId: id });
+    expect(w.sweep.movesItself("ledger", null, false)).toBe(true);
+    expect(w.sweep.movesItself("meter", null, false)).toBe(true);
+    expect(w.sweep.movesItself("relay", null, false)).toBe(true);
+    expect(w.sweep.movesItself("ledger", null, true)).toBe(false);
+    expect(w.sweep.movesItself("meter", null, true)).toBe(false);
+    expect(w.sweep.movesItself("relay", null, true)).toBe(false);
+    expect(snapshots).toBe(0);
+  });
 });
 
 /**

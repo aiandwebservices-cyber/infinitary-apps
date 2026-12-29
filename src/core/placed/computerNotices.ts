@@ -209,8 +209,9 @@ export function attachComputerNotices(
       : {}),
     ...reach,
     // The app moves Automatic work itself while that computer's scheduler is on, so the line's card offers the rest.
-    kept: (taskId, computerId) =>
-      kept(taskId, computerId) || waitingMoves?.movesItself(taskId, computerId) === true,
+    kept: (taskId, computerId, schedulerOff) =>
+      kept(taskId, computerId) ||
+      waitingMoves?.movesItself(taskId, computerId, schedulerOff) === true,
     waitsFor: (taskId) => options.moves.eligibility.moveWouldWaitFor(taskId),
     notify: options.notify,
     heard,

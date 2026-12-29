@@ -113,7 +113,7 @@ export type WaitingMovesFeed = {
    * not move, or one on a computer whose System resource scheduler is off,
    * is offered.
    */
-  movesItself(taskId: string, computerId?: string | null): boolean;
+  movesItself(taskId: string, computerId?: string | null, schedulerOff?: boolean): boolean;
 };
 
 /** Why a move may not land, `unread` with no current reading to tell by; undefined when it may. */
@@ -154,7 +154,7 @@ export class WaitingMoves implements WaitingMovesFeed {
     return look;
   }
 
-  movesItself(taskId: string, computerId?: string | null): boolean {
+  movesItself(taskId: string, computerId?: string | null, schedulerOff?: boolean): boolean {
     const record = this.host.task(taskId);
     if (
       record === undefined ||
@@ -163,6 +163,7 @@ export class WaitingMoves implements WaitingMovesFeed {
       staysPut(record)
     )
       return false;
+    if (schedulerOff !== undefined) return !schedulerOff;
     const on = computerId === undefined ? (record.deviceId ?? null) : computerId;
     const load = this.host.snapshot().computers.find((each) => each.computerId === on)?.load;
     return load?.status !== "fresh" || load.scheduler !== "off";

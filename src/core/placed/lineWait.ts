@@ -63,6 +63,7 @@ export type LineWaitFacts = Computer & {
 
 /** One run past the bound in a computer's line, with the computers whose room fits it. */
 type Wait = Computer & {
+  schedulerOff: boolean;
   run: TaskRun & { ageMs: number };
   destinations: (Computer & { room: LoadDemand })[];
 };
@@ -174,7 +175,7 @@ export class LineWait {
     private readonly options: LineReach & {
       task: (taskId: string) => Pick<TaskRun, "key" | "taskState"> | undefined;
       /** Whether the task stays off the offer: kept on this computer (`WorkShape.line_kept`), or moved by the app itself. */
-      kept?: (taskId: string, computerId: string | null) => boolean;
+      kept?: (taskId: string, computerId: string | null, schedulerOff?: boolean) => boolean;
       /** What a move of the task asked now would wait for once its waiting runs left the line. */
       waitsFor?: (taskId: string) => string[];
       /**
@@ -208,7 +209,7 @@ export class LineWait {
   }
 
   private isKept(wait: Wait): boolean {
-    return this.options.kept?.(wait.run.taskId, wait.computerId) === true;
+    return this.options.kept?.(wait.run.taskId, wait.computerId, wait.schedulerOff) === true;
   }
 
   /**
@@ -344,6 +345,7 @@ export class LineWait {
     const ready = lineDestinations(view, this.options);
     for (const { computerId, label, load } of view.computers) {
       if (load?.status !== "fresh") continue;
+      const schedulerOff = load.scheduler === "off";
       for (const run of load.runs) {
         const { ageMs } = run;
         if (run.state !== "waiting" || ageMs === undefined || ageMs < LINE_WAIT_BOUND_MS) continue;
@@ -353,7 +355,13 @@ export class LineWait {
             other.room.cpu >= run.demand.cpu &&
             other.room.memoryBytes >= run.demand.memoryBytes,
         );
-        yield { computerId, label, run: { ...this.keyed(run), ageMs }, destinations };
+        yield {
+          computerId,
+          label,
+          schedulerOff,
+          run: { ...this.keyed(run), ageMs },
+          destinations,
+        };
       }
     }
   }

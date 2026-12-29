@@ -354,21 +354,27 @@ describe("runs that share a one-at-a-time name", () => {
   it("still wakes on a quiet holder and offers a 30-minute move card for an Automatic task when the scheduler is off", async () => {
     const folder = scratchDir("one-at-a-time-scheduler-off-notices-");
     const clock = { now: 0 };
+    let schedulerOn = false;
     const quietGroup = (pid: number, cpuTime: string): ProcessReading[] =>
       processesFromPs(`  ${pid - 1}  4210  4210 0:00.02  2800 Tue Nov  3 21:25:10 2026
 ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
 `) ?? [];
-    let rows: ProcessReading[] = [...quietGroup(5102, "0:00.03"), ...quietGroup(5202, "0:00.03")];
+    let rows: ProcessReading[] = [
+      ...quietGroup(5102, "0:00.03"),
+      ...quietGroup(5202, "0:00.03"),
+      ...quietGroup(5302, "0:00.03"),
+    ];
     const line = new LoadLine({
       stateFile: join(folder, "holds.json"),
       now: () => clock.now,
       wallClock: () => clock.now,
       processes: async () => rows,
       groupExists: () => true,
-      scheduler: () => false,
+      scheduler: () => schedulerOn,
     });
     lines.push(line);
 
+    let snapshots = 0;
     const view = (): ComputerResourcesView => ({
       computers: [
         {
@@ -390,10 +396,12 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
     const records = new Map<string, TaskRecord>([
       ["holder", { id: "holder", key: "T-1", status: "active", priority: 2 } as TaskRecord],
       ["waiter", { id: "waiter", key: "T-2", status: "active", priority: 2 } as TaskRecord],
+      ["waiter2", { id: "waiter2", key: "T-3", status: "active", priority: 2 } as TaskRecord],
     ]);
     const notified: TypedWake[] = [];
     const steered: { taskId: string; wake: TypedWake }[] = [];
     const autoMoved: string[] = [];
+    const sweeps: Promise<void>[] = [];
     let observeView: ((next: ComputerResourcesView) => void) | undefined;
 
     attachComputerNotices(
@@ -401,7 +409,12 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
         attachPressure: (observe) => {
           observeView = observe;
         },
-        computerResourceFeed: { snapshot: view },
+        computerResourceFeed: {
+          snapshot: () => {
+            snapshots += 1;
+            return view();
+          },
+        },
         computerResources: { acknowledgeDisk: () => {} },
       },
       {
@@ -442,8 +455,8 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
           woken: () => false,
         },
         broadcast: () => {},
-        waitingMoves: (reach) =>
-          new WaitingMoves({
+        waitingMoves: (reach) => {
+          const sweep = new WaitingMoves({
             ...reach,
             now: () => clock.now,
             task: (id) => records.get(id),
@@ -458,9 +471,20 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
               autoMoved.push(taskId);
               return { ok: true, text: "" };
             },
-          }),
+          });
+          return {
+            movesItself: (taskId, computerId, schedulerOff) =>
+              sweep.movesItself(taskId, computerId, schedulerOff),
+            observe: (next) => {
+              const run = sweep.observe(next);
+              sweeps.push(run);
+              return run;
+            },
+          };
+        },
       },
     );
+    await Promise.all(sweeps.splice(0));
 
     line.observe(reading, rows);
     const first = await line
@@ -469,19 +493,31 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
     const second = await line
       .forTask("waiter")
       .claim({ pid: 5202, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
-    expect([first.state, second.state]).toEqual(["running", "waiting"]);
+    const third = await line
+      .forTask("waiter2")
+      .claim({ pid: 5302, demand: { cpu: 2, memoryBytes: GIB }, oneAtATime: NAME });
+    expect([first.state, second.state, third.state]).toEqual(["running", "waiting", "waiting"]);
     expect(line.snapshot().scheduler).toBe("off");
 
     // Record initial CPU time, establish a working baseline so quiet time begins, then stay quiet for 10 minutes.
     clock.now = 2_000;
     line.observe(reading, rows);
     clock.now = 4_000;
-    rows = [...quietGroup(5102, "0:01.03"), ...quietGroup(5202, "0:00.03")];
+    rows = [
+      ...quietGroup(5102, "0:01.03"),
+      ...quietGroup(5202, "0:00.03"),
+      ...quietGroup(5302, "0:00.03"),
+    ];
     line.observe(reading, rows);
     clock.now = 4_000 + QUIET_RUN_BOUND_MS;
-    rows = [...quietGroup(5102, "0:02.03"), ...quietGroup(5202, "0:00.03")];
+    rows = [
+      ...quietGroup(5102, "0:02.03"),
+      ...quietGroup(5202, "0:00.03"),
+      ...quietGroup(5302, "0:00.03"),
+    ];
     line.observe(reading, rows);
     observeView?.(view());
+    await Promise.all(sweeps.splice(0));
     expect(steered).toContainEqual(
       expect.objectContaining({
         taskId: "holder",
@@ -489,27 +525,43 @@ ${pid}  ${pid - 1}  ${pid} ${cpuTime}  3100 Tue Nov  3 21:25:10 2026
           facts: expect.objectContaining({
             kind: "heavy-run-quiet",
             hold: first.id,
-            waiting: 1,
+            waiting: 2,
           }),
         }),
       }),
     );
 
-    // At 30 minutes, WaitingMoves leaves the scheduler-off box alone and LineWait offers the Automatic task.
+    // At 30 minutes, WaitingMoves completes a real sweep and leaves the scheduler-off box alone,
+    // while LineWait offers both Automatic waiters without rebuilding snapshots per waiter.
     clock.now = LINE_WAIT_BOUND_MS;
     line.observe(reading, rows);
+    snapshots = 0;
     observeView?.(view());
+    await Promise.all(sweeps.splice(0));
     await vi.waitFor(() => {
       expect(notified).toContainEqual(
         expect.objectContaining({
           facts: expect.objectContaining({
             kind: "line-wait",
             computerId: null,
-            movable: [expect.objectContaining({ taskId: "waiter", key: "T-2" })],
+            movable: expect.arrayContaining([
+              expect.objectContaining({ taskId: "waiter", key: "T-2" }),
+              expect.objectContaining({ taskId: "waiter2", key: "T-3" }),
+            ]),
           }),
         }),
       );
     });
     expect(autoMoved).toEqual([]);
+    // 1 snapshot in WaitingMoves.next + 2 in LineWait.publish (waits + lineRoom); 0 per waiter in isKept/movesItself.
+    expect(snapshots).toBe(3);
+
+    // With the scheduler back on, LineWait skips both Automatic waiters with 0 snapshot rebuilds inside isKept.
+    schedulerOn = true;
+    snapshots = 0;
+    const onView = view();
+    observeView?.(onView);
+    expect(snapshots).toBe(0);
+    await Promise.all(sweeps.splice(0));
   });
 });
