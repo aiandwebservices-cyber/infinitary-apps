@@ -951,8 +951,8 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     await refused3;
     expect(f3.groupSignals).toEqual([]);
 
-    // Subcase D: group survives TERM; before SIGKILL, a new shared runtime joins the group during
-    // a delayed read -> SIGKILL is refused naming the shared runtime and takes no kill signal.
+    // Subcase D: group survives TERM; a new shared runtime joins the group during the grace period,
+    // so the pre-KILL membership check refuses SIGKILL naming the shared runtime and sends no kill.
     const namesD = new Map<number, string>([
       [4302, "infinitary-load"],
       [4303, "bash"],
@@ -971,6 +971,137 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     await vi.advanceTimersByTimeAsync(6_000);
     await refused4;
     expect(f4.groupSignals).toEqual([[4302, "SIGTERM"]]);
+  });
+
+  it("reclassifies outside targets after a delayed EPERM group refusal on both TERM and KILL", async () => {
+    vi.useFakeTimers();
+    const eperm = () => Object.assign(new Error("EPERM"), { code: "EPERM" });
+
+    // Subcase A: TERM to group 4302 throws EPERM; while noneLiving awaits the process table,
+    // group 4302 turns zombie, outside 5001 is replaced (later birth), and outside 5002 execs dockerd.
+    let rowsA: ProcessReading[] = [
+      ...leader(4302),
+      program(5001, 4302, 5001, born),
+      program(5002, 4302, 5002, born),
+    ];
+    let namesA = new Map<number, string>([
+      [4302, "infinitary-load"],
+      [5001, "sleep"],
+      [5002, "sh"],
+    ]);
+    const noneLivingGateA = deferred<ProcessReading[] | null>();
+    let termRefusedA = false;
+    const signalsA: [number, Signal][] = [];
+    const lineA = new LoadLine({
+      stateFile: join(scratchDir("load-cancel-eperm-term-"), "holds.json"),
+      now: () => 0,
+      wallClock: () => 0,
+      processes: async () => (termRefusedA ? noneLivingGateA.promise : rowsA),
+      cancelPass: async () => ({ rows: rowsA, names: new Map(namesA) }),
+      runtimeWrites: async () => ({ inside: false, outside: true }),
+      groupExists: (group) => rowsA.some((row) => row.group === group),
+      stopGroup: () => {
+        termRefusedA = true;
+        throw eperm();
+      },
+      stopOutside: (pid, signal) => {
+        signalsA.push([pid, signal]);
+        rowsA = rowsA.filter((row) => row.pid !== pid);
+      },
+    });
+    lines.push(lineA);
+    lineA.observe(reading, rowsA);
+    const runA = await lineA.forTask("A").claim({ pid: 4302, demand: small });
+    if (!runA.id) throw new Error("runA holds a place");
+    const ansA = lineA.forTask("A").cancel(runA.id);
+    await overSaved(lineA);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(termRefusedA).toBe(true);
+    // Change outside identities while noneLiving is awaiting the delayed table read.
+    rowsA = [
+      program(4302, 4301, 4302, `${born} Z`),
+      program(5001, 1, 5001, later),
+      program(5002, 1, 5002, born),
+    ];
+    namesA = new Map([
+      [4302, "infinitary-load"],
+      [5001, "sleep"],
+      [5002, "dockerd"],
+    ]);
+    noneLivingGateA.resolve(rowsA);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(await ansA).toEqual({
+      id: runA.id,
+      state: "running",
+      signal: "none",
+      shared: [{ pid: 5002, name: "dockerd" }],
+    });
+    expect(signalsA).toEqual([]);
+
+    // Subcase B: group and outside targets survive TERM; KILL to group 4302 throws EPERM; while
+    // noneLiving awaits, 5001 is replaced (later birth) and 5002 execs dockerd -> zero SIGKILLs.
+    let rowsB: ProcessReading[] = [
+      ...leader(4302),
+      program(5001, 4302, 5001, born),
+      program(5002, 4302, 5002, born),
+    ];
+    let namesB = new Map<number, string>([
+      [4302, "infinitary-load"],
+      [5001, "sleep"],
+      [5002, "sh"],
+    ]);
+    const noneLivingGateB = deferred<ProcessReading[] | null>();
+    let killRefusedB = false;
+    const signalsB: [number, Signal][] = [];
+    const lineB = new LoadLine({
+      stateFile: join(scratchDir("load-cancel-eperm-kill-"), "holds.json"),
+      now: () => 0,
+      wallClock: () => 0,
+      processes: async () => (killRefusedB ? noneLivingGateB.promise : rowsB),
+      cancelPass: async () => ({ rows: rowsB, names: new Map(namesB) }),
+      runtimeWrites: async () => ({ inside: false, outside: true }),
+      groupExists: (group) => rowsB.some((row) => row.group === group),
+      stopGroup: (_group, signal) => {
+        if (signal === "SIGKILL") {
+          killRefusedB = true;
+          throw eperm();
+        }
+      },
+      stopOutside: (pid, signal) => {
+        signalsB.push([pid, signal]);
+        if (signal === "SIGKILL") rowsB = rowsB.filter((row) => row.pid !== pid);
+      },
+    });
+    lines.push(lineB);
+    lineB.observe(reading, rowsB);
+    const runB = await lineB.forTask("A").claim({ pid: 4302, demand: small });
+    if (!runB.id) throw new Error("runB holds a place");
+    const ansB = lineB.forTask("A").cancel(runB.id);
+    await overSaved(lineB);
+    await vi.advanceTimersByTimeAsync(5_200);
+    expect(killRefusedB).toBe(true);
+    rowsB = [
+      program(4302, 4301, 4302, `${born} Z`),
+      program(5001, 1, 5001, later),
+      program(5002, 1, 5002, born),
+    ];
+    namesB = new Map([
+      [4302, "infinitary-load"],
+      [5001, "sleep"],
+      [5002, "dockerd"],
+    ]);
+    noneLivingGateB.resolve(rowsB);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(await ansB).toEqual({
+      id: runB.id,
+      state: "running",
+      signal: "TERM",
+      shared: [{ pid: 5002, name: "dockerd" }],
+    });
+    expect(signalsB.sort()).toEqual([
+      [5001, "SIGTERM"],
+      [5002, "SIGTERM"],
+    ]);
   });
 
   it("leaves a shared virtual machine or container runtime and its children running, and names it", async () => {

@@ -584,9 +584,16 @@ export class LoadRunCalls {
             );
           }
           confirmCancel();
-          const took = initial.groupSafe ? await this.sent(stop, held.pid, "SIGTERM") : false;
+          const triedTerm = initial.groupSafe;
+          const took = triedTerm ? await this.sent(stop, held.pid, "SIGTERM") : false;
           if (!took) groupState.ended = true;
-          if (took || initial.signalable.length) signal = "TERM";
+          // If `sent` returned false after an EPERM wait (`noneLiving`), time elapsed while
+          // checking the group; reclassify known outside targets from one fresh combined snapshot.
+          const termOutside =
+            triedTerm && !took && initial.targets.length
+              ? await classify(await readTable(), initial.targets)
+              : initial;
+          if (took || termOutside.signalable.length) signal = "TERM";
           const [groupEnded, slow] = await Promise.all([
             took
               ? this.ended(held, CANCEL_GRACE_MS).then((ok) => {
@@ -594,7 +601,7 @@ export class LoadRunCalls {
                   return ok;
                 })
               : true,
-            this.endOutside(initial.targets, initial, "SIGTERM", readTable, classify),
+            this.endOutside(termOutside.targets, termOutside, "SIGTERM", readTable, classify),
           ]);
           if (!groupEnded || slow.length) {
             // Read again: no program or group takes a kill on a birth read before the grace.
@@ -613,11 +620,14 @@ export class LoadRunCalls {
               }
               if (!next.groupReadable) groupUnverified = true;
             }
-            const killed =
-              !groupEnded && !groupState.ended && next.groupSafe
-                ? await this.sent(stop, held.pid, "SIGKILL")
-                : false;
-            if (killed || next.signalable.length) signal = "KILL";
+            const triedKill = !groupEnded && !groupState.ended && next.groupSafe;
+            const killed = triedKill ? await this.sent(stop, held.pid, "SIGKILL") : false;
+            if (triedKill && !killed) groupState.ended = true;
+            const killOutside =
+              triedKill && !killed && next.targets.length
+                ? await classify(await readTable(), next.targets)
+                : next;
+            if (killed || killOutside.signalable.length) signal = "KILL";
             const [gone, living] = await Promise.all([
               groupUnverified
                 ? false
@@ -627,7 +637,7 @@ export class LoadRunCalls {
                       return ok;
                     })
                   : true,
-              this.endOutside(next.targets, next, "SIGKILL", readTable, classify),
+              this.endOutside(killOutside.targets, killOutside, "SIGKILL", readTable, classify),
             ]);
             leftShared = this.livingShared(shared, lastRows);
             if (!gone) {
