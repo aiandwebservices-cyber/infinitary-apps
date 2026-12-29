@@ -504,7 +504,7 @@ my ($sub, $sb) = (0, "");
 if ($ARGV[1] eq 'child') { $sub = fork() // die $!; if ($sub == 0) { close $f; POSIX::setsid(); sleep 600; exit 0 } $sb = birth_of($sub); }
 open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\t" . birth_of($$) . "\\n"; print $m "$sub\\t$sb\\n" if $sub; close $m; sleep 600;
 `;
-    const [fakeDocker, fakeQemu] = ["dockerd", "qemu-system-x86"].map((n) => join(bins, n));
+    const [fakeDocker, fakeQemu] = [join(bins, "dockerd"), join(bins, "qemu-system-x86")] as const;
     for (const f of [fakeDocker, fakeQemu]) {
       writeFileSync(f, runtimeBody);
       chmodSync(f, 0o755);
