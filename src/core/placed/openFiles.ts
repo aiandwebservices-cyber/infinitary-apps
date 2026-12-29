@@ -109,32 +109,25 @@ export async function procWrittenFilesComplete(pid: number): Promise<string[] | 
 
 /**
  * One consistent Mac process snapshot from `ps -ww -axo pid=,ppid=,pgid=,stat=,lstart=,comm=`,
- * pairing each program's group, parent, birth stamp, exit state, and base name from the same read.
- * Returns null if the listing is empty or malformed.
+ * pairing group, parent, birth stamp, exit state, and base name from one read; null if unreadable.
  */
 export function parseMacCancelPass(
   text: string,
 ): { rows: ProcessReading[]; names: Map<number, string> } | null {
   const rows: ProcessReading[] = [];
   const names = new Map<number, string>();
+  const re =
+    /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4})(?:\s+(.*?))?\s*$/;
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
-    const match =
-      /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+\d{4})(?:\s+(.*?))?\s*$/.exec(
-        line,
-      );
-    if (!match) return null;
-    const pid = Number(match[1]);
-    const parent = Number(match[2]);
-    const group = Number(match[3]);
-    const stat = match[4] ?? "";
-    const started = match[5] ?? "";
+    const m = re.exec(line);
+    if (!m) return null;
+    const [pid, parent, group] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const [stat, started] = [m[4] ?? "", m[5] ?? ""];
     if (
-      !Number.isSafeInteger(pid) ||
+      ![pid, parent, group].every(Number.isSafeInteger) ||
       pid <= 0 ||
-      !Number.isSafeInteger(parent) ||
       parent < 0 ||
-      !Number.isSafeInteger(group) ||
       group < 0 ||
       !started
     )
@@ -150,20 +143,14 @@ export function parseMacCancelPass(
       ...(stat.includes("Z") || stat.includes("X") ? { exited: true } : {}),
       ...(stat.includes("T") || stat.includes("t") ? { stopped: true } : {}),
     });
-    const raw = match[6]?.trim() ?? "";
-    if (raw) {
-      const slash = raw.lastIndexOf("/");
-      const name = slash >= 0 ? raw.slice(slash + 1) : raw;
-      if (name) names.set(pid, name);
-    }
+    const raw = m[6]?.trim() ?? "";
+    const name = raw.slice(raw.lastIndexOf("/") + 1);
+    if (name) names.set(pid, name);
   }
   return rows.length ? { rows, names } : null;
 }
 
-/**
- * One consistent Mac process snapshot (groups, births, and base names read together in one `ps`
- * call), or `{ rows: null }` if `ps` failed, timed out, or returned an unreadable table.
- */
+/** One consistent Mac cancel snapshot, or `{ rows: null }` if `ps` failed, timed out, or was malformed. */
 export async function macCancelPass(
   timeoutMs: number,
 ): Promise<{ rows: ProcessReading[] | null; names?: Map<number, string> }> {
@@ -176,27 +163,19 @@ export async function macCancelPass(
     },
     timeoutMs,
   );
-  if (end && !end.over && end.code === 0) {
-    const parsed = parseMacCancelPass(end.stdout);
-    if (parsed) return parsed;
-  }
-  return { rows: null };
+  const parsed = end && !end.over && end.code === 0 ? parseMacCancelPass(end.stdout) : null;
+  return parsed ?? { rows: null };
 }
 
 /** Files and block devices `targetPid` has open for writing in `lsof -F pfatn` output. */
 export function writtenFilesFromLsof(text: string, targetPid: number): string[] {
   const written: string[] = [];
-  let pid = 0;
-  let access = "";
-  let type = "";
+  let [pid, access, type] = [0, "", ""];
   for (const line of text.split("\n")) {
-    const field = line[0];
-    const value = line.slice(1);
+    const [field, value] = [line[0], line.slice(1)];
     if (field === "p") pid = Number(value);
-    else if (field === "f") {
-      access = "";
-      type = "";
-    } else if (field === "a") access = value;
+    else if (field === "f") [access, type] = ["", ""];
+    else if (field === "a") access = value;
     else if (field === "t") type = value;
     else if (
       field === "n" &&

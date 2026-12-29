@@ -377,69 +377,41 @@ print "moved\n"; sleep 600;`;
 });
 
 /**
- * #2982: a cancelled heavy run left commands under `timeout` and a throwaway Postgres server
- * running, and they kept the lock file they had inherited, so every later run waited on it.
- * Both had left the run's process group: `timeout` leads a group of its own, and pg_ctl starts
- * its server in a session of its own and ends, so the server loses its parent too.
- * A cancel ends every program the run started, wherever it moved to, and nothing else.
- * Fixture: the real native wrapper and supervisor, task channel, command process and process
- * table; a perl program holding a real flock that starts one program in a group of its own and,
- * as pg_ctl does, one in a session of its own whose starter ends; a second program outside the run.
- * Failure: the lock still held after the cancel answers, or the program outside the run ended.
- * The supervisor that keeps such a server tied to its run still answers its program's own exit
- * status as soon as that program ends, whether what it started has ended or lives on
- * (docs/heavy-runs.md, "Asking and running").
+ * #2982: cancel ends every program a run started outside its process group (separate group or
+ * detached session) and frees inherited locks while sparing unrelated programs and shared runtimes.
+ * The supervisor still returns the payload's own exit status immediately (docs/heavy-runs.md).
  */
 describe("programs a cancelled run started outside its group (#2982)", () => {
   const PROGRAM = `use Fcntl ':flock'; use POSIX (); $^F = 100; $| = 1;
-open(my $lock, '>', $ARGV[0]) or die "open: $!"; flock($lock, LOCK_EX) or die "flock: $!";
-my $own = fork() // die "fork: $!";
-if ($own == 0) { setpgrp(0, 0) or die "setpgrp: $!"; sleep 600; exit 0 }
+open(my $lock, '>', $ARGV[0]) or die $!; flock($lock, LOCK_EX) or die $!;
+my $own = fork() // die $!;
+if ($own == 0) { setpgrp(0, 0) or die $!; sleep 600; exit 0 }
 my $server = 0;
 if ($ARGV[1] eq 'server') {
-  pipe(my $from, my $to) or die "pipe: $!";
-  my $starter = fork() // die "fork: $!";
-  if ($starter == 0) {
-    my $pid = fork() // die "fork: $!";
-    if ($pid) { print $to "$pid\\n"; close $to; POSIX::_exit(0) }
-    POSIX::setsid(); sleep 600; exit 0;
-  }
-  close $to; $server = <$from> + 0; waitpid($starter, 0);
+  pipe(my $r, my $w) or die $!; my $s = fork() // die $!;
+  if ($s == 0) { my $p = fork() // die $!; if ($p) { print $w "$p\\n"; close $w; POSIX::_exit(0) } POSIX::setsid(); sleep 600; exit 0 }
+  close $w; $server = <$r> + 0; waitpid($s, 0);
 }
 print "started $own $server\\n"; sleep 600;`;
-  const TRY_LOCK = `use Fcntl ':flock'; open(my $lock, '>', $ARGV[0]) or die "open: $!";
-print flock($lock, LOCK_EX | LOCK_NB) ? "free" : "held";`;
-
-  const LEFT = `use POSIX (); $| = 1;
-my @pids;
-for my $seconds (0, 600) {
-  pipe(my $from, my $to); my $starter = fork() // die "fork: $!";
-  if ($starter == 0) {
-    my $pid = fork() // die "fork: $!";
-    if ($pid) { print $to $pid; close $to; POSIX::_exit(0) }
-    POSIX::setsid(); close $to; close STDOUT; close STDERR; sleep $seconds; exit 0;
-  }
-  close $to; my $pid = <$from> + 0; waitpid($starter, 0);
-  push @pids, $pid; print "$pid\\n";
+  const TRY_LOCK = `use Fcntl ':flock'; open(my $l, '>', $ARGV[0]) or die $!; print flock($l, LOCK_EX | LOCK_NB) ? "free" : "held";`;
+  const LEFT = `use POSIX (); $| = 1; my @pids;
+for my $sec (0, 600) {
+  pipe(my $r, my $w); my $s = fork() // die $!;
+  if ($s == 0) { my $p = fork() // die $!; if ($p) { print $w $p; close $w; POSIX::_exit(0) } POSIX::setsid(); close $w; close STDOUT; close STDERR; sleep $sec; exit 0 }
+  close $w; my $p = <$r> + 0; waitpid($s, 0); push @pids, $p; print "$p\\n";
 }
-my $until = time + 5;
-select(undef, undef, undef, 0.05) while kill(0, $pids[0]) && time < $until;
-die "orphan $pids[0] was not collected" if kill(0, $pids[0]);
-exit 7;`;
+my $until = time + 5; select(undef, undef, undef, 0.05) while kill(0, $pids[0]) && time < $until;
+die "orphan $pids[0] was not collected" if kill(0, $pids[0]); exit 7;`;
 
   const living = async (pids: number[]) =>
     ((await readProcesses()) ?? []).filter((row) => pids.includes(row.pid) && !row.exited);
 
-  // A Mac hands a program whose starter ended to launchd at once, and no reading of its
-  // process table can tie that program to the run any more (docs/heavy-runs.md, "Cancelling a run").
-  const starts = process.platform === "linux" ? ["group", "server"] : ["group"];
-  it.each(starts)("ends them and frees the lock they held: %s", async (kind) => {
-    const dir = scratchDir("infinitary-load-outside-");
-    const lock = join(dir, "check.lock");
+  const openEnv = async (dir: string, taskFolders?: () => string[]) => {
     const line = new LoadLine({
       stateFile: join(dir, "load.json"),
       now: stillClock,
       wallClock: stillClock,
+      taskFolders,
     });
     lines.push(line);
     line.observe(busy, null);
@@ -450,7 +422,16 @@ exit 7;`;
       keysDir: join(dir, "keys"),
     });
     channels.push(channel);
-    const shell = channel.grant("INF-2982", { load: line.forTask("INF-2982") });
+    return { line, channel, shell: channel.grant("INF-2982", { load: line.forTask("INF-2982") }) };
+  };
+
+  // A Mac hands a program whose starter ended to launchd at once, and no reading of its
+  // process table can tie that program to the run any more (docs/heavy-runs.md, "Cancelling a run").
+  const starts = process.platform === "linux" ? ["group", "server"] : ["group"];
+  it.each(starts)("ends them and frees the lock they held: %s", async (kind) => {
+    const dir = scratchDir("infinitary-load-outside-");
+    const lock = join(dir, "check.lock");
+    const { line, channel, shell } = await openEnv(dir);
     const bystander = spawn("perl", ["-e", "sleep 600"], { stdio: "ignore", detached: true });
     const program = run(shell, dir, ["perl", "-e", PROGRAM, lock, kind]);
     let outside: number[] = [];
@@ -506,141 +487,45 @@ exit 7;`;
     const taskDir = join(dir, "task-area");
     const outsideDir = join(dir, "shared-area");
     const bins = join(dir, "bins");
-    mkdirSync(taskDir, { recursive: true });
-    mkdirSync(outsideDir, { recursive: true });
-    mkdirSync(bins, { recursive: true });
-    // Shebang perl scripts set Linux /proc/<pid>/stat comm (and Mac ps comm) to the script's own
-    // filename, unlike Node which resets its process name.
+    for (const d of [taskDir, outsideDir, bins]) mkdirSync(d, { recursive: true });
+    // Shebang perl scripts set Linux/Mac comm to the script filename, close inherited fds > 2,
+    // and write launch-time pid\tbirth records into their marker files.
     const runtimeBody = `#!/usr/bin/perl
 use POSIX ();
-my $fd_dir = -d "/proc/$$/fd" ? "/proc/$$/fd" : (-d "/dev/fd" ? "/dev/fd" : "");
-if ($fd_dir && opendir(my $dh, $fd_dir)) {
-  my @fds = grep { /^\\d+$/ && $_ > 2 } readdir($dh);
-  closedir($dh);
-  for my $fd (@fds) { POSIX::close($fd); }
-}
+my $fd = -d "/proc/$$/fd" ? "/proc/$$/fd" : (-d "/dev/fd" ? "/dev/fd" : "");
+if ($fd && opendir(my $dh, $fd)) { POSIX::close($_) for grep { /^\\d+$/ && $_ > 2 } readdir($dh); closedir($dh); }
 sub birth_of {
   my ($p) = @_;
-  if (open(my $s, '<', "/proc/$p/stat")) {
-    my $line = <$s> // "";
-    close $s;
-    $line =~ s/^.*\\)\\s+// or return "";
-    my @fields = split(/\\s+/, $line);
-    return defined($fields[19]) ? "linux:$fields[19]" : "";
-  }
-  local $ENV{LC_ALL} = "C";
-  my $out = \`/bin/ps -p $p -o lstart= 2>/dev/null\`;
-  $out //= "";
-  $out =~ s/^\\s+|\\s+$//g;
-  return $out;
+  if (open(my $s, '<', "/proc/$p/stat")) { my $l = <$s> // ""; close $s; return ($l =~ s/^.*\\)\\s+// && defined((split(/\\s+/, $l))[19])) ? "linux:" . (split(/\\s+/, $l))[19] : ""; }
+  local $ENV{LC_ALL} = "C"; my $o = \`/bin/ps -p $p -o lstart= 2>/dev/null\` // ""; $o =~ s/^\\s+|\\s+$//g; return $o;
 }
-open(my $f, '>', $ARGV[0]) or die "open: $!";
-my $sub = 0;
-my $sub_birth = "";
-if ($ARGV[1] eq 'child') {
-  $sub = fork() // die "fork: $!";
-  if ($sub == 0) {
-    close $f;
-    POSIX::setsid();
-    sleep 600;
-    exit 0;
-  }
-  $sub_birth = birth_of($sub);
-}
-open(my $m, '>', $ARGV[2]) or die "marker: $!";
-print $m "$sub\\t$sub_birth\\n";
-close $m;
-sleep 600;
+open(my $f, '>', $ARGV[0]) or die $!;
+my ($sub, $sb) = (0, "");
+if ($ARGV[1] eq 'child') { $sub = fork() // die $!; if ($sub == 0) { close $f; POSIX::setsid(); sleep 600; exit 0 } $sb = birth_of($sub); }
+open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\t" . birth_of($$) . "\\n"; print $m "$sub\\t$sb\\n" if $sub; close $m; sleep 600;
 `;
-    const fakeDocker = join(bins, "dockerd");
-    const fakeQemu = join(bins, "qemu-system-x86");
-    writeFileSync(fakeDocker, runtimeBody);
-    writeFileSync(fakeQemu, runtimeBody);
-    chmodSync(fakeDocker, 0o755);
-    chmodSync(fakeQemu, 0o755);
-    const sharedDisk = join(outsideDir, "shared.img");
-    const ownDisk = join(taskDir, "own.img");
+    const [fakeDocker, fakeQemu] = ["dockerd", "qemu-system-x86"].map((n) => join(bins, n));
+    for (const f of [fakeDocker, fakeQemu]) {
+      writeFileSync(f, runtimeBody);
+      chmodSync(f, 0o755);
+    }
     const launcherScript = join(dir, "start-runtimes.mjs");
-    const pidsFile = join(dir, "spawned-pids");
     writeFileSync(
       launcherScript,
-      `import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-const sharedMarker = process.argv[5];
-const ownMarker = process.argv[6];
-const pidsPath = process.argv[8];
-const birthOf = (pid) => {
-  try {
-    const stat = readFileSync("/proc/" + pid + "/stat", "utf8");
-    const rest = stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\\s+/);
-    return rest[19] ? "linux:" + rest[19] : "";
-  } catch {
-    try {
-      return execFileSync("/bin/ps", ["-p", String(pid), "-o", "lstart="], {
-        encoding: "utf8",
-        env: { ...process.env, LC_ALL: "C" },
-      }).trim();
-    } catch {
-      return "";
-    }
-  }
-};
-const shared = spawn(process.argv[2], [process.argv[4], "child", sharedMarker], { detached: true, stdio: "ignore" });
-const own = spawn(process.argv[3], [process.argv[7], "", ownMarker], { detached: true, stdio: "ignore" });
-const entries = [shared.pid, own.pid]
-  .filter(Boolean)
-  .map((pid) => {
-    const birth = birthOf(pid);
-    return birth ? pid + "\\t" + birth : "";
-  })
-  .filter(Boolean);
-writeFileSync(pidsPath, entries.join("\\n") + "\\n");
-const waitFile = (path, timeoutMs = 10_000) => new Promise((resolve, reject) => {
-  const deadline = Date.now() + timeoutMs;
-  const timer = setInterval(() => {
-    if (existsSync(path)) {
-      const text = readFileSync(path, "utf8").trim();
-      if (text) { clearInterval(timer); resolve(text); return; }
-    }
-    if (Date.now() >= deadline) {
-      clearInterval(timer);
-      reject(new Error("timed out waiting for " + path));
-    }
-  }, 50);
-});
-let subLine = "";
-try {
-  subLine = await waitFile(sharedMarker);
-  await waitFile(ownMarker);
-} catch (error) {
-  // Parent finally owns birth-verified fixture cleanup so detached PIDs are never killed twice.
-  console.error(String(error));
-  process.exit(1);
-}
-const sub = subLine.split("\\t")[0];
-console.log("ready", shared.pid, sub, own.pid);
-process.stdin.resume();
-process.stdin.on("end", () => process.exit(0));
-const guard = setTimeout(() => process.exit(0), 60_000);
-guard.unref();
+      `import { spawn } from "node:child_process"; import { existsSync, readFileSync } from "node:fs";
+const [,, dBin, qBin, sDisk, sMark, oMark, oDisk] = process.argv;
+const shared = spawn(dBin, [sDisk, "child", sMark], { detached: true, stdio: "ignore" });
+const own = spawn(qBin, [oDisk, "", oMark], { detached: true, stdio: "ignore" });
+const waitLines = (p, n) => new Promise((res, rej) => { const end = Date.now() + 10_000; const t = setInterval(() => {
+  const l = existsSync(p) ? readFileSync(p, "utf8").trim().split("\\n").filter(Boolean) : [];
+  if (l.length >= n) { clearInterval(t); res(l); } else if (Date.now() >= end) { clearInterval(t); rej(new Error("timeout " + p)); }
+}, 50); });
+try { const [, sub] = await waitLines(sMark, 2); await waitLines(oMark, 1); console.log("ready", shared.pid, sub.split("\\t")[0], own.pid); }
+catch (err) { console.error(String(err)); process.exit(1); }
+process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeout(() => process.exit(0), 60_000).unref();
 `,
     );
-    const line = new LoadLine({
-      stateFile: join(dir, "load.json"),
-      now: stillClock,
-      wallClock: stillClock,
-      taskFolders: () => [taskDir],
-    });
-    lines.push(line);
-    line.observe(busy, null);
-    const channel = await AxiChannel.open({
-      spawner: forkChildProcess(entry),
-      binDir: bin,
-      version: "9.9.9-test",
-      keysDir: join(dir, "keys"),
-    });
-    channels.push(channel);
-    const shell = channel.grant("INF-2982", { load: line.forTask("INF-2982") });
+    const { line, channel, shell } = await openEnv(dir, () => [taskDir]);
     const sharedMarker = join(dir, "shared-ready");
     const ownMarker = join(dir, "own-ready");
     const program = run(shell, dir, [
@@ -648,74 +533,57 @@ guard.unref();
       launcherScript,
       fakeDocker,
       fakeQemu,
-      sharedDisk,
+      join(outsideDir, "shared.img"),
       sharedMarker,
       ownMarker,
-      ownDisk,
-      pidsFile,
+      join(taskDir, "own.img"),
     ]);
     try {
       await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^ready \d+ \d+ \d+\n$/);
       const [sharedPid, childPid, ownPid] = program.output().trim().split(" ").slice(1).map(Number);
       const [held] = line.forTask("INF-2982").groups();
       if (!held?.id) throw new Error("the run holds a place");
-
       const stopped = await command(shell, dir, ["cancel", held.id]);
       expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: TERM`);
       expect(stopped.stdout).toContain(`dockerd (process ${sharedPid})`);
-      expect((await living([sharedPid ?? 0, childPid ?? 0])).map((row) => row.pid).sort()).toEqual(
+      expect((await living([sharedPid ?? 0, childPid ?? 0])).map((r) => r.pid).sort()).toEqual(
         [sharedPid ?? 0, childPid ?? 0].sort(),
       );
       expect(await living([ownPid ?? 0])).toEqual([]);
       expect(line.snapshot().runs).toEqual([]);
     } finally {
-      // Clean up using only launch-time verified identities recorded at spawn, never a
-      // post-readiness sample that could match a recycled PID.
+      // Clean up using only launch-time verified pid\tbirth records from marker files.
       const tracked = new Map<number, string>();
-      for (const path of [pidsFile, sharedMarker]) {
+      for (const path of [sharedMarker, ownMarker])
         try {
-          for (const rawLine of readFileSync(path, "utf8").split("\n")) {
-            const tab = rawLine.indexOf("\t");
-            if (tab <= 0) continue;
-            const pid = Number(rawLine.slice(0, tab).trim());
-            const birth = rawLine.slice(tab + 1).trim();
-            if (Number.isSafeInteger(pid) && pid > 1 && birth) tracked.set(pid, birth);
+          for (const l of readFileSync(path, "utf8").split("\n")) {
+            const [pidText, birth] = l.split("\t");
+            const pid = Number(pidText?.trim());
+            if (Number.isSafeInteger(pid) && pid > 1 && birth?.trim())
+              tracked.set(pid, birth.trim());
           }
-        } catch {
-          // Startup did not reach writing this file.
-        }
-      }
-      if (tracked.size > 0) {
-        for (const row of await living([...tracked.keys()])) {
-          if (tracked.get(row.pid) === row.started) {
-            try {
-              process.kill(row.pid, "SIGKILL");
-            } catch {
-              // Already exited.
-            }
-          }
-        }
-      }
+        } catch {}
+      const tryKill = (pid: number) => {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {}
+      };
+      if (tracked.size)
+        for (const row of await living([...tracked.keys()]))
+          if (tracked.get(row.pid) === row.started) tryKill(row.pid);
       program.child.stdin.end();
       channel.close();
-      const settled = await Promise.race([
-        program.ended.then(() => true),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5_000)),
-      ]);
-      if (!settled) {
-        try {
-          if (program.child.pid) process.kill(-program.child.pid, "SIGKILL");
-        } catch {
-          try {
-            program.child.kill("SIGKILL");
-          } catch {
-            // Already exited.
-          }
-        }
-        await Promise.race([
-          program.ended,
-          new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+      const waitEnd = (ms: number) =>
+        Promise.race([
+          program.ended.then(() => true),
+          new Promise<boolean>((r) => setTimeout(() => r(false), ms)),
         ]);
+      if (!(await waitEnd(5_000))) {
+        if (program.child.pid) tryKill(-program.child.pid);
+        try {
+          program.child.kill("SIGKILL");
+        } catch {}
+        await waitEnd(2_000);
       }
     }
   });
