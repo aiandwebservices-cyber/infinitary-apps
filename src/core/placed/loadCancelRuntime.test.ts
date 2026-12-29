@@ -1104,19 +1104,16 @@ describe("cancel shared-runtime isolation and one-reading revalidation (#2982)",
   });
 
   it("reports KILL and TERM when endOutside sends the signal only after recovering from a missed first reading", async () => {
-    // Subcase A (KILL): group 4302 ends on TERM, outside 5001 survives TERM, first beforeKill
-    // snapshot is unreadable, and the next poll recovers and sends SIGKILL -> answer reports KILL.
-    let dropKillRead = false;
-    let droppedKillOnce = false;
+    // Subcase A (KILL): group 4302 ends on TERM, outside 5001 survives TERM, readings stay
+    // unavailable across the 5 s grace deadline (so beforeKill sees rows: null and sends no KILL),
+    // and the next retry poll recovers and sends SIGKILL -> answer reports KILL.
+    let readableA = true;
     const fA = await cancelling(
       [...leader(4302), program(5001, 4302, 5001, born)],
       (_pid, signal) => signal === "SIGTERM",
       {
         cancelPass: async () => {
-          if (dropKillRead && !droppedKillOnce) {
-            droppedKillOnce = true;
-            return { rows: null };
-          }
+          if (!readableA) return { rows: null };
           return {
             rows: fA.table.rows,
             names: new Map([
@@ -1130,9 +1127,13 @@ describe("cancel shared-runtime isolation and one-reading revalidation (#2982)",
     const ansA = fA.line.forTask("A").cancel(fA.id);
     await overSaved(fA.line);
     await vi.advanceTimersByTimeAsync(4_900);
-    dropKillRead = true;
+    readableA = false;
+    // Cross the 5 s grace deadline and the first beforeKill read while readings are unavailable.
+    await vi.advanceTimersByTimeAsync(200);
+    expect(fA.signals).toEqual([[5001, "SIGTERM"]]);
+    // Restore readings so endOutside's next KILL poll verifies 5001 and sends SIGKILL.
+    readableA = true;
     await vi.advanceTimersByTimeAsync(1_500);
-    expect(droppedKillOnce).toBe(true);
     expect(await ansA).toEqual({ id: fA.id, state: "running", signal: "KILL" });
     expect(fA.signals).toEqual([
       [5001, "SIGTERM"],
