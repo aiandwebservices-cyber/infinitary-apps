@@ -1220,7 +1220,8 @@ plus separate bounded option checks for ended/replaced group identities and skip
 and unit and Linux integration tests (`src/core/placed/loadCancel.test.ts`,
 `src/core/placed/loadCancel.integration.test.ts`) for re-reading after the disk save,
 revalidating targets and group identity after delayed runtime reads and before SIGKILL,
-refusing unsafe group broadcasts to shared runtimes and restoring pre-signal state on refusal,
+stopping shared runtimes inside the run's own group while sparing those outside it,
+restoring pre-signal state on refusal,
 sparing shared virtual machines or container runtimes through the real Linux process and open-file readers,
 naming outside survivors when the group outlives its kill,
 and sparing reused process numbers.

@@ -276,15 +276,10 @@ export class LoadRunCalls {
         !shownTheTasks(held, this.host.owners)
       )
         throw new Error(NOT_SIGNALLED);
-      const sameGroup = (table: readonly ProcessReading[]) => {
-        const top = table.find((row) => row.pid === held.pid);
-        const members = table.filter((row) => row.group === held.pid);
-        // The leader's birth is the group's identity; an exited-only group has ended (#1139).
-        const alive =
-          !(members.length && members.every((row) => row.exited === true)) &&
-          (top ? top.started === held.started : members.length > 0 || this.host.groupLives(held));
-        return { leader: top, alive };
-      };
+      const sameGroup = (table: readonly ProcessReading[]) => ({
+        leader: table.find((row) => row.pid === held.pid),
+        alive: this.groupAlive(held, table),
+      });
       const { leader, alive: same } = sameGroup(rows);
       const current = find();
       if (!current) throw new Error(`The run ${hold} has already ended; nothing was stopped.`);
@@ -471,6 +466,12 @@ export class LoadRunCalls {
               if (ok) groupState.ended = true;
               return ok;
             });
+          const refreshShared = async (): Promise<SharedLeftRunning[]> => {
+            if (!shared.size) return [];
+            const post = await readTable();
+            if (post.rows) lastRows = post.rows;
+            return this.livingShared(shared, lastRows);
+          };
           const initial = await classify(afterSave, []);
           if (!initial.readable) {
             await restoreBeforeSignal();
@@ -478,7 +479,7 @@ export class LoadRunCalls {
           }
           confirmCancel();
           const triedTerm = initial.groupLive;
-          const took = triedTerm ? await this.sent(stop, held.pid, "SIGTERM") : false;
+          const took = triedTerm ? await this.sent(stop, held, "SIGTERM") : false;
           if (!took) groupState.ended = true;
           const termOutside =
             triedTerm && !took && initial.targets.length
@@ -495,7 +496,7 @@ export class LoadRunCalls {
             const next = await classify(beforeKill, slow);
             const groupUnverified = !groupEnded && !groupState.ended && !next.readable;
             const triedKill = !groupEnded && !groupState.ended && next.groupLive;
-            const killed = triedKill ? await this.sent(stop, held.pid, "SIGKILL") : false;
+            const killed = triedKill ? await this.sent(stop, held, "SIGKILL") : false;
             if (triedKill && !killed) groupState.ended = true;
             const killOutside =
               triedKill && !killed && next.targets.length
@@ -507,7 +508,7 @@ export class LoadRunCalls {
             ]);
             if (killed || killResult.sent) signal = "KILL";
             const living = killResult.living;
-            leftShared = this.livingShared(shared, lastRows);
+            leftShared = await refreshShared();
             if (!gone) {
               const extra = [
                 living.length
@@ -534,7 +535,7 @@ export class LoadRunCalls {
             }
             survivors = living;
           } else {
-            leftShared = this.livingShared(shared, lastRows);
+            leftShared = await refreshShared();
           }
         }
       }
@@ -717,6 +718,17 @@ export class LoadRunCalls {
     return held.state === "running" ? this.peakOf(held) : {};
   }
 
+  /** Whether the run's group still lives in `rows`, falling back to `groupLives` when omitted. */
+  private groupAlive(held: Held, rows: readonly ProcessReading[]): boolean {
+    const top = rows.find((row) => row.pid === held.pid);
+    const members = rows.filter((row) => row.group === held.pid);
+    // The leader's birth is the group's identity; an exited-only group has ended (#1139).
+    return (
+      !(members.length && members.every((row) => row.exited === true)) &&
+      (top ? top.started === held.started : members.length > 0 || this.host.groupLives(held))
+    );
+  }
+
   /**
    * Whether the run's group has ended within `ms`, looking every `CANCEL_POLL_MS`,
    * then once in a fresh process table, which may list it with no living process (`noneLiving`).
@@ -724,23 +736,22 @@ export class LoadRunCalls {
   private async ended(held: Held, ms: number): Promise<boolean> {
     const until = Date.now() + ms;
     while (this.host.groupLives(held)) {
-      if (Date.now() >= until) return this.noneLiving(held.pid);
+      if (Date.now() >= until) return this.noneLiving(held);
       await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
     }
     return true;
   }
 
   /**
-   * Whether a fresh process table lists no living process in the group. Signal zero
-   * reads a group left holding only zombies, which a parent outside it never reaps,
-   * as living (a Mac answers EPERM, Linux success), though nothing in it runs or can
-   * take a signal (#1139). Unknown on an unreadable table, so not ended. Windows has
-   * no zombies: there the group is a job, which exists while a program is in it.
+   * Whether a fresh process table shows the group ended (`!groupAlive`): a listed group of
+   * zombies alone (#1139) or a replaced leader has ended, while a group omitted from the table
+   * falls back to `groupLives`. Unknown on an unreadable table, so not ended. Windows has no
+   * zombies: there the group is a job, which exists while a program is in it.
    */
-  private async noneLiving(group: number): Promise<boolean> {
+  private async noneLiving(held: Held): Promise<boolean> {
     if (hostPlatform() === "win32") return false;
     const rows = await this.host.processes();
-    return rows?.every((row) => row.group !== group || row.exited === true) ?? false;
+    return rows ? !this.groupAlive(held, rows) : false;
   }
 
   /**
@@ -750,14 +761,14 @@ export class LoadRunCalls {
    */
   private async sent(
     stop: (group: number, signal: "SIGTERM" | "SIGKILL") => void,
-    group: number,
+    held: Held,
     signal: "SIGTERM" | "SIGKILL",
   ): Promise<boolean> {
     try {
-      stop(group, signal);
+      stop(held.pid, signal);
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EPERM" && (await this.noneLiving(group)))
+      if ((error as NodeJS.ErrnoException).code === "EPERM" && (await this.noneLiving(held)))
         return false;
       throw error;
     }

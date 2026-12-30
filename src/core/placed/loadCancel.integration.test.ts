@@ -499,10 +499,13 @@ sub birth_of {
   if (open(my $s, '<', "/proc/$p/stat")) { my $l = <$s> // ""; close $s; return ($l =~ s/^.*\\)\\s+// && defined((split(/\\s+/, $l))[19])) ? "linux:" . (split(/\\s+/, $l))[19] : ""; }
   local $ENV{LC_ALL} = "C"; my $o = \`/bin/ps -p $p -o lstart= 2>/dev/null\` // ""; $o =~ s/^\\s+|\\s+$//g; return $o;
 }
+POSIX::setsid() if $ARGV[1] eq 'direct';
 open(my $f, '>', $ARGV[0]) or die $!;
 my ($sub, $sb) = (0, "");
 if ($ARGV[1] eq 'child') { $sub = fork() // die $!; if ($sub == 0) { close $f; POSIX::setsid(); sleep 600; exit 0 } $sb = birth_of($sub); }
-open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\t" . birth_of($$) . "\\n"; print $m "$sub\\t$sb\\n" if $sub; close $m; sleep 600;
+open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\t" . birth_of($$) . "\\n"; print $m "$sub\\t$sb\\n" if $sub; close $m;
+if ($ARGV[1] eq 'direct') { select((select(STDOUT), $| = 1)[0]); print "direct $$\\n"; }
+sleep 600;
 `;
     const [fakeDocker, fakeQemu] = [join(bins, "dockerd"), join(bins, "qemu-system-x86")] as const;
     for (const f of [fakeDocker, fakeQemu]) {
@@ -526,8 +529,19 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
 `,
     );
     const { line, channel, shell } = await openEnv(dir, () => [taskDir]);
-    const sharedMarker = join(dir, "shared-ready");
-    const ownMarker = join(dir, "own-ready");
+    const [sharedMarker, ownMarker, directMarker] = [
+      join(dir, "shared-ready"),
+      join(dir, "own-ready"),
+      join(dir, "direct-ready"),
+    ] as const;
+    const cancelHeld = async (sig: "TERM" | "KILL", expectedSharedPid: number) => {
+      const [held] = line.forTask("INF-2982").groups();
+      if (!held?.id) throw new Error("the run holds a place");
+      const stopped = await command(shell, dir, ["cancel", held.id]);
+      expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: ${sig}`);
+      expect(stopped.stdout).toContain(`dockerd (process ${expectedSharedPid})`);
+      expect(line.snapshot().runs).toEqual([]);
+    };
     const program = run(shell, dir, [
       process.execPath,
       launcherScript,
@@ -538,23 +552,31 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       ownMarker,
       join(taskDir, "own.img"),
     ]);
+    let directProg: ReturnType<typeof run> | undefined;
     try {
       await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^ready \d+ \d+ \d+\n$/);
       const [sharedPid, childPid, ownPid] = program.output().trim().split(" ").slice(1).map(Number);
-      const [held] = line.forTask("INF-2982").groups();
-      if (!held?.id) throw new Error("the run holds a place");
-      const stopped = await command(shell, dir, ["cancel", held.id]);
-      expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: TERM`);
-      expect(stopped.stdout).toContain(`dockerd (process ${sharedPid})`);
+      await cancelHeld("TERM", sharedPid ?? 0);
       expect((await living([sharedPid ?? 0, childPid ?? 0])).map((r) => r.pid).sort()).toEqual(
         [sharedPid ?? 0, childPid ?? 0].sort(),
       );
       expect(await living([ownPid ?? 0])).toEqual([]);
-      expect(line.snapshot().runs).toEqual([]);
+
+      // Direct payload detaching via setsid under the real compiled supervisor must not get relayed TERM.
+      directProg = run(shell, dir, [
+        fakeDocker,
+        join(outsideDir, "direct.img"),
+        "direct",
+        directMarker,
+      ]);
+      await expect.poll(directProg.output, { timeout: 15_000 }).toMatch(/^direct \d+\n$/);
+      const directPid = Number(directProg.output().trim().split(" ")[1]);
+      await cancelHeld("KILL", directPid);
+      expect((await living([directPid])).map((r) => r.pid)).toEqual([directPid]);
     } finally {
       // Clean up using only launch-time verified pid\tbirth records from marker files.
       const tracked = new Map<number, string>();
-      for (const path of [sharedMarker, ownMarker])
+      for (const path of [sharedMarker, ownMarker, directMarker])
         try {
           for (const l of readFileSync(path, "utf8").split("\n")) {
             const [pidText, birth] = l.split("\t");
@@ -571,19 +593,19 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       if (tracked.size)
         for (const row of await living([...tracked.keys()]))
           if (tracked.get(row.pid) === row.started) tryKill(row.pid);
-      program.child.stdin.end();
       channel.close();
-      const waitEnd = (ms: number) =>
-        Promise.race([
-          program.ended.then(() => true),
-          new Promise<boolean>((r) => setTimeout(() => r(false), ms)),
+      for (const prog of [program, ...(directProg ? [directProg] : [])]) {
+        prog.child.stdin.end();
+        const done = await Promise.race([
+          prog.ended.then(() => true),
+          new Promise<boolean>((r) => setTimeout(() => r(false), 5_000)),
         ]);
-      if (!(await waitEnd(5_000))) {
-        if (program.child.pid) tryKill(-program.child.pid);
-        try {
-          program.child.kill("SIGKILL");
-        } catch {}
-        await waitEnd(2_000);
+        if (!done) {
+          if (prog.child.pid) tryKill(-prog.child.pid);
+          try {
+            prog.child.kill("SIGKILL");
+          } catch {}
+        }
       }
     }
   });

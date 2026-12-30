@@ -5,7 +5,7 @@
       "kind": "fix",
       "area": "crewmates",
       "title": "Cancelling a heavy run also stops the programs it left running",
-      "body": "When a crewmate cancelled a heavy run, some programs that run had started, such as a test database, could keep running and make later runs wait. Cancelling now also stops every one it can still tie to that run. Other tasks' runs and shared virtual machines keep running.",
+      "body": "When a crewmate cancelled a heavy run, some programs that run had started, such as a test database, could keep running and make later runs wait. Cancelling now also stops every one it can still tie to that run. Other tasks' runs, and shared virtual machines running outside that run, keep running.",
       "noPicture": "No screen changes: what changes is which background programs a cancelled heavy run stops and what its cancel answer reports.",
       "noDocsSite": "No page on the docs site describes how heavy-run cancellation signals child process groups.",
       "provenance": {

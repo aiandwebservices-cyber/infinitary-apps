@@ -18,7 +18,11 @@
 static volatile sig_atomic_t payload;
 static void forward(int sig) {
   int saved = errno;
-  if (payload > 0) kill((pid_t)payload, sig);
+  /* Forward only while the payload stays in this group; outside programs are handled by cancel. */
+  if (payload > 0) {
+    pid_t pg = getpgid((pid_t)payload);
+    if (pg > 0 && pg == getpgrp()) kill((pid_t)payload, sig);
+  }
   errno = saved;
 }
 
