@@ -4,7 +4,7 @@ import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import { z } from "zod";
 import { hostPlatform } from "../platform";
 import { appGroupsOf, type GroupOwners, NOT_SIGNALLED, neverATasks } from "./groupOwners";
-import { startedOutside } from "./loadGroup";
+import { childrenByParent, startedOutside } from "./loadGroup";
 import { macWrittenFiles, procWrittenFilesComplete } from "./openFiles";
 import type { ProcessReading } from "./processResources";
 import { readReceiptProcess } from "./processResources";
@@ -102,6 +102,15 @@ function findAncestor<T>(
     cur = byPid.get(cur.parent);
   }
   return undefined;
+}
+
+/** Matches a process row against a saved launch birth, including Mac `utc:` receipts vs local `bornMs`. */
+function sameLaunchBirth(row: ProcessReading, launchStarted: string): boolean {
+  if (row.started === launchStarted) return true;
+  if (!launchStarted.startsWith("utc:") || row.bornMs === undefined) return false;
+  if (row.started.startsWith("linux:") || isWindowsBirth(row.started)) return false;
+  const ms = Date.parse(`${launchStarted.slice(4)} UTC`);
+  return Number.isFinite(ms) && row.bornMs === ms;
 }
 
 /**
@@ -262,14 +271,9 @@ export class LoadRunCalls {
       // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
       throw new Error(`The run ${hold} is already being cancelled.`);
     pending.add(hold);
-    let confirmed = false;
-    let survivors: ProcessReading[] = [];
-    let leftShared: SharedLeftRunning[] = [];
-    let sharedUnreadable = false;
-    let sharedCount = 0;
-    let state: Held["state"] = held.state;
-    let signal: LoadCancel["signal"] = "none";
-    let directKill = false;
+    let [confirmed, sharedUnreadable, sharedCount, directKill] = [false, false, 0, false];
+    let [survivors, leftShared]: [ProcessReading[], SharedLeftRunning[]] = [[], []];
+    let [state, signal]: [Held["state"], LoadCancel["signal"]] = [held.state, "none"];
     try {
       const readTable = async (): Promise<CancelSnap> =>
         this.host.processPass ? this.host.processPass() : { rows: await this.host.processes() };
@@ -356,7 +360,7 @@ export class LoadRunCalls {
           const isDirectPayload = (row: ProcessReading): boolean =>
             held.launch
               ? row.pid === held.launch.pid &&
-                (row.parent === held.pid || row.started === held.launch.started)
+                (row.parent === held.pid || sameLaunchBirth(row, held.launch.started))
               : row.parent === held.pid;
           const keyOf = (r: ProcessReading) => `${r.pid}:${r.started}`;
           const mergeKnown = (
@@ -371,19 +375,17 @@ export class LoadRunCalls {
           ];
           const markProtectedSubtree = (rows: readonly ProcessReading[]): void => {
             if (!protectedOwner.size) return;
-            const below = new Map<number, ProcessReading[]>();
-            for (const r of rows) below.set(r.parent, [...(below.get(r.parent) ?? []), r]);
+            const below = childrenByParent(rows);
             const queue = rows.flatMap((r) => {
               const owner = protectedOwner.get(keyOf(r));
               return owner ? [{ row: r, owner }] : [];
             });
             for (const { row, owner } of queue)
-              for (const child of below.get(row.pid) ?? []) {
-                const key = keyOf(child);
-                if (protectedOwner.has(key)) continue;
-                protectedOwner.set(key, owner);
-                queue.push({ row: child, owner });
-              }
+              for (const child of below.get(row.pid) ?? [])
+                if (!protectedOwner.has(keyOf(child))) {
+                  protectedOwner.set(keyOf(child), owner);
+                  queue.push({ row: child, owner });
+                }
           };
           const sharedHit = (byPid: ReadonlyMap<number, ProcessReading>, pid: number) =>
             findAncestor(byPid, pid, (r) => protectedOwner.get(keyOf(r)));
@@ -398,7 +400,7 @@ export class LoadRunCalls {
                     !r.exited &&
                     r.group !== held.pid &&
                     r.pid === launch.pid &&
-                    r.started === launch.started,
+                    sameLaunchBirth(r, launch.started),
                 )
               : [];
             const clean = mergeKnown(known, seed);

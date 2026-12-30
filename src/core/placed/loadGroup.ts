@@ -74,6 +74,17 @@ export type OutsideOptions = {
   skip?: ReadonlySet<number>;
 };
 
+/** Groups process rows by parent PID in linear time. */
+export function childrenByParent(rows: readonly ProcessReading[]): Map<number, ProcessReading[]> {
+  const below = new Map<number, ProcessReading[]>();
+  for (const row of rows) {
+    const list = below.get(row.parent);
+    if (list) list.push(row);
+    else below.set(row.parent, [row]);
+  }
+  return below;
+}
+
 /**
  * The living programs a run started that are no longer in its group: every
  * program below one of the group's (while the group still lives with its saved
@@ -97,8 +108,7 @@ export function startedOutside(
     options.groupLives !== false &&
     !neverATasks(group, others) &&
     (!options.started || !leader || leader.started === options.started);
-  const below = new Map<number, ProcessReading[]>();
-  for (const r of rows) below.set(r.parent, [...(below.get(r.parent) ?? []), r]);
+  const below = childrenByParent(rows);
   // Exclude protected/skipped subtrees before seeding (`skip` crosses run-group boundaries;
   // `others` bypasses active run-group members; reused run groups block only their own rows).
   const spread = (seeds: number[], bypass?: (child: ProcessReading) => boolean): Set<number> => {

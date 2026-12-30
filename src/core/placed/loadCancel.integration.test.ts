@@ -446,10 +446,12 @@ die "orphan $pids[0] was not collected" if kill(0, $pids[0]); exit 7;`;
 
       const stopped = await command(shell, dir, ["cancel", held.id]);
       expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: TERM`);
-      expect((await exec("perl", ["-e", TRY_LOCK, lock])).stdout).toBe("free");
-      expect(await living(outside)).toEqual([]);
-      expect(await living([bystander.pid ?? 0])).toHaveLength(1);
-      expect(line.snapshot().runs).toEqual([]);
+      expect([
+        (await exec("perl", ["-e", TRY_LOCK, lock])).stdout,
+        await living(outside),
+        (await living([bystander.pid ?? 0])).length,
+        line.snapshot().runs,
+      ]).toEqual(["free", [], 1, []]);
     } finally {
       for (const row of await living(outside)) process.kill(row.pid, "SIGKILL");
       bystander.kill("SIGKILL");
@@ -462,7 +464,6 @@ die "orphan $pids[0] was not collected" if kill(0, $pids[0]); exit 7;`;
   it("answers a program's own status while a server it started lives on", async () => {
     const dir = scratchDir("infinitary-load-server-left-");
     const supervisor = resolve(bin, "../../vendor/load-bin/infinitary-load-supervisor");
-    // No receipt reaches a line here, so its script is one that ends at once.
     const receipt = join(dir, "receipt");
     writeFileSync(receipt, "exit 0\n");
     const child = spawn(supervisor, [receipt, "hold", "perl", "-e", LEFT], {
@@ -479,8 +480,7 @@ die "orphan $pids[0] was not collected" if kill(0, $pids[0]); exit 7;`;
     const [, server] = printed.trim().split("\n").map(Number);
     const left = await living([server ?? 0]);
     for (const row of left) process.kill(row.pid, "SIGKILL");
-    expect(left).toHaveLength(1);
-    expect(code).toBe(7);
+    expect([left.length, code]).toEqual([1, 7]);
   });
 
   it("spares a shared runtime and its child while ending the task's own runtime through real readers", async () => {
