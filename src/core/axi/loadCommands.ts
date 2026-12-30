@@ -42,7 +42,9 @@ function cancelled(data: LoadCancel): string {
     data.signal === "none"
       ? "Its group and the programs still tied to it had already ended"
       : data.signal === "KILL"
-        ? "What was left of its group and the programs still tied to it 5 seconds after the termination signal was killed"
+        ? data.directKill
+          ? "Its group was killed directly without a group termination signal so a protected detached program it started would not receive one"
+          : "What was left of its group and the programs still tied to it 5 seconds after the termination signal was killed"
         : "Its group and the programs still tied to it ended on a termination signal";
   // i18n-exempt: a command answer served to a model in English
   const was = data.state === "running" ? "its program had started" : "it was waiting in line";
@@ -192,7 +194,7 @@ export function loadAxi(
       cancel: {
         usage: "cancel <id>",
         description:
-          "Stop one of this task's own runs, waiting or running, by the id the bare command lists, or one of this task's own background jobs whose start named this command, by the id it gave: its whole process group, and each living program outside the group still tied to the run by its parent chain (long-lived helpers such as a build tool's daemon included; never another task's run, an app group, or a shared virtual machine or container runtime, which is left running and named in the answer), takes a termination signal, and a kill if any still lives 5 seconds later. A cancel reaches only programs still tied to the run: on a Mac a detached server whose starter ended, on Linux one orphaned after the run's own program ended, and a service started by a system manager cannot be found and may still run. A job's stop reaches the groups of the programs it started too, answers once they have ended, naming any process it found still running, and its end reaches you once, as a job you stopped. A run or job of another task reads as none at all.",
+          "Stop one of this task's own runs, waiting or running, by the id the bare command lists, or one of this task's own background jobs whose start named this command, by the id it gave: its whole process group, and each living program outside the group still tied to the run by its parent chain (long-lived helpers such as a build tool's daemon included; never another task's run, an app group, or a shared virtual machine or container runtime, which is left running and named in the answer), takes a termination signal, and a kill if any still lives 5 seconds later (except when the run's own program detached and is protected, in which case its supervisor's group is killed directly so the termination signal is not forwarded to it). A cancel reaches only programs still tied to the run: on a Mac a detached server whose starter ended, on Linux one orphaned after the run's own program ended, and a service started by a system manager cannot be found and may still run. A job's stop reaches the groups of the programs it started too, answers once they have ended, naming any process it found still running, and its end reaches you once, as a job you stopped. A run or job of another task reads as none at all.",
         flags: {},
         run: async (args, connection) => {
           const [hold, ...rest] = args.positional;

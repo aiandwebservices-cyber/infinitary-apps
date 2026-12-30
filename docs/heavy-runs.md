@@ -799,7 +799,7 @@ a group whose leader has ended but whose other processes live on still takes the
 since its number cannot have been reused while the group exists,
 and a group that already ended just leaves the line.
 A group the table lists with exited processes alone has already ended and takes no signal (#1139).
-The whole group takes a termination signal, and a kill if a process in it still lives after `CANCEL_GRACE_MS` (5 seconds).
+The whole group takes a termination signal, and a kill if a process in it still lives after `CANCEL_GRACE_MS` (5 seconds); when the run's direct program detached into another group and is protected (such as a shared runtime or another task's run), cancel skips the group termination signal so the supervisor does not forward it, signals any other members of the run's group first, and kills the group directly.
 So does every living program outside the group still tied to the run,
 such as a command under `timeout`,
 which leads a group of its own,

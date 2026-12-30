@@ -155,6 +155,7 @@ export type LoadCancel = {
   id: string;
   state: "waiting" | "running";
   signal: "TERM" | "KILL" | "none";
+  directKill?: true;
   shared?: SharedLeftRunning[];
 };
 /**
@@ -240,13 +241,12 @@ export class LoadRunCalls {
   constructor(private readonly host: LoadRunHost) {}
 
   /**
-   * Stops one of the task's own runs, waiting or running: its whole group, and
-   * each program it started that left the group (`startedOutside`), takes a
-   * termination signal, then a kill if it is still there after
-   * `CANCEL_GRACE_MS`, and it leaves the line keeping no place. A hold of
-   * another task reads exactly as one that does not exist, so a task learns
-   * nothing about other tasks' runs and can never stop one. A group not shown
-   * to be the task's takes no signal, and the hold stays as it was.
+   * Stops one of the task's own runs, waiting or running: its group and outside
+   * programs still tied to it (`startedOutside`) take a termination signal, then
+   * a kill after `CANCEL_GRACE_MS` (or kills the group directly without a group
+   * termination signal when the direct payload detached outside and is protected,
+   * so the supervisor cannot relay TERM to it), and it leaves the line keeping no
+   * place. Another task's hold reads as nonexistent; an unshown group takes no signal.
    */
   async cancel(taskId: string, hold: string): Promise<LoadCancel> {
     this.host.check();
@@ -269,6 +269,7 @@ export class LoadRunCalls {
     let sharedCount = 0;
     let state: Held["state"] = held.state;
     let signal: LoadCancel["signal"] = "none";
+    let directKill = false;
     try {
       const readTable = async (): Promise<CancelSnap> =>
         this.host.processPass ? this.host.processPass() : { rows: await this.host.processes() };
@@ -395,18 +396,13 @@ export class LoadRunCalls {
             );
             const groupLive =
               liveNow && !neverATasks(held.pid, appGroupsOf(rows, this.host.owners));
-            const outside = startedOutside(
-              held.pid,
-              rows,
-              this.protectedGroups(rows, taskId),
-              clean,
-              {
-                started: held.started,
-                groupLives: groupLive,
-                skip,
-              },
-            );
-            return { groupLive, outside, known: mergeKnown(clean, outside) };
+            const protectedSet = this.protectedGroups(rows, taskId);
+            const outside = startedOutside(held.pid, rows, protectedSet, clean, {
+              started: held.started,
+              groupLives: groupLive,
+              skip,
+            });
+            return { groupLive, outside, known: mergeKnown(clean, outside), protectedSet };
           };
           const classify = async (
             initialSnap: CancelSnap,
@@ -423,8 +419,18 @@ export class LoadRunCalls {
               let waited = false;
               const unnamed = new Set<number>();
               const byPid = new Map(snap.rows.map((r) => [r.pid, r]));
+              const relayCandidates =
+                !isWindows && sel.groupLive
+                  ? snap.rows.filter((r) => !r.exited && r.group !== held.pid && isDirectPayload(r))
+                  : [];
+              const inProtected = (pid: number): boolean =>
+                findAncestor(byPid, pid, (r) =>
+                  sel.protectedSet.has(r.group) ? true : undefined,
+                ) === true;
               if (inspectRuntimes) {
-                for (const row of sel.outside) {
+                const toInspect = new Map(sel.outside.map((r) => [r.pid, r]));
+                for (const r of relayCandidates) if (!inProtected(r.pid)) toInspect.set(r.pid, r);
+                for (const row of toInspect.values()) {
                   if (sharedHit(byPid, row.pid)) continue;
                   const name = snap.names?.get(row.pid);
                   if (!name) {
@@ -456,18 +462,12 @@ export class LoadRunCalls {
               const signalable = inspectRuntimes
                 ? sel.outside.filter((r) => !sharedHit(byPid, r.pid) && !unnamedHit(r.pid))
                 : sel.outside;
-              const otherInGroup =
-                !isWindows &&
-                sel.groupLive &&
-                snap.rows.some(
-                  (r) =>
-                    !r.exited &&
-                    r.group !== held.pid &&
-                    isDirectPayload(r) &&
-                    (sharedHit(byPid, r.pid) !== undefined || unnamedHit(r.pid)),
-                )
-                  ? snap.rows.filter((r) => !r.exited && r.group === held.pid && r.pid !== held.pid)
-                  : null;
+              const otherInGroup = relayCandidates.some(
+                (r) =>
+                  inProtected(r.pid) || sharedHit(byPid, r.pid) !== undefined || unnamedHit(r.pid),
+              )
+                ? snap.rows.filter((r) => !r.exited && r.group === held.pid && r.pid !== held.pid)
+                : null;
               return {
                 targets: sel.outside,
                 signalable,
@@ -549,6 +549,7 @@ export class LoadRunCalls {
               this.endOutside(killOutside.targets, killOutside, "SIGKILL", readTable, classify),
             ]);
             if (killed || killResult.sent) signal = "KILL";
+            if (directProtected && killed) directKill = true;
             const living = killResult.living;
             await refreshShared();
             if (!gone) {
@@ -602,7 +603,10 @@ export class LoadRunCalls {
       throw new Error(
         `The run ${hold} left the line, but ${note[0]?.toLowerCase()}${note.slice(1)}`,
       );
-    return { id: hold, state, signal, ...(leftShared.length ? { shared: leftShared } : {}) };
+    const res: LoadCancel = { id: hold, state, signal };
+    if (directKill) res.directKill = true;
+    if (leftShared.length) res.shared = leftShared;
+    return res;
   }
 
   private sharedDetail(

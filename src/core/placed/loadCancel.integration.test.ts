@@ -1,6 +1,6 @@
 import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { ResourceObservation } from "@shared/resources";
@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { bundleAxiProcess } from "../../../tests/helpers/axiProcessBundle";
 import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { trackChildTree } from "../../../tests/helpers/stopChildTree";
 import { AxiChannel, type TaskShell } from "../axi/channel";
 import { hostEnv } from "../hostEnv";
 import { forkChildProcess } from "../sql/forkChildProcess";
@@ -488,22 +489,16 @@ die "orphan $pids[0] was not collected" if kill(0, $pids[0]); exit 7;`;
     const outsideDir = join(dir, "shared-area");
     const bins = join(dir, "bins");
     for (const d of [taskDir, outsideDir, bins]) mkdirSync(d, { recursive: true });
-    // Shebang perl scripts set Linux/Mac comm to the script filename, close inherited fds > 2,
-    // and write launch-time pid\tbirth records into their marker files.
+    // Shebang perl scripts set Linux/Mac comm to the script filename and close inherited fds > 2.
     const runtimeBody = `#!/usr/bin/perl
 use POSIX ();
 my $fd = -d "/proc/$$/fd" ? "/proc/$$/fd" : (-d "/dev/fd" ? "/dev/fd" : "");
 if ($fd && opendir(my $dh, $fd)) { POSIX::close($_) for grep { /^\\d+$/ && $_ > 2 } readdir($dh); closedir($dh); }
-sub birth_of {
-  my ($p) = @_;
-  if (open(my $s, '<', "/proc/$p/stat")) { my $l = <$s> // ""; close $s; return ($l =~ s/^.*\\)\\s+// && defined((split(/\\s+/, $l))[19])) ? "linux:" . (split(/\\s+/, $l))[19] : ""; }
-  local $ENV{LC_ALL} = "C"; my $o = \`/bin/ps -p $p -o lstart= 2>/dev/null\` // ""; $o =~ s/^\\s+|\\s+$//g; return $o;
-}
 POSIX::setsid() if $ARGV[1] eq 'direct';
 open(my $f, '>', $ARGV[0]) or die $!;
-my ($sub, $sb) = (0, "");
-if ($ARGV[1] eq 'child') { $sub = fork() // die $!; if ($sub == 0) { close $f; POSIX::setsid(); sleep 600; exit 0 } $sb = birth_of($sub); }
-open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\t" . birth_of($$) . "\\n"; print $m "$sub\\t$sb\\n" if $sub; close $m;
+my $sub = 0;
+if ($ARGV[1] eq 'child') { $sub = fork() // die $!; if ($sub == 0) { close $f; POSIX::setsid(); sleep 600; exit 0 } }
+if ($ARGV[2]) { open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\n"; print $m "$sub\\n" if $sub; close $m; }
 if ($ARGV[1] eq 'direct') { select((select(STDOUT), $| = 1)[0]); print "direct $$\\n"; }
 sleep 600;
 `;
@@ -520,24 +515,29 @@ const [,, dBin, qBin, sDisk, sMark, oMark, oDisk] = process.argv;
 const shared = spawn(dBin, [sDisk, "child", sMark], { detached: true, stdio: "ignore" });
 const own = spawn(qBin, [oDisk, "", oMark], { detached: true, stdio: "ignore" });
 const waitLines = (p, n) => new Promise((res, rej) => { const end = Date.now() + 10_000; const t = setInterval(() => { const l = existsSync(p) ? readFileSync(p, "utf8").trim().split("\\n").filter(Boolean) : []; if (l.length >= n) { clearInterval(t); res(l); } else if (Date.now() >= end) { clearInterval(t); rej(new Error("timeout " + p)); } }, 50); });
-try { const [, sub] = await waitLines(sMark, 2); await waitLines(oMark, 1); console.log("ready", shared.pid, sub.split("\\t")[0], own.pid); } catch (err) { console.error(String(err)); process.exit(1); }
+try { const [, sub] = await waitLines(sMark, 2); await waitLines(oMark, 1); console.log("ready", shared.pid, sub, own.pid); } catch (err) { console.error(String(err)); process.exit(1); }
 process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeout(() => process.exit(0), 60_000).unref();`,
     );
     const { line, channel, shell } = await openEnv(dir, () => [taskDir]);
-    const [sharedMarker, ownMarker, directMarker] = [
-      join(dir, "shared-ready"),
-      join(dir, "own-ready"),
-      join(dir, "direct-ready"),
-    ] as const;
+    const [sharedMarker, ownMarker] = [join(dir, "shared-ready"), join(dir, "own-ready")] as const;
     const cancelHeld = async (sig: "TERM" | "KILL", expectedSharedPid: number) => {
       const [held] = line.forTask("INF-2982").groups();
       if (!held?.id) throw new Error("the run holds a place");
       const stopped = await command(shell, dir, ["cancel", held.id]);
       expect(stopped.stdout).toContain(`cancelled: ${held.id}\nwas: running\nsignal: ${sig}`);
       expect(stopped.stdout).toContain(`dockerd (process ${expectedSharedPid})`);
+      if (sig === "KILL") {
+        expect(stopped.stdout).toContain("without a group termination signal");
+        expect(stopped.stdout).not.toContain("5 seconds after the termination signal");
+      }
       expect(line.snapshot().runs).toEqual([]);
     };
-    const start = (argv: string[]) => run(shell, dir, argv);
+    const stops: (() => Promise<void>)[] = [];
+    const start = (argv: string[]) => {
+      const prog = run(shell, dir, argv);
+      stops.push(trackChildTree(prog.child, dir));
+      return prog;
+    };
     const program = start([
       process.execPath,
       launcherScript,
@@ -548,8 +548,6 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       ownMarker,
       join(taskDir, "own.img"),
     ]);
-    let directProg: ReturnType<typeof run> | undefined;
-    let sepProg: ReturnType<typeof run> | undefined;
     const within = <T>(p: Promise<T>, ms: number, fallback: T) =>
       Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
     try {
@@ -562,54 +560,27 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       expect(await living([ownPid ?? 0])).toEqual([]);
 
       // Direct payload detaching via setsid under compiled supervisor must not get relayed TERM on cancel.
-      directProg = start([fakeDocker, join(outsideDir, "direct.img"), "direct", directMarker]);
+      const directProg = start([fakeDocker, join(outsideDir, "direct.img"), "direct"]);
       await expect.poll(directProg.output, { timeout: 15_000 }).toMatch(/^direct \d+\n$/);
       const directPid = Number(directProg.output().trim().split(" ")[1]);
       await cancelHeld("KILL", directPid);
       expect((await living([directPid])).map((r) => r.pid)).toEqual([directPid]);
 
       // Ordinary SIGTERM (outside cancel) still forwards through load-supervisor to a separate-group payload.
-      sepProg = start(["perl", "-MPOSIX", "-e", 'POSIX::setsid();$|=1;print"sep $$\\n";sleep 600']);
+      const sepProg = start([
+        "perl",
+        "-MPOSIX",
+        "-e",
+        'POSIX::setsid();$|=1;print"sep $$\\n";sleep 600',
+      ]);
       await expect.poll(sepProg.output, { timeout: 15_000 }).toMatch(/^sep \d+\n$/);
       const sepPid = Number(sepProg.output().trim().split(" ")[1]);
       sepProg.child.kill("SIGTERM");
       expect(await within<number | null | string>(sepProg.ended, 3_000, "timeout")).toBe(143);
       expect(await living([sepPid])).toEqual([]);
     } finally {
-      // Clean up using only launch-time verified pid\tbirth records from marker files.
-      const tracked = new Map<number, string>();
-      for (const path of [sharedMarker, ownMarker, directMarker])
-        try {
-          for (const l of readFileSync(path, "utf8").split("\n")) {
-            const [pidText, birth] = l.split("\t");
-            const pid = Number(pidText?.trim());
-            if (Number.isSafeInteger(pid) && pid > 1 && birth?.trim())
-              tracked.set(pid, birth.trim());
-          }
-        } catch {}
-      const tryKill = (pid: number) => {
-        try {
-          process.kill(pid, "SIGKILL");
-        } catch {}
-      };
-      if (tracked.size)
-        for (const row of await living([...tracked.keys()]))
-          if (tracked.get(row.pid) === row.started) tryKill(row.pid);
       channel.close();
-      for (const prog of [program, directProg, sepProg]) {
-        if (!prog) continue;
-        prog.child.stdin.end();
-        if (
-          !(await within(
-            prog.ended.then(() => true),
-            5_000,
-            false,
-          ))
-        ) {
-          if (prog.child.pid) tryKill(-prog.child.pid);
-          tryKill(prog.child.pid ?? -1);
-        }
-      }
+      for (const stop of stops) await stop();
     }
   });
 });
