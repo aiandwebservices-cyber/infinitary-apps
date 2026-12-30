@@ -98,19 +98,12 @@ export async function procWrittenFiles(pid: number): Promise<string[]> {
   return (await readProcWrittenFiles(pid, false)) ?? [];
 }
 
-/**
- * Like `procWrittenFiles`, but returns null if `/proc/<pid>/fd` or any still-open
- * descriptor cannot be inspected, so an incomplete reading never misclassifies a
- * shared runtime as the task's own.
- */
+/** Strict variant returning null if `/proc/<pid>/fd` or an open descriptor cannot be read. */
 export async function procWrittenFilesComplete(pid: number): Promise<string[] | null> {
   return readProcWrittenFiles(pid, true);
 }
 
-/**
- * One consistent Mac process snapshot from `ps -ww -axo pid=,ppid=,pgid=,stat=,lstart=,comm=`,
- * pairing group, parent, birth stamp, exit state, and base name from one read; null if unreadable.
- */
+/** One consistent Mac process snapshot from `ps -ww -axo pid=,ppid=,pgid=,stat=,lstart=,comm=`. */
 export function parseMacCancelPass(
   text: string,
 ): { rows: ProcessReading[]; names: Map<number, string> } | null {
@@ -163,8 +156,9 @@ export async function macCancelPass(
     },
     timeoutMs,
   );
-  const parsed = end && !end.over && end.code === 0 ? parseMacCancelPass(end.stdout) : null;
-  return parsed ?? { rows: null };
+  return (
+    (end && !end.over && end.code === 0 ? parseMacCancelPass(end.stdout) : null) ?? { rows: null }
+  );
 }
 
 /** Files and block devices `targetPid` has open for writing in `lsof -F pfatn` output. */

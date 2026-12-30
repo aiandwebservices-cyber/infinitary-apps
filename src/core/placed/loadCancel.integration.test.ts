@@ -519,14 +519,9 @@ sleep 600;
 const [,, dBin, qBin, sDisk, sMark, oMark, oDisk] = process.argv;
 const shared = spawn(dBin, [sDisk, "child", sMark], { detached: true, stdio: "ignore" });
 const own = spawn(qBin, [oDisk, "", oMark], { detached: true, stdio: "ignore" });
-const waitLines = (p, n) => new Promise((res, rej) => { const end = Date.now() + 10_000; const t = setInterval(() => {
-  const l = existsSync(p) ? readFileSync(p, "utf8").trim().split("\\n").filter(Boolean) : [];
-  if (l.length >= n) { clearInterval(t); res(l); } else if (Date.now() >= end) { clearInterval(t); rej(new Error("timeout " + p)); }
-}, 50); });
-try { const [, sub] = await waitLines(sMark, 2); await waitLines(oMark, 1); console.log("ready", shared.pid, sub.split("\\t")[0], own.pid); }
-catch (err) { console.error(String(err)); process.exit(1); }
-process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeout(() => process.exit(0), 60_000).unref();
-`,
+const waitLines = (p, n) => new Promise((res, rej) => { const end = Date.now() + 10_000; const t = setInterval(() => { const l = existsSync(p) ? readFileSync(p, "utf8").trim().split("\\n").filter(Boolean) : []; if (l.length >= n) { clearInterval(t); res(l); } else if (Date.now() >= end) { clearInterval(t); rej(new Error("timeout " + p)); } }, 50); });
+try { const [, sub] = await waitLines(sMark, 2); await waitLines(oMark, 1); console.log("ready", shared.pid, sub.split("\\t")[0], own.pid); } catch (err) { console.error(String(err)); process.exit(1); }
+process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeout(() => process.exit(0), 60_000).unref();`,
     );
     const { line, channel, shell } = await openEnv(dir, () => [taskDir]);
     const [sharedMarker, ownMarker, directMarker] = [
@@ -542,7 +537,8 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       expect(stopped.stdout).toContain(`dockerd (process ${expectedSharedPid})`);
       expect(line.snapshot().runs).toEqual([]);
     };
-    const program = run(shell, dir, [
+    const start = (argv: string[]) => run(shell, dir, argv);
+    const program = start([
       process.execPath,
       launcherScript,
       fakeDocker,
@@ -553,6 +549,9 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       join(taskDir, "own.img"),
     ]);
     let directProg: ReturnType<typeof run> | undefined;
+    let sepProg: ReturnType<typeof run> | undefined;
+    const within = <T>(p: Promise<T>, ms: number, fallback: T) =>
+      Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
     try {
       await expect.poll(program.output, { timeout: 15_000 }).toMatch(/^ready \d+ \d+ \d+\n$/);
       const [sharedPid, childPid, ownPid] = program.output().trim().split(" ").slice(1).map(Number);
@@ -562,17 +561,20 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       );
       expect(await living([ownPid ?? 0])).toEqual([]);
 
-      // Direct payload detaching via setsid under the real compiled supervisor must not get relayed TERM.
-      directProg = run(shell, dir, [
-        fakeDocker,
-        join(outsideDir, "direct.img"),
-        "direct",
-        directMarker,
-      ]);
+      // Direct payload detaching via setsid under compiled supervisor must not get relayed TERM on cancel.
+      directProg = start([fakeDocker, join(outsideDir, "direct.img"), "direct", directMarker]);
       await expect.poll(directProg.output, { timeout: 15_000 }).toMatch(/^direct \d+\n$/);
       const directPid = Number(directProg.output().trim().split(" ")[1]);
       await cancelHeld("KILL", directPid);
       expect((await living([directPid])).map((r) => r.pid)).toEqual([directPid]);
+
+      // Ordinary SIGTERM (outside cancel) still forwards through load-supervisor to a separate-group payload.
+      sepProg = start(["perl", "-MPOSIX", "-e", 'POSIX::setsid();$|=1;print"sep $$\\n";sleep 600']);
+      await expect.poll(sepProg.output, { timeout: 15_000 }).toMatch(/^sep \d+\n$/);
+      const sepPid = Number(sepProg.output().trim().split(" ")[1]);
+      sepProg.child.kill("SIGTERM");
+      expect(await within<number | null | string>(sepProg.ended, 3_000, "timeout")).toBe(143);
+      expect(await living([sepPid])).toEqual([]);
     } finally {
       // Clean up using only launch-time verified pid\tbirth records from marker files.
       const tracked = new Map<number, string>();
@@ -594,17 +596,18 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
         for (const row of await living([...tracked.keys()]))
           if (tracked.get(row.pid) === row.started) tryKill(row.pid);
       channel.close();
-      for (const prog of [program, ...(directProg ? [directProg] : [])]) {
+      for (const prog of [program, directProg, sepProg]) {
+        if (!prog) continue;
         prog.child.stdin.end();
-        const done = await Promise.race([
-          prog.ended.then(() => true),
-          new Promise<boolean>((r) => setTimeout(() => r(false), 5_000)),
-        ]);
-        if (!done) {
+        if (
+          !(await within(
+            prog.ended.then(() => true),
+            5_000,
+            false,
+          ))
+        ) {
           if (prog.child.pid) tryKill(-prog.child.pid);
-          try {
-            prog.child.kill("SIGKILL");
-          } catch {}
+          tryKill(prog.child.pid ?? -1);
         }
       }
     }

@@ -490,7 +490,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     shared?: { pid: number; name: string }[],
   ) => {
     let names = nm(initNames);
-    const f = await cancelling(rows, () => false, {
+    const f = await cancelling(rows, undefined, {
       spyPlatform,
       names: () => names,
       runtimeWrites: async (pid) => {
@@ -500,8 +500,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       },
     });
     expect(await runCancel(f, 400)).toEqual(ok(f, "TERM", shared));
-    expect(sigs(f.groupSignals)).toEqual(["4302:SIGTERM"]);
-    expect(sigs(f.signals)).toEqual(["5003:SIGTERM"]);
+    expect([sigs(f.groupSignals), sigs(f.signals)]).toEqual([["4302:SIGTERM"], ["5003:SIGTERM"]]);
   };
 
   it("finds exactly the ones it started, in every tree of four programs", () => {
@@ -547,15 +546,13 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     expect(wrong.slice(0, 3)).toEqual([]);
   });
 
+  type Snap = { rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> };
   type CancelExtra = {
     owners?: ConstructorParameters<typeof LoadLine>[0]["owners"];
     groupSurvives?: (signal: Signal) => boolean;
     names?: string | (() => ReadonlyMap<number, string> | undefined);
     processes?: () => Promise<ProcessReading[] | null>;
-    cancelPass?: () => Promise<{
-      rows: ProcessReading[] | null;
-      names?: ReadonlyMap<number, string>;
-    }>;
+    cancelPass?: () => Promise<Snap>;
     runtimeWrites?: Writes | ((pid: number) => Promise<Writes>);
     onRead?: (stateFile: string) => void;
     onStopGroup?: (group: number, signal: Signal) => void;
@@ -580,19 +577,15 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     };
     const getNames =
       typeof extra.names === "string" ? () => nm(extra.names as string) : extra.names;
-    const runtimeWrites =
-      typeof extra.runtimeWrites === "function"
-        ? extra.runtimeWrites
-        : extra.runtimeWrites
-          ? async () => extra.runtimeWrites as Writes
-          : undefined;
+    const rw = extra.runtimeWrites;
+    const runtimeWrites = typeof rw === "function" ? rw : rw ? async () => rw : undefined;
     if (extra.spyPlatform) {
       vi.spyOn(platform, "hostPlatform").mockReturnValue(extra.spyPlatform);
       vi.spyOn(processResources, "readProcesses").mockImplementation(async () => table.rows);
       if (extra.spyPlatform === "darwin")
         vi.spyOn(openFiles, "macCancelPass").mockImplementation(async () => ({
           rows: table.rows,
-          names: getNames ? new Map(getNames()) : new Map(),
+          names: new Map(getNames?.()),
         }));
       else
         vi.spyOn(processResources, "readProcessPass").mockImplementation(async () => ({
@@ -642,6 +635,9 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     return { line, id: run.id, signals, groupSignals, table, stateFile };
   }
 
+  const B: [number, number, number] = [4303, 4302, 4302];
+  const LOAD = "4302:infinitary-load 4303:bash";
+  const adv = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   const sigs = (list: [number, Signal][]) => list.map(([pid, s]) => `${pid}:${s}`);
   const runCancel = async (
     f: { line: LoadLine; id: string },
@@ -651,7 +647,7 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     const ans = f.line.forTask("A").cancel(f.id);
     await overSaved(f.line);
     await afterSave?.();
-    await vi.advanceTimersByTimeAsync(ms);
+    await adv(ms);
     return ans;
   };
   const failCancel = async (
@@ -663,45 +659,35 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     const refused = expect(f.line.forTask("A").cancel(f.id)).rejects.toThrow(msg);
     await overSaved(f.line);
     await afterSave?.();
-    await vi.advanceTimersByTimeAsync(ms);
+    await adv(ms);
     await refused;
   };
 
   it("asks each living one to end and leaves another task's run below it alone", async () => {
-    const f = await cancelling(
-      tree(
-        [5001, 4302],
-        [5002, 5001, 5001],
-        [5003, 5001, 5003, `${born} Z`],
-        [5101, 4302],
-        [5102, 5101],
-        [4403, 5001],
-        [4404, 4403],
-        [6001, 1],
-      ),
+    const rows = tree(
+      [5001, 4302],
+      [5002, 5001, 5001],
+      [5003, 5001, 5003, `${born} Z`],
+      [5101, 4302],
+      [5102, 5101],
+      [4403, 5001],
+      [4404, 4403],
+      [6001, 1],
     );
+    const f = await cancelling(rows);
     await f.line.forTask("B").claim({ pid: 4403, demand: large });
     expect(await runCancel(f)).toEqual(ok(f, "TERM"));
-    expect(sigs(f.signals).sort()).toEqual([
-      "5001:SIGTERM",
-      "5002:SIGTERM",
-      "5101:SIGTERM",
-      "5102:SIGTERM",
+    const want = ["5001:SIGTERM", "5002:SIGTERM", "5101:SIGTERM", "5102:SIGTERM"];
+    expect([sigs(f.signals).sort(), f.line.snapshot().runs.map((r) => r.taskId)]).toEqual([
+      want,
+      ["B"],
     ]);
-    expect(f.line.snapshot().runs.map((r) => r.taskId)).toEqual(["B"]);
   });
 
   it("leaves the app's own process groups alone and refuses process 1 and below", async () => {
-    const f = await cancelling(
-      [p(4210, 1), ...tree([5001, 4302], [7001, 1], [7002, 4302, 7001], [7003, 7002])],
-      () => false,
-      {
-        owners: {
-          app: 7001,
-          shells: (g) => (g === 4210 ? { owner: "A", shellEnded: false } : undefined),
-        },
-      },
-    );
+    const rows = [p(4210, 1), ...tree([5001, 4302], [7001, 1], [7002, 4302, 7001], [7003, 7002])];
+    const shells = (g: number) => (g === 4210 ? { owner: "A", shellEnded: false } : undefined);
+    const f = await cancelling(rows, undefined, { owners: { app: 7001, shells } });
     expect(await runCancel(f)).toEqual(ok(f, "TERM"));
     expect(sigs(f.signals)).toEqual(["5001:SIGTERM"]);
     for (const pid of [1, 0])
@@ -712,40 +698,34 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
 
   it("kills what is left after the grace, a program started meanwhile included", async () => {
     const f = await cancelling(tree([5001, 4302]), (_, s) => s === "SIGTERM");
-    expect(
-      await runCancel(f, 400, async () => {
-        await vi.advanceTimersByTimeAsync(1_000);
-        f.table.rows?.push(p(5103, 5001));
-        await vi.advanceTimersByTimeAsync(3_900);
-        expect(sigs(f.signals)).toEqual(["5001:SIGTERM", "5103:SIGTERM"]);
-      }),
-    ).toEqual(ok(f, "KILL"));
-    expect(sigs(f.signals.slice(2))).toEqual(["5001:SIGKILL", "5103:SIGKILL"]);
+    const ans = await runCancel(f, 400, async () => {
+      await adv(1_000);
+      f.table.rows?.push(p(5103, 5001));
+      await adv(3_900);
+      expect(sigs(f.signals)).toEqual(["5001:SIGTERM", "5103:SIGTERM"]);
+    });
+    expect([ans, sigs(f.signals.slice(2))]).toEqual([
+      ok(f, "KILL"),
+      ["5001:SIGKILL", "5103:SIGKILL"],
+    ]);
   });
 
   it("never signals a program that took the number of one it found", async () => {
     const f = await cancelling(tree([5001, 4302]), () => true);
-    expect(
-      await runCancel(f, 6_500, async () => {
-        await vi.advanceTimersByTimeAsync(1_000);
-        f.table.rows = [p(5001, 1, 5001, later)];
-      }),
-    ).toEqual(ok(f, "TERM"));
-    expect(sigs(f.signals)).toEqual(["5001:SIGTERM"]);
+    const ans = await runCancel(f, 6_500, async () => {
+      await adv(1_000);
+      f.table.rows = [p(5001, 1, 5001, later)];
+    });
+    expect([ans, sigs(f.signals)]).toEqual([ok(f, "TERM"), ["5001:SIGTERM"]]);
   });
 
   it("names the ones it could not see end, and kills none it cannot check", async () => {
     const f = await cancelling(tree([5001, 4302]), () => true);
-    await failCancel(
-      f,
-      `The run ${f.id} left the line, but programs it started outside its group did not end: process 5001.`,
-      7_500,
-      () => {
-        f.table.rows = null;
-      },
-    );
-    expect(sigs(f.signals)).toEqual(["5001:SIGTERM"]);
-    expect(f.line.snapshot().runs).toEqual([]);
+    const msg = `The run ${f.id} left the line, but programs it started outside its group did not end: process 5001.`;
+    await failCancel(f, msg, 7_500, () => {
+      f.table.rows = null;
+    });
+    expect([sigs(f.signals), f.line.snapshot().runs]).toEqual([["5001:SIGTERM"], []]);
   });
 
   it("re-reads after the disk save so a number that changed hands during the save takes no signal", async () => {
@@ -753,19 +733,21 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       [[p(4302, 1, 4302, later), p(5201, 4302, 5201, later)], "none", []],
       [tree([5001, 1, 5001, later]), "TERM", ["4302:SIGTERM"]],
     ] as const) {
-      const f = await cancelling(tree([5001, 4302]), () => false, {
+      const f = await cancelling(tree([5001, 4302]), undefined, {
         onRead: (file) => {
           if (overOnDisk(file)) f.table.rows = [...swapped];
         },
       });
-      expect(await runCancel(f)).toEqual(ok(f, sig));
-      expect(sigs(f.groupSignals)).toEqual([...groupSigs]);
-      expect(f.signals).toEqual([]);
+      expect([await runCancel(f), sigs(f.groupSignals), f.signals]).toEqual([
+        ok(f, sig),
+        [...groupSigs],
+        [],
+      ]);
     }
   });
 
   it("restores the prior hold on a pre-signal post-save refusal and keeps cancel exclusive", async () => {
-    const f = await cancelling(leader(4302), () => false, {
+    const f = await cancelling(leader(4302), undefined, {
       onRead: (file) => {
         if (overOnDisk(file)) f.table.rows = null;
       },
@@ -773,20 +755,18 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     await failCancel(f, "This computer's process list could not be read");
     await f.line.written();
     expect(readFileSync(f.stateFile, "utf8")).not.toContain('"over":true');
-    expect(f.groupSignals).toEqual([]);
     f.table.rows = leader(4302);
-    expect((await f.line.forTask("A").claim({ pid: 4302, demand: small })).id).toBe(f.id);
+    const idA = (await f.line.forTask("A").claim({ pid: 4302, demand: small })).id;
+    expect([f.groupSignals, idA]).toEqual([[], f.id]);
 
-    const gate = deferred<{ rows: ProcessReading[] | null; names?: ReadonlyMap<number, string> }>();
+    const gate = deferred<Snap>();
     let calls = 0;
-    const f2 = await cancelling(leader(4302), () => false, {
+    const f2 = await cancelling(leader(4302), undefined, {
       cancelPass: async () => (++calls === 1 ? { rows: f2.table.rows } : gate.promise),
     });
     await failCancel(f2, "This computer's process list could not be read", 200, async () => {
-      await vi.advanceTimersByTimeAsync(50);
-      await expect(f2.line.forTask("A").cancel(f2.id)).rejects.toThrow(
-        "is already being cancelled",
-      );
+      await adv(50);
+      await expect(f2.line.forTask("A").cancel(f2.id)).rejects.toThrow("already being cancelled");
       expect((await f2.line.forTask("A").claim({ pid: 4302, demand: small })).id).toBe(f2.id);
       gate.resolve({ rows: null });
     });
@@ -795,13 +775,11 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
 
   it("stops following the run's group number once the group has ended", async () => {
     const f = await cancelling(tree([5001, 4302]), (_, s) => s === "SIGTERM");
-    expect(
-      await runCancel(f, 6_000, async () => {
-        await vi.advanceTimersByTimeAsync(1_000);
-        f.table.rows?.push(p(4302, 1, 4302, later), p(5201, 4302, 5201, later));
-      }),
-    ).toEqual(ok(f, "KILL"));
-    expect(sigs(f.signals)).toEqual(["5001:SIGTERM", "5001:SIGKILL"]);
+    const ans = await runCancel(f, 6_000, async () => {
+      await adv(1_000);
+      f.table.rows?.push(p(4302, 1, 4302, later), p(5201, 4302, 5201, later));
+    });
+    expect([ans, sigs(f.signals)]).toEqual([ok(f, "KILL"), ["5001:SIGTERM", "5001:SIGKILL"]]);
   });
 
   it("checks startedOutside options across group states, leader births, and skipped subtrees in both row orders", () => {
@@ -831,31 +809,29 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
   });
 
   it("never escalates SIGKILL to a replaced or unreadable group leader", async () => {
-    const f = await cancelling(leader(4302), () => false, { groupSurvives: () => true });
-    expect(
-      await runCancel(f, 6_000, async () => {
-        await vi.advanceTimersByTimeAsync(1_000);
-        f.table.rows = [p(4302, 1, 4302, later)];
-      }),
-    ).toEqual(ok(f, "TERM"));
-    expect(sigs(f.groupSignals)).toEqual(["4302:SIGTERM"]);
+    const f = await cancelling(leader(4302), undefined, { groupSurvives: () => true });
+    const ans = await runCancel(f, 6_000, async () => {
+      await adv(1_000);
+      f.table.rows = [p(4302, 1, 4302, later)];
+    });
+    expect([ans, sigs(f.groupSignals)]).toEqual([ok(f, "TERM"), ["4302:SIGTERM"]]);
 
-    const f2 = await cancelling(leader(4302), () => false, { groupSurvives: () => true });
+    const f2 = await cancelling(leader(4302), undefined, { groupSurvives: () => true });
     await failCancel(f2, "took no kill signal", 7_000, async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
+      await adv(1_000);
       f2.table.rows = null;
     });
     expect(sigs(f2.groupSignals)).toEqual(["4302:SIGTERM"]);
 
     // Table omits the group while groupExists still reports it alive -> signals through KILL and rethrows EPERM.
-    const f3 = await cancelling(leader(4302), () => false, {
-      groupSurvives: (s) => s === "SIGTERM",
-    });
+    const f3 = await cancelling(leader(4302), undefined, { groupSurvives: (s) => s === "SIGTERM" });
     f3.table.rows = [];
-    expect(await runCancel(f3, 6_000)).toEqual(ok(f3, "KILL"));
-    expect(sigs(f3.groupSignals)).toEqual(["4302:SIGTERM", "4302:SIGKILL"]);
+    expect([await runCancel(f3, 6_000), sigs(f3.groupSignals)]).toEqual([
+      ok(f3, "KILL"),
+      ["4302:SIGTERM", "4302:SIGKILL"],
+    ]);
 
-    const f4 = await cancelling(leader(4302), () => false, {
+    const f4 = await cancelling(leader(4302), undefined, {
       onStopGroup: () => {
         throw eperm();
       },
@@ -902,9 +878,9 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     // Subcase A (same-named outside replacement) & B (replaced group leader keeping known 5001).
     for (const [initRows, initNames, nextRows, wantSigs, wantGroup] of [
       [
-        tree([4303, 4302, 4302], [5001, 4303], [5003, 4303]),
-        "4302:infinitary-load 4303:bash 5001:qemu-system-x86_64 5003:qemu-system-x86_64",
-        tree([4303, 4302, 4302], [5001, 1, 5001, later], [5003, 4303]),
+        tree(B, [5001, 4303], [5003, 4303]),
+        `${LOAD} 5001:qemu-system-x86_64 5003:qemu-system-x86_64`,
+        tree(B, [5001, 1, 5001, later], [5003, 4303]),
         ["5003:SIGTERM"],
         ["4302:SIGTERM"],
       ],
@@ -917,44 +893,35 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       ],
     ] as const) {
       const gate = deferred<Writes>();
-      const f = await cancelling([...initRows], () => false, {
+      const f = await cancelling([...initRows], undefined, {
         names: initNames,
         runtimeWrites: async (pid) => (pid === 5003 ? gate.promise : ownWrite),
       });
       expect(
         await runCancel(f, 300, async () => {
-          await vi.advanceTimersByTimeAsync(100);
+          await adv(100);
           f.table.rows = [...nextRows];
           gate.resolve(ownWrite);
         }),
       ).toEqual(ok(f, "TERM"));
-      expect(sigs(f.groupSignals)).toEqual([...wantGroup]);
-      expect(sigs(f.signals)).toEqual([...wantSigs]);
+      expect([sigs(f.groupSignals), sigs(f.signals)]).toEqual([[...wantGroup], [...wantSigs]]);
     }
 
     // Subcase C (runtime joins run group during delayed read) & D (joins during grace before KILL).
     for (const isGrace of [false, true]) {
       const gate = deferred<Writes>();
-      const n = nm(
-        isGrace
-          ? "4302:infinitary-load 4303:bash"
-          : "4302:infinitary-load 4303:bash 5003:qemu-system-x86_64",
-      );
-      const f = await cancelling(
-        isGrace ? tree([4303, 4302, 4302]) : tree([4303, 4302, 4302], [5003, 4303]),
-        () => false,
-        {
-          groupSurvives: isGrace ? (s) => s === "SIGTERM" : undefined,
-          names: () => n,
-          runtimeWrites: async (pid) => (!isGrace && pid === 5003 ? gate.promise : sharedWrite),
-        },
-      );
+      const n = nm(isGrace ? LOAD : `${LOAD} 5003:qemu-system-x86_64`);
+      const f = await cancelling(isGrace ? tree(B) : tree(B, [5003, 4303]), undefined, {
+        groupSurvives: isGrace ? (s) => s === "SIGTERM" : undefined,
+        names: () => n,
+        runtimeWrites: async (pid) => (!isGrace && pid === 5003 ? gate.promise : sharedWrite),
+      });
       expect(
         await runCancel(f, isGrace ? 6_000 : 300, async () => {
-          await vi.advanceTimersByTimeAsync(isGrace ? 1_000 : 100);
+          await adv(isGrace ? 1_000 : 100);
           f.table.rows = isGrace
-            ? tree([4303, 4302, 4302], [4304, 4303, 4302, later])
-            : tree([4303, 4302, 4302], [4304, 4303, 4302, later], [5003, 4303]);
+            ? tree(B, [4304, 4303, 4302, later])
+            : tree(B, [4304, 4303, 4302, later], [5003, 4303]);
           n.set(4304, "dockerd");
           if (!isGrace) gate.resolve(ownWrite);
         }),
@@ -976,18 +943,17 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
         {
           processes: async () => (refused ? gate.promise : f.table.rows),
           cancelPass: async () => ({ rows: f.table.rows, names: new Map(names) }),
-          runtimeWrites: async () => sharedWrite,
+          runtimeWrites: sharedWrite,
           groupSurvives: () => true,
           onStopGroup: (_, sig) => {
-            if (sig === phase) {
-              refused = true;
-              throw eperm();
-            }
+            if (sig !== phase) return;
+            refused = true;
+            throw eperm();
           },
         },
       );
       const ans = await runCancel(f, 400, async () => {
-        await vi.advanceTimersByTimeAsync(phase === "SIGTERM" ? 50 : 5_200);
+        await adv(phase === "SIGTERM" ? 50 : 5_200);
         expect(refused).toBe(true);
         f.table.rows = [
           p(4302, 4301, 4302, `${born} Z`),
@@ -1006,18 +972,10 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
 
   it("leaves a shared virtual machine or container runtime and its children running, and names it", async () => {
     const f = await cancelling(
-      tree(
-        [4303, 4302, 4302],
-        [5001, 4303],
-        [5002, 5001],
-        [5003, 4303],
-        [5004, 4303],
-        [5005, 4303],
-      ),
-      () => false,
+      tree(B, [5001, 4303], [5002, 5001], [5003, 4303], [5004, 4303], [5005, 4303]),
+      undefined,
       {
-        names:
-          "4302:infinitary-load 4303:bash 5001:dockerd 5002:containerd-shim 5003:qemu-system-x86_64 5004:postgres 5005:virtiofsd",
+        names: `${LOAD} 5001:dockerd 5002:containerd-shim 5003:qemu-system-x86_64 5004:postgres 5005:virtiofsd`,
         runtimeWrites: async (pid) =>
           pid === 5001
             ? sharedWrite
@@ -1026,16 +984,15 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
               : { inside: false, outside: false },
       },
     );
-    expect(await runCancel(f)).toEqual(ok(f, "TERM", [sh(5001), sh(5005, "virtiofsd")]));
-    expect(sigs(f.signals).sort()).toEqual(["5003:SIGTERM", "5004:SIGTERM"]);
+    expect([await runCancel(f), sigs(f.signals).sort()]).toEqual([
+      ok(f, "TERM", [sh(5001), sh(5005, "virtiofsd")]),
+      ["5003:SIGTERM", "5004:SIGTERM"],
+    ]);
     const macPass = parseMacCancelPass(
       `  5001  4303  5001 S   ${born} /Applications/Docker.app/Contents/MacOS/com.docker.backend\n  5002  4303  5002 S   ${born} /usr/local/bin/vfkit\n  5003  4303  5003 S   ${born} /Applications/Docker.app/Contents/MacOS/Docker Desktop\n  5004  4303  5004 Z   ${born} (defunct)`,
     );
-    expect([5001, 5002, 5003].map((id) => macPass?.names.get(id))).toEqual([
-      "com.docker.backend",
-      "vfkit",
-      "Docker Desktop",
-    ]);
+    const macNames = [5001, 5002, 5003].map((id) => macPass?.names.get(id));
+    expect(macNames).toEqual(["com.docker.backend", "vfkit", "Docker Desktop"]);
     expect(macPass?.rows.find((r) => r.pid === 5001)).toMatchObject({
       pid: 5001,
       parent: 4303,
@@ -1043,71 +1000,81 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       started: born,
     });
     expect(macPass?.rows.find((r) => r.pid === 5004)?.exited).toBe(true);
-    expect(
-      writtenFilesFromLsof(
-        "p5001\nf6\nau\ntREG\nn/tmp/task/disk.img\nf7\nar\ntREG\nn/etc/hosts\nf8\naw\ntBLK\nn/dev/disk9\np9999\nf6\naw\ntREG\nn/other/disk.img\n",
-        5001,
-      ),
-    ).toEqual(["/tmp/task/disk.img", "/dev/disk9"]);
+    const lsof =
+      "p5001\nf6\nau\ntREG\nn/tmp/task/disk.img\nf7\nar\ntREG\nn/etc/hosts\nf8\naw\ntBLK\nn/dev/disk9\np9999\nf6\naw\ntREG\nn/other/disk.img\n";
+    expect(writtenFilesFromLsof(lsof, 5001)).toEqual(["/tmp/task/disk.img", "/dev/disk9"]);
   });
 
   it("ends a shared runtime inside the run's own group while leaving one outside it running", async () => {
-    const f = await cancelling(tree([4303, 4302, 4302], [5001, 4302], [5002, 4303]), () => false, {
-      names: "4302:infinitary-load 4303:qemu-system-x86_64 5001:dockerd 5002:sleep",
-      runtimeWrites: sharedWrite,
-    });
+    const mk = (rows: ProcessReading[], names: string, extra?: CancelExtra) =>
+      cancelling(rows, undefined, { names, runtimeWrites: sharedWrite, ...extra });
+    const f = await mk(
+      tree(B, [5001, 4303], [5002, 4303]),
+      "4302:infinitary-load 4303:qemu-system-x86_64 5001:dockerd 5002:sleep",
+    );
     expect(await runCancel(f)).toEqual(ok(f, "TERM", [sh(5001)]));
-    expect(sigs(f.groupSignals)).toEqual(["4302:SIGTERM"]);
-    expect(sigs(f.signals)).toEqual(["5002:SIGTERM"]);
+    expect([sigs(f.groupSignals), sigs(f.signals)]).toEqual([["4302:SIGTERM"], ["5002:SIGTERM"]]);
 
-    const f2 = await cancelling(tree([4303, 4302, 4302]), () => false, {
-      names: "4302:infinitary-load 4303:limactl",
-      runtimeWrites: sharedWrite,
-    });
+    const f2 = await mk(tree(B), "4302:infinitary-load 4303:limactl");
     expect(await runCancel(f2)).toEqual(ok(f2, "TERM"));
     expect(sigs(f2.groupSignals)).toEqual(["4302:SIGTERM"]);
-    expect(f2.signals).toEqual([]);
 
     // Outside shared runtime joins run group during file read and ends in broadcast -> not reported surviving.
-    const f3 = await cancelling(tree([5001, 4302]), () => false, {
-      names: "4302:infinitary-load 5001:dockerd",
+    const f3 = await mk(tree(B, [5001, 4303]), `${LOAD} 5001:dockerd`, {
       runtimeWrites: async () => {
-        f3.table.rows = tree([5001, 4302, 4302]);
+        f3.table.rows = tree(B, [5001, 4303, 4302]);
         return sharedWrite;
       },
     });
     expect(await runCancel(f3, 400)).toEqual(ok(f3, "TERM"));
     expect(sigs(f3.groupSignals)).toEqual(["4302:SIGTERM"]);
-    expect(f3.signals).toEqual([]);
+
+    // Direct detached shared payload skips group SIGTERM (avoiding supervisor relay) and ends supervisor via SIGKILL.
+    const f4 = await mk(tree([5001, 4302]), "4302:infinitary-load 5001:dockerd");
+    expect(await runCancel(f4, 400)).toEqual(ok(f4, "KILL", [sh(5001)]));
+    expect([sigs(f4.groupSignals), f4.signals]).toEqual([["4302:SIGKILL"], []]);
+
+    // Unreadable post-signal table reports inability to confirm survival instead of stale pre-signal rows.
+    const f5 = await mk(tree(B, [5001, 4303]), `${LOAD} 5001:dockerd`, {
+      onStopGroup: () => {
+        f5.table.rows = null;
+      },
+    });
+    await failCancel(
+      f5,
+      "could not be read afterward to confirm whether spared shared runtime",
+      400,
+    );
+    expect(f5.line.snapshot().runs).toEqual([]);
   });
 
   it("preserves Windows job cancellation when the production pass carries no process names", async () => {
-    const f = await cancelling([...leader(4302), ...leader(4403)], () => false, {
+    const f = await cancelling([...leader(4302), ...leader(4403)], undefined, {
       spyPlatform: "win32",
       useRealTimers: true,
     });
-    const waitingRun = await f.line.forTask("B").claim({ pid: 4403, demand: large });
-    if (!waitingRun.id) throw new Error("waitingRun holds a place");
-    expect(await f.line.forTask("B").cancel(waitingRun.id)).toEqual(
-      ok({ id: waitingRun.id }, "TERM", undefined, "waiting"),
+    const w = await f.line.forTask("B").claim({ pid: 4403, demand: large });
+    if (!w.id) throw new Error("waitingRun holds a place");
+    expect(await f.line.forTask("B").cancel(w.id)).toEqual(
+      ok({ id: w.id }, "TERM", undefined, "waiting"),
     );
     expect(await f.line.forTask("A").cancel(f.id)).toEqual(ok(f, "TERM"));
-    expect(sigs(f.groupSignals)).toEqual(["4403:SIGTERM", "4302:SIGTERM"]);
-    expect(f.signals).toEqual([]);
+    expect([sigs(f.groupSignals), f.signals]).toEqual([["4403:SIGTERM", "4302:SIGTERM"], []]);
   });
 
+  const shNames = `${LOAD} 5001:sh 5002:sleep 5003:qemu-system-x86_64`;
   it("reclassifies a changed outside ancestor before signalling its child in either outside or run-group placement", async () => {
     await checkExecDuringRead(
       "linux",
-      tree([4303, 4302, 4302], [5001, 4303], [5002, 5001], [5003, 4303]),
-      "4302:infinitary-load 4303:bash 5001:sh 5002:sleep 5003:qemu-system-x86_64",
+      tree(B, [5001, 4303], [5002, 5001], [5003, 4303]),
+      shNames,
       5001,
       [sh(5001)],
     );
     await checkExecDuringRead(
       "linux",
-      tree([4303, 4302, 4302], [5001, 4303], [5002, 5001, 4302], [5004, 5002], [5003, 4303]),
-      "4302:infinitary-load 4303:bash 5001:sh 5002:helper 5004:sleep 5003:qemu-system-x86_64",
+      tree(B, [5001, 4303], [5002, 5001, 4302], [5004, 5002], [5003, 4303]),
+      `${LOAD} 5001:sh 5002:helper 5004:sleep 5003:qemu-system-x86_64`,
       5001,
       [sh(5001)],
     );
@@ -1116,63 +1083,64 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
   it("uses one consistent Mac cancel snapshot after slow runtime file reads so an outside exec'd runtime takes no signal while an in-group one ends with the group", async () => {
     await checkExecDuringRead(
       "darwin",
-      tree([4303, 4302, 4302], [5001, 4303], [5002, 5001], [5003, 4303]),
-      "4302:infinitary-load 4303:bash 5001:sh 5002:sleep 5003:qemu-system-x86_64",
+      tree(B, [5001, 4303], [5002, 5001], [5003, 4303]),
+      shNames,
       5001,
       [sh(5001)],
     );
     await checkExecDuringRead(
       "darwin",
-      tree([4303, 4302, 4302], [5003, 4303]),
+      tree(B, [5003, 4303]),
       "4302:infinitary-load 4303:sh 5003:qemu-system-x86_64",
       4303,
     );
   });
 
   it("keeps observed shared-runtime descendants protected after reparenting without protecting recycled PIDs", async () => {
-    const baseNames =
-      "4302:infinitary-load 4303:bash 5001:dockerd 5002:containerd-shim 5003:sleep 5004:sleep";
-    const baseRows = tree([4303, 4302, 4302], [5001, 4303], [5002, 5001], [5003, 5002]);
+    const baseNames = `${LOAD} 5001:dockerd 5002:containerd-shim 5003:sleep 5004:sleep`;
+    const baseRows = tree(B, [5001, 4303], [5002, 5001], [5003, 5002]);
     // Subcase A: 5002 exits; 5003 reparents to init keeping born -> excluded across TERM and KILL.
     const fA = await cancelling([...baseRows, p(5004, 4303)], (_, s) => s === "SIGTERM", {
       names: baseNames,
       runtimeWrites: async () => {
-        fA.table.rows = tree([4303, 4302, 4302], [5001, 4303], [5003, 1], [5004, 4303]);
+        fA.table.rows = tree(B, [5001, 4303], [5003, 1], [5004, 4303]);
         return sharedWrite;
       },
     });
     expect(await runCancel(fA, 6_500)).toEqual(ok(fA, "KILL", [sh(5001)]));
     expect(sigs(fA.signals)).toEqual(["5004:SIGTERM", "5004:SIGKILL"]);
 
-    // Subcase B: reparented 5003 (born) under supervisor -> spared while group ends; Subcase C: recycled 5003 (later) -> SIGTERM.
-    for (const [next5003, wantSigs] of [
-      [[5003, 4302] as [number, number], []],
-      [[5003, 4303, 5003, later] as [number, number, number, string], ["5003:SIGTERM"]],
+    // Subcase B: reparented 5003 (born) under supervisor -> spared (4303 gets TERM, 4302 gets KILL); Subcase C: recycled 5003 (later) -> SIGTERM.
+    for (const [next5003, wantSig, wantGroup, wantSigs] of [
+      [[5003, 4302] as [number, number], "KILL", ["4302:SIGKILL"], ["4303:SIGTERM"]],
+      [
+        [5003, 4303, 5003, later] as [number, number, number, string],
+        "TERM",
+        ["4302:SIGTERM"],
+        ["5003:SIGTERM"],
+      ],
     ] as const) {
-      const f = await cancelling(baseRows, () => false, {
+      const f = await cancelling(baseRows, undefined, {
         names: baseNames,
         runtimeWrites: async () => {
-          f.table.rows = tree([4303, 4302, 4302], [5001, 4303], next5003);
+          f.table.rows = tree(B, [5001, 4303], next5003);
           return sharedWrite;
         },
       });
-      expect(await runCancel(f, 400)).toEqual(ok(f, "TERM", [sh(5001)]));
-      expect(sigs(f.groupSignals)).toEqual(["4302:SIGTERM"]);
-      expect(sigs(f.signals)).toEqual([...wantSigs]);
+      expect(await runCancel(f, 400)).toEqual(ok(f, wantSig, [sh(5001)]));
+      expect([sigs(f.groupSignals), sigs(f.signals)]).toEqual([[...wantGroup], [...wantSigs]]);
     }
   });
 
   it("pauses admission of a genuinely waiting hold during a provisional cancel check", async () => {
     for (const outcome of ["refuse", "confirm"] as const) {
-      const gate = deferred<{
-        rows: ProcessReading[] | null;
-        names?: ReadonlyMap<number, string>;
-      }>();
+      const gate = deferred<Snap>();
       let calls = 0;
-      const f = await cancelling([...leader(4302), ...leader(4403)], () => false, {
+      const f = await cancelling([...leader(4302), ...leader(4403)], undefined, {
         cancelPass: async () => (++calls === 1 ? { rows: f.table.rows } : gate.promise),
       });
-      const wB = await f.line.forTask("B").claim({ pid: 4403, demand: large });
+      const claimB = () => f.line.forTask("B").claim({ pid: 4403, demand: large });
+      const wB = await claimB();
       expect(wB.state).toBe("waiting");
       if (!wB.id) throw new Error("waitingB holds a place");
       const cancelB = f.line.forTask("B").cancel(wB.id);
@@ -1181,26 +1149,18 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
           ? expect(cancelB).rejects.toThrow("This computer's process list could not be read")
           : null;
       await overSaved(f.line);
-      await vi.advanceTimersByTimeAsync(50);
+      await adv(50);
       f.table.rows = leader(4403);
       f.line.observe(reading, f.table.rows);
-      expect(await f.line.forTask("B").claim({ pid: 4403, demand: large })).toMatchObject({
-        id: wB.id,
-        state: "waiting",
-      });
+      expect(await claimB()).toMatchObject({ id: wB.id, state: "waiting" });
       gate.resolve(
-        outcome === "refuse"
-          ? { rows: null }
-          : { rows: f.table.rows, names: nm("4403:infinitary-load") },
+        refused ? { rows: null } : { rows: f.table.rows, names: nm("4403:infinitary-load") },
       );
-      await vi.advanceTimersByTimeAsync(300);
+      await adv(300);
       if (refused) {
         await refused;
         expect(f.groupSignals).toEqual([]);
-        expect(await f.line.forTask("B").claim({ pid: 4403, demand: large })).toMatchObject({
-          id: wB.id,
-          state: "running",
-        });
+        expect(await claimB()).toMatchObject({ id: wB.id, state: "running" });
       } else {
         expect(await cancelB).toEqual(ok({ id: wB.id }, "TERM", undefined, "waiting"));
         expect(sigs(f.groupSignals)).toEqual(["4403:SIGTERM"]);
@@ -1210,19 +1170,16 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
 
   it("spares a shared runtime's child after a failed name read and re-checks unnamed or exec'd programs", async () => {
     const f = await cancelling(
-      tree([4303, 4302, 4302], [5001, 4303], [5002, 5001], [5003, 4303]),
+      tree(B, [5001, 4303], [5002, 5001], [5003, 4303]),
       (_, s) => s === "SIGTERM",
       {
         cancelPass: async () => {
-          if (f.signals.length === 0)
-            return {
-              rows: f.table.rows,
-              names: nm("4302:infinitary-load 4303:bash 5002:sleep 5003:sh"),
-            };
+          if (!f.signals.length)
+            return { rows: f.table.rows, names: nm(`${LOAD} 5002:sleep 5003:sh`) };
           f.table.rows = [p(5002, 5001), p(5001, 4303), p(5003, 4303)];
           return { rows: f.table.rows, names: nm("5001:dockerd 5002:sleep 5003:dockerd") };
         },
-        runtimeWrites: async () => sharedWrite,
+        runtimeWrites: sharedWrite,
       },
     );
     expect(await runCancel(f, 6_500)).toEqual(ok(f, "TERM", [sh(5001), sh(5003)]));
@@ -1232,18 +1189,16 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
   it("reports KILL and TERM when endOutside sends the signal only after recovering from a missed first reading", async () => {
     // Subcase A (KILL): hold reads unavailable across the 5 s grace deadline and beforeKill, assert
     // no SIGKILL yet, then restore reads so the retry poll verifies 5001 and reports KILL.
+    const names = nm("4302:infinitary-load 5001:sleep");
     let readableA = true;
     const fA = await cancelling(tree([5001, 4302]), (_, s) => s === "SIGTERM", {
-      cancelPass: async () =>
-        readableA
-          ? { rows: fA.table.rows, names: nm("4302:infinitary-load 5001:sleep") }
-          : { rows: null },
+      cancelPass: async () => (readableA ? { rows: fA.table.rows, names } : { rows: null }),
     });
     expect(
       await runCancel(fA, 1_500, async () => {
-        await vi.advanceTimersByTimeAsync(4_900);
+        await adv(4_900);
         readableA = false;
-        await vi.advanceTimersByTimeAsync(200);
+        await adv(200);
         expect(sigs(fA.signals)).toEqual(["5001:SIGTERM"]);
         readableA = true;
       }),
@@ -1253,13 +1208,13 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
     // Subcase B (TERM): group ends via EPERM zombie refusal (took = false), first post-EPERM read
     // is unavailable, and the next poll recovers, sends SIGTERM, and reports TERM.
     let [epermSeen, droppedOnce] = [false, false];
-    const fB = await cancelling(tree([5001, 4302]), () => false, {
+    const fB = await cancelling(tree([5001, 4302]), undefined, {
       cancelPass: async () => {
         if (epermSeen && !droppedOnce) {
           droppedOnce = true;
           return { rows: null };
         }
-        return { rows: fB.table.rows, names: nm("4302:infinitary-load 5001:sleep") };
+        return { rows: fB.table.rows, names };
       },
       onStopGroup: () => {
         epermSeen = true;
@@ -1268,7 +1223,6 @@ describe("programs a cancelled run started outside its group (#2982)", () => {
       },
     });
     expect(await runCancel(fB, 1_000)).toEqual(ok(fB, "TERM"));
-    expect(droppedOnce).toBe(true);
-    expect(sigs(fB.signals)).toEqual(["5001:SIGTERM"]);
+    expect([droppedOnce, sigs(fB.signals)]).toEqual([true, ["5001:SIGTERM"]]);
   });
 });

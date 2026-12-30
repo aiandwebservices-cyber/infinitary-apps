@@ -839,7 +839,9 @@ the same once the run's own program has ended;
 and work a system service started for the run,
 such as a container.
 Signals cannot tell a group of zombies alone from a living one: a Mac refuses any signal to it with EPERM, as it does for a group holding another user's process, and Linux answers signal zero for it as for a living group.
-So a cancel whose signal is refused, or whose group still answers when a wait ends, reads the process table again, and a group with no living process there has ended.
+So a cancel whose signal is refused or whose group still answers when a wait ends reads the process table again:
+a listed group whose members all exited or whose leader carries another birth has ended;
+one omitted from the table falls back to the group existence check.
 Windows has no signals: the termination ends every program in the run's job with status 143 except its leader, the wrapper, and the kill ends the whole job.
 A running run's wrapper then exits with the status it read for its program: 143 for a native Windows program, and 0 for one of Git Bash's own, such as a bash script or its `sleep`, since Git Bash reads such a program ended from outside as exiting 0.
 So the outer wrapper learns the cancel from the line: when the cancel found the run's program still running, the peak answer says so, and on Windows an outer wrapper whose run read no signal then prints the ended line for the termination and exits 143, as a native program's run does.
