@@ -810,7 +810,8 @@ a lock file's descriptor among them,
 and hold up every later run that waits for it.
 The table shows them by their parents: every living program below one of the group's while the group still lives with its saved birth, and below each one found, whatever its group (`startedOutside`).
 Once the group has ended or its leader carries another birth, cancel stops following the group number and walks only the programs already found.
-A run another task declared,
+Outside the group,
+a run another task declared,
 the app's own groups,
 a shared virtual machine or container runtime (`mayBeShared`,
 `src/core/placed/sharedRuntimes.ts`),
@@ -822,10 +823,7 @@ births,
 and base names together in one `ps` pass for the cancel,
 and a matched runtime's open write files come from `/proc` or `lsof` against the task's working copy and temp folder.
 A shared runtime outside the group is left running and named in the cancel answer;
-if a shared runtime or its child is in the run's group or is its direct payload (so signalling the group would hit it),
-cancel refuses without sending a signal,
-names the runtime,
-and leaves the run's place in the line intact.
+the run's own group still takes its signals whatever runs in it.
 A long-lived helper the run started, such as a build tool's daemon, ends with it too, even when another run has begun to use it.
 The answer comes once all of them have ended;
 the cancel refuses,
