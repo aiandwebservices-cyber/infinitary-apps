@@ -98,24 +98,18 @@ export function startedOutside(
     !neverATasks(group, others) &&
     (!options.started || !leader || leader.started === options.started);
   const below = new Map<number, ProcessReading[]>();
-  for (const row of rows) {
-    const children = below.get(row.parent);
-    if (children) children.push(row);
-    else below.set(row.parent, [row]);
-  }
-  // Exclude protected/skipped subtrees before seeding so descendants carried in `known` cannot be
-  // re-seeded independently, in any row order. `skip` crosses group boundaries (including children
-  // still in the run group); `others` skips active run-group members; reused run groups block only
-  // their own rows rather than older known descendants.
+  for (const r of rows) below.set(r.parent, [...(below.get(r.parent) ?? []), r]);
+  // Exclude protected/skipped subtrees before seeding (`skip` crosses run-group boundaries;
+  // `others` bypasses active run-group members; reused run groups block only their own rows).
   const spread = (seeds: number[], bypass?: (child: ProcessReading) => boolean): Set<number> => {
     const blocked = new Set(seeds);
     const queue = [...blocked];
     for (const pid of queue)
-      for (const child of below.get(pid) ?? []) {
-        if (blocked.has(child.pid) || bypass?.(child)) continue;
-        blocked.add(child.pid);
-        queue.push(child.pid);
-      }
+      for (const c of below.get(pid) ?? [])
+        if (!blocked.has(c.pid) && !bypass?.(c)) {
+          blocked.add(c.pid);
+          queue.push(c.pid);
+        }
     return blocked;
   };
   const skipBlocked = spread(rows.filter((r) => skip?.has(r.pid)).map((r) => r.pid));
@@ -140,17 +134,16 @@ export function startedOutside(
   const seen = new Set(found.map((row) => row.pid));
   // The list grows while it is walked, so each found program's own children are walked too.
   for (const row of found)
-    for (const child of below.get(row.pid) ?? []) {
+    for (const c of below.get(row.pid) ?? [])
       if (
-        seen.has(child.pid) ||
-        isBlocked(child.pid) ||
-        neverATasks(child.pid) ||
-        neverATasks(child.group, others)
-      )
-        continue;
-      seen.add(child.pid);
-      found.push(child);
-    }
+        !seen.has(c.pid) &&
+        !isBlocked(c.pid) &&
+        !neverATasks(c.pid) &&
+        !neverATasks(c.group, others)
+      ) {
+        seen.add(c.pid);
+        found.push(c);
+      }
   return found.filter((row) => row.group !== group && row.exited !== true);
 }
 

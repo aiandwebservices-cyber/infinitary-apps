@@ -345,6 +345,8 @@ export class LoadRunCalls {
           // Protected (pid:started) identities for shared runtimes and observed descendants so
           // reparented children stay excluded across passes without protecting recycled PIDs.
           const protectedOwner = new Map<string, SharedEntry>();
+          // Retained (pid -> started) relay vetoes across omitted rows until safely reclassified.
+          const protectedRelays = new Map<number, string>();
           let prefixes: string[] | undefined;
           const folderPrefixes = async (): Promise<string[]> => {
             if (!prefixes) prefixes = await prefixesOf(this.host.taskFolders?.(taskId) ?? []);
@@ -385,12 +387,21 @@ export class LoadRunCalls {
           };
           const sharedHit = (byPid: ReadonlyMap<number, ProcessReading>, pid: number) =>
             findAncestor(byPid, pid, (r) => protectedOwner.get(keyOf(r)));
-          // Single selection rule for group liveness and outside targets.
           const select = (rows: readonly ProcessReading[], known: readonly ProcessReading[]) => {
             const liveNow = !groupState.ended && this.groupStatus(held, rows).alive;
             if (!liveNow) groupState.ended = true;
             markProtectedSubtree(rows);
-            const clean = mergeKnown(known, []);
+            const launch = !isWindows && liveNow ? held.launch : undefined;
+            const seed = launch
+              ? rows.filter(
+                  (r) =>
+                    !r.exited &&
+                    r.group !== held.pid &&
+                    r.pid === launch.pid &&
+                    r.started === launch.started,
+                )
+              : [];
+            const clean = mergeKnown(known, seed);
             const skip = new Set(
               rows.filter((r) => protectedOwner.has(keyOf(r))).map((r) => r.pid),
             );
@@ -425,8 +436,20 @@ export class LoadRunCalls {
                   : [];
               const inProtected = (pid: number): boolean =>
                 findAncestor(byPid, pid, (r) =>
-                  sel.protectedSet.has(r.group) ? true : undefined,
+                  sel.groupLive && r.group === held.pid
+                    ? false
+                    : sel.protectedSet.has(r.group)
+                      ? true
+                      : undefined,
                 ) === true;
+              const unnamedHit = (pid: number): boolean =>
+                unnamed.size > 0 &&
+                findAncestor(byPid, pid, (r) => (unnamed.has(r.pid) ? true : undefined)) === true;
+              for (const [pid, started] of protectedRelays) {
+                const cur = byPid.get(pid);
+                if (cur && (cur.started !== started || cur.exited || cur.group === held.pid))
+                  protectedRelays.delete(pid);
+              }
               if (inspectRuntimes) {
                 const toInspect = new Map(sel.outside.map((r) => [r.pid, r]));
                 for (const r of relayCandidates) if (!inProtected(r.pid)) toInspect.set(r.pid, r);
@@ -449,6 +472,15 @@ export class LoadRunCalls {
                 }
                 activeKnown = mergeKnown(activeKnown, []);
               }
+              for (const r of relayCandidates) {
+                if (
+                  inProtected(r.pid) ||
+                  sharedHit(byPid, r.pid) !== undefined ||
+                  unnamedHit(r.pid)
+                )
+                  protectedRelays.set(r.pid, r.started);
+                else if (!waited) protectedRelays.delete(r.pid);
+              }
               if (waited) {
                 // Re-read one fresh consistent snapshot after slow file reads before signalling.
                 const fresh = await readTable();
@@ -456,18 +488,13 @@ export class LoadRunCalls {
                 snap = fresh;
                 continue;
               }
-              const unnamedHit = (pid: number): boolean =>
-                unnamed.size > 0 &&
-                findAncestor(byPid, pid, (r) => (unnamed.has(r.pid) ? true : undefined)) === true;
               const signalable = inspectRuntimes
                 ? sel.outside.filter((r) => !sharedHit(byPid, r.pid) && !unnamedHit(r.pid))
                 : sel.outside;
-              const otherInGroup = relayCandidates.some(
-                (r) =>
-                  inProtected(r.pid) || sharedHit(byPid, r.pid) !== undefined || unnamedHit(r.pid),
-              )
-                ? snap.rows.filter((r) => !r.exited && r.group === held.pid && r.pid !== held.pid)
-                : null;
+              const otherInGroup =
+                !isWindows && sel.groupLive && protectedRelays.size > 0
+                  ? snap.rows.filter((r) => !r.exited && r.group === held.pid && r.pid !== held.pid)
+                  : null;
               return {
                 targets: sel.outside,
                 signalable,
@@ -516,13 +543,9 @@ export class LoadRunCalls {
             const until = Date.now() + CANCEL_GRACE_MS;
             while (watched.length && Date.now() < until) {
               const cur = (await readTable()).rows;
-              if (
-                cur &&
-                !watched.some((w) =>
-                  cur.some((r) => r.pid === w.pid && r.started === w.started && r.exited !== true),
-                )
-              )
-                break;
+              const live = (w: ProcessReading) =>
+                cur?.some((r) => r.pid === w.pid && r.started === w.started && r.exited !== true);
+              if (cur && !watched.some(live)) break;
               await new Promise((resolve) => setTimeout(resolve, CANCEL_POLL_MS));
             }
             return false;
@@ -556,7 +579,7 @@ export class LoadRunCalls {
               const extra = [
                 living.length
                   ? // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
-                    `Programs it started outside its group are still running too: process ${living.map((row) => row.pid).join(", ")}.`
+                    `Programs it started outside its group are still running too: process ${living.map((r) => r.pid).join(", ")}.`
                   : "",
                 this.sharedDetail(leftShared, sharedUnreadable, sharedCount),
               ]
@@ -567,10 +590,11 @@ export class LoadRunCalls {
                 ? `This computer's process list could not be read before killing run ${hold}, so its group took no kill signal`
                 : `The run ${hold} took a kill signal and its group has not ended yet`;
               // i18n-exempt: a refusal the crewmate's command reads, served to a model in English
+              const tail = "Run infinitary-load-axi again to see whether it left the line.";
               throw new Error(
                 extra
-                  ? `${head}. ${extra} Run infinitary-load-axi again to see whether it left the line.`
-                  : `${head}; run infinitary-load-axi again to see whether it left the line.`,
+                  ? `${head}. ${extra} ${tail}`
+                  : `${head}; ${tail[0]?.toLowerCase()}${tail.slice(1)}`,
               );
             }
             survivors = living;
@@ -644,20 +668,15 @@ export class LoadRunCalls {
     shared: ReadonlyMap<string, SharedEntry>,
     rows: readonly ProcessReading[],
   ): SharedLeftRunning[] {
-    const byPid = new Map(rows.map((row) => [row.pid, row]));
-    const sharedPids = new Set([...shared.values()].map((entry) => entry.pid));
+    const byPid = new Map(rows.map((r) => [r.pid, r]));
+    const pids = new Set([...shared.values()].map((e) => e.pid));
+    const isChild = (e: SharedEntry) =>
+      findAncestor(byPid, e.pid, (r) => (pids.has(r.pid) ? true : undefined), false);
+    const live = (e: SharedEntry) =>
+      rows.some((r) => r.pid === e.pid && r.started === e.started && r.exited !== true);
     return [...shared.values()]
-      .filter(
-        (entry) =>
-          !findAncestor(
-            byPid,
-            entry.pid,
-            (r) => (sharedPids.has(r.pid) ? true : undefined),
-            false,
-          ) &&
-          rows.some((r) => r.pid === entry.pid && r.started === entry.started && r.exited !== true),
-      )
-      .map((entry) => ({ pid: entry.pid, name: entry.name }))
+      .filter((e) => !isChild(e) && live(e))
+      .map(({ pid, name }) => ({ pid, name }))
       .sort((a, b) => a.pid - b.pid);
   }
 

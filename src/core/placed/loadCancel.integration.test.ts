@@ -485,23 +485,19 @@ die "orphan $pids[0] was not collected" if kill(0, $pids[0]); exit 7;`;
 
   it("spares a shared runtime and its child while ending the task's own runtime through real readers", async () => {
     const dir = scratchDir("infinitary-load-runtime-");
-    const taskDir = join(dir, "task-area");
-    const outsideDir = join(dir, "shared-area");
-    const bins = join(dir, "bins");
+    const [taskDir, outsideDir, bins] = ["task-area", "shared-area", "bins"].map((n) =>
+      join(dir, n),
+    ) as [string, string, string];
     for (const d of [taskDir, outsideDir, bins]) mkdirSync(d, { recursive: true });
     // Shebang perl scripts set Linux/Mac comm to the script filename and close inherited fds > 2.
     const runtimeBody = `#!/usr/bin/perl
-use POSIX ();
-my $fd = -d "/proc/$$/fd" ? "/proc/$$/fd" : (-d "/dev/fd" ? "/dev/fd" : "");
+use POSIX (); my $fd = -d "/proc/$$/fd" ? "/proc/$$/fd" : (-d "/dev/fd" ? "/dev/fd" : "");
 if ($fd && opendir(my $dh, $fd)) { POSIX::close($_) for grep { /^\\d+$/ && $_ > 2 } readdir($dh); closedir($dh); }
-POSIX::setsid() if $ARGV[1] eq 'direct';
-open(my $f, '>', $ARGV[0]) or die $!;
-my $sub = 0;
+POSIX::setsid() if $ARGV[1] eq 'direct'; open(my $f, '>', $ARGV[0]) or die $!; my $sub = 0;
 if ($ARGV[1] eq 'child') { $sub = fork() // die $!; if ($sub == 0) { close $f; POSIX::setsid(); sleep 600; exit 0 } }
 if ($ARGV[2]) { open(my $m, '>', $ARGV[2]) or die $!; print $m "$$\\n"; print $m "$sub\\n" if $sub; close $m; }
 if ($ARGV[1] eq 'direct') { select((select(STDOUT), $| = 1)[0]); print "direct $$\\n"; }
-sleep 600;
-`;
+sleep 600;\n`;
     const [fakeDocker, fakeQemu] = [join(bins, "dockerd"), join(bins, "qemu-system-x86")] as const;
     for (const f of [fakeDocker, fakeQemu]) {
       writeFileSync(f, runtimeBody);
@@ -538,15 +534,16 @@ process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); setTimeo
       stops.push(trackChildTree(prog.child, dir));
       return prog;
     };
+    const [sImg, oImg] = [join(outsideDir, "shared.img"), join(taskDir, "own.img")] as const;
     const program = start([
       process.execPath,
       launcherScript,
       fakeDocker,
       fakeQemu,
-      join(outsideDir, "shared.img"),
+      sImg,
       sharedMarker,
       ownMarker,
-      join(taskDir, "own.img"),
+      oImg,
     ]);
     const within = <T>(p: Promise<T>, ms: number, fallback: T) =>
       Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);

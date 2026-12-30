@@ -126,16 +126,11 @@ export function parseMacCancelPass(
     )
       return null;
     const bornMs = Date.parse(started);
-    rows.push({
-      pid,
-      parent,
-      group,
-      started,
-      residentBytes: 0,
-      ...(Number.isFinite(bornMs) ? { bornMs } : {}),
-      ...(stat.includes("Z") || stat.includes("X") ? { exited: true } : {}),
-      ...(stat.includes("T") || stat.includes("t") ? { stopped: true } : {}),
-    });
+    const row: ProcessReading = { pid, parent, group, started, residentBytes: 0 };
+    if (Number.isFinite(bornMs)) row.bornMs = bornMs;
+    if (stat.includes("Z") || stat.includes("X")) row.exited = true;
+    if (stat.includes("T") || stat.includes("t")) row.stopped = true;
+    rows.push(row);
     const raw = m[6]?.trim() ?? "";
     const name = raw.slice(raw.lastIndexOf("/") + 1);
     if (name) names.set(pid, name);
@@ -147,13 +142,9 @@ export function parseMacCancelPass(
 export async function macCancelPass(
   timeoutMs: number,
 ): Promise<{ rows: ProcessReading[] | null; names?: Map<number, string> }> {
+  const args = ["-ww", "-axo", "pid=,ppid=,pgid=,stat=,lstart=,comm="];
   const end = await programEnd(
-    {
-      file: "/bin/ps",
-      args: ["-ww", "-axo", "pid=,ppid=,pgid=,stat=,lstart=,comm="],
-      env: hostEnv({ LC_ALL: "C" }),
-      maxBuffer: 16 * 1024 * 1024,
-    },
+    { file: "/bin/ps", args, env: hostEnv({ LC_ALL: "C" }), maxBuffer: 16 * 1024 * 1024 },
     timeoutMs,
   );
   return (
