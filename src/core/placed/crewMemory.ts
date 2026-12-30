@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CrewMemoryEvent } from "@shared/load";
@@ -12,6 +11,7 @@ import {
   scopeFolder,
 } from "../crewGroups";
 import { hostEnv } from "../hostEnv";
+import { programEnd } from "../programThread";
 
 /**
  * Watches the crew's groups for the kernel holding or stopping a task's
@@ -291,22 +291,25 @@ export class CrewMemory {
  * The scopes among `units` the person's journal says systemd-oomd stopped in
  * the last ten minutes. Answers none where the journal cannot be read.
  */
-function journalOomdStopped(units: string[], runtimeDir: string): Promise<string[]> {
+async function journalOomdStopped(units: string[], runtimeDir: string): Promise<string[]> {
   const wanted = new Set(units);
-  return new Promise((resolve) => {
-    execFile(
-      "journalctl",
-      ["--user", "--quiet", "--output=json", "--since=-10min", `MESSAGE_ID=${OOMD_KILL_MESSAGE}`],
-      {
-        env: { ...hostEnv(), XDG_RUNTIME_DIR: runtimeDir },
-        timeout: 10_000,
-        encoding: "utf8",
-        maxBuffer: 4 * 1024 * 1024,
-      },
-      (_error, stdout) =>
-        resolve(oomdStoppedUnits(stdout ?? "").filter((unit) => wanted.has(unit))),
-    );
-  });
+  const end = await programEnd(
+    {
+      file: "journalctl",
+      args: [
+        "--user",
+        "--quiet",
+        "--output=json",
+        "--since=-10min",
+        `MESSAGE_ID=${OOMD_KILL_MESSAGE}`,
+      ],
+      env: { ...hostEnv(), XDG_RUNTIME_DIR: runtimeDir },
+      maxBuffer: 4 * 1024 * 1024,
+      limitMs: 10_000,
+    },
+    10_000,
+  );
+  return oomdStoppedUnits(end?.stdout ?? "").filter((unit) => wanted.has(unit));
 }
 
 /** The units named in `journalctl --output=json` lines of systemd-oomd stops. */

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { Worker } from "node:worker_threads";
+import type { HostChildProcess, HostChildSpawner } from "./host";
 import { hostEnv } from "./hostEnv";
 import {
   descriptorsForThread,
@@ -77,14 +78,20 @@ export type ProgramRun = {
   stop(): void;
 };
 
-type Order = Program & { id: number };
-/** An error crosses threads without its own fields, such as `code`, so they go beside it. */
-type Answer = ProgramEnd & { id: number; facts?: object; pids?: number[] };
+export type ProgramOrder = Program & { id: number };
+/** An error crosses threads or processes without its own fields, such as `code`, so they go beside it. */
+export type ProgramAnswer = ProgramEnd & { id: number; facts?: object; pids?: number[] };
+export type ProgramControl =
+  | ProgramOrder
+  | { stop: true; id: number }
+  | { sayStarted: true; id: number };
 
 type Programs = {
   /** Starts it and answers its process number, or undefined when it could not start. */
-  run(order: Order): number | undefined;
+  run(order: ProgramOrder): number | undefined;
   stop(id: number): void;
+  /** Stops every program still running, used when the runner's parent disconnects. */
+  stopAll(): void;
   /** The process numbers of the programs that have not ended. */
   pids(): number[];
 };
@@ -190,12 +197,15 @@ function programs(spawn, answer) {
     const program = running.get(id);
     if (program) program.stop();
   }
+  function stopAll() {
+    for (const program of [...running.values()]) program.stop();
+  }
   function pids() {
     return [...running.values()].flatMap(({ child }) =>
       child.pid === undefined || child.exitCode !== null || child.signalCode !== null ? [] : [child.pid],
     );
   }
-  return { run, stop, pids };
+  return { run, stop, stopAll, pids };
 }
 `;
 
@@ -209,9 +219,29 @@ parentPort.on("message", (order) => {
 });
 `;
 
-function received({ id: _id, facts, ...end }: Answer): Omit<Answer, "id" | "facts"> {
+function received({ id: _id, facts, ...end }: ProgramAnswer): Omit<ProgramAnswer, "id" | "facts"> {
   if (end.error && facts) Object.assign(end.error, facts);
   return end;
+}
+
+let compiledPrograms:
+  | ((start: typeof spawn, answer: (end: ProgramAnswer) => void) => Programs)
+  | undefined;
+
+/**
+ * Compiles the shared runner once for inline callers and the kept runner
+ * process (`programRunnerProcess.ts`), keeping one copy of the runner code.
+ */
+export function createPrograms(
+  start: typeof spawn,
+  answer: (end: ProgramAnswer) => void,
+): Programs {
+  // i18n-exempt: the runner's own source, which no person reads
+  compiledPrograms ??= new Function(`${CORE}\nreturn programs;`)() as (
+    start: typeof spawn,
+    answer: (end: ProgramAnswer) => void,
+  ) => Programs;
+  return compiledPrograms(start, answer);
 }
 
 /**
@@ -220,16 +250,11 @@ function received({ id: _id, facts, ...end }: Answer): Omit<Answer, "id" | "fact
  * here, as this file's opening says, so nothing that runs often belongs here.
  */
 export function startProgramInline(program: Program): ProgramRun & { pid: number | undefined } {
-  // i18n-exempt: the thread's own source, which no person reads
-  const make = new Function(`${CORE}\nreturn programs;`)() as (
-    start: typeof spawn,
-    answer: (end: Answer) => void,
-  ) => Programs;
   let settle: (end: ProgramEnd) => void;
   const ended = new Promise<ProgramEnd>((resolve) => {
     settle = resolve;
   });
-  const running = make(spawn, (end) => settle(received(end)));
+  const running = createPrograms(spawn, (end) => settle(received(end)));
   const pid = running.run({ ...program, id: 0 });
   return { pid, ended, stop: () => running.stop(0) };
 }
@@ -250,7 +275,7 @@ export class ProgramThread {
       workerData: { descriptors },
     });
     endAfterKoffi(this.thread, descriptors);
-    this.thread.on("message", (answer: Answer) => {
+    this.thread.on("message", (answer: ProgramAnswer) => {
       const settle = this.waiting.get(answer.id);
       if (!settle) return;
       this.waiting.delete(answer.id);
@@ -296,7 +321,7 @@ export class ProgramThread {
   }
 
   private ask(
-    order: Order | { sayStarted: true; id: number },
+    order: ProgramOrder | { sayStarted: true; id: number },
   ): Promise<ProgramEnd & { pids?: number[] }> {
     return new Promise((settle) => {
       this.thread.postMessage(order);
@@ -306,10 +331,137 @@ export class ProgramThread {
   }
 }
 
-let current: ProgramThread | undefined;
+/**
+ * Runs one-shot programs in a kept small child process (`programRunnerProcess.ts`).
+ * On Linux, libuv's `uv_spawn` calls `fork()`, which locks the process's memory
+ * map (`mmap_write_lock`) while duplicating all page tables; inside a 1-2 GB
+ * Electron main process, even a `worker_threads` thread shares that address
+ * space and stalls the main thread for 65-135 ms on every spawn. A small child
+ * process has its own address space (~40 MB), so spawns take ~5 ms and never
+ * stall the main thread.
+ */
+class ProgramApart {
+  private child: HostChildProcess | undefined;
+  private readonly waiting = new Map<number, (end: ProgramEnd & { pids?: number[] }) => void>();
+  private nextId = 1;
 
-/** Runs a program on the programs' thread, started with the first one. */
+  constructor(private readonly spawner: HostChildSpawner) {}
+
+  start(program: Program): ProgramRun {
+    const child = this.ensureChild();
+    const id = this.nextId++;
+    if (!child) {
+      // i18n-exempt: a developer log line.
+      const error = new Error("the programs' process could not start");
+      return {
+        ended: Promise.resolve({
+          stdout: "",
+          stderr: "",
+          code: null,
+          signal: null,
+          stopped: false,
+          error,
+        }),
+        stop: () => {},
+      };
+    }
+    const ended = this.ask(child, { ...program, env: { ...program.env }, id });
+    return {
+      ended,
+      stop: () => {
+        if (this.child === child) child.postMessage({ stop: true, id } satisfies ProgramControl);
+      },
+    };
+  }
+
+  startedIfRunning(): Promise<readonly number[] | undefined> | undefined {
+    const child = this.child;
+    if (!child) return undefined;
+    return this.ask(child, { sayStarted: true, id: this.nextId++ }).then((answer) => answer.pids);
+  }
+
+  async started(): Promise<readonly number[] | undefined> {
+    const running = this.startedIfRunning();
+    return running ? await running : [];
+  }
+
+  stop(): void {
+    const child = this.child;
+    this.child = undefined;
+    // i18n-exempt: a developer log line.
+    this.settleAll(new Error("the programs' process stopped"));
+    child?.kill();
+  }
+
+  private ensureChild(): HostChildProcess | undefined {
+    if (this.child) return this.child;
+    let child: HostChildProcess;
+    try {
+      child = this.spawner.spawn();
+    } catch {
+      return undefined;
+    }
+    this.child = child;
+    child.onMessage((message) => {
+      if (this.child !== child) return;
+      const answer = message as ProgramAnswer | null;
+      if (!answer || typeof answer.id !== "number") return;
+      const settle = this.waiting.get(answer.id);
+      if (!settle) return;
+      this.waiting.delete(answer.id);
+      settle(received(answer));
+    });
+    child.onExit((code) => {
+      if (this.child !== child) return;
+      this.child = undefined;
+      // i18n-exempt: a developer log line.
+      this.settleAll(new Error(`the programs' process ended (${code})`));
+    });
+    return child;
+  }
+
+  private ask(
+    child: HostChildProcess,
+    order: ProgramOrder | { sayStarted: true; id: number },
+  ): Promise<ProgramEnd & { pids?: number[] }> {
+    return new Promise((settle) => {
+      this.waiting.set(order.id, settle);
+      child.postMessage(order);
+    });
+  }
+
+  private settleAll(error: Error): void {
+    const lost = { stdout: "", stderr: "", code: null, signal: null, stopped: false, error };
+    const entries = [...this.waiting.values()];
+    this.waiting.clear();
+    for (const settle of entries) settle({ ...lost });
+  }
+}
+
+let current: ProgramThread | undefined;
+let apart: ProgramApart | undefined;
+
+/**
+ * Runs programs handed to `startProgram` in a small kept process started by
+ * `spawner` (`programRunnerProcess.ts`), instead of a worker thread inside
+ * this process. Stopped when this process exits; returns the stop handle.
+ */
+export function runProgramsApart(spawner: HostChildSpawner): () => void {
+  apart?.stop();
+  const runner = new ProgramApart(spawner);
+  apart = runner;
+  const stop = () => {
+    process.off("exit", stop);
+    runner.stop();
+    if (apart === runner) apart = undefined;
+  };
+  process.once("exit", stop);
+  return stop;
+}
+
+/** Runs a program on the programs' thread or kept process, started with the first one. */
 export function startProgram(program: Program): ProgramRun {
+  if (apart) return apart.start(program);
   if (!current) {
     const started: ProgramThread = new ProgramThread(() => {
       if (current === started) current = undefined;
@@ -320,20 +472,21 @@ export function startProgram(program: Program): ProgramRun {
 }
 
 /**
- * Resolves once every program handed to the programs' thread so far has
- * started or failed to; undefined while no such thread runs.
+ * Resolves once every program handed to the programs' thread or process so
+ * far has started or failed to; undefined while none is running.
  */
 export function programsStarted(): Promise<unknown> | undefined {
-  return current?.started();
+  return apart ? apart.startedIfRunning() : current?.started();
 }
 
 /**
- * The process numbers of the programs the thread runs now, which only it
+ * The process numbers of the programs the runner runs now, which only it
  * knows; undefined when it ended before it answered, so nothing says which
  * still run. It is asked rather than told at each start, which would cost the
  * main thread one more message for every program.
  */
 export async function programsRunning(): Promise<readonly number[] | undefined> {
+  if (apart) return apart.started();
   return current ? current.started() : [];
 }
 

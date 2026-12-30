@@ -1190,10 +1190,10 @@ export class CrewBrief {
     const backend = this.host.backendOf(taskId) ?? "";
     const serving = this.runbookServing(taskId);
     const wakesFor = (chosen: EffectiveTaskPolicies) =>
-      this.options.runbooks?.crew(
+      this.options.runbooks?.crewWakes(
         this.runbookFacts(taskId, crewmateProcedureFor(chosen), backend),
         serving,
-      ).wakes ?? [];
+      ) ?? [];
     const earlier = new Set(wakesFor(before));
     const added = wakesFor(policies).filter((wake) => !earlier.has(wake));
     const told = this.options.tasks.get(taskId)?.delivery?.servedWakes ?? [];

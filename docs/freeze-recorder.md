@@ -454,10 +454,18 @@ So the programs the app runs many times a minute start on a thread of their own 
 It does nothing else, and the main thread hears each program's end as a message:
 
 - every git the app runs and reads once it ended, except one whose caller asks for its process number as it starts (`onStart`);
-- the readings of open files, processes and this computer's hardware and memory: `lsof`, `ps`, `top`, `pgrep`, `ioreg`, `sysctl` and `vm_stat`.
+- the readings of open files, processes and this computer's hardware and memory: `lsof`, `ps`, `top`, `pgrep`, `ioreg`, `sysctl`, `vm_stat` and `journalctl`;
+- Linux polkit availability and approval checks (`pkaction`, `pkcheck` in `src/main/host/linuxFreshAuthentication.ts`).
 
 A slow collection there delays the answers of the other programs on that thread, never the window.
 That thread also makes the system call that starts each program, which held the main thread about 0.8 ms for each git.
+On Linux,
+Node's `fork()` inside `uv_spawn` still holds the process's `mmap_lock` while copying page tables,
+so starting a program from a worker thread stalls the main thread once the app holds a gigabyte or more of resident memory.
+On Linux,
+the app therefore starts those programs in a small kept helper process (`src/core/programRunnerProcess.ts`,
+started by `src/main/host/programRunnerProcess.ts` through `runProgramsApart`),
+which keeps its own small address space and exits with the app.
 Since the main thread goes on meanwhile,
 it can close a port while the new program still holds a copy of it;
 the connection waits that out before it listens there again (`docs/connection.md`,

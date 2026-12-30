@@ -11,7 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import type { AddedItem } from "@shared/addedItems";
 import { projectHoldsFile } from "@shared/fileNamePatterns";
@@ -50,6 +50,7 @@ import { watchTree } from "../treeWatch";
 import { readRunbookPiece, runbookFiles } from "./browse";
 import { type CardSectionDefinition, readCardSections } from "./cardSections";
 import { type ReaderOfferDefinition, readReaderOffers } from "./readerOffers";
+import { type CachedSkillEntry, checkRunbookFilesAsync, readSkillRootAsync } from "./runbookAsync";
 import { checkRunbookFiles, panelTitle, runbookRulesOf } from "./runbookFiles";
 
 /**
@@ -210,6 +211,13 @@ export class Runbooks {
    * built-in yours").
    */
   private scanned: { installed: string; scan: Scan } | undefined;
+  /**
+   * Cached skill trees per runbook skill root (keyed by folder path), and
+   * cached crew resource hashes keyed by text hash + ordered skill roots,
+   * dropped whenever `scanned` drops.
+   */
+  private readonly skillCache = new Map<string, CachedSkillEntry[]>();
+  private readonly crewShaCache = new Map<string, string>();
   /** Watches the personal folder, or its parent until the folder exists. */
   private personalWatch: { watcher: FolderWatcher; on: "folder" | "parent" } | undefined;
   private projects: ProjectRunbookSource | undefined;
@@ -368,20 +376,27 @@ export class Runbooks {
     if (!architecture) return undefined;
     return readFile(join(architecture.dir, MAP_PART_FILE), "utf8").catch(() => undefined);
   }
+  private clearSkillCache(): void {
+    this.skillCache.clear();
+    this.crewShaCache.clear();
+  }
   /** Stops watching the personal folder, so a reader that is done holds no watch open. */
   close(): void {
     this.personalWatch?.watcher.close();
     this.personalWatch = undefined;
     this.scanned = undefined;
+    this.clearSkillCache();
   }
   /** Reads the added and personal folders again at the next read, as after an added runbook's files are replaced. */
   reread(): void {
     this.scanned = undefined;
+    this.clearSkillCache();
   }
   private scan(kept = false): Scan {
     const installed = this.installed();
     const key = installed.join("\0");
     if (kept && this.scanned?.installed === key) return this.scanned.scan;
+    if (!kept || this.scanned?.installed !== key) this.clearSkillCache();
     const root = this.personalRoot;
     const present = root !== undefined && existsSync(root);
     const watched = this.watchPersonal(present);
@@ -396,6 +411,29 @@ export class Runbooks {
     if (watched) this.scanned = { installed: key, scan };
     return scan;
   }
+  /** Asynchronous counterpart to `scan`: checks installed and personal folders without blocking the main thread. */
+  private async scanAsync(kept = false): Promise<Scan> {
+    const installed = this.installed();
+    const key = installed.join("\0");
+    if (kept && this.scanned?.installed === key) return this.scanned.scan;
+    if (!kept || this.scanned?.installed !== key) this.clearSkillCache();
+    const root = this.personalRoot;
+    const present =
+      root !== undefined &&
+      (await access(root).then(
+        () => true,
+        () => false,
+      ));
+    const watched = this.watchPersonal(present);
+    const scan = await this.scanFoldersAsync(installed);
+    if (root && this.personalWatch && present !== (this.personalWatch.on === "folder")) {
+      this.personalWatch.watcher.close();
+      this.personalWatch = undefined;
+      return scan;
+    }
+    if (watched) this.scanned = { installed: key, scan };
+    return scan;
+  }
   /** Whether a change to the personal folder will drop the kept scan; `present` is whether that folder is there. */
   private watchPersonal(present: boolean): boolean {
     const root = this.personalRoot;
@@ -405,6 +443,7 @@ export class Runbooks {
       this.personalWatch?.watcher.close();
       this.personalWatch = undefined;
       this.scanned = undefined;
+      this.clearSkillCache();
     };
     // A watch starts listening a moment after it returns; an edit in that moment
     // is missed until the next fresh read, such as Settings' list or a crew session's sections.
@@ -413,6 +452,7 @@ export class Runbooks {
       try {
         const watcher = watchTree(root, () => {
           this.scanned = undefined;
+          this.clearSkillCache();
         });
         watcher.on("error", dropped);
         watcher.unref();
@@ -425,6 +465,7 @@ export class Runbooks {
       // Any event: macOS can report a child's making under the watched folder's own name.
       const watcher = watchFolder(dirname(root), {}, () => {
         this.scanned = undefined;
+        this.clearSkillCache();
       });
       watcher.on("error", dropped);
       watcher.unref();
@@ -433,6 +474,66 @@ export class Runbooks {
     } catch {
       return false;
     }
+  }
+  private addScannedEntry(
+    entries: Entry[],
+    dir: string,
+    source: "installed" | "personal",
+    checked: RunbookManifest & { rules?: RunbookRule[] },
+  ): void {
+    const { rules, ...manifest } = checked;
+    // An added runbook is its record's, whose folder bears its id: files
+    // changed to name another never borrow that one's grants or data.
+    if (source === "installed" && manifest.id !== basename(dir))
+      throw new Error("This runbook's files now name another runbook. Add it again.");
+    if (entries.some((entry) => entry.manifest.id === manifest.id)) return;
+    entries.push({
+      manifest,
+      dir,
+      source,
+      ...(rules ? { rules } : {}),
+    });
+  }
+  private unreadableEntry(
+    dir: string,
+    source: "installed" | "personal",
+    error: unknown,
+  ): RunbookView {
+    return {
+      id: `unreadable:${dir}`,
+      name: basename(dir),
+      description: "This runbook is not available.",
+      enabled: false,
+      path: dir,
+      source,
+      error:
+        error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError")
+          ? "Check runbook.json: its fields could not be read."
+          : error instanceof Error && !("code" in error)
+            ? error.message
+            : "Check that this folder and its runbook.json can be read.",
+    };
+  }
+  private async scanFoldersAsync(installed: string[]): Promise<Scan> {
+    const entries = [...this.bundled];
+    const unreadable: RunbookView[] = [];
+    const folders = [
+      ...installed.map((dir) => ({ dir, source: "installed" as const })),
+      ...this.personalFolders().map((dir) => ({ dir, source: "personal" as const })),
+    ];
+    for (const { dir, source } of folders) {
+      try {
+        const checked = await checkRunbookFilesAsync(
+          dir,
+          undefined,
+          source === "personal" ? { rulesZone: zone() } : {},
+        );
+        this.addScannedEntry(entries, dir, source, checked);
+      } catch (error) {
+        unreadable.push(this.unreadableEntry(dir, source, error));
+      }
+    }
+    return { entries, unreadable };
   }
   private scanFolders(installed: string[]): Scan {
     const entries = [...this.bundled];
@@ -443,37 +544,14 @@ export class Runbooks {
     ];
     for (const { dir, source } of folders) {
       try {
-        const { rules, ...manifest } = checkRunbookFiles(
+        const checked = checkRunbookFiles(
           dir,
           undefined,
           source === "personal" ? { rulesZone: zone() } : {},
         );
-        // An added runbook is its record's, whose folder bears its id: files
-        // changed to name another never borrow that one's grants or data.
-        if (source === "installed" && manifest.id !== basename(dir))
-          throw new Error("This runbook's files now name another runbook. Add it again.");
-        if (entries.some((entry) => entry.manifest.id === manifest.id)) continue;
-        entries.push({
-          manifest,
-          dir,
-          source,
-          ...(rules ? { rules } : {}),
-        });
+        this.addScannedEntry(entries, dir, source, checked);
       } catch (error) {
-        unreadable.push({
-          id: `unreadable:${dir}`,
-          name: basename(dir),
-          description: "This runbook is not available.",
-          enabled: false,
-          path: dir,
-          source,
-          error:
-            error instanceof SyntaxError || (error instanceof Error && error.name === "ZodError")
-              ? "Check runbook.json: its fields could not be read."
-              : error instanceof Error && !("code" in error)
-                ? error.message
-                : "Check that this folder and its runbook.json can be read.",
-        });
+        unreadable.push(this.unreadableEntry(dir, source, error));
       }
     }
     return { entries, unreadable };
@@ -817,6 +895,11 @@ export class Runbooks {
     const states = this.servedStates(entries, serving);
     return entries.filter(({ manifest }) => states[manifest.id] ?? !manifest.startsOff);
   }
+  private async enabledAsync(kept = false, serving: CrewServing = {}): Promise<Entry[]> {
+    const entries = (await this.scanAsync(kept)).entries;
+    const states = this.servedStates(entries, serving);
+    return entries.filter(({ manifest }) => states[manifest.id] ?? !manifest.startsOff);
+  }
   /**
    * Whether a project's runbook may stand in for built-in `id`: not when the
    * policy locks that built-in, nor when a runbook it locks on serves in its
@@ -858,14 +941,37 @@ export class Runbooks {
       ...own,
     ];
   }
+  private async activeAsync(
+    project?: string,
+    kept = false,
+    serving: CrewServing = {},
+  ): Promise<(Entry | ProjectEntry)[]> {
+    const own = project === undefined ? [] : this.projectEntries(project, serving);
+    const replaced = new Set(
+      own
+        .flatMap(({ manifest }) => manifest.replaces ?? [])
+        .filter((id) => this.projectMayReplace(id, serving)),
+    );
+    const on = await this.enabledAsync(kept, serving);
+    return [
+      ...on.filter(
+        ({ manifest }) =>
+          (!manifest.projects || (project !== undefined && manifest.projects.includes(project))) &&
+          !replaced.has(manifest.id) &&
+          !(manifest.replaces && replaced.has(manifest.replaces)),
+      ),
+      ...own,
+    ];
+  }
   /**
    * The first mate's served runbook text: one line per on runbook's
    * first-mate guide, naming it and its moment, never the guide itself
    * (INF-10098, docs/runbooks.md "Serving and switches"); the first mate
    * reads a guide whole through `firstmateGuide` when its moment comes.
+   * Answered from the last watched walk, since every first-mate turn asks.
    */
   firstmate(): { text: string; sha: string } {
-    const entries = this.guideEntries();
+    const entries = this.guideEntries(true);
     const on = new Set(entries.map(({ manifest }) => manifest.id));
     const lines = entries.map((entry) => {
       const { manifest } = entry;
@@ -909,8 +1015,8 @@ export class Runbooks {
     };
   }
   /** The on runbooks that have a first-mate guide, in the served order, every project's own last. */
-  private guideEntries(): (Entry | ProjectEntry)[] {
-    return [...this.active(), ...this.projectEntries(undefined)].filter(
+  private guideEntries(kept = false): (Entry | ProjectEntry)[] {
+    return [...this.active(undefined, kept), ...this.projectEntries(undefined)].filter(
       (entry) => entry.manifest.firstmate,
     );
   }
@@ -950,8 +1056,22 @@ export class Runbooks {
   private crewEntries(
     facts: RunbookFacts,
     serving: CrewServing,
+    kept = false,
   ): { entry: Entry | ProjectEntry; sections: ReturnType<typeof crewSectionsOf> }[] {
-    return this.active(facts.project, false, serving)
+    return this.selectCrewEntries(this.active(facts.project, kept, serving), facts);
+  }
+  private async crewEntriesAsync(
+    facts: RunbookFacts,
+    serving: CrewServing,
+    kept = true,
+  ): Promise<{ entry: Entry | ProjectEntry; sections: ReturnType<typeof crewSectionsOf> }[]> {
+    return this.selectCrewEntries(await this.activeAsync(facts.project, kept, serving), facts);
+  }
+  private selectCrewEntries(
+    entries: (Entry | ProjectEntry)[],
+    facts: RunbookFacts,
+  ): { entry: Entry | ProjectEntry; sections: ReturnType<typeof crewSectionsOf> }[] {
+    return entries
       .filter(
         ({ manifest }) =>
           !manifest.files || this.reachesProject(facts.projectFiles, manifest.files),
@@ -962,6 +1082,112 @@ export class Runbooks {
           runbookMatches(section.when, facts),
         ),
       }));
+  }
+  private crewMeta(
+    chosen: ReturnType<Runbooks["selectCrewEntries"]>,
+    facts: RunbookFacts,
+  ): {
+    text: string;
+    wakes: string[];
+    sectionAsks: string[][];
+    served: ServedRunbook[];
+  } {
+    const asks = chosen.flatMap(({ sections }) =>
+      sections.flatMap((section) =>
+        (section.asks ?? []).map((ask) => (typeof ask === "string" ? [ask] : ask)),
+      ),
+    );
+    const sectionAsks = [...new Map(asks.map((ask) => [ask.join("\n"), ask])).values()];
+    const wakes = [
+      ...new Set(
+        chosen.flatMap(({ entry, sections }) =>
+          sections.length > 0 ? (entry.manifest.wakes ?? []) : [],
+        ),
+      ),
+    ];
+    const text = this.sectionTexts(chosen).join("\n\n");
+    const served = chosen
+      .filter(
+        ({ entry, sections }) =>
+          sections.length > 0 ||
+          entry.manifest.skills ||
+          // Its section may ride a review's brief in any later round, so the session names it from the start.
+          crewSectionsOf(entry.manifest).some(({ when }) => {
+            if (!when?.changes || facts.kind !== "review") return false;
+            const { changes: _changes, ...rest } = when;
+            return runbookMatches(rest, facts);
+          }),
+      )
+      .map(({ entry }) => ({ id: entry.manifest.id, source: entry.source }));
+    return { text, wakes, sectionAsks, served };
+  }
+  /** The host wakes the selected crew sections ask for, without reading or hashing skill files. */
+  crewWakes(facts: RunbookFacts, serving: CrewServing = {}): string[] {
+    const wakes = this.crewEntries(facts, serving, true).flatMap(({ entry, sections }) =>
+      sections.length > 0 ? (entry.manifest.wakes ?? []) : [],
+    );
+    return [...new Set(wakes)];
+  }
+  /**
+   * Asynchronous counterpart to `crew`: uses the watched scan and per-root
+   * skill cache when available, and reads uncached runbooks and skills via
+   * `node:fs/promises` so opening a crewmate never blocks the main thread.
+   */
+  async crewAsync(
+    facts: RunbookFacts,
+    serving: CrewServing = {},
+  ): Promise<ReturnType<Runbooks["crew"]>> {
+    const chosen = await this.crewEntriesAsync(facts, serving, true);
+    const { text, wakes, sectionAsks, served } = this.crewMeta(chosen, facts);
+    const canCache = this.scanned !== undefined;
+    let allRootsCached = canCache;
+    const rootKeys: string[] = [];
+    const seenNames = new Set<string>();
+    const skills: RunbookSkillFiles[] = [];
+    const skillJsonItems: string[] = [];
+    for (const { entry } of chosen) {
+      if (!entry.manifest.skills) continue;
+      const root = this.path(entry, entry.manifest.skills);
+      const cacheable = canCache && entry.source !== "project";
+      if (!cacheable) allRootsCached = false;
+      rootKeys.push(root);
+      let loaded = cacheable ? this.skillCache.get(root) : undefined;
+      if (!loaded) {
+        loaded = await readSkillRootAsync(root);
+        if (cacheable) this.skillCache.set(root, loaded);
+      }
+      for (const item of loaded) {
+        if (seenNames.has(item.name)) continue;
+        seenNames.add(item.name);
+        skills.push(item.skill);
+        skillJsonItems.push(item.json);
+      }
+    }
+    const shaKey = allRootsCached
+      ? `${createHash("sha256").update(text).digest("hex")}\0${rootKeys.join("\0")}`
+      : undefined;
+    let sha = shaKey ? this.crewShaCache.get(shaKey) : undefined;
+    if (!sha) {
+      const hash = createHash("sha256");
+      hash.update('{"text":');
+      hash.update(JSON.stringify(text));
+      hash.update(',"skills":[');
+      for (let i = 0; i < skillJsonItems.length; i++) {
+        if (i > 0) hash.update(",");
+        hash.update(skillJsonItems[i]);
+      }
+      hash.update("]}");
+      sha = hash.digest("hex");
+      if (shaKey) this.crewShaCache.set(shaKey, sha);
+    }
+    return {
+      text,
+      skills,
+      sha,
+      wakes,
+      sectionAsks,
+      served,
+    };
   }
   /** Whether the project's files bring a runbook naming `patterns`, kept per listing, which is one array per commit. */
   private reachesProject(
@@ -996,38 +1222,16 @@ export class Runbooks {
     served: ServedRunbook[];
   } {
     const chosen = this.crewEntries(facts, serving);
-    const asks = chosen.flatMap(({ sections }) =>
-      sections.flatMap((section) =>
-        (section.asks ?? []).map((ask) => (typeof ask === "string" ? [ask] : ask)),
-      ),
-    );
-    const sectionAsks = [...new Map(asks.map((ask) => [ask.join("\n"), ask])).values()];
-    const wakes = chosen.flatMap(({ entry, sections }) =>
-      sections.length > 0 ? (entry.manifest.wakes ?? []) : [],
-    );
-    const text = this.sectionTexts(chosen).join("\n\n");
+    const { text, wakes, sectionAsks, served } = this.crewMeta(chosen, facts);
     const roots = chosen.flatMap(({ entry }) =>
       entry.manifest.skills ? [this.path(entry, entry.manifest.skills)] : [],
     );
     const skills = skillFolders(roots).map(({ name, dir }) => ({ name, files: textFiles(dir) }));
-    const served = chosen
-      .filter(
-        ({ entry, sections }) =>
-          sections.length > 0 ||
-          entry.manifest.skills ||
-          // Its section may ride a review's brief in any later round, so the session names it from the start.
-          crewSectionsOf(entry.manifest).some(({ when }) => {
-            if (!when?.changes || facts.kind !== "review") return false;
-            const { changes: _changes, ...rest } = when;
-            return runbookMatches(rest, facts);
-          }),
-      )
-      .map(({ entry }) => ({ id: entry.manifest.id, source: entry.source }));
     return {
       text,
       skills,
       sha: createHash("sha256").update(JSON.stringify({ text, skills })).digest("hex"),
-      wakes: [...new Set(wakes)],
+      wakes,
       sectionAsks,
       served,
     };

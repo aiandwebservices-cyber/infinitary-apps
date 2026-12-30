@@ -32,6 +32,7 @@ import { hostProbes } from "./host/hostProbes";
 import { createLocalDialProcessSpawner } from "./host/localDialProcess";
 import { keepServerUnpaused } from "./host/macPauseMark";
 import { nativeStandbyLock } from "./host/nativeSecrets";
+import { runProgramsInUtilityProcess } from "./host/programRunnerProcess";
 import { createSetAsideProcessSpawner } from "./host/setAsideProcess";
 import { createSilenceGuardSpawner } from "./host/silenceGuardProcess";
 import { createTaskBrowserHost } from "./host/taskBrowser";
@@ -220,6 +221,7 @@ export function runWorkMode(args: readonly string[], mainDir: string): void {
   app.commandLine.appendSwitch("enable-features", "NetworkServiceInProcess2");
   const { place, launcher, serviceManager, backgroundEnv } = workContext();
   readFoldersInUtilityProcess(mainDir);
+  runProgramsInUtilityProcess(mainDir);
   // Chromium's own files, which Electron makes even with no window, go in
   // the work folder, never in the app's own userData: the folder the work is
   // in now, whose `chromium/` the one-time move leaves behind.

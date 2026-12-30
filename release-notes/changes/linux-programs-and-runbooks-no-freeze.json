@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "id": "linux-programs-and-runbooks-no-freeze",
+      "kind": "fix",
+      "area": "other",
+      "title": "Opening crewmates with large runbooks and running short commands on Linux no longer freeze Infinitary",
+      "body": "Opening a crewmate when your runbooks hold hundreds of skill files now reads those files asynchronously and reuses the watched scan and cached skill trees until a runbook changes, instead of blocking the main thread on every open. On Linux, short commands that Infinitary runs repeatedly — including git, open-file and memory checks, journalctl, and polkit approval checks — now start from a small kept helper process instead of forking from the main app's multi-gigabyte address space.",
+      "noPicture": "Nothing on screen changes: the app stays responsive while opening crewmates and running background checks.",
+      "noDocsSite": "No docs site page describes how short helper commands are spawned or how runbook skill trees are cached.",
+      "provenance": { "origin": "change" }
+    }
+  ],
+  "exclusions": []
+}

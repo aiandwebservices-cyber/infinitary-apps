@@ -9,6 +9,7 @@
  */
 import * as fs from "node:fs";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import * as fsp from "node:fs/promises";
 import { join } from "node:path";
 import { RISK_DIMENSIONS, type RiskDeclaration } from "@shared/cards";
 import type { ChangePresentation } from "@shared/changePresentation";
@@ -33,6 +34,7 @@ import { TaskService } from "../tasks/taskService";
 import { Runbooks } from "./runbooks";
 
 vi.mock("node:fs", { spy: true });
+vi.mock("node:fs/promises", { spy: true });
 
 const root = join(__dirname, "../../../resources/runbooks");
 
@@ -93,6 +95,8 @@ async function listening(books: Runbooks, home: string, touch: string): Promise<
 
 afterEach(() => {
   vi.mocked(fs.lstatSync).mockClear();
+  vi.mocked(fsp.readFile).mockClear();
+  vi.mocked(fsp.readdir).mockClear();
 });
 
 describe("the kept runbook scan", () => {
@@ -308,5 +312,103 @@ describe("the kept runbook scan", () => {
     expect(listed(books.list({ kept: true }))).toBe(false);
     expect(listed(settings["inf:settings:runbooks:get"]())).toBe(true);
     expect(listed(books.list({ kept: true }))).toBe(true);
+  });
+
+  // Opening a crewmate when a personal runbook holds many skill files blocked
+  // the main thread synchronously on every open (scanning every file, reading
+  // and base64-encoding skills, and hashing them again). crewAsync reads via
+  // node:fs/promises, reuses the watched scan and per-root skill cache, and
+  // matches crew() byte-for-byte; firstmate() and crewWakes() also reuse the
+  // kept scan without re-walking or reading skill files.
+  it("reads crew runbooks asynchronously with exact parity, caches skills while watched, and invalidates on edits", async () => {
+    const home = scratchDir("inf-runbook-crew-async-");
+    const personal = join(home, "runbooks");
+    const bookDir = join(personal, "team-skills");
+    const skillDir = join(bookDir, "skills", "checks");
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(
+      join(bookDir, "runbook.json"),
+      JSON.stringify({
+        id: "team-skills",
+        name: "Team skills",
+        description: "Reusable skill guidance",
+        author: "You",
+        version: "1.0.0",
+        firstmate: "firstmate.md",
+        skills: "skills",
+        wakes: ["pull-request-comments"],
+        crew: [{ file: "crew.md" }],
+      }),
+    );
+    writeFileSync(join(bookDir, "firstmate.md"), "# First mate\nCheck the skill.\n");
+    writeFileSync(join(bookDir, "crew.md"), "# Crew\nUse {{tool:report}} when done.\n");
+    writeFileSync(join(skillDir, "SKILL.md"), "# Checks\nReport with {{tool:report}}.\n");
+    writeFileSync(join(skillDir, "data.json"), '{"version":1}\n');
+
+    const books = runbooksWith(() => [], personal);
+    const facts = {
+      kind: "task" as const,
+      delivery: "direct-pr" as const,
+      care: "standard" as const,
+      backend: "claude" as const,
+    };
+
+    try {
+      const asyncCold = await books.crewAsync(facts);
+      const syncRef = books.crew(facts);
+      expect(asyncCold).toEqual(syncRef);
+      expect(asyncCold.skills.some((skill) => skill.name === "checks")).toBe(true);
+      expect(books.crewWakes(facts)).toEqual(syncRef.wakes);
+
+      // Re-warm after syncRef (which did a fresh scan) and confirm subsequent
+      // crewAsync / crewWakes / firstmate calls do zero extra reads under home.
+      await books.crewAsync(facts);
+      vi.mocked(fsp.readFile).mockClear();
+      vi.mocked(fsp.readdir).mockClear();
+      vi.mocked(fs.lstatSync).mockClear();
+
+      const asyncWarm = await books.crewAsync(facts);
+      expect(asyncWarm).toEqual(syncRef);
+      expect(books.crewWakes(facts)).toEqual(syncRef.wakes);
+      const guide1 = books.firstmate();
+      const guide2 = books.firstmate();
+      expect(guide1.text).toContain("team-skills");
+      expect(guide2).toEqual(guide1);
+
+      const asyncReadsUnderHome = vi
+        .mocked(fsp.readFile)
+        .mock.calls.filter(([path]) => String(path).startsWith(home)).length;
+      const asyncDirsUnderHome = vi
+        .mocked(fsp.readdir)
+        .mock.calls.filter(([path]) => String(path).startsWith(home)).length;
+      expect(asyncReadsUnderHome).toBe(0);
+      expect(asyncDirsUnderHome).toBe(0);
+      expect(lstatsUnder(home)).toBe(0);
+
+      // Explicit reread invalidates both the scan and the skill cache.
+      writeFileSync(join(skillDir, "data.json"), '{"version":2}\n');
+      books.reread();
+      const afterReread = await books.crewAsync(facts);
+      expect(afterReread.sha).not.toBe(syncRef.sha);
+      expect(afterReread).toEqual(books.crew(facts));
+
+      // Watching the personal folder also invalidates cached skills on edit.
+      await books.crewAsync(facts);
+      await listening(books, home, join(personal, "probe.txt"));
+      await books.crewAsync(facts);
+      writeFileSync(join(skillDir, "data.json"), '{"version":3}\n');
+      await vi.waitFor(
+        async () => {
+          const updated = await books.crewAsync(facts);
+          const checks = updated.skills.find((skill) => skill.name === "checks");
+          expect(Buffer.from(checks?.files["data.json"] ?? "", "base64").toString("utf8")).toBe(
+            '{"version":3}\n',
+          );
+        },
+        { timeout: 4_000 },
+      );
+    } finally {
+      books.close();
+    }
   });
 });

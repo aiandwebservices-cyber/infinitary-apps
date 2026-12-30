@@ -2,14 +2,23 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { closeSync, openSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { Worker } from "node:worker_threads";
+import { build } from "vite";
 import { afterAll, describe, expect, it, onTestFinished } from "vitest";
 import { scratchDir } from "../../tests/helpers/scratchDirs";
 import { hostEnv } from "./hostEnv";
 import { execFailure } from "./placed/execFailure";
 import { readLsof } from "./placed/openFiles";
-import { programOutput, programsStarted, startProgram, startProgramInline } from "./programThread";
+import {
+  programOutput,
+  programsRunning,
+  programsStarted,
+  runProgramsApart,
+  startProgram,
+  startProgramInline,
+} from "./programThread";
+import { forkChildProcess } from "./sql/forkChildProcess";
 import { git } from "./workspace/git";
 import { runGitProcess } from "./workspace/gitProcess";
 
@@ -303,4 +312,123 @@ describe("two programs on the programs' thread", () => {
     }
     expect({ orders: orders.length, wrong }).toEqual({ orders: 292, wrong: [] });
   }, 60_000);
+});
+
+/**
+ * On Linux, `fork()` inside `uv_spawn` holds the parent process's `mmap_lock`
+ * while copying page tables, so starting a short program from a worker thread
+ * stalls the main thread once the app holds a gigabyte or more of memory.
+ * `runProgramsApart` routes those programs through a small kept helper process
+ * (`programRunnerProcess.ts`) with its own address space.
+ */
+describe("programs run in a kept helper process", () => {
+  async function buildProgramRunner(): Promise<string> {
+    const outDir = scratchDir("infinitary-program-runner-");
+    await build({
+      configFile: false,
+      logLevel: "silent",
+      resolve: {
+        alias: {
+          "@core": __dirname,
+          "@shared": resolve(__dirname, "../shared"),
+        },
+      },
+      ssr: { noExternal: true, external: ["koffi"], target: "node" },
+      build: {
+        ssr: true,
+        outDir,
+        emptyOutDir: false,
+        minify: false,
+        target: "node24",
+        rollupOptions: {
+          input: resolve(__dirname, "programRunnerProcess.ts"),
+          output: { format: "es", entryFileNames: "programRunnerProcess.mjs" },
+        },
+      },
+    });
+    return join(outDir, "programRunnerProcess.mjs");
+  }
+
+  it("runs programs off the caller thread, preserves errors and stops, and recovers after helper exit", async () => {
+    const entry = await buildProgramRunner();
+    const baseSpawner = forkChildProcess(entry);
+    const spawnedPids: number[] = [];
+    const spawner = {
+      spawn: () => {
+        const child = baseSpawner.spawn();
+        if (child.pid !== undefined) spawnedPids.push(child.pid);
+        return child;
+      },
+    };
+    const stopApart = runProgramsApart(spawner);
+    onTestFinished(stopApart);
+
+    expect(programsStarted()).toBeUndefined();
+    expect(await programsRunning()).toEqual([]);
+
+    let startedLocally = 0;
+    const countLocal = () => {
+      startedLocally += 1;
+    };
+    subscribe("child_process", countLocal);
+    try {
+      const version = await runGitProcess("git", ["--version"], {
+        env: hostEnv(),
+        maxBuffer: 1024,
+      });
+      expect(version).toMatch(/^git version /);
+      expect(startedLocally).toBe(1); // Only the kept helper process itself started locally.
+      expect(spawnedPids).toHaveLength(1);
+
+      // Second run reuses the same kept helper process: zero new local child processes.
+      const out = await programOutput(
+        { file: "/bin/sh", args: ["-c", "echo hi; echo err >&2"], env: hostEnv(), maxBuffer: 1024 },
+        10_000,
+      );
+      expect(out).toBe("hi\n");
+      expect(startedLocally).toBe(1);
+      expect(spawnedPids).toHaveLength(1);
+
+      await expect(
+        runGitProcess("git", ["--version"], { env: hostEnv(), maxBuffer: 4 }),
+      ).rejects.toMatchObject({
+        code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+        stdout: "git ",
+      });
+
+      const held = startProgram({
+        file: "/bin/sh",
+        args: ["-c", "read go"],
+        env: hostEnv(),
+        maxBuffer: 1024,
+      });
+      await programsStarted();
+      const running = await programsRunning();
+      expect(running?.length).toBeGreaterThanOrEqual(1);
+      held.stop();
+      expect(await held.ended).toMatchObject({ stopped: true });
+
+      // Killing the helper mid-run fails the in-flight run cleanly and spawns a fresh helper next.
+      const doomed = startProgram({
+        file: "/bin/sh",
+        args: ["-c", "read go"],
+        env: hostEnv(),
+        maxBuffer: 1024,
+      });
+      await programsStarted();
+      process.kill(spawnedPids[0] as number, "SIGKILL");
+      const lost = await doomed.ended;
+      expect(lost.error).toBeInstanceOf(Error);
+      expect(programsStarted()).toBeUndefined();
+
+      const recovered = await programOutput(
+        { file: "/bin/sh", args: ["-c", "echo back"], env: hostEnv(), maxBuffer: 1024 },
+        10_000,
+      );
+      expect(recovered).toBe("back\n");
+      expect(spawnedPids).toHaveLength(2);
+    } finally {
+      unsubscribe("child_process", countLocal);
+    }
+  });
 });

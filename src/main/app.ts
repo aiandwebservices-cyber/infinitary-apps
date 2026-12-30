@@ -114,6 +114,7 @@ import {
 } from "./host/nativeSecrets";
 import { openWindowStandIn } from "./host/openWindowStandIn";
 import { followWindowHiding } from "./host/outsideWords";
+import { runProgramsInUtilityProcess } from "./host/programRunnerProcess";
 import { chooseSecretRecoveryPaths } from "./host/secretRecoveryDialogs";
 import { sessionScreen } from "./host/sessionScreen";
 import { followInstall, startInstalledCopy } from "./installedCopy";
@@ -320,6 +321,7 @@ export async function startApp(
   }
   const rendererSource = defaultRendererSourceOptions(mainDir);
   readFoldersInUtilityProcess(mainDir);
+  runProgramsInUtilityProcess(mainDir);
 
   // Privileged schemes must be registered before the app is ready, all in
   // one call: the voice model's and the plugin frames' (./schemes.ts).

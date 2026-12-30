@@ -1,3 +1,4 @@
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -93,6 +94,25 @@ describe.skipIf(process.platform !== "linux")("Linux fresh authentication", () =
     const env = readFileSync(`${programs.pkcheck}.env`, "utf8");
     expect(env).not.toContain("DBUS_SYSTEM_BUS_ADDRESS");
     expect(env).toContain("PATH=/usr/bin:/bin\n");
+  });
+
+  // Polkit availability and approval checks run on the programs runner rather
+  // than spawning on the main thread, where Linux fork() stalls a large process.
+  it("starts pkaction and pkcheck off the caller thread", async () => {
+    const { programs } = polkit(0);
+    const system = createLinuxFreshAuthentication(programs);
+    let startedLocally = 0;
+    const count = () => {
+      startedLocally += 1;
+    };
+    subscribe("child_process", count);
+    try {
+      expect(await system?.available()).toBe(true);
+      expect(await system?.confirm("Use a secret")).toBe(true);
+    } finally {
+      unsubscribe("child_process", count);
+    }
+    expect(startedLocally).toBe(0);
   });
 
   // pkcheck's answers: not authorized, no agent to ask, dismissed, and an error.

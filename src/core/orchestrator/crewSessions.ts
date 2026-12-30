@@ -263,7 +263,7 @@ export class CrewSessions {
     let servedRunbooks: SessionSpec["runbooks"];
     if (this.core.options.runbooks) {
       await this.core.briefs.readProjectFiles(task.id);
-      const served = this.core.options.runbooks.crew(
+      const served = await this.core.options.runbooks.crewAsync(
         this.core.briefs.runbookFacts(task.id, briefed.procedure, binding.backend),
         crewServing(policy, this.core.options.computerPolicyOf?.(task.id)),
       );

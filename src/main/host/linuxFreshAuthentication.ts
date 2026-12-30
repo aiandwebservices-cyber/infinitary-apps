@@ -1,8 +1,8 @@
-import { execFile } from "node:child_process";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { SecretsDesktop } from "@shared/secrets";
 import { hostPlatform } from "../../core/platform";
+import { startProgram } from "../../core/programThread";
 import type { FreshAuthentication } from "../../core/secrets/approvals";
 import { changeable } from "../../core/secrets/recipient";
 
@@ -287,14 +287,16 @@ async function exitCode(program: string, args: string[]): Promise<number> {
   return (await run(program, args)).code;
 }
 
-function run(
+async function run(
   program: string,
   args: string[],
 ): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
-    execFile(program, args, { env: POLKIT_ENV }, (error, stdout, stderr) => {
-      const code = !error ? 0 : typeof error.code === "number" ? error.code : -1;
-      resolve({ code, stdout: String(stdout), stderr: String(stderr) });
-    });
-  });
+  const end = await startProgram({
+    file: program,
+    args,
+    env: POLKIT_ENV,
+    maxBuffer: 1024 * 1024,
+  }).ended;
+  const code = end.error || end.over || end.code === null ? -1 : end.code;
+  return { code, stdout: end.stdout, stderr: end.stderr };
 }

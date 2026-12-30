@@ -96,6 +96,8 @@ export default defineConfig({
           diskVolumeProcess: resolve(__dirname, "src/core/placed/diskVolumeProcess.ts"),
           // Folder reads macOS may hold, apart so the app can quit (src/core/workspace/folderReads.ts).
           folderReadProcess: resolve(__dirname, "src/core/workspace/folderReadProcess.ts"),
+          // Small kept runner for one-shot programs on Linux, avoiding fork() page-table stalls in main.
+          programRunnerProcess: resolve(__dirname, "src/core/programRunnerProcess.ts"),
           recordProcess: resolve(__dirname, "src/core/recordReads/recordProcess.ts"),
           // The voice helper, a utility process that holds the Whisper model
           // (src/main/voice/voiceHelper.ts, docs/architecture.md section 8).

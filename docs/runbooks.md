@@ -188,7 +188,20 @@ Existing ids and folders are never overwritten, and a linked personal runbooks r
 
 Edit the copy's files in the personal workspace, directly or through a crewmate working there.
 The global reader validates these plain folders through the same guidance-only boundary used for installed runbooks.
-The reads the core asks on its own main thread answer from the last walk: the offers, asked for every project list; the runbook list behind the app panels' gates and the Programs switch, asked on every feed line, every project event and every crew brief; the wakes, asked on every pull request read; and a card section ("Card sections"), asked for each open card each time the fact strip is drawn again and for each section each time a story is drawn.
+The reads the core asks on its own main thread answer from the last walk:
+the offers,
+asked for every project list;
+the runbook list behind the app panels' gates and the Programs switch,
+asked on every feed line,
+every project event and every crew brief;
+the first-mate guide index (`Runbooks.firstmate`),
+the crew wakes (`Runbooks.crewWakes`),
+the wakes asked on every pull request read;
+and a card section ("Card sections"),
+asked for each open card each time the fact strip is drawn again and for each section each time a story is drawn.
+Opening a crew session reads runbooks and their skill files asynchronously (`Runbooks.crewAsync` through `src/core/runbooks/runbookAsync.ts`),
+using the last walk and caching each built-in,
+installed or personal skill root's files and the crew resource hash until the last walk drops.
 The last walk is dropped when the added runbooks differ,
 after an added runbook's files are replaced (`Runbooks.reread`),
 and when the watch of the personal folder hears a change,
