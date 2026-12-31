@@ -7,8 +7,9 @@ import { keptLoadRunOf } from "../tasks/keptLoadRuns";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads } from "./computerLoads";
-import { type LoadLine, workLoadLine } from "./loadLine";
+import type { LoadLine } from "./loadLine";
 import { placesDueOn, placesHeld } from "./movedPlaces";
+import { workLoadLine } from "./workLoadLine";
 
 // INF-15034: a run's kept place goes to a computer that runs work in the
 // `places` field of the load order (`load-moved-places.md`), an additive

@@ -18,6 +18,7 @@ import { appPanelGates } from "../personal/appPanelsServed";
 import type { HomePersonal } from "../personal/homePersonal";
 import type { PersonalExtensions } from "../personal/personalExtensions";
 import type { AccountVault } from "../pi/accountVault";
+import { onlyComputerKeyServed } from "../pi/modelRuntime";
 import type { PiAuthService } from "../pi/piAuth";
 import { parseAccountKey } from "../placed/placedAccounts";
 import type { WorkDevices } from "../placed/workDevices";
@@ -85,6 +86,7 @@ export function startHomeFirstmate({
   settings,
   onCaptainTurnAccepted,
   sayOnCall,
+  lowDiskTasks,
   forges,
   integrations,
   secrets,
@@ -99,6 +101,7 @@ export function startHomeFirstmate({
   setUseSavedResets,
   savedResetsSpent,
   broadcastEvent,
+  turnTold,
   sessionFactories,
   localSeat,
   routing,
@@ -150,7 +153,9 @@ export function startHomeFirstmate({
   onCaptainTurnAccepted: () => void;
   /** Late-bound: calls are built after the first mate (`Calls.say`). */
   sayOnCall: (askId: string, words: string) => boolean;
-  forges: Pick<HomeForges, "access">;
+  /** Late-bound: the home watches its computers' disks after the first mate exists. */
+  lowDiskTasks: NonNullable<FirstmateAgentOptions["lowDiskTasks"]>;
+  forges: Pick<HomeForges, "access" | "forgeFor">;
   integrations: IntegrationsService;
   secrets: Pick<SecretsSettings, "firstMateAsks">;
   sharing: Pick<SharingService, "record">;
@@ -169,6 +174,7 @@ export function startHomeFirstmate({
   /** Late-bound: the first mate's spent account, weighed for a saved reset (`AutoSavedResets.spentHere`). */
   savedResetsSpent: (accountId: string) => void;
   broadcastEvent: (event: FmEvent) => void;
+  turnTold: FirstmateAgentOptions["turnTold"];
   sessionFactories: SessionFactories;
   localSeat: FirstmateAgentOptions["localOrchestrator"];
   routing: Pick<HomeRouting, "availableModels" | "capabilityFor">;
@@ -208,6 +214,7 @@ export function startHomeFirstmate({
     onDisk,
     ownTurn: runOnOwnTurn,
     captainThinking: readFirstmateEffort(paths.userData),
+    hostDefaultBranch: (repo) => forges.forgeFor(repo).defaultBranch(),
     correctionCase: (request) => corrections.cases.handle(request),
     computerVersions: () =>
       runningComputerVersions({
@@ -235,6 +242,7 @@ export function startHomeFirstmate({
     settings,
     onCaptainTurnAccepted: () => onCaptainTurnAccepted(),
     sayOnCall: (askId, words) => sayOnCall(askId, words),
+    lowDiskTasks,
     forges: forges.access,
     integrations,
     secretAsks: secrets.firstMateAsks(),
@@ -287,6 +295,7 @@ export function startHomeFirstmate({
     seats: sessionFactories,
     ...(localSeat ? { localOrchestrator: localSeat } : {}),
     availableModels: routing.availableModels,
+    onlyComputerKeyServed: (providerId) => onlyComputerKeyServed(auth.modelRuntime, providerId),
     listedModels: () => slots.listedOf(routing.availableModels()),
     slotsOf: (ref) => slots.slotsOf(ref),
     offeredModels: () => slots.view(),
@@ -304,6 +313,7 @@ export function startHomeFirstmate({
     scheduler,
     letRowsWait,
     broadcastEvent,
+    turnTold,
     selfSourceDir,
     selfSourceFacts: source,
     selfSourceFactsAsync: () => readSelfSourceAsync(sourceLocation),
@@ -356,6 +366,7 @@ export function startHomeFirstmate({
   untilTask.settle();
   const holdsBehind = new HoldsBehind({
     tasks,
+    savedPlans: () => supervisor.cards.putOffs.savedTasks(),
     notify: (wake) => firstmate.notifyOp(wake, "agent"),
   });
   holdsBehind.watch(tasks);

@@ -103,7 +103,7 @@ export function hookNotRunWords(why: HookNotRun): string {
 }
 
 /** Why an organization's hook stops every call it covers. */
-export function organizationProblemWords(problem: OrganizationHookProblem): string {
+export function organizationProblemWords(problem: OrganizationHookProblem | "shell"): string {
   switch (problem) {
     case "no-command":
       return m.settingsHooksProblemNoCommand();
@@ -117,5 +117,7 @@ export function organizationProblemWords(problem: OrganizationHookProblem): stri
       return m.settingsHooksProblemTimeout();
     case "args":
       return m.settingsHooksProblemArgs();
+    case "shell":
+      return m.settingsHooksProblemShell();
   }
 }

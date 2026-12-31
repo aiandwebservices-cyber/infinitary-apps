@@ -13,8 +13,9 @@ import {
   EndedRuns,
   type LineEnded,
 } from "./loadEnded";
-import { LoadLine, workLoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
+import { workLoadLine } from "./workLoadLine";
 
 // The plan for outside request #457, part heavy-runs-kept: when a run ends,
 // the computer that owns the line sends its typed facts (task, joined,

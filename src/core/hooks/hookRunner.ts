@@ -4,17 +4,20 @@ import type { HookRun } from "@shared/hooks";
 import { hostEnv, withTaskGitKey } from "../hostEnv";
 import { processRoots } from "../placed/processRoots";
 import { hostPlatform } from "../platform";
+import { digestFile } from "../programFile";
 import { asTaskProgram } from "../taskPrograms";
 import { endWindowsTree } from "../tasks/windowsTree";
 import { keptCopyPath, runLine } from "./hookCommand";
 import type { HookEnd } from "./hookWire";
-import { missingWindowsProgram } from "./windowsProgram";
+import { missingWindowsProgram, searchPathOnly } from "./windowsProgram";
 
 /**
- * Runs one approved hook (docs/hooks.md, "Where it runs"): its kept
- * copies' command line through the system shell, in the crewmate's working
- * copy, with Claude Code's input on standard input and
- * `CLAUDE_PROJECT_DIR` naming the working copy. It runs under its task's
+ * Runs one approved hook (docs/hooks.md, "Where it runs"): its command
+ * line, naming the kept copy of each script and each native program where it
+ * is installed, which runs only at its approved bytes. It goes through the
+ * system shell, in the crewmate's working copy, with Claude Code's input on
+ * standard input and `CLAUDE_PROJECT_DIR` naming the working copy. It runs
+ * under its task's
  * process root, so stopping the task ends it, and past its time limit it is
  * killed and counts as not finished. On Windows a line whose program
  * cmd.exe would not find counts as not started without running
@@ -34,6 +37,29 @@ export type HookRunContext = {
   platform?: NodeJS.Platform;
 };
 
+// i18n-exempt: served to the crewmate model as why its call stopped.
+const ELSEWHERE =
+  "on a computer other than the one where the first mate lives, turning it on again does not help: the version the hook was turned on with has to be installed at that path";
+
+/**
+ * Why a program the hook names is not the one the person approved, or
+ * undefined when each still is. No copy of a program is kept to run
+ * instead, so its call stops. Turn on records the program of the first
+ * mate's computer alone, so on another one only installing that version helps.
+ */
+export async function otherProgram(files: HookRun["files"]): Promise<string | undefined> {
+  for (const { program, sha256 } of files) {
+    if (program === undefined) continue;
+    const now = await digestFile(program).catch(() => undefined);
+    // i18n-exempt: served to the crewmate model as why its call stopped.
+    if (now === undefined) return `${program} was not found or could not be read; ${ELSEWHERE}`;
+    if (now !== sha256)
+      // i18n-exempt: served to the crewmate model as why its call stopped.
+      return `${program} is not the program this hook was turned on with; once the captain trusts it as it is now, they turn the hook on again in Settings, General; ${ELSEWHERE}`;
+  }
+  return undefined;
+}
+
 export async function runHook(
   hook: HookRun,
   input: Record<string, unknown>,
@@ -46,6 +72,7 @@ export async function runHook(
     hook.parts,
     (index) => {
       const file = hook.files[index];
+      if (file?.program !== undefined) return file.program;
       if (!file || !root) {
         missing.push(file?.name ?? String(index));
         return undefined;
@@ -60,6 +87,8 @@ export async function runHook(
     context.platform,
   );
   if (line === undefined) return { ran: false, why: "copy", detail: missing.join(", ") };
+  const other = await otherProgram(hook.files);
+  if (other !== undefined) return { ran: false, why: "start", detail: other };
   const platform = context.platform ?? hostPlatform();
   const windows = platform === "win32";
   // A hook runs for its task, so its git pushes as the task's shell would.
@@ -88,7 +117,7 @@ export async function runHook(
     try {
       const options = {
         cwd: context.cwd,
-        env,
+        env: windows ? searchPathOnly(env) : env,
         stdio: ["pipe", "pipe", "pipe"] as ["pipe", "pipe", "pipe"],
         // Its own process group, so a hook ended early ends with every program it started.
         detached: !windows,

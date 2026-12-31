@@ -26,6 +26,8 @@ const slots: CustodySlot[] = [
   "root",
   "authority-head",
   "task-uses-head",
+  "project-uses-head",
+  "standby-locks-head",
   "post-quantum",
   "forge-sign-ins",
 ];
@@ -747,6 +749,39 @@ describe("a selected Linux credential", () => {
     expect((await closed.action(unlock(true))).availability).toBe("available");
     ring.state = "locked";
     expect(await (await saved()).load()).toEqual([]);
+  });
+
+  // Intent: INF-23208, a newer version trusts no lock again after an older one
+  // ran. An older version's move to the TPM knows no `standby-locks-head` and
+  // leaves it in the keyring, where a read that answered absent would trust
+  // the plain lock file whole.
+  it("reads the locks' marks an older version's move left in the keyring, and calls them absent only where no keyring is", async () => {
+    const { ring, start } = fixture();
+    for (const slot of ["root", "authority-head"] as const) ring.slots.set(slot, randomBytes(32));
+    expect((await start().read("root")).kind).toBe("value");
+    const marks = randomBytes(33);
+    ring.slots.set("standby-locks-head", marks);
+    expect(await start().read("standby-locks-head")).toEqual({ kind: "value", bytes: marks });
+    for (const state of ["locked", "unavailable"] as const) {
+      ring.state = state;
+      expect(await start().read("standby-locks-head")).toEqual({ kind: state });
+    }
+    ring.lacks = "no-store";
+    expect(await start().read("standby-locks-head")).toEqual({ kind: "absent" });
+
+    // Marks saved since then are the seal's own, and need no keyring.
+    ring.lacks = undefined;
+    const newer = randomBytes(17);
+    expect(await start().write("standby-locks-head", newer)).toBe("stored");
+    expect(await start().read("standby-locks-head")).toEqual({ kind: "value", bytes: newer });
+
+    // A home the seal made on its own never had a keyring to leave them in.
+    const alone = fixture();
+    alone.ring.lacks = "no-store";
+    await open(alone.dir, alone.start(), true);
+    alone.ring.lacks = undefined;
+    alone.ring.state = "locked";
+    expect(await alone.start().read("standby-locks-head")).toEqual({ kind: "absent" });
   });
 
   // Restore's confirmation boundary: the TPM may stop opening between a

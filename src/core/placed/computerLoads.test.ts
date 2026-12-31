@@ -19,9 +19,10 @@ import { keptLoadRunOf } from "../tasks/keptLoadRuns";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads, placedPriorities } from "./computerLoads";
-import { LoadLine, workLoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 import { RESTART_PLACES_FILE } from "./loadRestartPlaces";
 import { processesFromPs } from "./processResources";
+import { workLoadLine } from "./workLoadLine";
 
 // INF-1621 piece 2: the home's reader must not invent completion when contact is lost.
 // This is the declaration exercised by the real native-command integration, not measured use.

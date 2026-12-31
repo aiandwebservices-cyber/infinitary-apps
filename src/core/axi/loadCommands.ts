@@ -5,6 +5,7 @@ import { AxiError } from "axi-sdk-js";
 import type { JobStop } from "../jobs/jobManager";
 import type { LoadCancel, LoadClaim, LoadGroup, LoadPeak, LoadReceipt } from "../placed/loadLine";
 import { loadNameSchema } from "../placed/loadName";
+import { hostPlatform } from "../platform";
 import type { TaskAxiCli } from "./cli";
 import type { ChannelReply, IntegrationChannelAnswer } from "./protocol";
 
@@ -116,6 +117,14 @@ function programEnded(run: LoadRun): string[] {
   ];
 }
 
+/** What `--memory-mib` declares on a Windows computer, whose memory ceiling refuses by committed memory (docs/windows.md). */
+// i18n-exempt: command help served to a model in English
+const WINDOWS_MEMORY_HELP =
+  "On this Windows computer --memory-mib declares committed memory, all the run's programs allocate whether or not they touch it, not resident memory: Windows refuses a program memory once every task's programs together have committed the memory ceiling, so a run that declares too little can start and be refused halfway.";
+
+/** The help lines only a Windows computer adds; the command runs on the computer whose line it asks. */
+const windowsHelp = (): string[] => (hostPlatform() === "win32" ? [WINDOWS_MEMORY_HELP] : []);
+
 const MIB = 1024 ** 2;
 
 /**
@@ -128,6 +137,12 @@ export function peakLine(peak: LoadPeak): string {
   const declared = `${Math.ceil(peak.demand.memoryBytes / MIB)} MiB declared`;
   // i18n-exempt: part of the wrapper's answer served to a model in English
   const every = `one every ${RESOURCE_REFRESH_MS / 1000} seconds`;
+  if (peak.peakCommitted && peak.peakBytes !== undefined)
+    // i18n-exempt: a line the crewmate's shell reads, served to a model in English
+    return withLeft(
+      peak,
+      `peak memory ${Math.ceil(peak.peakBytes / MIB)} MiB committed of ${declared} (the most the run's processes had committed together, touched or not and any refused request included, which Windows counts against the memory ceiling; declare more than this for the same work, and more still if Windows refused it memory; work that needs more than the whole memory ceiling must use less)`,
+    );
   const counted = peak.peakFootprint
     ? // i18n-exempt: part of the wrapper's answer served to a model in English
       "summed memory, graphics and compressed memory included,"
@@ -138,6 +153,11 @@ export function peakLine(peak: LoadPeak): string {
     peak.peakBytes === undefined || peak.readings === 0
       ? `peak memory not measured: the run ended before the line's first reading of it (${every}); ${declared}`
       : `peak memory ${Math.ceil(peak.peakBytes / MIB)} MiB measured of ${declared} (${counted} of the run's processes, highest of ${peak.readings} ${peak.readings === 1 ? "reading" : "readings"}, ${every})`;
+  return withLeft(peak, measured);
+}
+
+/** The peak line of a run whose program left processes running says so. */
+function withLeft(peak: LoadPeak, measured: string): string {
   // i18n-exempt: a line the crewmate's shell reads, served to a model in English
   return peak.ended
     ? measured
@@ -160,7 +180,7 @@ export function loadAxi(
     name: LOAD_COMMAND,
     // i18n-exempt: command help served to a model in English
     description:
-      "This task's declared heavy runs, in this computer's line. The line never kills, pauses or slows running work; only cancel stops a run, and only one of this task's own.",
+      "This task's declared heavy runs, in this computer's line. The line never kills, pauses or slows running work; cancel stops only a run of this task's own. On a Mac about to run out of memory, Infinitary stops the largest crew program outside the line or at twice its declared memory.",
     version,
     connect,
     // i18n-exempt: served to the crew in English
@@ -171,7 +191,7 @@ export function loadAxi(
         await connection.call("load", "load.read", {}),
       ) as Partial<LoadSnapshot>;
       // i18n-exempt: command help served to a model in English
-      return `${encode(read)}\n${encode({ help: [...(read.runs ?? []).flatMap(programEnded), ...(read.scheduler === "off" ? [SCHEDULER_OFF_HELP] : []), `Use ${LOAD_COMMAND} run --processors <number> --memory-mib <number> -- <program> [arguments]`, "The caller declares the whole run's needs, including processes it starts outside its tree.", "Runs that must not overlap share a name, `--one-at-a-time <name>` before --: one of that name goes at a time on this computer, whichever task each is of, and the others keep their place and reserve nothing.", `Use ${LOAD_COMMAND} cancel <id> to stop one of this task's runs, waiting or running, or one of its background jobs whose start named this command, by that id; never stop a run by its command text or a process number.`] })}\n`;
+      return `${encode(read)}\n${encode({ help: [...(read.runs ?? []).flatMap(programEnded), ...(read.scheduler === "off" ? [SCHEDULER_OFF_HELP] : []), `Use ${LOAD_COMMAND} run --processors <number> --memory-mib <number> -- <program> [arguments]`, "The caller declares the whole run's needs, including processes it starts outside its tree.", ...windowsHelp(), "Runs that must not overlap share a name, `--one-at-a-time <name>` before --: one of that name goes at a time on this computer, whichever task each is of, and the others keep their place and reserve nothing.", `Use ${LOAD_COMMAND} cancel <id> to stop one of this task's runs, waiting or running, or one of its background jobs whose start named this command, by that id; never stop a run by its command text or a process number.`] })}\n`;
     },
     commands: {
       // i18n-exempt: command help served to a model in English
@@ -280,8 +300,10 @@ export function loadAxi(
       run: {
         usage:
           "run --processors <number> --memory-mib <number> [--one-at-a-time <name>] -- <program> [arguments]",
-        description:
+        description: [
           "Wait in this computer's line, which this task shows, then run the program with its original input, output, environment and exit status. Processors stay reserved until a complete reading covers verified launch, then measured load counts instead; memory growth stays reserved until the group exits. Runs given the same --one-at-a-time name, by any task, go one at a time on this computer: a waiting one keeps its place, reserves nothing and holds back no run without that name. When the program ends, the wrapper's last line on standard error names the run's peak memory as the line measured it beside the declaration; a later declaration of the same work may use it.",
+          ...windowsHelp(),
+        ].join(" "),
         flags: { "--processors": "value", "--memory-mib": "value", "--one-at-a-time": "value" },
         run: async () => {
           throw new AxiError(

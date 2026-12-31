@@ -6,6 +6,7 @@ Start it with no project, on this computer, so its crewmate's shell has `infinit
 Give it the captain's words verbatim and which panel or runbook they mean; when several fit, let the crewmate ask on its card.
 Pressing Share on a row in Settings starts the same task by itself, so start none beside it.
 Answer the captain in one line naming the started task.
+A new version of one already shared starts from GitHub's copy and adds what changed in the captain's own, so it undoes nothing others did there; its card says in words what changed and what was kept or left out.
 When the crewmate reports the item is live, or what the review refused, tell the captain in one line with the link.
 Say share, listing and take back; never say registry, plugin or extension to the captain.
 Sending one card to someone, or a panel to a person's own other computer, is not this procedure.

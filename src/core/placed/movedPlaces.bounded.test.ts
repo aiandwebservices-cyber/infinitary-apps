@@ -11,9 +11,10 @@ import { movingOffLine } from "../tasks/movingOffLine";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads } from "./computerLoads";
-import { LoadLine, workLoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 import { MovedPlaces, placesDueOn, placesHeld } from "./movedPlaces";
 import { type ProcessReading, processesFromPs } from "./processResources";
+import { workLoadLine } from "./workLoadLine";
 
 // INF-15034, the captain: "moving a task should not break continuity of
 // anything. it should be almost not perceivable by the user". The rule, in one
@@ -333,7 +334,7 @@ describe("a waiting run that leaves a line because its task moves is offered its
             // Each run back at its first join: ahead of the run that joined after it, its wait counted on.
             expect(seen.order, `out of place in ${where}`).toEqual([
               "front",
-              ...Array(runs).fill(seen.taskId),
+              ...new Array(runs).fill(seen.taskId),
               "later",
             ]);
             expect(seen.ages, `its wait restarted in ${where}`).toEqual(seen.expectedAges);

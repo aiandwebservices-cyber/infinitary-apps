@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  LOAD_ORDER,
   type LoadDemand,
   type LoadEndedRun,
   type LoadEnding,
@@ -9,13 +8,11 @@ import {
   type LoadRun,
   type LoadSnapshot,
   type LoadStopped,
-  loadOrders,
   loadPriority,
   NORMAL_PRIORITY,
   runsNoCommand,
 } from "@shared/load";
 import {
-  memoryHeld,
   RESOURCE_MAX_AGE_MS,
   RESOURCE_REFRESH_MS,
   type ResourceObservation,
@@ -48,7 +45,12 @@ import {
   programExited,
   stopLoadGroup,
 } from "./loadGroup";
-import { JOURNAL_FILE, LoadJournal } from "./loadJournal";
+import {
+  JOURNAL_FILE,
+  type LineJournalEntry,
+  LoadJournal,
+  type LoadJournalEntry,
+} from "./loadJournal";
 import {
   addReading,
   compareInLine,
@@ -77,6 +79,7 @@ import {
 import { LoadSaves } from "./loadSaves";
 import { LoadStoreFailure, messageOf, refusalOf, STOP_WORDS, stopCauseOf } from "./loadStopped";
 import { awaitsLinux, memoryUsedBytes } from "./memoryUsed";
+import { memoryAsDeclared } from "./overAsk";
 import { type ProcessReading, readProcesses } from "./processResources";
 import { processRoots } from "./processRoots";
 import { emptyCapacity, pressureBlocksAdmission, resourceCapacity } from "./resourceCapacity";
@@ -85,7 +88,12 @@ import { heldGroups, RunStretches } from "./runStretches";
 import { windowsJobs } from "./windowsProcesses";
 
 export { PASSING_WINDOW_MS } from "./loadFront";
-export { JOURNAL_FILE, JOURNAL_MAX_BYTES } from "./loadJournal";
+export {
+  JOURNAL_FILE,
+  JOURNAL_MAX_BYTES,
+  type LineJournalEntry,
+  type LoadJournalEntry,
+} from "./loadJournal";
 export { KEPT_PLACE_MS, MOVED_PLACE_MS } from "./loadPlaces";
 
 /**
@@ -104,50 +112,6 @@ export const UNCOLLECTED_MS = 2 * 60_000;
  */
 export const ENDED_KEPT_MS = 2 * 60_000;
 
-/** A journal line about the whole line, naming no run: it stopped, and why, or it saved again. */
-export type LineJournalEntry = { at: string; event: "stopped" | "resumed"; why: string };
-
-/** One journal line: what the line did, to which run, and what it compared against. */
-export type LoadJournalEntry = {
-  at: string;
-  event: "wait" | "admit" | "blocked" | "exited" | "lapse" | "release" | "refuse" | "unread";
-  taskId: string;
-  hold?: string;
-  demand?: LoadDemand;
-  /** The name a joining run shares with the runs it goes one at a time with. */
-  oneAtATime?: string;
-  /** What the line had left to give when it compared, or null without a fresh normal reading. */
-  capacity?: LoadDemand | null;
-  /**
-   * installed: judged against installed memory with nothing running; override: a recorded
-   * override passed it; scheduler-off: the computer's System resource scheduler is off, so
-   * the line compared no capacity, pressure or disk and admitted it once any same-named run ended.
-   */
-  basis?: "capacity" | "installed" | "override" | "scheduler-off";
-  /** Blocked front's passing rule: window while smaller runs may pass (PASSING_WINDOW_MS), closed after it. */
-  passing?: "window" | "closed";
-  pressure?: string;
-  /** A run held because its task's disk read this many free bytes, under the floor. */
-  diskFreeBytes?: number;
-  running?: number;
-  ahead?: number;
-  /** The run's task priority when it is not normal (2): 0 urgent, 1 high, 3 low. */
-  priority?: number;
-  /** Its task's owed rebuild of an approved change ranked it before high (`LoadRun.rebuild`). */
-  rebuild?: true;
-  /** A passing admission: the hold first in line that it started ahead of. */
-  passed?: string;
-  residentBytes?: number;
-  /** The most a running hold's programs held together over the readings that measured it. */
-  peakBytes?: number;
-  /** The peak counts graphics and compressed memory (`LoadEndedRun.peakFootprint`). */
-  peakFootprint?: true;
-  /** How many readings measured the running hold; 0 when the run ended before the first. */
-  readings?: number;
-  /** The app restarted while the hold ran, so its peak and readings count only readings since. */
-  countedSinceRestart?: true;
-  why?: string;
-};
 /** A task's own run as its shell finds it: its hold, state and group leader's process number. */
 export type LoadGroup = { id: string; state: "waiting" | "running"; pid: number };
 export type TaskLoad = {
@@ -183,6 +147,17 @@ export {
   PEAK_WAIT_MS,
 };
 
+/** A running run's process group. `owner` is null where the group was not shown to be the task's. */
+export type RunningGroup = {
+  id: string;
+  group: number;
+  started: string;
+  owner: string | null;
+  declaredBytes: number;
+};
+
+/** No task has this id, so a disk reading lists it nowhere, as one that has yet to arrive. */
+const UNPLACED_TASK = "";
 /** The level of a task the line knows nothing about. */
 const NORMAL_LEVEL = lineLevel(NORMAL_PRIORITY, false);
 
@@ -211,7 +186,7 @@ export class LoadLine {
   private cpuEnd = -Infinity;
   private cpuSequence = -Infinity;
   private readonly retiredEpochs = new Set<string>();
-  /** Each held group's memory in the newest reading; the room arithmetic takes its resident part alone. */
+  /** Each held group's memory in the newest reading: resident against free memory, committed against the ceiling. */
   private measuredMemory = new Map<string, MemorySize>();
   /** Whether the newest sampled reading came with a process table to measure groups by. */
   private memoryMeasured = false;
@@ -263,8 +238,8 @@ export class LoadLine {
    */
   private readonly startTold = new Map<string, number>();
   /**
-   * Holds saved running when this line started: their peak and readings count only
-   * this lifetime's readings, and a Windows one's program was born after its admission.
+   * Holds saved running when this line started: their readings, and a peak taken
+   * from them, count only this lifetime, and a Windows one's program was born after its admission.
    */
   private readonly restoredRunning = new Set<string>();
   /** When this host lifetime admitted each running hold that is not yet granted. */
@@ -279,6 +254,8 @@ export class LoadLine {
    * whichever pass sees the group end first, it keeps no place.
    */
   private readonly cancelling = new Map<string, boolean>();
+  /** Runs whose task moved to another account or model before they were told to start (`accountMoved`). */
+  private readonly movedAccount = new Set<string>();
   /**
    * When each hold's wrapper last asked, on this host lifetime's clock. Its group was alive
    * then, so a process table whose reading began earlier proves nothing about its end: the
@@ -298,6 +275,8 @@ export class LoadLine {
   private readonly used = new Map<string, number>();
   /** What the line had to give when it last compared the run first in line and it did not fit. */
   private room: { id: string; free: LoadDemand } | undefined;
+  /** What one more run would get after the last pass (`LoadSnapshot.room`). */
+  private spare: LoadDemand | undefined;
   /**
    * Why the line refuses every claim, and since when on the wall clock. A
    * failed save clears at the first pass whose save lands; an unreadable
@@ -312,6 +291,8 @@ export class LoadLine {
   private table: { rows: ProcessReading[]; at: number } | undefined;
   /** Held claims, each told when the line changes so it can see whether its run did. */
   private readonly listeners = new Set<LoadListener>();
+  /** Each told the runs that hold memory now, whenever the line changes (`followRunning`). */
+  private readonly runningListeners = new Set<(running: readonly RunningGroup[]) => void>();
   /** Runs that left the line, oldest first, until the home keeps them (`loadEnded.ts`). */
   private readonly unkept: EndedRuns;
   private readonly front: LoadFront;
@@ -456,6 +437,7 @@ export class LoadLine {
       cancelling: this.cancelling,
       left: this.left,
       peaks: this.peaks,
+      jobPeak: (held) => this.jobs()?.peakBytes?.(held.pid, held.started),
       verified: this.verified,
       leftRuns: () => this.leftRuns,
     });
@@ -472,6 +454,7 @@ export class LoadLine {
       snapshot: () => this.snapshot(),
       runOf: (id) => this.runOf(id),
       rowsFor: (pid) => this.rowsFor(pid),
+      groupExists: (group) => this.groupExists(group),
       most: () => this.most(),
       empty: () => this.empty(),
       scheduled: () => this.scheduled(),
@@ -531,6 +514,25 @@ export class LoadLine {
   /** The levels this line reads are now its home's (`LoadFront.levelsArrived`). */
   levelsArrived(): void {
     this.front.levelsArrived();
+  }
+
+  /** Hears the running runs' groups now and on each change of the line. */
+  followRunning(listener: (running: readonly RunningGroup[]) => void): () => void {
+    this.runningListeners.add(listener);
+    listener(this.runningGroups());
+    return () => this.runningListeners.delete(listener);
+  }
+
+  private runningGroups(): RunningGroup[] {
+    return this.held
+      .filter(({ state }) => state === "running")
+      .map((held) => ({
+        id: held.id,
+        group: held.pid,
+        started: held.started,
+        owner: shownTheTasks(held, this.options.owners) ? held.taskId : null,
+        declaredBytes: held.demand.memoryBytes,
+      }));
   }
 
   /** Whether the line has no reading recent enough to admit anything by. */
@@ -673,9 +675,10 @@ export class LoadLine {
           const size = this.measuredMemory.get(held.id);
           if (held.state !== "running" || this.uncollected.has(held.id) || size === undefined)
             continue;
-          const bytes = memoryHeld(size);
+          const bytes = memoryAsDeclared(size);
           const peak: RunPeak = this.peaks.get(held.id) ?? { bytes: 0, readings: 0, reads: [] };
-          if (size.heldBytes !== undefined) peak.footprint = true;
+          if (size.committedBytes !== undefined) peak.committed = true;
+          else if (size.heldBytes !== undefined) peak.footprint = true;
           peak.bytes = Math.max(peak.bytes, bytes);
           peak.readings++;
           addReading(peak.reads, bytes);
@@ -882,6 +885,8 @@ export class LoadLine {
       }),
       ...this.crewReading(),
       ...(this.scheduled() ? {} : { scheduler: "off" as const }),
+      // The last pass's figure outlives its reading, which `capacity` judges now.
+      ...(this.spare && unavailable && this.scheduled() ? { room: { ...this.spare } } : {}),
     };
   }
 
@@ -913,6 +918,10 @@ export class LoadLine {
    * with a hundred claims held (INF-16412).
    */
   private notify(): void {
+    if (this.runningListeners.size > 0) {
+      const running = this.runningGroups();
+      for (const listener of [...this.runningListeners]) listener(running);
+    }
     if (this.listeners.size === 0) return;
     let read: { snapshot: LoadSnapshot } | { error: unknown } | undefined;
     const shared = (): LoadSnapshot => {
@@ -973,6 +982,16 @@ export class LoadLine {
   /** The task began `stay` on this computer (`LoadPlaces.beganStay`). */
   beganStay(taskId: string, stay: number): void {
     this.places.beganStay(taskId, stay);
+  }
+
+  /**
+   * The task moves to another account or model on this computer, which ends
+   * the client its waiting runs were asked from: each run not yet told to
+   * start keeps its place for `MOVED_PLACE_MS` once it leaves.
+   */
+  accountMoved(taskId: string): void {
+    for (const held of this.held)
+      if (held.taskId === taskId && !this.granted.has(held.id)) this.movedAccount.add(held.id);
   }
 
   private keptPlace(
@@ -1093,7 +1112,8 @@ export class LoadLine {
     const remaining = off ? null : this.capacity();
     const outside = this.outsideUsed();
     let running = 0;
-    // What the running runs hold together, each the larger of its declaration and its use.
+    // What the running runs hold of the crew's ceiling, each the larger of its declaration and
+    // its use: committed memory on Windows, whose ceiling refuses by it (#3556), else resident.
     let reserved = 0;
     if (remaining) {
       const unused = new Map<string, number>();
@@ -1101,7 +1121,12 @@ export class LoadLine {
         if (held.state !== "running") continue;
         // Its program has exited: what its surviving processes use is already in
         // the reading, so nothing more is reserved and it no longer counts as admitted.
-        if (this.exited.has(held.id)) continue;
+        // Windows' ceiling still holds what they committed, which that reading does not show.
+        const size = this.measuredMemory.get(held.id);
+        if (this.exited.has(held.id)) {
+          reserved += size?.committedBytes ?? 0;
+          continue;
+        }
         running++;
         // Aggregate idle already excludes all real use. Only starts not yet
         // covered by a complete post-verification interval retain a CPU charge.
@@ -1109,9 +1134,9 @@ export class LoadLine {
         // The memory reading already lacks a running group's resident memory: add
         // it back, then reserve the larger of declared and resident once (INF-2165).
         // An unmeasured group reserves its declaration with nothing added back.
-        const resident = this.measuredMemory.get(held.id)?.residentBytes ?? 0;
+        const resident = size?.residentBytes ?? 0;
         remaining.memoryBytes += resident - Math.max(held.demand.memoryBytes, resident);
-        reserved += Math.max(held.demand.memoryBytes, resident);
+        reserved += Math.max(held.demand.memoryBytes, size?.committedBytes ?? resident);
         unused.set(held.id, Math.max(0, held.demand.memoryBytes - resident));
       }
       // Memory a run uses outside its group, such as a model server's or GPU-only buffers,
@@ -1289,6 +1314,15 @@ export class LoadLine {
     this.blocked = blocked;
     this.diskHeld = diskHeld;
     this.room = room;
+    // A move brings a task this disk reading lists nowhere yet, so its disk is the work area's.
+    const diskHolds = disk?.held(UNPLACED_TASK) !== undefined;
+    this.spare =
+      remaining && !diskHolds
+        ? {
+            cpu: Math.max(0, remaining.cpu),
+            memoryBytes: Math.max(0, Math.floor(remaining.memoryBytes)),
+          }
+        : undefined;
     for (const entry of entries) this.journal(entry);
   }
 
@@ -1489,9 +1523,10 @@ export class LoadLine {
       this.journaledExits.delete(held.id);
       this.baselines.delete(held.id);
       this.unclaimed.delete(held.id);
-      const waiter = held.state === "waiting" && !restarted.includes(held);
+      const moved = this.movedAccount.delete(held.id) && !ran;
+      const waiter = (held.state === "waiting" || moved) && !restarted.includes(held);
       if (keep && waiter && !held.over && !this.cancelling.has(held.id)) {
-        this.places.keep(held, this.front.since(held.id, now));
+        this.places.keep(held, this.front.since(held.id, now), moved);
       }
       // Whichever pass sees a cancelled run's group end first releases it, and
       // the cancel then finds nothing left to release: the reason stays the cancel.
@@ -1508,6 +1543,7 @@ export class LoadLine {
           readings: peak.readings ?? 0,
           ...(peak.peakBytes === undefined ? {} : { peakBytes: peak.peakBytes }),
           ...(peak.peakFootprint ? { peakFootprint: true } : {}),
+          ...(peak.peakCommitted ? { peakCommitted: true } : {}),
           ended: true,
           ...(this.cancelling.get(held.id) ? { cancelled: true as const } : {}),
           ...(held.caller ? { caller: held.caller } : {}),
@@ -1580,7 +1616,11 @@ export class LoadLine {
    */
   private groupLives(held: Held): boolean {
     if (hostPlatform() !== "win32" && !shownTheTasks(held, this.options.owners)) return true;
-    return (this.options.groupExists ?? loadGroupExists)(held.pid);
+    return this.groupExists(held.pid);
+  }
+
+  private groupExists(group: number): boolean {
+    return (this.options.groupExists ?? loadGroupExists)(group);
   }
 
   private jobs(): LoadJobs | undefined {
@@ -1734,64 +1774,5 @@ function oncePerTask<T>(read: (taskId: string) => T): (taskId: string) => T {
     const value = read(taskId);
     known.set(taskId, value);
     return value;
-  };
-}
-
-/**
- * The line of a computer that runs work, which keeps the overrides, moving
- * tasks, task priorities and owed rebuilds its home sent in the last `inf:computer:load` order and answers that
- * order with its line facts (src/core/helper/run.ts).
- */
-export function workLoadLine(
-  options: Omit<
-    ConstructorParameters<typeof LoadLine>[0],
-    "overridden" | "moving" | "priority" | "rebuildOwed" | "scheduler"
-  >,
-): {
-  line: LoadLine;
-  answer: (args: unknown) => LoadSnapshot & { ended?: LoadEndedRun[]; placed?: string[] };
-} {
-  let overrides = new Set<string>();
-  let moving = new Set<string>();
-  let priorities = new Map<string, number>();
-  let rebuilds = new Set<string>();
-  // On until the home's order says otherwise: an older home, which sends no
-  // switch, keeps the line every computer had before the switch.
-  let scheduler = true;
-  const line = new LoadLine({
-    ...options,
-    scheduler: () => scheduler,
-    overridden: (taskId) => overrides.has(taskId),
-    moving: () => moving,
-    priority: (taskId) => priorities.get(taskId),
-    rebuildOwed: (taskId) => rebuilds.has(taskId),
-  });
-  return {
-    line,
-    answer: (args) => {
-      const [request] = loadOrders[LOAD_ORDER].request.parse(args);
-      overrides = new Set(request.overrides);
-      // A home without the moving list sends none: nothing moves off here for it.
-      moving = new Set(request.moving);
-      // A home without priorities sends none: every task here reads as normal.
-      priorities = new Map(Object.entries(request.priorities ?? {}));
-      // A home without owed rebuilds sends none: every task ranks by its priority.
-      rebuilds = new Set(request.rebuilds);
-      scheduler = request.scheduler !== false;
-      line.levelsArrived();
-      // A home that keeps ended runs always sends endedKept, even empty; an older
-      // home sends none and gets none, so they wait for a home that keeps them
-      // instead of riding every two-second answer to it.
-      if (request.endedKept) line.endedKept(request.endedKept);
-      // After the moving list: a place comes only once its task's move ended.
-      const placed = request.places ? line.takePlaces(request.places) : undefined;
-      line.reconsider();
-      return {
-        ...line.reading(),
-        ...(line.holdsRun() ? { holds: true as const } : {}),
-        ...(request.endedKept ? { ended: line.endedRuns() } : {}),
-        ...(placed ? { placed } : {}),
-      };
-    },
   };
 }

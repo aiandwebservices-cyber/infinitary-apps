@@ -36,20 +36,21 @@ import { z } from "zod";
 import { encodeClaudeProjectDir } from "../claude/claudeTranscript";
 import { DeviceOutOfReachError } from "../connection/connection";
 import { writePrivate } from "../devices/identity";
+import { DATABASE_SIDECARS } from "../files/heldTogether";
 import { type StepRunner, unstepped } from "../freeze/passSteps";
 import {
   CLAUDE_FOLDERS,
   CLAUDE_PREFIX,
-  DATABASE_SIDECARS,
   hashFile,
+  KEPT_JOBS_RECORD,
   listRecordInTurns,
-  MOVE_ONLY_ROOTS,
   RECORD_ROOTS,
   SKIPPED_IN_TASK,
   signInStays,
   type WalkOptions,
 } from "../homeMove/record";
 import { hostPlatform } from "../platform";
+import { removeTreeSync } from "../removeWhole";
 import { privateCopyApart } from "../storage/privateCopyApart";
 import type { LogFolding } from "../storage/sqliteThread";
 import { type CopyFile, CopySender, CopyStopped } from "./copyPacks";
@@ -75,6 +76,11 @@ export type StandbyStreamHost = {
   speaksCopy: (deviceId: string) => boolean;
   /** Its version lists `standby-copy-packs`, so a full copy's files cross in packs; none from before. */
   speaksPacks?: (deviceId: string) => boolean;
+  /**
+   * Its version lists `standby-kept-jobs`, so its copy takes the record of
+   * kept jobs, which one from before would take for its own on a takeover.
+   */
+  speaksKeptJobs?: (deviceId: string) => boolean;
   /** Hears each computer come into reach and go; answers its own unsubscribe. */
   onReach: (listener: (deviceId: string) => void) => () => void;
   /**
@@ -340,6 +346,8 @@ export class StandbyStream {
         each.copyAt === null || kept === null ? (kept ?? each.copyAt) : Math.max(kept, each.copyAt),
       );
     }
+    // What a copy no longer kept left staged: only a stream that begins clears it otherwise.
+    if (!this.active) this.clear(this.host.stagingDir);
     for (const deviceId of standbys.dropping) void this.dropThere(deviceId);
     this.emit();
   }
@@ -637,11 +645,25 @@ export class StandbyStream {
     if (!this.disposed) this.host.emit(this.views());
   }
 
+  /**
+   * Clears staged copies, saying what refused rather than throwing: what
+   * stays costs only disk space until the next start clears it, so it never
+   * stops a start, a send, Stop keeping a copy or the quit.
+   */
+  private clear(path: string): void {
+    try {
+      removeTreeSync(path);
+    } catch (error) {
+      // i18n-exempt: a log line, never shown to a person
+      this.host.log(`could not clear the staged copies: ${String(error)}`);
+    }
+  }
+
   /** Begins watching the record and reading the logs, once any computer is named. */
   private activate(): void {
     if (this.active || this.disposed) return;
     this.active = true;
-    rmSync(this.host.stagingDir, { recursive: true, force: true });
+    this.clear(this.host.stagingDir);
     mkdirSync(join(this.host.stagingDir, "log"), { recursive: true, mode: 0o700 });
     this.stream = randomUUID();
     this.seq = 0;
@@ -700,7 +722,7 @@ export class StandbyStream {
     this.logs.giveBack();
     this.entries = [];
     this.keptBytes = 0;
-    rmSync(this.host.stagingDir, { recursive: true, force: true });
+    this.clear(this.host.stagingDir);
   }
 
   private abs(path: string): string {
@@ -1182,6 +1204,12 @@ export class StandbyStream {
       if (hello.stream === this.stream && hello.seq >= oldest && hello.seq <= this.seq) {
         follower.ack = hello.seq;
         follower.ackAt = hello.at;
+        // A copy that took up the change since the record was last touched
+        // has no record of kept jobs yet: it is touched again for it.
+        if (this.active && this.carries(follower, KEPT_JOBS_RECORD)) {
+          this.dirty.add(KEPT_JOBS_RECORD);
+          this.schedule();
+        }
       } else {
         follower.copyAt = hello.at ?? follower.copyAt;
         await this.fullCopy(follower);
@@ -1262,6 +1290,7 @@ export class StandbyStream {
         continue;
       }
       if (lastTouch.get(entry.path) !== entry.seq) continue;
+      if (!this.carries(follower, entry.path)) continue;
       const change = await this.fileChange(follower, entry, sentNow);
       if (change) {
         changes.push(change);
@@ -1283,6 +1312,11 @@ export class StandbyStream {
       if (sent) follower.sent.set(path, sent);
       else follower.sent.delete(path);
     }
+  }
+
+  /** Whether the copy on that computer takes the record's file at `path`. */
+  private carries(follower: Follower, path: string): boolean {
+    return path !== KEPT_JOBS_RECORD || (this.host.speaksKeptJobs?.(follower.deviceId) ?? false);
   }
 
   /** What a touched file is now, as a change: gone, added to, or whole. */
@@ -1362,7 +1396,7 @@ export class StandbyStream {
       await this.sendFileBlob(follower, own, known.sha256, known.size);
       return { kind: "file", ...base, sha256: known.sha256, size: known.size };
     } finally {
-      rmSync(own, { force: true });
+      this.clear(own);
     }
   }
 
@@ -1481,7 +1515,7 @@ export class StandbyStream {
       if (stopped()) throw new CopyStopped();
     };
     const dir = join(this.host.stagingDir, "full", follower.deviceId);
-    rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     try {
       // One turn: nothing writes between the logs' end and each database's read pinned.
@@ -1509,7 +1543,7 @@ export class StandbyStream {
       const pages = new Set(this.pagesPaths());
       const listed = (
         await listRecordInTurns(this.host.userData, this.host.claudeDir, this.walkOptions())
-      ).filter((entry) => !pages.has(entry.path) && !MOVE_ONLY_ROOTS.includes(entry.path));
+      ).filter((entry) => !pages.has(entry.path) && this.carries(follower, entry.path));
       going();
       this.recordBytes =
         listed.reduce((sum, entry) => sum + entry.size, 0) +
@@ -1637,7 +1671,7 @@ export class StandbyStream {
       follower.total = undefined;
       this.trim();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      this.clear(dir);
     }
   }
 

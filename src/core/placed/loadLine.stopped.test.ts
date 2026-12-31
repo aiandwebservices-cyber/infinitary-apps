@@ -6,14 +6,9 @@ import { readLoadJournal } from "../../../tests/helpers/loadJournal";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { ComputerLoads } from "./computerLoads";
 import { LineStoppedNotice } from "./lineStoppedNotice";
-import {
-  JOURNAL_FILE,
-  type LineJournalEntry,
-  type LoadJournalEntry,
-  LoadLine,
-  workLoadLine,
-} from "./loadLine";
+import { JOURNAL_FILE, type LineJournalEntry, type LoadJournalEntry, LoadLine } from "./loadLine";
 import { processesFromPs } from "./processResources";
+import { workLoadLine } from "./workLoadLine";
 
 // #1536, as INF-13593 reproduced it: one background pass whose save of the holds
 // failed, or whose listener threw after a save, refused every later heavy run

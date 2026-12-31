@@ -1,3 +1,4 @@
+import { FACT_GAP } from "./factGap.ts";
 import { formatNumber } from "./i18n/format.ts";
 import { SOURCE_LANGUAGE } from "./i18n/languages.ts";
 import * as m from "./i18n/messages.generated.ts";
@@ -127,6 +128,14 @@ export const REVIEW_CAREFULLY_WORDS = englishOf(REVIEW_CAREFULLY_SAID);
  */
 export const MERGE_ANYWAY_SAID: Said = said("mergeButtonAnyway");
 export const MERGE_ANYWAY_WORDS = englishOf(MERGE_ANYWAY_SAID);
+
+/**
+ * The button beside a merge that waits for the approval a project's Merges
+ * need a review asks for: the click merges with none, which someone working
+ * alone needs (docs/forge.md, "A project whose merges need a review").
+ */
+export const MERGE_WITHOUT_APPROVAL_SAID: Said = said("mergeButtonWithoutApproval");
+export const MERGE_WITHOUT_APPROVAL_WORDS = englishOf(MERGE_WITHOUT_APPROVAL_SAID);
 
 /** The host's button on a card that merges past the branch rules (FI3-1571 piece 2). */
 export function skipRulesMergeWords(): string {
@@ -300,6 +309,7 @@ export const BATCH_CHECK_SAID = {
         : saidPart("settleBatchSentBackSummaryTimes", { count }),
   neverRan: (checks: readonly string[]): SaidPart =>
     saidPart("settleBatchNeverRan", { checks: checks.join(", ") }),
+  neverRanCount: (count: number): SaidPart => saidPart("settleBatchNeverRanCount", { count }),
   neverRanUnknown: saidPart("settleBatchNeverRanUnknown"),
 } as const;
 
@@ -343,7 +353,7 @@ export const PULL_REQUEST_WORDS = {
  * count reads as the other.
  */
 export function changeLinesWords(added: number, deleted: number): string {
-  return `+${formatNumber(added)} added · −${formatNumber(deleted)} deleted`;
+  return `+${formatNumber(added)} added${FACT_GAP}−${formatNumber(deleted)} deleted`;
 }
 
 /** The same counts and words as a fact each window words in its own language. */

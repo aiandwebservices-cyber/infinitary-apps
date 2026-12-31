@@ -9,10 +9,11 @@ import { ComputerLoads } from "./computerLoads";
 import { attachComputerNotices } from "./computerNotices";
 import { finishedTask, LineBlocked } from "./leftBehindNotices";
 import { LINE_WAIT_BOUND_MS } from "./lineWait";
-import { LoadLine, UNCOLLECTED_MS, workLoadLine } from "./loadLine";
+import { LoadLine, UNCOLLECTED_MS } from "./loadLine";
 import { type ProcessReading, processesFromPs } from "./processResources";
 import { QUIET_RUN_BOUND_MS, QuietRun } from "./quietRun";
 import { WaitingMoves } from "./waitingMoves";
+import { workLoadLine } from "./workLoadLine";
 
 // Outside request #2983: checks that must not overlap go one at a time, and a waiting one keeps
 // its place in line without holding processors or memory until it starts (docs/heavy-runs.md,

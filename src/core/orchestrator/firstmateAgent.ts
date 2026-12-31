@@ -47,6 +47,7 @@ import {
   beginTurn,
   endedTurn,
   type FirstmateTurn,
+  failureFacts,
   keptTurn,
   type LateTurn,
   spentConversationWords,
@@ -336,6 +337,7 @@ export class FirstmateAgent {
     this.seat = new FirstmateSeat(options, {
       now: () => this.now(),
       running: () => this.engaged(),
+      openingMoved: () => this.stop.offer.look(),
       tools: (writingModel, over) => buildFirstmateTools(this.toolHost(over), writingModel),
       waitingOn: () => this.commandWaits.waitingOn(),
       sequences: () => this.context.servedSequences(),
@@ -414,6 +416,7 @@ export class FirstmateAgent {
       serveTurn: (session, input) => this.serveTurn(session, input, this.lastThinking),
       turnThrew: (error) => this.turnThrew(error),
       endTurn: (session, threw) => this.endTurn(session, threw, undefined),
+      turnMoved: () => this.stop.offer.look(),
       drain: () => void this.drainInbox(),
       replay: (event) => this.sessionEvent(event),
     });
@@ -535,6 +538,7 @@ export class FirstmateAgent {
       redeemSavedReset: (accountKey) => this.options.redeemSavedReset?.(accountKey) ?? "sign-in",
       turnOnSavedResets: (accountKey) => this.options.turnOnSavedResets?.(accountKey) ?? "sign-in",
       checkQuiet: (now) => this.checkQuiet(now),
+      interruptTurn: (turnId) => void this.stop.interrupt(turnId),
       pokeInbox: () => this.pokeInbox(),
     });
     // After the hooks: `commandOpen` says which messages a lost command's wake still answers.
@@ -889,7 +893,7 @@ export class FirstmateAgent {
    */
   private cannotAnswerNow(): string | undefined {
     if (this.seat.paused) return "your first mate is paused";
-    if (this.options.inbox.outage(FIRSTMATE_RECIPIENT).failures > 0)
+    if (this.options.inbox.holds.outage(FIRSTMATE_RECIPIENT).failures > 0)
       return "your first mate is waiting out a provider outage";
     return undefined;
   }
@@ -960,6 +964,7 @@ export class FirstmateAgent {
   dispose(): Promise<void> {
     this.disposed = true;
     this.cancelAnswerCheck?.();
+    this.stop.offer.clear();
     this.lane.clearCoalesceTimer();
     return this.seat.dispose();
   }
@@ -1027,9 +1032,11 @@ export class FirstmateAgent {
     const providerName = providerId ? flagship.providerNameOf(providerId) : "its provider";
     const text = keptMessageWords(
       flagship.pauseSentence(paused.accountId, pause),
-      pause.class,
+      pause.spendingLimit ? "spending_limit" : pause.class,
       providerName,
       flagship.accessOf(paused.accountId) !== undefined,
+      pause.class === "signed_out" ? flagship.gatewayRefusal(paused.accountId) : undefined,
+      pause.budget !== undefined,
     );
     this.keepReplyLine([askId], { text, eligibility: "queued" });
     this.options.broadcastEvent({ type: "firstmate_note", text });
@@ -1150,6 +1157,15 @@ export class FirstmateAgent {
     return askIds.some((id) => this.options.tasks.capture.getAsk(id)?.spoken === true);
   }
 
+  private messagesAuthority(askIds: readonly string[]): ActionAuthority {
+    const sent = askIds.flatMap((id) => this.options.tasks.capture.getAsk(id)?.at ?? []);
+    return messageAuthority(
+      this.wordsOf(askIds),
+      this.anySpoken(askIds),
+      sent.length > 0 ? Math.min(...sent) : undefined,
+    );
+  }
+
   /**
    * Every word of the captain's the turn read - messages, clicks' labels and
    * other acts of theirs - for the digest a seat move carries.
@@ -1199,7 +1215,7 @@ export class FirstmateAgent {
     // earlier one names what the work answers, never who asked it now, so an
     // action naming only earlier ones resolves as one naming no message.
     const held = named?.messages.filter((id) => messages.includes(id)) ?? [];
-    if (held.length > 0) return messageAuthority(this.wordsOf(held), this.anySpoken(held));
+    if (held.length > 0) return this.messagesAuthority(held);
     if (named?.origin) {
       // A choice the turn was only told of in captain_resolutions names where
       // the work began and gives no authority: its line says it is no request.
@@ -1215,10 +1231,7 @@ export class FirstmateAgent {
       }
       const current = this.asks.current()?.id;
       const latest = current && messages.includes(current) ? current : messages.at(-1);
-      return messageAuthority(
-        this.wordsOf(latest ? [latest] : []),
-        latest ? this.anySpoken([latest]) : false,
-      );
+      return this.messagesAuthority(latest ? [latest] : []);
     }
     const unnamed = unnamedAuthority(others);
     if (!("refused" in unnamed)) return unnamed;
@@ -1402,6 +1415,7 @@ export class FirstmateAgent {
       input,
     });
     this.options.broadcastEvent({ type: "firstmate_state", busy: true });
+    this.stop.offer.look();
   }
 
   private turnThrew(message: string): void {
@@ -1445,12 +1459,14 @@ export class FirstmateAgent {
       }
     });
     this.stop.turnEnded();
+    this.stop.offer.look();
     this.ownTurns.turnClosed();
   }
 
   private sessionEvent(event: SessionEvent): void {
     this.stop.heard(event);
     if (!this.ownTurns.takes(event)) this.events.onSessionEvent(event);
+    this.stop.offer.look();
   }
 
   /**
@@ -1479,7 +1495,7 @@ export class FirstmateAgent {
     if (inboxRows && inboxRows.length > 0) {
       const ids = inboxRows.map((row) => row.id);
       if (end.kind === "failed") {
-        this.options.inbox.releaseAfterProviderFailure(
+        this.options.inbox.holds.releaseAfterProviderFailure(
           ids,
           cutOff?.resetsAt !== undefined ? { notBefore: cutOff.resetsAt } : {},
         );
@@ -1502,7 +1518,7 @@ export class FirstmateAgent {
       this.options.inbox.ack(began);
     }
     // The provider answered: whatever was backing off on this lane is due now.
-    if (!failed) this.options.inbox.endOutage(FIRSTMATE_RECIPIENT);
+    if (!failed) this.options.inbox.holds.endOutage(FIRSTMATE_RECIPIENT);
     this.steers.holdInQuestion(session);
     // The captain's live words ride no row until here.
     const live = this.turn.liveCaptain;
@@ -1524,7 +1540,7 @@ export class FirstmateAgent {
       const ids = words.map((entry) => this.steers.park(entry));
       if (!pausing) {
         this.options.inbox.markDelivered(ids);
-        this.options.inbox.releaseAfterProviderFailure(
+        this.options.inbox.holds.releaseAfterProviderFailure(
           ids,
           cutOff?.resetsAt !== undefined ? { notBefore: cutOff.resetsAt } : {},
         );
@@ -1600,7 +1616,7 @@ export class FirstmateAgent {
         this.options.settings.setFirstmateAntigravitySession(null);
       } else this.options.settings.setFirstmateSessionFile(null);
       const recent = digestFor(this.options.settings.getFirstmateSeatDigest(), "");
-      const spent = spentConversationWords(end.failure?.replyRefused);
+      const spent = spentConversationWords(end.failure?.replyRefused, end.failure?.summaryRefused);
       this.options.inbox.enqueue(
         FIRSTMATE_RECIPIENT,
         `[fm-op] ${spent.told} A fresh conversation starts with this bounded recent-turn digest. Check the task records before repeating any action.\n${JSON.stringify(recent)}`,
@@ -1608,7 +1624,7 @@ export class FirstmateAgent {
         "agent",
       );
       // The changed conversation, like Retry, makes the kept words due now.
-      this.options.inbox.endOutage(FIRSTMATE_RECIPIENT);
+      this.options.inbox.holds.endOutage(FIRSTMATE_RECIPIENT);
       this.options.broadcastEvent({
         type: "firstmate_note",
         ...(spent.line ?? {
@@ -1652,17 +1668,13 @@ export class FirstmateAgent {
       failed && cutOff?.class === "signed_out" && this.seat.boundAccountId
         ? this.options.flagship?.accessOf(this.seat.boundAccountId)
         : undefined;
-    this.replyToLastMessage(
-      [...this.turn.read],
-      failed
-        ? plainProblem(
-            end.failure?.error,
-            cutOff
-              ? { cutOff, ...(access ? { access } : {}) }
-              : end.failure?.replyRefused && { replyRefused: end.failure.replyRefused },
-          )
-        : undefined,
-    );
+    // The feed's line already told a refused summary, and the new conversation
+    // answers this message, so its reply line waits for that answer.
+    if (!(recoverContext && end.failure?.summaryRefused))
+      this.replyToLastMessage(
+        [...this.turn.read],
+        failed ? plainProblem(end.failure?.error, failureFacts(end, access)) : undefined,
+      );
     this.options.broadcastEvent({ type: "firstmate_state", busy: this.engaged() });
     if (!failed && threadAnswer) {
       for (const cardId of repliedUnder) {
@@ -1762,12 +1774,8 @@ export class FirstmateAgent {
     if (admitted) void this.drainInbox();
   }
 
-  /**
-   * One watchdog pass over the orchestrator's own turn, on the supervisor's
-   * shared tick: the 10-minute feed line and 20-minute card a crewmate gets.
-   */
   checkQuiet(now: number): void {
-    this.quiet.check(now, this.isBusy());
+    this.stop.checkQuiet(now, this.isBusy());
   }
 
   /** Every drain of the lane, its own coalescing re-poke included, passes here (`FirstmateLane.drainInbox`). */

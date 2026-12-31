@@ -3,6 +3,7 @@ package com.getinfinitary.app
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -85,6 +86,8 @@ fun PhoneButton(
     armed: Boolean = false,
     /** What a screen reader names the button, where its word alone does not say what it acts on. */
     spoken: String? = null,
+    /** What follows the press, which only a screen reader hears. */
+    follows: String? = null,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -92,7 +95,7 @@ fun PhoneButton(
     Box(
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .then(if (chosenWords != null) Modifier.semantics { stateDescription = chosenWords } else Modifier)
+            .then(described(chosenWords, follows))
             .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -105,6 +108,15 @@ fun PhoneButton(
             Text(label, style = PhoneFonts.callout.ownDirection(), color = choiceWords(palette, primary, danger, muted), textAlign = TextAlign.Center)
         }
     }
+}
+
+/**
+ * A choice's state and what follows its press, read after its label. Not the click's own label, which TalkBack reads
+ * inside "double-tap to", where a whole sentence does not fit.
+ */
+internal fun described(state: String?, follows: String?): Modifier {
+    val words = listOfNotNull(state, follows).joinToString("\n")
+    return if (words.isEmpty()) Modifier else Modifier.semantics { stateDescription = words }
 }
 
 /** A choice's drawn face, which [PhoneButton] and a review button with its model menu ([ReviewModelButton]) share. */
@@ -187,6 +199,8 @@ fun PhoneField(
     pastes: Boolean = true,
     /** The lines the field keeps room for, such as a card's reply while a stylus put the message box at the top. */
     minLines: Int = 1,
+    /** The words the field opens with start selected, so typing replaces them, as a browser's address does. */
+    selected: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val decoration: @Composable (@Composable () -> Unit) -> Unit = { inner ->
@@ -205,14 +219,14 @@ fun PhoneField(
     val fieldModifier = modifier.then(if (singleLine) Modifier else Modifier.tabLeavesField()).fillMaxWidth().heightIn(min = 48.dp).then(if (tag != null) Modifier.testTag(tag) else Modifier)
         .stylusField(LocalStylus.current)
         .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
-    if (onPastePictures != null && !secret) {
-        val state = rememberFieldState(value, onValue)
+    if ((onPastePictures != null || selected) && !secret) {
+        val state = rememberFieldState(value, selected, onValue)
         BasicTextField(
             state, enabled = enabled, keyboardOptions = keyboard,
             onKeyboardAction = onDone?.let { done -> KeyboardActionHandler { done() } },
             lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(minHeightInLines = minLines),
             textStyle = PhoneFonts.callout.copy(color = palette.text).ownDirectionFromLeading(), cursorBrush = SolidColor(palette.accent),
-            modifier = Modifier.contentReceiver { if (pastes) takePictures(it, onPastePictures) else it }.then(fieldModifier),
+            modifier = if (onPastePictures == null) fieldModifier else Modifier.contentReceiver { if (pastes) takePictures(it, onPastePictures) else it }.then(fieldModifier),
             decorator = { inner -> decoration(inner) },
         )
         return
@@ -238,8 +252,8 @@ fun PhoneField(
  * move the caret to the end. The echoes come back in the order they were sent.
  */
 @Composable
-fun rememberFieldState(value: String, onValue: (String) -> Unit): TextFieldState {
-    val state = remember { TextFieldState(value) }
+fun rememberFieldState(value: String, selected: Boolean = false, onValue: (String) -> Unit): TextFieldState {
+    val state = remember { TextFieldState(value, TextRange(if (selected) 0 else value.length, value.length)) }
     val sent = remember { ArrayDeque<String>() }
     val shown by rememberUpdatedState(value)
     val typed by rememberUpdatedState(onValue)

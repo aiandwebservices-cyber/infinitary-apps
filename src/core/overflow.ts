@@ -36,7 +36,8 @@ export function initOverflowDir(dir: string): void {
   overflowDir = dir;
 }
 
-function dirFor(): string {
+/** The folder long texts are written to: the app's own, or the system's temporary one before boot. */
+export function overflowRoot(): string {
   return overflowDir ?? join(tmpdir(), FALLBACK_DIR_NAME);
 }
 
@@ -67,7 +68,7 @@ export function capWithOverflow(
 ): string {
   const { limit = MESSAGE_EXCERPT_LIMIT, keep = "head" } = opts;
   if (text.length <= limit && !opts.force) return text;
-  const dir = dirFor();
+  const dir = overflowRoot();
   const id = opts.byContent
     ? createHash("sha256").update(text).digest("hex").slice(0, 32)
     : opts.measure
@@ -91,7 +92,7 @@ export function capWithOverflow(
  * source (a job id) so repeated calls target the same file. `dir` stands in
  * for the app's own folder, for a text kept with its task.
  */
-export function overflowFilePath(tag: string, id: string, dir = dirFor()): string {
+export function overflowFilePath(tag: string, id: string, dir = overflowRoot()): string {
   return join(dir, `${tag}-${id}.txt`);
 }
 
@@ -133,7 +134,7 @@ export async function removeEarlierCommandOutput(): Promise<void> {
  * message sent while they go stays. Each is tried; the answer is the refusals.
  */
 export async function removeOverflowFiles(): Promise<unknown[]> {
-  const dir = dirFor();
+  const dir = overflowRoot();
   const refusals: unknown[] = [];
   let names: string[] = [];
   try {

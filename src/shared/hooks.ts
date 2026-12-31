@@ -4,8 +4,8 @@ import { z } from "zod";
  * A person's own hooks for crew work (docs/hooks.md): commands written for
  * Claude Code's hooks that Infinitary runs itself at the action gate, before
  * and after each crewmate call on every model. Off until the person turns
- * Hooks on in Settings, General, and only a kept copy of what they approved
- * there runs.
+ * Hooks on in Settings, General, and only what they approved there runs: a
+ * kept copy, or a native program where it is installed while it is unchanged.
  */
 
 /** The moments a hook runs at: before a call, which it may stop, and after one, whose result it may fail. */
@@ -44,13 +44,19 @@ export const hookFileSchema = z.object({
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   size: z.number().int().nonnegative(),
   exec: z.boolean(),
+  /**
+   * A native program, which runs where it is installed, since it loads the
+   * libraries beside it, and only while its bytes have this fingerprint.
+   * Absent for a file that runs from its kept copy.
+   */
+  program: z.literal(true).optional(),
 });
 export type HookFile = z.infer<typeof hookFileSchema>;
 
 /**
  * A hook's command line as it runs: its text, with each file it names
- * replaced by that file's kept copy (`{ file }` is an index into the
- * hook's files).
+ * replaced by that file's kept copy, or by a program's own path (`{ file }`
+ * is an index into the hook's files).
  */
 export const hookPartSchema = z.union([
   z.string().max(HOOK_COMMAND_MAX),
@@ -130,9 +136,10 @@ export const hookRunSchema = z.object({
    */
   organization: z.literal(true).optional(),
   /**
-   * Why an organization's hook cannot run as written: it stops every call
-   * it covers before a call, and fails every result after one, with these
-   * words, as a hook that cannot start does.
+   * Why an organization's hook cannot run as written, or a person's runs a
+   * script it was turned on with no copy of: it stops every call it covers
+   * before a call, and fails every result after one, with these words, as a
+   * hook that cannot start does.
    */
   refuse: z.string().max(512).optional(),
   event: hookEventSchema,
@@ -144,6 +151,8 @@ export const hookRunSchema = z.object({
       sha256: z.string().regex(/^[0-9a-f]{64}$/),
       name: z.string().min(1).max(255),
       exec: z.boolean(),
+      /** A native program's path, where it is installed and runs; no copy of it is kept (`hook-programs-in-place.md`). */
+      program: z.string().min(1).max(4096).optional(),
     }),
   ),
 });
@@ -181,20 +190,33 @@ export const organizationHookRowSchema = z.object({
   notRun: z.enum(["event", "type"]).optional(),
   /** Why it stops every call it covers. */
   problem: organizationHookProblemSchema.optional(),
+  /**
+   * The hook asks for a shell Infinitary does not use; `problem` is then
+   * `args`, which a view that does not know this field shows. A field of
+   * its own, since a new member of that closed list would break those views.
+   */
+  problemField: z.literal("shell").optional(),
   /** Claude Code's `if` rule as the policy writes it, which Infinitary does not read. */
   if: z.string().max(HOOK_COMMAND_MAX).optional(),
 });
 export type OrganizationHookRow = z.infer<typeof organizationHookRowSchema>;
 
-/** A row's state in the list: off, on (its approved copy runs), or on with a source that changed since. */
+/** A row's state in the list: off, on, or on with a source that changed or went since. */
 export const HOOK_STATES = ["off", "on", "changed", "removed"] as const;
 export type HookState = (typeof HOOK_STATES)[number];
 
 export const hookRowSchema = z.object({
   hook: foundHookSchema,
   state: z.enum(HOOK_STATES),
-  /** The copy that runs, when it differs from what the source holds now. */
+  /** What was turned on, when it differs from what the source holds now. */
   approved: approvedHookSchema.optional(),
+  /** That copy names a script it was turned on with no copy of, so it stops every call it covers. */
+  stops: z.literal(true).optional(),
+  /**
+   * The approved hook stops every call it covers on the home, since a
+   * program it runs changed or is gone.
+   */
+  stopsCalls: z.literal(true).optional(),
 });
 export type HookRow = z.infer<typeof hookRowSchema>;
 

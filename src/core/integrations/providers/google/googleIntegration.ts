@@ -497,6 +497,7 @@ export function googleIntegration(options: GoogleIntegrationOptions): Integratio
       await targetOf(target).keepClient({ id, secret: Buffer.from(secret, "utf8") });
     },
     keepClient: (client, target) => targetOf(target).keepClient(client),
+    forgetClient: () => next().forgetClient(),
     signIn: async (signal, settle, over, target) => {
       await letHeldGo();
       const account = targetOf(target);

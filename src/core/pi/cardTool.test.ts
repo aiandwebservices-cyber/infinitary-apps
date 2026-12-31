@@ -71,6 +71,8 @@ describe("EMIT_CARD_TOOL_DESCRIPTION", () => {
     expect(Object.keys(actions.items.properties)).toEqual([
       "id",
       "label",
+      // INF-22223: what follows the press, in the button's tooltip.
+      "follows",
       "default",
       "effect",
       "danger",
@@ -137,7 +139,7 @@ describe("createEmitCardTool", () => {
       tool.execute("t1", {
         title: "Pick a meter",
         body: "<p>Two meters read the line.</p>",
-        actions: [{ id: "left", default: true }],
+        actions: [{ id: "left", follows: "Its author takes it from here.", default: true }],
       }),
     ).rejects.toThrow(/Card refused: action "left" has no label/);
     expect(lint).not.toHaveBeenCalled();
@@ -251,8 +253,17 @@ describe("createEmitCardTool", () => {
     // forwarding this declaration grants nothing at the tool boundary.
     const request = { request: "shared-record", action: "approve-record" };
     const actions = [
-      { id: "hold", label: "Keep it held", default: true },
-      { id: request.action, label: "Approve this record" },
+      {
+        id: "hold",
+        label: "Keep it held",
+        follows: "Its author takes it from here.",
+        default: true,
+      },
+      {
+        id: request.action,
+        label: "Approve this record",
+        follows: "Its author takes it from here.",
+      },
     ];
     await tool.execute("t2", {
       title: "Approve one test record",
@@ -777,7 +788,7 @@ it('carries a crewmate\'s request that the captain take its browser over (docs/t
       after: "fill in the passenger details",
     },
     actions: [
-      { id: "leave", label: "Leave waiting" },
+      { id: "leave", label: "Leave waiting", follows: "Its author takes it from here." },
       {
         id: "sign-in",
         label: "Open browser and sign in",
@@ -803,7 +814,7 @@ it('carries a crewmate\'s request that the captain take its browser over (docs/t
   expect(onCard.mock.calls[0]?.[0]).toMatchObject({
     browserHandoff: request.browser_handoff,
     actions: [
-      { id: "leave", label: "Leave waiting" },
+      { id: "leave", label: "Leave waiting", follows: "Its author takes it from here." },
       {
         id: "sign-in",
         label: "Open browser and sign in",
@@ -814,7 +825,12 @@ it('carries a crewmate\'s request that the captain take its browser over (docs/t
   });
   const without = bindTool(EMIT_CARD_TOOL, { onCard, taskId: "t1" });
   expect(without.parameters.properties).not.toHaveProperty("browser_handoff");
-  await without.run({ ...request, actions: [{ id: "ok", label: "Looks right", default: true }] });
+  await without.run({
+    ...request,
+    actions: [
+      { id: "ok", label: "Looks right", follows: "Its author takes it from here.", default: true },
+    ],
+  });
   expect(onCard.mock.calls[1]?.[0]).not.toHaveProperty("browserHandoff");
   expect(
     lintFirstmateCard(
@@ -823,7 +839,7 @@ it('carries a crewmate\'s request that the captain take its browser over (docs/t
         body: "<p>The crewmate needs your sign-in.</p>",
         taskId: "t1",
         actions: [
-          { id: "leave", label: "Leave it" },
+          { id: "leave", label: "Leave it", follows: "Its author takes it from here." },
           {
             id: "open",
             label: "Open browser",
@@ -847,7 +863,7 @@ it("carries the first mate's folder flag on an open effect to projects, and refu
     title: "Which folder is meter?",
     body: "<p>No folder exists at ~/code/meter.</p>",
     actions: [
-      { id: "not-now", label: "Not now" },
+      { id: "not-now", label: "Not now", follows: "Its author takes it from here." },
       {
         id: "choose",
         label: "Choose folder",
@@ -877,7 +893,7 @@ it("sends a card's GitHub sign-in named by its kind as github.com, and refuses o
     title: "Sign in to GitHub",
     body: "<p>The crew needs your GitHub sign-in to open pull requests.</p>",
     actions: [
-      { id: "not-now", label: "Not now" },
+      { id: "not-now", label: "Not now", follows: "Its author takes it from here." },
       {
         id: "sign-in",
         label: "Sign in",
@@ -922,7 +938,7 @@ it("carries saved_failed inside browser_handoff, and browser_sign_in beside it, 
       after: "fill in the passenger details",
     },
     actions: [
-      { id: "leave", label: "Leave waiting" },
+      { id: "leave", label: "Leave waiting", follows: "Its author takes it from here." },
       {
         id: "sign-in",
         label: "Open browser and sign in",
@@ -964,7 +980,12 @@ it("opens a crewmate's reader in its account's allowance reader sheet, and refus
     body: "<p>The reader I wrote read one weekly window, 62% left.</p>",
     actions: [
       { id: "review", label: "Review the reader", default: true, effect },
-      { id: "not-now", label: "Not now", declines: true },
+      {
+        id: "not-now",
+        label: "Not now",
+        follows: "Its author takes it from here.",
+        declines: true,
+      },
     ],
   });
   await tool.execute(
@@ -1007,7 +1028,12 @@ it("carries a Settings row on a crewmate's and the first mate's open effect, and
     body: "<p>I need the Inbox switch on so your scripts can send me notes.</p>",
     actions: [
       { id: "open", label: "Open Settings", default: true, effect },
-      { id: "not-now", label: "Not now", declines: true },
+      {
+        id: "not-now",
+        label: "Not now",
+        follows: "Its author takes it from here.",
+        declines: true,
+      },
     ],
   });
   for (const role of ["crewmate", "firstmate"] as const) {

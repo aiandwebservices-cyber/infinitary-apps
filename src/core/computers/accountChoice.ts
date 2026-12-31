@@ -217,6 +217,7 @@ export class AccountSelectors {
           providerId: held.providerId,
           class: cutOff.class,
           ...(cutOff.resetsAt !== undefined ? { resetsAt: cutOff.resetsAt } : {}),
+          ...(cutOff.spendingLimit ? { spendingLimit: true as const } : {}),
         }
       : undefined;
   }
@@ -319,6 +320,18 @@ export function selectorsAttachment(
       const to = selector.runOutTarget(provider, accountId, model, selector.projectOf(taskId));
       return to ? accountKeyOn(deviceId, to) : undefined;
     },
+  };
+}
+
+/**
+ * Every account there that serves, whatever its Use on (`PoolChoice`): read
+ * only for the models Use on leaves out of a task's pool, so it binds none.
+ */
+export function choiceWhateverUseOn(selector: AccountSelector): PoolChoice {
+  return {
+    serves: (account) => selector.serving(account.id),
+    heldSpent: (account) => selector.spentAlone(account.id),
+    account: () => undefined,
   };
 }
 

@@ -12,8 +12,9 @@ import { homeLineLeaves, movingOffLine } from "../tasks/movingOffLine";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { ComputerLoads } from "./computerLoads";
-import { LoadLine, workLoadLine } from "./loadLine";
+import { LoadLine } from "./loadLine";
 import { processesFromPs } from "./processResources";
+import { workLoadLine } from "./workLoadLine";
 
 // The captain's approved plan for long heavy-run line waits, part 3, which takes over
 // INF-7904's step 3 check: a task whose only command waits in its computer's line moves
