@@ -146,6 +146,8 @@ export type StackSlice = {
    * card layer alone, from the stage's width and the Appearance switch.
    */
   viewBand: 1 | 2 | 3;
+  /** The entry whose row the filtered card list draws lit (`StackState`), written by the list alone. */
+  listFilterLit?: string | null | undefined;
   /**
    * How far the card's column stands right of the stage's centre side by
    * side, in px (0 in one view), written by the card layer alone: the main

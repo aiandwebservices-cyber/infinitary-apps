@@ -32,8 +32,13 @@
   opacity: 1;
 }
 
-[data-card-list-filter-box]:focus-within {
+/* The box draws the focus ring round all of it; the words' own field draws none. */
+[data-card-list-filter-box]:has(> input:focus-visible) {
   box-shadow: var(--focus-ring);
+}
+
+[data-card-list-filter]:focus-visible {
+  box-shadow: none;
 }
 
 [data-card-list-filter]::placeholder {

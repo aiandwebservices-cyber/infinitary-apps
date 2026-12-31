@@ -78,7 +78,7 @@ import {
   stackOf,
   viewBeside,
 } from "./stack";
-import { filteredOut, listFilterField, listNarrowed } from "./stage/cardListFilter";
+import { listFilterField, listNarrowed } from "./stage/cardListFilter";
 import { focusedColumn } from "./stage/columnFocus";
 import { columnBeside } from "./stage/viewColumns";
 import { type CommandSearchOnly, type ShellState, useShellStore } from "./store";
@@ -923,7 +923,6 @@ function windowFacts(s: ShellState): WindowFacts {
     cardArriving: entryId !== undefined && !cardReadyForCommands(s, entryId),
     listFilter: listFilterField() !== null,
     listNarrowed: listNarrowed(),
-    cardFilteredOut: entryId !== undefined && filteredOut(entryId),
     dialogOpen: modalOpen(),
     onCall: anyCallOn(),
     callElsewhere: callElsewhere() !== null,

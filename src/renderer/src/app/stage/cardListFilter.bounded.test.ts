@@ -125,8 +125,8 @@ it("refuses every command that would act on a card the filter hides", () => {
   const forCards = COMMAND_IDS.filter(
     (id): id is WindowCommandId => isWindowCommand(id) && /^(cards|task|browser|focus)\./.test(id),
   );
-  const runs = (facts: WindowFacts) =>
-    forCards.filter((id) => commandRefusal(id, LIST, facts) === null);
+  const runs = (facts: WindowFacts, listFilterLit?: string | null) =>
+    forCards.filter((id) => commandRefusal(id, { ...LIST, listFilterLit }, facts) === null);
 
   const drawn = runs(OFFERS);
   for (const id of [
@@ -139,15 +139,18 @@ it("refuses every command that would act on a card the filter hides", () => {
     expect(drawn, "the list offers it while no words narrow it").toContain(id);
 
   // What is left moves the light, opens a list, reaches the message box, or stops a camera.
-  expect(runs({ ...OFFERS, listNarrowed: true, cardFilteredOut: true }).sort()).toEqual([
-    "cards.capture-stop",
-    "cards.find",
-    "cards.find-or-task",
-    "cards.go-to",
-    "cards.next",
-    "cards.next-new",
-    "cards.previous",
-    "cards.view",
-    "focus.main-message",
-  ]);
+  const narrowed = { ...OFFERS, listNarrowed: true };
+  for (const lit of [null, "b"])
+    expect(runs(narrowed, lit).sort(), `the selection is a, the row lit ${lit}`).toEqual([
+      "cards.capture-stop",
+      "cards.find",
+      "cards.find-or-task",
+      "cards.go-to",
+      "cards.next",
+      "cards.next-new",
+      "cards.previous",
+      "cards.view",
+      "focus.main-message",
+    ]);
+  expect(runs(narrowed, "a")).toEqual(drawn.filter((id) => id !== "cards.minimize-all"));
 });

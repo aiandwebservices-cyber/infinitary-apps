@@ -22,7 +22,7 @@ import { changesOff, changesOffWords, isView, messagesWhileReading } from "../de
 import { voiceController } from "../voice/voiceController";
 import { insertVoiceTranscript } from "../voice/voiceInput";
 import { messageProjectFilter } from "./projectFocus";
-import { isHeldEntry, shownEntry } from "./stack";
+import { isHeldEntry, seenEntry } from "./stack";
 import type { ShellGet, ShellSet, ShellState } from "./store";
 import { markedTakenBack, revertible } from "./takeBack";
 
@@ -521,7 +521,7 @@ export function composerSlice(set: ShellSet, get: ShellGet): ComposerSlice {
           return undefined;
         }
         // Only the shown entry rides the turn as a hint.
-        const entry = shownEntry(get());
+        const entry = seenEntry(get());
         const held = isHeldEntry(entry);
         const visibleCardId = held ? undefined : entry?.id;
         // A task's browser view points the turn at its task, as its record

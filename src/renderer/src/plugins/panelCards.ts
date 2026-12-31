@@ -10,7 +10,7 @@ import {
   panelCardIdSchema,
   panelCardKeptSchema,
 } from "@shared/plugins/panelCardEmit";
-import { type EntryFrom, type PanelCardEntry, panelCardEntryId, shownEntry } from "../app/stack";
+import { type EntryFrom, type PanelCardEntry, panelCardEntryId, seenEntry } from "../app/stack";
 import { useShellStore } from "../app/store";
 import { windowGesture } from "./frames/frameActivation";
 import { frameHoldsFocus } from "./frames/frameFocus";
@@ -91,7 +91,7 @@ export function keepPanelCard(panel: string, id: string, value: unknown): void {
 /** `panel`'s open cards, newest first. */
 export function openPanelCards(panel: string): PanelOpenCard[] {
   const s = useShellStore.getState();
-  const shownId = shownEntry(s)?.id;
+  const shownId = seenEntry(s)?.id;
   return s.records.flatMap((held) =>
     "panelCard" in held && held.panelCard.panel === panel
       ? [

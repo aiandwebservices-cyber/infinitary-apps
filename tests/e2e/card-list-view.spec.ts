@@ -7,6 +7,7 @@ import * as m from "../../src/shared/i18n/messages.generated";
 import { scratchDir } from "../helpers/scratchDirs";
 import { conversation, conversationTile, conversationView } from "./lastTurn";
 import { launchApp, shippedChromiumEntry } from "./launch";
+import { resizeWindow } from "./layout";
 import { promptInput } from "./prompt";
 import { expectNoCard, pager, shownCard, stageAtRest } from "./stack";
 import { MAC_ONLY_TAG } from "./tags";
@@ -214,7 +215,7 @@ test("the card list narrows to the words typed, and no key acts on a card they h
       page.evaluate(async () =>
         (await window.infinitary.cards.list()).flatMap((card) => (card.minimized ? [card.id] : [])),
       );
-    /** Where the list's box, its filter and its first title start, and the box's height. */
+    /** Where the list's box, its filter and its first title start, the box's height and the filter's width. */
     const places = () =>
       list(page).evaluate((drawn) => {
         const at = (part: string) => drawn.querySelector(part)?.getBoundingClientRect();
@@ -225,6 +226,7 @@ test("the card list narrows to the words typed, and no key acts on a card they h
           surface?.height,
           box?.left,
           box?.top,
+          box?.width,
           at("[data-list-row-title]")?.left,
         ];
       });
@@ -306,6 +308,20 @@ test("the card list narrows to the words typed, and no key acts on a card they h
     await page.keyboard.press("Enter");
     await expect(shownCard(page, seeds[3].title)).toBeVisible();
     await expect.poll(putAside).toEqual([]);
+
+    // In a column beside the card, typing leaves the card being read with no
+    // row lit in its place, and the first ↓ goes to the only match.
+    await resizeWindow(app, page, { width: 1920, height: 1040 });
+    const beside = page.locator('[data-view-column="list"]');
+    const besideLit = beside.locator('[role="option"][aria-selected="true"]');
+    await expect(besideLit).toContainText(seeds[3].title);
+    await beside.getByRole("combobox").fill("first mate");
+    await expect(beside.getByRole("option")).toHaveCount(1);
+    await expect(besideLit).toHaveCount(0);
+    await expect(shownCard(page, seeds[3].title)).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(besideLit).toContainText(firstmate.title);
+    await expect(shownCard(page, firstmate.title)).toBeVisible();
   } finally {
     await launched.close();
   }

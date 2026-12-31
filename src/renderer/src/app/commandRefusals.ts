@@ -36,6 +36,7 @@ import { shownCardSections } from "./sectionSearchRows";
 import {
   cardFindable,
   conversationShown,
+  filteredOut,
   isHeldEntry,
   newCardIndex,
   newCardOrigin,
@@ -88,6 +89,7 @@ export type RefusalState = Pick<
       | "newPass"
       | "conversation"
       | "viewBand"
+      | "listFilterLit"
       | "firstMates"
     >
   >;
@@ -109,8 +111,6 @@ export type WindowFacts = {
   listFilter?: boolean;
   /** Words narrow the card list, so no command may act on every card in it. */
   listNarrowed?: boolean;
-  /** The selection is a card the resting list's filter does not draw lit, so no command may act on it. */
-  cardFilteredOut?: boolean;
   /** The shown Browser tab offers Point at over its page. */
   browserPointAt?: boolean;
   browserControl?: boolean;
@@ -740,7 +740,7 @@ export function commandRefusal(
   if (s.view === "home") {
     if (facts.listFilter && FINDS_IN_LIST.has(id)) return null;
     if (facts.listNarrowed && id === "cards.minimize-all") return m.refuseClearTheFilterFirst();
-    if (facts.cardFilteredOut && actsOnShownCard(id)) return m.refuseNoCardIsShown();
+    if (filteredOut(s) && actsOnShownCard(id)) return m.refuseNoCardIsShown();
     if (facts.cardArriving && WAITS_FOR_CARD.has(id)) return m.refuseCardIsComingUp();
   }
   return REFUSALS[id](s, facts);

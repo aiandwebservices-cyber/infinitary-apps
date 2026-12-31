@@ -52,6 +52,20 @@ describe("submit visible card id", () => {
       taskId: undefined,
     });
   });
+
+  // Issue #841's filter (docs/renderer.md, "The list view"): the captain is not
+  // looking at a card its words hide, so a message names none.
+  it("names no card while the card list's filter hides the selected one", () => {
+    const send = vi.fn(async () => ({ ok: true as const }));
+    vi.stubGlobal("window", { infinitary: { conversation: { send } } });
+    useShellStore.setState({
+      cards: [card({ id: "card-fm-1", status: "ready", title: "Quota", body: "ok" })],
+      inputText: "what is left to do?",
+      listFilterLit: null,
+    });
+    useShellStore.getState().submit();
+    expect(send).toHaveBeenCalledWith("what is left to do?");
+  });
 });
 
 // INF-6860, the captain's "are you aware of the project filter i set at the top of the

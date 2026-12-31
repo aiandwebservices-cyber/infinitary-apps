@@ -2,7 +2,7 @@ import type { CallAsk, DrawnTurn, SharedCall } from "@shared/callShare";
 import type { CallEnd, CallLive, CallState } from "@shared/liveVoice";
 import { create } from "zustand";
 import { fadeDurationMs, READING_MS } from "../app/lastTurnFade";
-import { isHeldEntry, shownEntry } from "../app/stack";
+import { isHeldEntry, seenEntry } from "../app/stack";
 import { useShellStore } from "../app/store";
 import { setCallLevels } from "../voice/callLevels";
 import { readMicAccess, settledMicLine } from "../voice/micAccess";
@@ -220,7 +220,7 @@ const microphoneLive = (): boolean => {
 /** The card in front, as the composer names it: none while a held entry or no card shows. */
 function cardInFront(): string | undefined {
   if (namedElsewhere) return namedElsewhere.cardId ?? undefined;
-  const entry = shownEntry(useShellStore.getState());
+  const entry = seenEntry(useShellStore.getState());
   return entry && !isHeldEntry(entry) ? (entry.pastCardId ?? entry.id) : undefined;
 }
 

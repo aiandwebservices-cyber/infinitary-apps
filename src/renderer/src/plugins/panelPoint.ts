@@ -12,7 +12,7 @@ import { z } from "zod";
 import { mainMessageRefusal } from "../app/composer";
 import { pressesSoFar } from "../app/presses";
 import { projectFocus, useProjectFocus } from "../app/projectFocus";
-import { isHeldEntry, shownEntry } from "../app/stack";
+import { isHeldEntry, seenEntry, shownEntry } from "../app/stack";
 import { type ShellState, useShellStore } from "../app/store";
 import { hearFrameOut } from "./frames/frameFocus";
 import { pluginHost } from "./host";
@@ -352,7 +352,7 @@ export function panelViewKey(
   litTaskId: string | null = null,
   focusedProjectId: string | null = null,
 ): string {
-  const shown = shownEntry(s);
+  const shown = seenEntry(s);
   const openTaskIds = s.records.flatMap((held) => ("taskId" in held ? [held.taskId] : []));
   const shownTaskId =
     shown?.recordTaskId ??

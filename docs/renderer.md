@@ -592,9 +592,17 @@ and when a page key,
 a card leaving or one arriving puts `cardIndex` on a hidden row,
 the list moves it on to the nearest shown one the same way round (`litAmong`,
 `cardListFilter.ts`).
-With no waiting match, or while a card put aside is lit, the selected card is hidden, so every command that acts on a shown card is refused (`cardFilteredOut`, `commandRefusals.ts`);
+With no waiting match,
+or while a card put aside is lit,
+the selected card is hidden,
+so every command that acts on a shown card is refused,
+and a message,
+a call or a panel is told of no card (`filteredOut` and `seenEntry`,
+`stack.ts`,
+from the row the list says it draws lit,
+`listFilterLit`);
 the head's minus is away and its command is refused while any words are typed (`listNarrowed`).
-In a column of its own beside the shown card, typing leaves that card where it is, and ↓ or ↑ goes to a match.
+In a column of its own beside the shown card, typing leaves that card where it is; while the words hide its row none is lit, and ↓, ↑ or Enter goes to a match.
 `cardListFilter.bounded.test.ts` checks both rules, every list of up to seven rows and every card command, and `tests/e2e/card-list-view.spec.ts` walks them in the app.
 The stage stays mounted under the resting list, inert and hidden, preparing and drawing as it does in the stack view; the seen report and "N new"'s drawn mark wait until an entry opens, and a lit row that was new stays new.
 The resting list is never maximized and folds no rail, and a card opened from it draws no peeks.

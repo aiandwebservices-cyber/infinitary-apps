@@ -18,7 +18,7 @@ import { HEAD_PROJECTS_SHOWN } from "../../cards/TaskKey";
 import { taskKeyIndex } from "../../cards/taskLinks";
 import { CARD_MAX_HEIGHT, cardKindChip } from "../../design/cards/ResponseCard";
 import { Badge, type BadgeTone } from "../../design/core/Badge";
-import { IconButton } from "../../design/core/IconButton";
+import { ICON_BUTTON_SIZE, IconButton } from "../../design/core/IconButton";
 import { useRestLabel } from "../../design/core/restLabel";
 import { StatusDot } from "../../design/core/StatusDot";
 import { TaskPriorityMark } from "../../design/core/TaskPriorityMark";
@@ -227,12 +227,16 @@ export function CardList({
   const litId = entries[litIndex]?.id;
   // ↓ and ↑ go through the waiting rows, and while filtering on through the cards put aside.
   const choices: Choice[] = [...shown, ...(filtering ? asideShown.map((card) => card.id) : [])];
+  // In a column of its own the lit row is the card beside it, so while words
+  // hide that row none is lit, and ↓, ↑ or Enter goes to a match.
   const choice: Choice | null =
     litAside !== null && choices.includes(litAside)
       ? litAside
       : shown.includes(litIndex)
         ? litIndex
-        : (choices[0] ?? null);
+        : column
+          ? null
+          : (choices[0] ?? null);
   const litOption = choice === null ? undefined : optionId(choice);
   // On a page too short for every row, the waiting rows keep one row and the
   // opened fold its line and one row, each scrolling the rest, so neither
@@ -280,10 +284,17 @@ export function CardList({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: words typed or cleared move the lit row too.
   useLayoutEffect(() => {
-    surfaceRef.current
-      ?.querySelector<HTMLElement>("[data-list-row-lit]")
-      ?.scrollIntoView({ block: "nearest" });
+    const surface = surfaceRef.current;
+    const row =
+      surface?.querySelector("[data-list-row-lit]") ?? surface?.querySelector('[role="option"]');
+    row?.scrollIntoView({ block: "nearest" });
   }, [choice, words]);
+
+  // Commands, messages, calls and panels read from here which card the filter hides.
+  const filterLit =
+    resting && filtering ? (typeof choice === "number" ? entries[choice]?.id : null) : undefined;
+  useLayoutEffect(() => useShellStore.setState({ listFilterLit: filterLit }), [filterLit]);
+  useLayoutEffect(() => () => useShellStore.setState({ listFilterLit: undefined }), []);
 
   const light = (to: Choice) => {
     setLitAside(typeof to === "string" ? to : null);
@@ -319,7 +330,7 @@ export function CardList({
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return;
     // In the filter these keys edit its words.
     const typing = event.currentTarget === filterRef.current;
-    const at = choice === null ? 0 : choices.indexOf(choice);
+    const at = choice !== null ? choices.indexOf(choice) : event.key === "ArrowUp" ? 0 : -1;
     const to =
       event.key === "ArrowDown"
         ? pagedIndex(at, choices.length, 1)
@@ -338,7 +349,8 @@ export function CardList({
     }
     if (event.key === "Enter" || (event.key === " " && !typing)) {
       event.preventDefault();
-      if (choice !== null) open(choice);
+      const first = choice ?? choices[0];
+      if (first !== undefined) open(first);
       return;
     }
     if (event.key === "Escape" && (typing || words !== "")) {
@@ -694,7 +706,11 @@ export function CardListHead({
 }: {
   minimizeAllKeys?: CommandKeys;
   onPutAllAside: () => void;
-  /** Words narrow the list, so the minus, which puts the hidden cards aside too, is away. */
+  /**
+   * Words narrow the list, so the minus, which puts the hidden cards aside
+   * too, is away. Its place stays empty: the filter's clear button would
+   * otherwise stand where the minus comes back under the pointer.
+   */
   filtering?: boolean;
   /** The filter. */
   children?: React.ReactNode;
@@ -737,7 +753,9 @@ export function CardListHead({
         </span>
         {children}
       </div>
-      {!filtering && (
+      {filtering ? (
+        <span style={{ width: ICON_BUTTON_SIZE, flexShrink: 0 }} />
+      ) : (
         <IconButton
           data-card-list-put-all-aside=""
           label={m.uiCardPutEveryCardAside()}

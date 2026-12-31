@@ -36,15 +36,3 @@ export function listFilterField(): HTMLInputElement | null {
 /** Whether words narrow the card list, resting or in its column: the words go once it is behind a card. */
 export const listNarrowed = (): boolean =>
   document.querySelector("[data-card-list-filtering]") !== null;
-
-/**
- * Whether the resting list's filter keeps entry `id` from being the row it
- * draws lit: no waiting card matches, or a card put aside is lit instead.
- */
-export function filteredOut(id: string): boolean {
-  const list = document.querySelector("[data-card-list-resting][data-card-list-filtering]");
-  return (
-    list !== null &&
-    list.querySelector(`[data-list-row-lit][data-list-row-id="${CSS.escape(id)}"]`) === null
-  );
-}

@@ -342,6 +342,19 @@ export function shownEntry(
   return stackEntry(s);
 }
 
+/** Whether the card list's filter hides the selected entry, so that nothing may act on it. */
+export const filteredOut = (
+  s: Pick<StackState, "cards" | "cardIndex" | "heldBackCardIds" | "records" | "listFilterLit">,
+): boolean => s.listFilterLit !== undefined && s.listFilterLit !== stackEntry(s)?.id;
+
+/**
+ * The shown entry as the first mate, a call or a panel is told of it: none
+ * while the card list's filter hides it, since the captain is not looking at it.
+ */
+export function seenEntry(s: Parameters<typeof shownEntry>[0] & Parameters<typeof filteredOut>[0]) {
+  return filteredOut(s) ? undefined : shownEntry(s);
+}
+
 /** The stack's shown entry, the pager's, whatever view is on the stage. */
 export function stackEntry(
   s: Pick<StackState, "cards" | "cardIndex" | "heldBackCardIds" | "records">,
@@ -528,6 +541,13 @@ export type StackState = {
    * Window memory, written by the card layer from the stage's width.
    */
   viewBand?: 1 | 2 | 3;
+  /**
+   * While words narrow the resting card list, the entry whose row it draws
+   * lit: null when no waiting card matches or a card put aside is lit, absent
+   * while nothing narrows it. Window memory, written by the list
+   * (`stage/CardList.tsx`).
+   */
+  listFilterLit?: string | null | undefined;
 };
 
 /** The fewest entries the list draws: with one waiting, both views show that one, open. */
