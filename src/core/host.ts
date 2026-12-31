@@ -1084,6 +1084,9 @@ export type HostChildProcess = {
    */
   onOutput?: (listener: (stream: "stdout" | "stderr", line: string) => void) => void;
   kill: () => void;
+  /** Optional Node ref/unref hooks so kept idle helpers do not pin plain-Node processes open. */
+  ref?: () => void;
+  unref?: () => void;
   readonly pid: number | undefined;
 };
 

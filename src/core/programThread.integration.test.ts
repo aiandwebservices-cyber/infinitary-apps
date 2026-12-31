@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { closeSync, openSync, writeSync } from "node:fs";
+import { closeSync, existsSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { build } from "vite";
@@ -19,6 +19,7 @@ import {
   startProgramInline,
 } from "./programThread";
 import { forkChildProcess } from "./sql/forkChildProcess";
+import { deleteTree } from "./workspace/deleteTree";
 import { git } from "./workspace/git";
 import { runGitProcess } from "./workspace/gitProcess";
 
@@ -388,6 +389,12 @@ describe("programs run in a kept helper process", () => {
       expect(out).toBe("hi\n");
       expect(startedLocally).toBe(1);
       expect(spawnedPids).toHaveLength(1);
+
+      const tempFolder = scratchDir("infinitary-delete-tree-apart-");
+      writeFileSync(join(tempFolder, "note.txt"), "remove me\n");
+      expect(await deleteTree(tempFolder)).toEqual([]);
+      expect(existsSync(tempFolder)).toBe(false);
+      expect(startedLocally).toBe(1);
 
       await expect(
         runGitProcess("git", ["--version"], { env: hostEnv(), maxBuffer: 4 }),

@@ -1288,14 +1288,16 @@ export class FirstmateContext {
           .threadsFor(listed.flatMap(({ ask, state }) => (state === undefined ? [ask] : [])))
           .map((thread) => [thread.ask.id, thread] as const),
       );
-      for (const { ask, state } of listed) {
-        const thread = threads.get(ask.id);
-        rows.push({
-          id: ask.id,
-          value: thread ? row(ask, ...this.threadWords(thread)) : row(ask, state ?? IN_TURN),
-          ...(openWork ? { line: askLine(openWork, ask, thread ?? state ?? IN_TURN) } : {}),
-        });
-      }
+      ending.withAnswersIndex(() => {
+        for (const { ask, state } of listed) {
+          const thread = threads.get(ask.id);
+          rows.push({
+            id: ask.id,
+            value: thread ? row(ask, ...this.threadWords(thread)) : row(ask, state ?? IN_TURN),
+            ...(openWork ? { line: askLine(openWork, ask, thread ?? state ?? IN_TURN) } : {}),
+          });
+        }
+      });
     } catch (caught) {
       console.warn("[firstmate] the open messages could not be read:", caught);
       return { rows: [] };

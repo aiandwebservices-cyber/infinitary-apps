@@ -378,16 +378,18 @@ export class AnswerDeliveryCheck {
       const covered = tasks.capture.openThreadAsks().filter((ask) => ask.delivery === "covered");
       return ending.threadsFor(this.waiting.toRead(covered, which));
     });
-    for (const thread of threads) {
-      try {
-        const state = ending.state(thread);
-        if (state.kind === "accepted") this.finalize(thread, state.cardId);
-        else if (state.kind === "missing") this.retry(thread.ask.id, thread);
-        else this.waiting.keep(thread, state);
-      } catch (caught) {
-        console.warn("[firstmate] answer delivery could not read a message's ending:", caught);
+    ending.withAnswersIndex(() => {
+      for (const thread of threads) {
+        try {
+          const state = ending.state(thread);
+          if (state.kind === "accepted") this.finalize(thread, state.cardId);
+          else if (state.kind === "missing") this.retry(thread.ask.id, thread);
+          else this.waiting.keep(thread, state);
+        } catch (caught) {
+          console.warn("[firstmate] answer delivery could not read a message's ending:", caught);
+        }
       }
-    }
+    });
   }
 
   /**

@@ -409,6 +409,7 @@ class ProgramApart {
       const settle = this.waiting.get(answer.id);
       if (!settle) return;
       this.waiting.delete(answer.id);
+      if (this.waiting.size === 0) child.unref?.();
       settle(received(answer));
     });
     child.onExit((code) => {
@@ -426,6 +427,7 @@ class ProgramApart {
   ): Promise<ProgramEnd & { pids?: number[] }> {
     return new Promise((settle) => {
       this.waiting.set(order.id, settle);
+      child.ref?.();
       child.postMessage(order);
     });
   }

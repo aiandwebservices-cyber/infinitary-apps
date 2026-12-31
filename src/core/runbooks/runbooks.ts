@@ -354,7 +354,7 @@ export class Runbooks {
    * runbook's panels are not read here.
    */
   panels(): RunbookPanel[] {
-    return this.enabled().flatMap(({ manifest, dir, source }) =>
+    return this.enabled(true).flatMap(({ manifest, dir, source }) =>
       source === "builtin"
         ? []
         : (manifest.panels ?? []).map((folder) => ({
@@ -1039,7 +1039,20 @@ export class Runbooks {
     serving: CrewServing = {},
   ): string[] {
     return this.sectionTexts(
-      this.crewEntries(facts, serving).map(({ entry, sections }) => ({
+      this.crewEntries(facts, serving, true).map(({ entry, sections }) => ({
+        entry,
+        sections: sections.filter((section) => section.when?.changes),
+      })),
+    );
+  }
+  /** Asynchronous counterpart to `reviewSections`: uses the watched scan and async validation on cache miss. */
+  async reviewSectionsAsync(
+    facts: RunbookFacts & { changes: readonly string[] },
+    serving: CrewServing = {},
+  ): Promise<string[]> {
+    const chosen = await this.crewEntriesAsync(facts, serving, true);
+    return this.sectionTexts(
+      chosen.map(({ entry, sections }) => ({
         entry,
         sections: sections.filter((section) => section.when?.changes),
       })),

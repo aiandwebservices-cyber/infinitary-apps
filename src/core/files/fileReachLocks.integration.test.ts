@@ -101,4 +101,45 @@ describe("the files command beside the app's own record", () => {
     expect(readFileSync(reach.stagedPath(snapshot.id))).toEqual(notes);
     await reach.close();
   });
+
+  // Reusing one kept set-aside helper process avoids forking a fresh utility
+  // process per file copy while still isolating file closes from the app.
+  it("reuses one kept set-aside process across copies and recovers after helper exit", async () => {
+    const folder = scratchDir("infinitary-set-aside-kept-");
+    const baseSpawner = forkChildProcess(entries.setAsideProcess);
+    const spawnedPids: number[] = [];
+    const spawner = {
+      spawn: () => {
+        const child = baseSpawner.spawn();
+        if (child.pid !== undefined) spawnedPids.push(child.pid);
+        return child;
+      },
+    };
+    const reach = new FileReach({
+      home: folder,
+      protectedPlaces: [],
+      stagingDir: join(folder, "set-aside"),
+      setAsideProcess: spawner,
+    });
+    try {
+      const a = join(folder, "a.txt");
+      const b = join(folder, "b.txt");
+      writeFileSync(a, "alpha\n");
+      writeFileSync(b, "beta\n");
+      const snapA = await reach.snapshot(a);
+      const snapB = await reach.snapshot(b);
+      expect(readFileSync(reach.stagedPath(snapA.id), "utf8")).toBe("alpha\n");
+      expect(readFileSync(reach.stagedPath(snapB.id), "utf8")).toBe("beta\n");
+      expect(spawnedPids).toHaveLength(1);
+
+      // Killing the helper causes the next copy to spawn a fresh helper cleanly.
+      process.kill(spawnedPids[0] as number, "SIGKILL");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const snapA2 = await reach.snapshot(a);
+      expect(readFileSync(reach.stagedPath(snapA2.id), "utf8")).toBe("alpha\n");
+      expect(spawnedPids).toHaveLength(2);
+    } finally {
+      await reach.close();
+    }
+  });
 });

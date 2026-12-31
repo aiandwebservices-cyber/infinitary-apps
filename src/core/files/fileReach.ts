@@ -14,7 +14,7 @@ import {
 } from "@shared/files";
 import { englishOf, said } from "@shared/i18n/said";
 import { USER_DATA_FOLDERS } from "@shared/userDataFolders";
-import type { HostChildSpawner } from "../host";
+import type { HostChildProcess, HostChildSpawner } from "../host";
 import { readableAppPath, readableWorkPath } from "../paths";
 import { hostPlatform } from "../platform";
 import { sha256OfFile } from "../tasks/handoverFiles";
@@ -389,6 +389,7 @@ export class FileReach {
   /** Lets every copy go, as this computer stops. */
   async close(): Promise<void> {
     this.copies.clear();
+    if (this.options.setAsideProcess) stopKeptSetAside(this.options.setAsideProcess);
     await rm(this.options.stagingDir, { recursive: true, force: true });
   }
 
@@ -498,36 +499,123 @@ export class FileReach {
 }
 
 /**
- * Sets one checked file aside (`setAsideFile`): in a process of its own
- * when `spawner` is given, which is started for the one file and stopped
- * once it answers. A process that holds a database opens no file a caller
- * names but through here (`FileReachOptions.setAsideProcess`).
+ * Keeps one set-aside helper process per spawner, closing after five quiet
+ * minutes and on parent exit so repeated copies reuse one address space
+ * instead of forking a fresh utility process for every file.
+ */
+class KeptSetAside {
+  private child: HostChildProcess | undefined;
+  private nextId = 1;
+  private readonly waiting = new Map<
+    number,
+    { resolve: (answer: SetAsideAnswer) => void; reject: (error: Error) => void }
+  >();
+  private idle: ReturnType<typeof setTimeout> | undefined;
+  private readonly onExit = () => this.stop();
+
+  constructor(private readonly spawner: HostChildSpawner) {}
+
+  run(order: SetAsideOrder): Promise<SetAsideAnswer> {
+    clearTimeout(this.idle);
+    this.idle = undefined;
+    const child = this.ensureChild();
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, { resolve, reject });
+      child.ref?.();
+      const message: SetAsideParentMessage = { type: "set-aside", id, order };
+      child.postMessage(message);
+    });
+  }
+
+  stop(): void {
+    clearTimeout(this.idle);
+    this.idle = undefined;
+    process.off("exit", this.onExit);
+    const child = this.child;
+    this.child = undefined;
+    this.failAll();
+    child?.kill();
+  }
+
+  private ensureChild(): HostChildProcess {
+    if (this.child) return this.child;
+    const child = this.spawner.spawn();
+    this.child = child;
+    process.once("exit", this.onExit);
+    child.onMessage((raw) => {
+      if (this.child !== child) return;
+      const message = raw as SetAsideChildMessage | null;
+      if (!message) return;
+      const id =
+        typeof message.id === "number"
+          ? message.id
+          : this.waiting.size === 1
+            ? this.waiting.keys().next().value
+            : undefined;
+      if (id === undefined) return;
+      const entry = this.waiting.get(id);
+      if (!entry) return;
+      this.waiting.delete(id);
+      if (this.waiting.size === 0) {
+        child.unref?.();
+        this.armIdle();
+      }
+      if (message.type === "set") entry.resolve({ database: message.database });
+      else if (message.type === "refused") entry.reject(new FileRefusal(message.words));
+      else entry.reject(new Error(message.message));
+    });
+    child.onExit(() => {
+      if (this.child !== child) return;
+      clearTimeout(this.idle);
+      this.idle = undefined;
+      process.off("exit", this.onExit);
+      this.child = undefined;
+      this.failAll();
+    });
+    return child;
+  }
+
+  private armIdle(): void {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => this.stop(), 5 * 60_000);
+    this.idle.unref?.();
+  }
+
+  private failAll(): void {
+    const entries = [...this.waiting.values()];
+    this.waiting.clear();
+    for (const entry of entries)
+      entry.reject(new Error("the process copying it stopped before it finished"));
+  }
+}
+
+const keptSetAside = new WeakMap<HostChildSpawner, KeptSetAside>();
+
+function stopKeptSetAside(spawner: HostChildSpawner): void {
+  const kept = keptSetAside.get(spawner);
+  if (!kept) return;
+  keptSetAside.delete(spawner);
+  kept.stop();
+}
+
+/**
+ * Sets one checked file aside (`setAsideFile`): in a kept process of its own
+ * when `spawner` is given, reused across copies and closed after idle or exit.
+ * A process that holds a database opens no file a caller names but through
+ * here (`FileReachOptions.setAsideProcess`).
  */
 export function setAsideThrough(
   spawner: HostChildSpawner | undefined,
   order: SetAsideOrder,
 ): Promise<SetAsideAnswer> {
   if (!spawner) return setAsideFile(order);
-  return new Promise((resolve, reject) => {
-    const child = spawner.spawn();
-    let answered = false;
-    child.onMessage((raw) => {
-      if (answered) return;
-      answered = true;
-      child.kill();
-      const message = raw as SetAsideChildMessage;
-      if (message.type === "set") resolve({ database: message.database });
-      else if (message.type === "refused") reject(new FileRefusal(message.words));
-      else reject(new Error(message.message));
-    });
-    child.onExit(() => {
-      if (answered) return;
-      answered = true;
-      reject(new Error("the process copying it stopped before it finished"));
-    });
-    const message: SetAsideParentMessage = { type: "set-aside", order };
-    child.postMessage(message);
-  });
+  let kept = keptSetAside.get(spawner);
+  if (!kept) {
+    kept = new KeptSetAside(spawner);
+    keptSetAside.set(spawner, kept);
+  }
+  return kept.run(order);
 }
 
 /** Card and panel sources must pass the same rule as a file order, including links through parent folders. */

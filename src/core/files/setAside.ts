@@ -40,11 +40,11 @@ export type SetAsideOrder = {
 export type SetAsideAnswer = { database: boolean };
 
 /** What the process a file is set aside in is told, and what it answers. */
-export type SetAsideParentMessage = { type: "set-aside"; order: SetAsideOrder };
+export type SetAsideParentMessage = { type: "set-aside"; id?: number; order: SetAsideOrder };
 export type SetAsideChildMessage =
-  | { type: "set"; database: boolean }
-  | { type: "refused"; words: string }
-  | { type: "failed"; message: string };
+  | { type: "set"; id?: number; database: boolean }
+  | { type: "refused"; id?: number; words: string }
+  | { type: "failed"; id?: number; message: string };
 
 /**
  * How a checked file is opened: to read, never through a link at its end,

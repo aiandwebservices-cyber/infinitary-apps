@@ -42,7 +42,13 @@ SQLite opens a database, and its log, shared memory and journal beside it, by na
 A link swapped in just before SQLite's own open and swapped back before the check after it is not seen, since SQLite cannot be handed the file already opened and checked.
 A file over 1 GB, the most a hand-over folder takes (`HANDOVER_FILE_BYTES`), an empty file and a folder are refused.
 
-The file is opened, checked and copied in a process of its own, started for that one file and stopped once it answers (`setAsideFile` in `src/core/files/setAside.ts`, run by `src/core/files/setAsideProcess.ts`): an Electron utility process through `HostCapabilities.setAsideProcess` on the home, the same entry on a computer that runs work, and a plain `fork` in tests.
+The file is opened,
+checked and copied in a kept helper process of its own,
+reused across copies and closed after five quiet minutes or on exit (`setAsideFile` in `src/core/files/setAside.ts`,
+run by `src/core/files/setAsideProcess.ts`):
+an Electron utility process through `HostCapabilities.setAsideProcess` on the home,
+the same entry on a computer that runs work,
+and a plain `fork` in tests.
 Closing any handle to a file drops every lock its process holds on that file, SQLite's included, so a copy made in the app's own process would drop the app's locks on its own record (`firstmate.db`), its log or its shared memory.
 The next program to open the record, such as the query process starting again, would then take it over as its first opener and cut its shared memory to 3 bytes while the app still reads it, and the app's next read would crash.
 The path is resolved and checked in the app's own process, which opens nothing, and only a test leaves the separate process out (`FileReachOptions.setAsideProcess`).

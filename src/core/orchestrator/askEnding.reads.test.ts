@@ -191,3 +191,74 @@ it("reads a message again when the card its work was chosen on goes up on other 
     f.db.close();
   }
 });
+
+// Sweeping open asks with many open firstmate cards must index each card's task
+// and origin once per pass rather than querying SQLite for every (ask, card) pair.
+it("looks up each open firstmate card once per sweep instead of once per ask-card pair", () => {
+  const f = fixture();
+  try {
+    const cards: Card[] = [];
+    const ending = askEndingOf(f.tasks, {
+      values: () => cards,
+      stored: (id) => cards.find((card) => card.id === id),
+      shownAt: (card) => card.createdAt,
+      seenCards: () => [],
+    });
+    const check = new AnswerDeliveryCheck({
+      tasks: f.tasks,
+      inbox: f.inbox,
+      now: () => 5_000,
+      ending,
+      raiseNotice: () => {
+        throw new Error("Open asks with cards need no missing-answer notice");
+      },
+      cardTitle: () => undefined,
+    });
+    for (let i = 0; i < 8; i += 1) {
+      const qid = `question-${i}`;
+      const cid = `card-fm-${i}`;
+      f.tasks.capture.fileQuestion({
+        id: qid,
+        title: `Question ${i}`,
+        outcome: `Answer ${i}`,
+        cardId: cid,
+      });
+      cards.push({
+        id: cid,
+        author: "firstmate",
+        title: `Answer ${i}`,
+        body: `<p>Answer ${i}</p>`,
+        actions: [{ id: "ok", label: "Got it" }],
+        answering: true,
+        createdAt: 2_000 + i,
+      } as unknown as Card);
+    }
+    for (let i = 0; i < 12; i += 1) {
+      const wid = `done-work-${i}`;
+      seedTask(f.tasks, { id: wid, title: `Work ${i}`, status: "running" });
+      f.message(`ask-done-${i}`, wid, "Check why the app froze.");
+      f.tasks.close(wid, { status: "done", reason: "answered", actor: "host" });
+    }
+    const cardLookups = vi.spyOn(f.tasks.capture, "taskForCard");
+    const originLookups = vi.spyOn(f.tasks.capture, "reportOrigin");
+
+    const threads = ending.openThreads();
+    const unindexed = threads.map((thread) => ending.state(thread));
+    expect(cardLookups.mock.calls.length).toBe(threads.length * cards.length);
+    cardLookups.mockClear();
+    originLookups.mockClear();
+
+    const indexed = ending.withAnswersIndex(() => threads.map((thread) => ending.state(thread)));
+    expect(indexed).toEqual(unindexed);
+    expect(cardLookups.mock.calls.length).toBe(cards.length);
+    expect(originLookups.mock.calls.length).toBe(cards.length);
+
+    cardLookups.mockClear();
+    originLookups.mockClear();
+    check.sweep();
+    expect(cardLookups.mock.calls.length).toBe(cards.length);
+    expect(originLookups.mock.calls.length).toBe(cards.length);
+  } finally {
+    f.db.close();
+  }
+});

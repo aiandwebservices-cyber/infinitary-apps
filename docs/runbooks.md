@@ -196,6 +196,8 @@ asked on every feed line,
 every project event and every crew brief;
 the first-mate guide index (`Runbooks.firstmate`),
 the crew wakes (`Runbooks.crewWakes`),
+runbook panels (`Runbooks.panels`),
+review sections (`Runbooks.reviewSections` and `Runbooks.reviewSectionsAsync`),
 the wakes asked on every pull request read;
 and a card section ("Card sections"),
 asked for each open card each time the fact strip is drawn again and for each section each time a story is drawn.

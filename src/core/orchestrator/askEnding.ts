@@ -182,8 +182,57 @@ export function askEndingOf(
   });
 }
 
+type AnswersIndex = {
+  byId: Map<string, Card>;
+  byTask: Map<string, Card[]>;
+  order: Map<string, number>;
+  shownAt: Map<string, number>;
+  answerSince: Map<string, number>;
+};
+
 export class AskEnding {
+  private activeAnswersIndex: AnswersIndex | undefined;
+
   constructor(private readonly host: AskEndingHost) {}
+
+  /**
+   * Indexes open and ended answering cards once across a batch of `state` /
+   * `waitingCard` checks (such as `openAskRows` and `AnswerDeliveryCheck.sweep`),
+   * avoiding repeated `cardTask` / `reportOrigin` SQLite lookups and HTML shape
+   * checks for every `(thread, card)` pair.
+   */
+  withAnswersIndex<T>(fn: () => T): T {
+    if (this.activeAnswersIndex) return fn();
+    const byId = new Map<string, Card>();
+    const byTask = new Map<string, Card[]>();
+    const order = new Map<string, number>();
+    let position = 0;
+    for (const card of this.answersUp()) {
+      const current = position++;
+      if (!byId.has(card.id)) {
+        byId.set(card.id, card);
+        order.set(card.id, current);
+      }
+      if (!answersByShape(card)) continue;
+      const taskId = this.cardTask(card);
+      if (taskId === undefined) continue;
+      const list = byTask.get(taskId);
+      if (list) list.push(card);
+      else byTask.set(taskId, [card]);
+    }
+    this.activeAnswersIndex = {
+      byId,
+      byTask,
+      order,
+      shownAt: new Map(),
+      answerSince: new Map(),
+    };
+    try {
+      return fn();
+    } finally {
+      this.activeAnswersIndex = undefined;
+    }
+  }
 
   thread(askId: string): AskThread | undefined {
     const ask = this.host.tasks.capture.getAsk(askId);
@@ -337,7 +386,58 @@ export class AskEnding {
     return (this.host.answerSince ?? this.host.shownAt)(card);
   }
 
+  private shownAtCached(card: Card, index: AnswersIndex): number {
+    const cached = index.shownAt.get(card.id);
+    if (cached !== undefined) return cached;
+    const value = this.host.shownAt(card);
+    index.shownAt.set(card.id, value);
+    return value;
+  }
+
+  private answerSinceCached(card: Card, index: AnswersIndex): number {
+    const cached = index.answerSince.get(card.id);
+    if (cached !== undefined) return cached;
+    const value = this.answerSince(card);
+    index.answerSince.set(card.id, value);
+    return value;
+  }
+
   waitingCard(thread: AskThread): Card | undefined {
+    const index = this.activeAnswersIndex;
+    if (index) {
+      const shown = this.shownFor(thread.ask);
+      const candidates = new Map<string, Card>();
+      for (const cardId of shown) {
+        const card = index.byId.get(cardId);
+        if (card) candidates.set(card.id, card);
+      }
+      for (const task of thread.work) {
+        const cards = index.byTask.get(task.id);
+        if (!cards) continue;
+        for (const card of cards) candidates.set(card.id, card);
+      }
+      let newest: Card | undefined;
+      let newestShown = -Infinity;
+      let newestOrder = Infinity;
+      for (const card of candidates.values()) {
+        const counts = shown.has(card.id)
+          ? this.shownAtCached(card, index)
+          : this.answerSinceCached(card, index);
+        if (counts < thread.ask.at) continue;
+        const cardShown = this.shownAtCached(card, index);
+        const cardOrder = index.order.get(card.id) ?? Infinity;
+        if (
+          !newest ||
+          cardShown > newestShown ||
+          (cardShown === newestShown && cardOrder < newestOrder)
+        ) {
+          newest = card;
+          newestShown = cardShown;
+          newestOrder = cardOrder;
+        }
+      }
+      return newest;
+    }
     let newest: Card | undefined;
     for (const card of this.answersUp()) {
       if (!this.candidate(thread, card) || this.countsSince(thread.ask, card) < thread.ask.at)

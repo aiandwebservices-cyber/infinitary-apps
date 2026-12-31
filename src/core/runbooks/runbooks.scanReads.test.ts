@@ -370,6 +370,10 @@ describe("the kept runbook scan", () => {
       const asyncWarm = await books.crewAsync(facts);
       expect(asyncWarm).toEqual(syncRef);
       expect(books.crewWakes(facts)).toEqual(syncRef.wakes);
+      expect(
+        await books.reviewSectionsAsync({ ...facts, kind: "review", changes: ["a.ts"] }),
+      ).toEqual([]);
+      expect(books.panels()).toEqual([]);
       const guide1 = books.firstmate();
       const guide2 = books.firstmate();
       expect(guide1.text).toContain("team-skills");

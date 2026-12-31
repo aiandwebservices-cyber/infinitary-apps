@@ -40,6 +40,14 @@ export function forkChildProcess(entryPath: string): HostChildSpawner {
           exitListeners.push(listener);
         },
         kill: stop,
+        ref: () => {
+          child.ref();
+          child.channel?.ref();
+        },
+        unref: () => {
+          child.unref();
+          child.channel?.unref();
+        },
       };
     },
   };

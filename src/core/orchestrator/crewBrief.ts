@@ -1119,7 +1119,7 @@ export class CrewBrief {
   async reviewSections(builderId: string, changes: readonly string[]): Promise<string[]> {
     if (!this.options.runbooks) return [];
     await this.readProjectFiles(builderId);
-    return this.options.runbooks.reviewSections(
+    return this.options.runbooks.reviewSectionsAsync(
       {
         ...this.runbookFacts(builderId, crewmateProcedureFor(null), ""),
         kind: "review",
