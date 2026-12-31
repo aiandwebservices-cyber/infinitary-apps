@@ -123,6 +123,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | feedback (/feedback, to Infinitary's maker) | フィードバック | 「フィードバックを送信」. |
 | file (to the backlog) | バックログに登録 | 登録 for filing; a task that starts now is 開始, never 登録. |
 | file picker (the computer's own) | ファイル選択画面 | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | 絞り込み | 「カードを絞り込む」「絞り込みをクリア」. |
 | finding | 知見 | A recorded claim with evidence, as on cards. |
 | fingerprint (a computer's key) | フィンガープリント | 指紋 would read as Touch ID. |
 | first mate | 一等航海士 | The ship's officer term, a common noun; the thread's short author label is 航海士. |

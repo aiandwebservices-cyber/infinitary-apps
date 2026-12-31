@@ -127,6 +127,7 @@ Vietnamese does not inflect nouns for plural, so every plural message gives only
 | file (to the backlog) | đưa vào kho chờ | Only for the backlog. |
 | file chip (an attachment in the message box) | chip tệp | Never "thẻ", which is a card. |
 | file picker (the computer's own) | hộp chọn tệp | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | bộ lọc | "Lọc thẻ", "Xóa bộ lọc". |
 | fingerprint (a computer's key) | dấu vân tay | |
 | first mate | thuyền phó | A ship's second-in-command; common noun, lowercase mid-sentence ("thuyền phó của bạn"), "Thuyền phó" as a short label or sentence start. |
 | first-mate guide (a runbook's) | hướng dẫn cho thuyền phó | What a runbook tells the first mate. |

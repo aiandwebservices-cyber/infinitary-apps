@@ -147,6 +147,7 @@ A count, a price or a version a person types keeps the form the app reads, such 
 | feedback (/feedback, to Infinitary's maker) | zpětná vazba | "Poslat zpětnou vazbu"; the card's button is "Odeslat zpětnou vazbu". |
 | file (to the backlog) | zařadit do backlogu | "Proč byl zařazen". |
 | file picker (the computer's own) | výběr souboru | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | filtr | "Filtrovat karty", "Vymazat filtr"; masculine. |
 | fingerprint (a computer's key) | otisk |  |
 | first mate | první důstojník | The merchant-navy rank for a ship's second-in-command; lowercase mid-sentence ("váš první důstojník"), "První důstojník" at a sentence start or as a short label. |
 | first mate (thread author tag) | Důstojník | The very short author label in a card's thread. |

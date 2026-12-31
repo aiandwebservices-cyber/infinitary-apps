@@ -122,7 +122,7 @@ Every reader takes the installed map ("The installed map"), never the catalog's 
 | `cards.maximize`, Maximize or restore card | window, run by the shell page | none: chosen by name (full, screen, enlarge, expand and bigger find it too) |
 | `cards.share`, Share card as a link | window, run by the shell page | ⇧⌘S (Ctrl+Shift+S on Linux and Windows; link, web, publish, url and send find it too); opens the shown card's Share panel, refused on a card that offers no Share, and opening the card's menu, whose disabled row says why, when the share service takes no links or answers that the card offers no Share (`docs/card-links.md`) |
 | `cards.link-input`, Show what came in from the link | window, run by the shell page | none: chosen by name (votes, notes, link and viewers find it too); opens From the link beside the shown card, refused on a card that was never shared (`docs/card-links.md`, "What came in from the link") |
-| `cards.find`, Find in this card | window, run by the shell page | ⌘F (Ctrl+F on Linux and Windows; search, look for, words, text, match and highlight find it too); "Finding in the shown card" |
+| `cards.find`, Find in this card | window, run by the shell page | ⌘F (Ctrl+F on Linux and Windows; search, look for, words, text, match and highlight find it too); "Finding in the shown card"; on the card list it goes to the filter, "Filter cards" |
 | `cards.find-next`, Find next match; `cards.find-previous`, Find previous match | window, run by the shell page | ⌘G and ⇧⌘G (Ctrl+G and Ctrl+Shift+G on Linux and Windows), while the find field is open |
 | `cards.next-revision`, Go to the next revised area | window, run by the shell page | none: chosen by name; selected revision, otherwise newest released list |
 | `cards.next-question`, Go to the next question; `cards.previous-question`, Go to the previous question | window, run by the shell page | ⌘J and ⇧⌘J (Ctrl+J and Ctrl+Shift+J on Linux); the shown card's body ("Moving between a card's questions") |
@@ -393,13 +393,20 @@ The main process's own commands, the size keys, are never refused by the page.
 - `views.left` and `views.right`, Show the view on the left or on the right (⌥⌘← and ⌥⌘→), show the view beside the lit one in the stage's row, list, stack and conversation, as its segment of the view switch does, and do nothing past either end (`docs/renderer.md`, "The center views"); the list's segment, and so its step, leaves with fewer than two entries.
   In the conversation ↓ and ↑ on a card tile go to the next or the previous tile and Enter opens it (`docs/composer.md`, "The conversation").
   The resting list's title bar minus is a Tab stop before the listbox: ↑, ↓, Home and End light a row, Enter or Space opens it, and Esc on an entry opened from it shows the list again; the pager's commands light rows, and `cards.minimize` and `cards.done` act on the lit row.
+  Find in this card (⌘F),
+  named Filter cards in command search there,
+  goes to the filter in the list's head with its words selected;
+  in the filter ↑,
+  ↓ and Enter work as on the rows,
+  one Esc clears the words and the next goes back to the rows (`docs/renderer.md`,
+  "The list view").
   Its arrows go round past either end as the pager's do: ↓ on the last row lights the first, ↑ on the first lights the last, and any key given Move down or Move up, such as Vim's j and k, does the same; Home and End stop at the ends.
 - `cards.minimize`, Put card aside (⇧⌘M), puts a decision aside, reads a note or hides a window panel through its shared corner; it never ends work.
   On an ended card it presses Close, or puts the card aside while something on it is unsent (`docs/card-authoring.md`, "What you left on a card that ended").
 - `cards.minimize-all`, Put every card aside or bring them back (⌥⇧⌘M, INF-4002), puts every card in the stack aside in one move while a card is shown, each through its own corner as `cards.minimize` would, and lands focus in the main message.
   An ended card with something you have not sent is put aside too, never closed (`docs/card-authoring.md`, "What you left on a card that ended").
   On an empty stage it brings back every card put aside; cards the project focus holds back are neither put aside nor brought back.
-  It refuses while Settings is open, in a view with changes off, and when no card is shown or put aside.
+  It refuses while Settings is open, in a view with changes off, while words narrow the card list, and when no card is shown or put aside.
   When the only cards put aside are ones the project focus holds back, its words say how many are put aside in other projects (#1690).
   A ⌥-click on a card's minus or a click on the resting list title bar's minus puts every card aside too, and the minus's label says so.
 - `cards.done`, Press the note's Done or Got it, presses the shown note's footer button, or the host’s Done in an answer's record, and refuses when the card has neither.

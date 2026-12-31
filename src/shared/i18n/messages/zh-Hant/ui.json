@@ -32,6 +32,11 @@
     "plural": "count",
     "other": "{count} 張卡片"
   },
+  "uiCardListFilter": "篩選卡片",
+  "uiCardListFilterAside": "只有放到一旁的卡片相符。",
+  "uiCardListFilterClear": "清除篩選",
+  "uiCardListFilterCount": "{shown} / {total} 張",
+  "uiCardListFilterNone": "沒有符合「{words}」的開啟卡片。",
   "uiCardListLabel": "開啟的卡片",
   "uiCardListShow": "清單",
   "uiCardListStack": "卡片堆",

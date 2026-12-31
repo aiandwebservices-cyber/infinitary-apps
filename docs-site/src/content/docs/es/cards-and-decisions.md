@@ -48,6 +48,9 @@ Cuando respondes o apartas la tarjeta, vuelve la lista con la siguiente tarjeta 
 Bajo el puntero, una fila ofrece **Apartar**, y una nota ofrece además su propia marca, para resolverla sin abrirla.
 El signo menos en la esquina superior derecha de la barra de título de la lista aparta todas las tarjetas a la vez, como hace ⌥⇧⌘M (Ctrl+Alt+Shift+M en Linux y Windows), para despejar el centro de la ventana.
 Las tarjetas que apartas quedan plegadas al pie de la lista.
+Para encontrar una tarjeta entre muchas, pulsa ⌘F (Ctrl+F en Linux y Windows) o el cuadro **Filtrar tarjetas** junto al título de la lista, y escribe unas letras de su título, su clave, quién la envió o su tipo.
+Solo quedan las tarjetas que contienen todas las palabras que escribiste, incluidas las que apartaste; ↑ y ↓ se mueven entre ellas, Enter abre una y Esc borra el cuadro.
+Mientras el cuadro tiene palabras, el signo menos se oculta y su tecla no hace nada, así que nunca apartas una tarjeta que no ves.
 Pulsa **Pila** para volver a ver una tarjeta cada vez; la app recuerda tu elección.
 
 ## Lado a lado en una ventana ancha {#side-by-side-on-a-wide-window}

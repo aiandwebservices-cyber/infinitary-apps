@@ -34,6 +34,11 @@
     "one": "{count} card",
     "other": "{count} cards"
   },
+  "uiCardListFilter": "Filter cards",
+  "uiCardListFilterAside": "Only cards you put aside match.",
+  "uiCardListFilterClear": "Clear the filter",
+  "uiCardListFilterCount": "{shown} of {total}",
+  "uiCardListFilterNone": "No open card matches “{words}”.",
   "uiCardListLabel": "Open cards",
   "uiCardListShow": "List",
   "uiCardListStack": "Stack",

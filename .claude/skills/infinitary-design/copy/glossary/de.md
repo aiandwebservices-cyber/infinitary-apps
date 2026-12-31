@@ -125,6 +125,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | feedback (/feedback, to Infinitary's maker) | Feedback | "Feedback senden"; the card's button is "Feedback absenden". |
 | file (to the backlog) | im Backlog ablegen | "Warum sie abgelegt wurde". |
 | file picker (the computer's own) | Dateiauswahl | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | Filter | "Karten filtern", "Filter leeren"; masculine. |
 | fingerprint (a computer's key) | Fingerabdruck |  |
 | first mate | erster Offizier | The German merchant-navy rank for a ship's second-in-command; a common noun with a lowercase adjective mid-sentence ("dein erster Offizier"), "Erster Offizier" only at a sentence start or as a short label. |
 | first mate (thread author tag) | Offizier | The very short author label in a card's thread. |

@@ -121,6 +121,7 @@ Counts take a measure word after the number (3 个部分, 2 条消息, 1 张卡�
 | feedback (/feedback, to Infinitary's maker) | 反馈 | “发送反馈”; the card's button is “提交反馈”. |
 | file (to the backlog) | 放入待办 | Used only for the backlog, never for a task that starts now. |
 | file picker (the computer's own) | 文件选择器 | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | 筛选 | “筛选卡片”、“清除筛选”. |
 | finding | 发现 | Measure word 条, as on cards. |
 | fingerprint (a computer's key) | 指纹 |  |
 | first mate | 大副 | The ship's second-in-command, a common noun, never a name. |

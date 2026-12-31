@@ -1605,6 +1605,7 @@ export function CardLayer({ onEmptied }: { onEmptied: () => void }) {
                 width={listWidth}
                 resting={listing}
                 minimizeAllKeys={minimizeAllKeys}
+                filterKeys={findKeys}
                 onLight={lightListRow}
                 onOpen={openListRow}
                 onPutAside={(entry) => {

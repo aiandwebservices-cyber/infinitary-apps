@@ -48,6 +48,9 @@ Sobald du die Karte beantwortest oder beiseitelegst, kommt die Liste zurück, mi
 Unter dem Mauszeiger bietet eine Zeile **Beiseitelegen** an, und eine Notiz zusätzlich ihr eigenes Häkchen, sodass du sie erledigen kannst, ohne sie zu öffnen.
 Das Minus oben rechts in der Titelleiste der Liste legt alle Karten auf einmal beiseite, wie ⌥⇧⌘M (Ctrl+Alt+Shift+M unter Linux und Windows), und macht die Fenstermitte frei.
 Karten, die du beiseitegelegt hast, liegen zusammengeklappt am Ende der Liste.
+Um eine Karte unter vielen zu finden, drücke ⌘F (Ctrl+F unter Linux und Windows) oder das Feld **Karten filtern** neben dem Titel der Liste und tippe ein paar Buchstaben aus ihrem Titel, ihrem Schlüssel, ihrem Absender oder ihrer Art.
+Es bleiben nur die Karten, die jedes getippte Wort enthalten, auch beiseitegelegte; ↑ und ↓ gehen von einer zur nächsten, Enter öffnet eine, und Esc leert das Feld.
+Solange Wörter im Feld stehen, ist das Minus ausgeblendet und seine Taste bewirkt nichts, sodass du nie eine Karte beiseitelegst, die du nicht siehst.
 Drücke **Stapel**, um wieder eine Karte nach der anderen zu sehen; die App merkt sich deine Wahl.
 
 ## Nebeneinander in einem breiten Fenster {#side-by-side-on-a-wide-window}

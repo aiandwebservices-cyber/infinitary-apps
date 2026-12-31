@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "id": "open-cards-filter",
+      "kind": "feature",
+      "area": "cards",
+      "title": "Filter your open cards",
+      "body": "The Open cards list now has a filter beside its title. Press ⌘F, or Ctrl+F on Linux and Windows, and type a few letters of a card's title, key, sender or kind to leave only the cards that match, cards you put aside included. ↑ and ↓ choose one, Enter opens it and Esc clears the filter.",
+      "noPicture": "The new field sits in the list's title bar, and the words of this note name it and what it does.",
+      "docsSite": [
+        "cards-and-decisions"
+      ],
+      "provenance": {
+        "origin": "change"
+      }
+    }
+  ],
+  "exclusions": []
+}

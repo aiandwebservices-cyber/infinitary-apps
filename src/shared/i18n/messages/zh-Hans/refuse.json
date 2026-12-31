@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "浏览器标签页显示的是网页的图片，因此无法查找其中的文字",
   "refuseCallsAreNotInThisBuild": "此版本不包含通话功能",
   "refuseCardIsComingUp": "卡片正在显示",
+  "refuseClearTheFilterFirst": "请先清除筛选",
   "refuseCloseTheOpenDialogFirst": "请先关闭打开的对话框",
   "refuseCommandSearchIsOpen": "命令搜索已打开",
   "refuseDevicesOn": "设备在 {home} 上",

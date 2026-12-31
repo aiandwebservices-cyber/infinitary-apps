@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "Thẻ mục Trình duyệt hiển thị ảnh của một trang, nên không thể tìm từ trong đó",
   "refuseCallsAreNotInThisBuild": "Cuộc gọi không có trong bản dựng này",
   "refuseCardIsComingUp": "Thẻ đang được mở lên",
+  "refuseClearTheFilterFirst": "Hãy xóa bộ lọc trước",
   "refuseCloseTheOpenDialogFirst": "Hãy đóng hộp thoại đang mở trước",
   "refuseCommandSearchIsOpen": "Tìm kiếm lệnh đang mở",
   "refuseDevicesOn": "Thiết bị nằm trên {home}",

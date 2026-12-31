@@ -124,6 +124,7 @@ A no-break space sits between a number and its unit or the percent sign ("1,6 Go
 | fetch (a server's list of models) | récupérer | "Récupérer depuis le serveur", "Récupération…". |
 | file (to the backlog) | classer | "Pourquoi elle a été classée"; only for the backlog. |
 | file picker (the computer's own) | sélecteur de fichiers | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | filtre | "Filtrer les cartes", "Effacer le filtre"; masculine. |
 | fingerprint (a computer's key) | empreinte |  |
 | first mate | second | The French navy and merchant-marine term for a ship's second-in-command ("le second"); a common noun, "votre second", "Second" only as a short label or at a sentence start. |
 | first-mate guide (a runbook's guidance for the first mate) | guide du second | Masculine; the card's consent rows say "consignes" for the guidance itself. |

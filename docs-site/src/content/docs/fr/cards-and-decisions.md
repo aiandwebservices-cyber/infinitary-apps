@@ -48,6 +48,9 @@ Une fois la carte répondue ou mise de côté, la liste revient avec la carte su
 Sous le pointeur, une ligne propose **Mettre de côté**, et une note propose aussi sa propre coche, pour la traiter sans l’ouvrir.
 Le moins en haut à droite de la barre de titre de la liste met toutes les cartes de côté d’un coup, comme ⌥⇧⌘M (Ctrl+Alt+Shift+M sous Linux et Windows), pour libérer le milieu de la fenêtre.
 Les cartes mises de côté sont repliées en bas de la liste.
+Pour trouver une carte parmi beaucoup d’autres, appuie sur ⌘F (Ctrl+F sous Linux et Windows) ou sur le champ **Filtrer les cartes** à côté du titre de la liste, puis tape quelques lettres de son titre, de sa clé, de son expéditeur ou de son type.
+Seules restent les cartes qui contiennent tous les mots tapés, y compris celles mises de côté ; ↑ et ↓ passent de l’une à l’autre, Entrée en ouvre une et Échap vide le champ.
+Tant que le champ contient des mots, le moins est masqué et sa touche n’a aucun effet : tu ne mets donc jamais de côté une carte que tu ne vois pas.
 Appuie sur **Pile** pour revenir à une carte à la fois ; l’app retient ton choix.
 
 ## Côte à côte dans une fenêtre large {#side-by-side-on-a-wide-window}

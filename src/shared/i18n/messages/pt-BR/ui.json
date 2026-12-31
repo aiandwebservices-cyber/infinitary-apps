@@ -36,6 +36,11 @@
     "many": "{count} cartões",
     "other": "{count} cartões"
   },
+  "uiCardListFilter": "Filtrar cartões",
+  "uiCardListFilterAside": "Só cartões deixados de lado correspondem.",
+  "uiCardListFilterClear": "Limpar o filtro",
+  "uiCardListFilterCount": "{shown} de {total}",
+  "uiCardListFilterNone": "Nenhum cartão aberto corresponde a “{words}”.",
   "uiCardListLabel": "Cartões abertos",
   "uiCardListShow": "Lista",
   "uiCardListStack": "Pilha",

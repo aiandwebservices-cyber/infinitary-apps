@@ -135,6 +135,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1, 21, 31, "few
 | file (to the backlog) | отложить в бэклог | "Почему её отложили в бэклог". |
 | file change service (fseventsd) | служба изменений файлов | |
 | file picker (the computer's own) | окно выбора файлов | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | фильтр | "Фильтр карточек", "Очистить фильтр"; masculine. |
 | fingerprint (a computer's key) | отпечаток | |
 | first mate | старпом | The Russian navy's everyday word for the captain's first assistant (старший помощник); a common noun, lowercase mid-sentence ("ваш старпом"). |
 | first mate (thread author tag) | Старпом | The short author label in a card's thread. |

@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "На вкладке «Браузер» показано изображение страницы, поэтому текст в ней не найти",
   "refuseCallsAreNotInThisBuild": "Звонков нет в этой сборке",
   "refuseCardIsComingUp": "Карточка ещё появляется",
+  "refuseClearTheFilterFirst": "Сначала очистите фильтр",
   "refuseCloseTheOpenDialogFirst": "Сначала закройте открытое диалоговое окно",
   "refuseCommandSearchIsOpen": "Открыт поиск команд",
   "refuseDevicesOn": "Раздел «Устройства» доступен только там: {home}",

@@ -78,6 +78,7 @@ import {
   stackOf,
   viewBeside,
 } from "./stack";
+import { filteredOut, listFilterField, listNarrowed } from "./stage/cardListFilter";
 import { focusedColumn } from "./stage/columnFocus";
 import { columnBeside } from "./stage/viewColumns";
 import { type CommandSearchOnly, type ShellState, useShellStore } from "./store";
@@ -551,11 +552,11 @@ const SHELL_COMMANDS: Readonly<Record<ShellCommandId, (via: CommandVia) => void>
   "cards.maximize": () => onShownCard((stage) => stage.toggleSize()),
   "cards.share": () => shareShownCard(),
   "cards.link-input": () => showShownCardLinkInput(),
-  "cards.find": () => openCardFind(false),
+  "cards.find": findWords,
   "cards.find-next": () => stepCardFind(1),
   "cards.find-previous": () => stepCardFind(-1),
   "cards.find-or-task": (via) => {
-    if (windowCommandRefusal("cards.find") === null) openCardFind(false);
+    if (windowCommandRefusal("cards.find") === null) findWords();
     else runWindowCommand(FIND_A_TASK, via);
   },
   "cards.cursor": () => startCardCursor(),
@@ -908,10 +909,21 @@ function openUsage(): void {
   openSettingsAt("usage", USAGE_UNIT);
 }
 
+/** Finds in the card list where it has the keyboard or the stage, otherwise in the shown card. */
+function findWords(): void {
+  const field = listFilterField();
+  field?.focus({ preventScroll: true });
+  field?.select();
+  if (!field) openCardFind(false);
+}
+
 function windowFacts(s: ShellState): WindowFacts {
   const entryId = shownEntry(s)?.id;
   return {
     cardArriving: entryId !== undefined && !cardReadyForCommands(s, entryId),
+    listFilter: listFilterField() !== null,
+    listNarrowed: listNarrowed(),
+    cardFilteredOut: entryId !== undefined && filteredOut(entryId),
     dialogOpen: modalOpen(),
     onCall: anyCallOn(),
     callElsewhere: callElsewhere() !== null,

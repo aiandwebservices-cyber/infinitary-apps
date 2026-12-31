@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "The Browser tab shows a picture of a page, so its words cannot be found",
   "refuseCallsAreNotInThisBuild": "Calls are not in this build",
   "refuseCardIsComingUp": "The card is still coming up",
+  "refuseClearTheFilterFirst": "Clear the filter first",
   "refuseCloseTheOpenDialogFirst": "Close the open dialog first",
   "refuseCommandSearchIsOpen": "Command search is open",
   "refuseDevicesOn": "Devices is on {home}",

@@ -126,6 +126,7 @@ Numbers reach the messages as digits from the runtime, a unit follows the number
 | feedback (/feedback, to Infinitary's maker) | ملاحظات | Plural, as in "إرسال ملاحظات"; the card's button is "تقديم الملاحظات". |
 | file (to the backlog) | إدراج | Used only for the backlog, never for a task that starts now. |
 | file picker (the computer's own) | منتقي الملفات | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | تصفية | "تصفية البطاقات", "مسح التصفية". |
 | fingerprint (a computer's key) | بصمة |  |
 | first mate | نائب القبطان | The ship's second-in-command, a common noun; used without "your" because the captain is the reader, and "النائب" only as the thread's one-word author tag. |
 | first-mate guide (a runbook's guidance for the first mate) | إرشادات نائب القبطان | Kept apart from "دليل التشغيل", the runbook itself. |

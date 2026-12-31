@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "L’onglet Navigateur montre une image d’une page, ses mots ne peuvent donc pas être recherchés",
   "refuseCallsAreNotInThisBuild": "Les appels ne sont pas inclus dans cette version",
   "refuseCardIsComingUp": "La carte est en train de s’afficher",
+  "refuseClearTheFilterFirst": "Effacez d’abord le filtre",
   "refuseCloseTheOpenDialogFirst": "Fermez d’abord la boîte de dialogue ouverte",
   "refuseCommandSearchIsOpen": "La recherche de commandes est ouverte",
   "refuseDevicesOn": "Appareils est sur {home}",

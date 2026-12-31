@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "瀏覽器分頁顯示的是網頁的圖片，因此無法尋找其中的文字",
   "refuseCallsAreNotInThisBuild": "這個版本沒有通話功能",
   "refuseCardIsComingUp": "卡片正在顯示",
+  "refuseClearTheFilterFirst": "請先清除篩選",
   "refuseCloseTheOpenDialogFirst": "請先關閉開啟中的對話框",
   "refuseCommandSearchIsOpen": "指令搜尋已開啟",
   "refuseDevicesOn": "裝置在 {home} 上",

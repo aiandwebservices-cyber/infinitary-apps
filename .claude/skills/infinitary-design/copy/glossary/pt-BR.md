@@ -116,6 +116,7 @@ The plural forms are "one", "many" and "other"; "many" repeats the "other" wordi
 | fetch (a server's list of models) | buscar | "Buscar no servidor", "Buscando…". |
 | file (to the backlog) | registrar no backlog | "Por que foi registrada". |
 | file picker (the computer's own) | seletor de arquivos | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | filtro | "Filtrar cartões", "Limpar o filtro"; masculine. |
 | fingerprint (a computer's key) | impressão digital |  |
 | first mate | imediato | The Brazilian naval term for a ship's second-in-command; a common noun, lowercase: "seu imediato", "Imediato" only as a short label. |
 | fold (where an iPhone Duo folds) | a dobra | |

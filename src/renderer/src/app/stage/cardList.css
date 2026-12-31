@@ -32,6 +32,15 @@
   opacity: 1;
 }
 
+[data-card-list-filter-box]:focus-within {
+  box-shadow: var(--focus-ring);
+}
+
+[data-card-list-filter]::placeholder {
+  color: var(--fg-3);
+  opacity: 1;
+}
+
 /*
  * A row's priority slot takes room only while some row in the list holds a
  * mark; the key column grows by the same room, so keys and titles line up.

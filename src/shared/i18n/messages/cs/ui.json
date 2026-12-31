@@ -38,6 +38,11 @@
     "many": "{count} karty",
     "other": "{count} karet"
   },
+  "uiCardListFilter": "Filtrovat karty",
+  "uiCardListFilterAside": "Odpovídají jen karty dané stranou.",
+  "uiCardListFilterClear": "Vymazat filtr",
+  "uiCardListFilterCount": "{shown} z {total}",
+  "uiCardListFilterNone": "Žádná otevřená karta neodpovídá hledání „{words}“.",
   "uiCardListLabel": "Otevřené karty",
   "uiCardListShow": "Seznam",
   "uiCardListStack": "Balíček",

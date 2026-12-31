@@ -42,6 +42,11 @@
     "many": "{count} بطاقة",
     "other": "{count} بطاقة"
   },
+  "uiCardListFilter": "تصفية البطاقات",
+  "uiCardListFilterAside": "لا تطابق سوى بطاقات موضوعة جانبًا.",
+  "uiCardListFilterClear": "مسح التصفية",
+  "uiCardListFilterCount": "{shown} من {total}",
+  "uiCardListFilterNone": "لا توجد بطاقة مفتوحة تطابق «{words}».",
   "uiCardListLabel": "البطاقات المفتوحة",
   "uiCardListShow": "القائمة",
   "uiCardListStack": "الكومة",

@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "Záložka Prohlížeč ukazuje obrázek stránky, takže v ní nelze hledat slova",
   "refuseCallsAreNotInThisBuild": "Hovory v tomto sestavení nejsou",
   "refuseCardIsComingUp": "Karta se teprve zobrazuje",
+  "refuseClearTheFilterFirst": "Nejdřív vymažte filtr",
   "refuseCloseTheOpenDialogFirst": "Nejdřív zavřete otevřený dialog",
   "refuseCommandSearchIsOpen": "Hledání příkazů je otevřené",
   "refuseDevicesOn": "Sekce Zařízení je na počítači {home}",

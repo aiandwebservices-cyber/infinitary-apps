@@ -119,6 +119,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | feedback (/feedback, to Infinitary's maker) | 意見回饋 | 「傳送意見回饋」; the card's button is 「送出意見回饋」. |
 | file (to the backlog) | 排入 | Only for the backlog, as in 排入的原因. |
 | file picker (the computer's own) | 檔案選擇器 | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | 篩選 | 「篩選卡片」、「清除篩選」. |
 | finding | 發現 | Counter 項, as on cards. |
 | fingerprint (a computer's key) | 指紋 |  |
 | first mate | 大副 | The ship's second-in-command in Chinese naval usage, written as a common noun, often 你的大副. |

@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "Der Tab „Browser“ zeigt ein Bild einer Seite, darum lassen sich seine Wörter nicht finden",
   "refuseCallsAreNotInThisBuild": "Anrufe sind in diesem Build nicht enthalten",
   "refuseCardIsComingUp": "Die Karte wird noch eingeblendet",
+  "refuseClearTheFilterFirst": "Leere zuerst den Filter",
   "refuseCloseTheOpenDialogFirst": "Schließ zuerst den offenen Dialog",
   "refuseCommandSearchIsOpen": "Die Befehlssuche ist offen",
   "refuseDevicesOn": "Geräte ist auf {home}",

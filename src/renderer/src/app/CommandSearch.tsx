@@ -38,6 +38,7 @@ import { useProjectFocus } from "./projectFocus";
 import { type SectionSearchRow, sectionIdentity, sectionSearchRows } from "./sectionSearchRows";
 import { type SettingSearchRow, settingSearchRows } from "./settingSearchRows";
 import { closeCommandSearch, runWindowCommand, windowCommandRefusal } from "./shellCommands";
+import { listFilterField } from "./stage/cardListFilter";
 import { useShellStore } from "./store";
 
 export function CommandSearch() {
@@ -152,13 +153,17 @@ function SearchPanel({
           },
           panels,
           thisDesktop().keys,
-          // The crew's pages are project groups while the crew animation is grouped by project.
-          crewOrbit().byProject
-            ? {
-                "computers.previous": m.crewPreviousProjects(),
-                "computers.next": m.crewNextProjects(),
-              }
-            : {},
+          {
+            // The crew's pages are project groups while the crew animation is grouped by project.
+            ...(crewOrbit().byProject
+              ? {
+                  "computers.previous": m.crewPreviousProjects(),
+                  "computers.next": m.crewNextProjects(),
+                }
+              : {}),
+            // Find goes to the card list's filter while the list is in front.
+            ...(listFilterField() ? { "cards.find": m.uiCardListFilter() } : {}),
+          },
         ),
       );
   const cards = includeCards

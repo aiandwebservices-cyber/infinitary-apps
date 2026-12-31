@@ -554,7 +554,9 @@ When asked, the first mate changes `card-view` on the computer the captain uses 
 In one view after the initial read, a changed view in the core's look takes the same `switchCardView` step as the switch, closing the conversation and revealing the list over a focused card when there are enough entries, without saving again.
 Side by side, the change keeps the choice for a narrower window and leaves the columns in place, except that asking for the list in two columns replaces the conversation when the list fits.
 An unchanged view leaves an open card alone, and the card overlay always keeps the stack.
-The list (`stage/CardList.tsx`) draws a fixed 48 px head ("Open cards" and a top-right Put every card aside minus that runs `putEveryCardAside` with `cards.minimize-all`'s key hint and reminder),
+The list (`stage/CardList.tsx`) draws a fixed 48 px head ("Open cards",
+the filter below,
+and a top-right Put every card aside minus that runs `putEveryCardAside` with `cards.minimize-all`'s key hint and reminder),
 then `listLines`: the entries `stackOf` returns, in its order (scrolling under the head), then the cards put aside (`cardsPutAside`) folded at its foot, newest first,
 scrolling past four rows when open.
 On a surface too short for all of them,
@@ -576,8 +578,24 @@ The return rule: an open entry stays open while it is on the stack, so arrivals,
 A lit row that leaves the resting list - through its quick action, `cards.minimize`, `cards.done` or another device - opens nothing: the list stays at rest, lit on the next row.
 With fewer than `LIST_LEAST` entries the list view shows the lone entry open, as the stack does, and the switch offers no List segment; it stays open when a second one arrives.
 Esc on the resting list closes nothing, a lit held view included.
-The head's minus is a Tab stop before the listbox; the resting list's listbox is the window's card part (`data-window-region`), so F6 and the part commands still land on its lit row.
+The head's filter and minus are Tab stops before the listbox; the resting list's listbox is the window's card part (`data-window-region`), so F6 and the part commands still land on its lit row.
 Choosing Stack lets `listOpen` go and today's rules apply.
+
+The filter (`CardListFilterField.tsx`) narrows the list to the cards that hold every word typed, in any order, matched as command search matches its rows (`commandMatches`):
+a card's title, its task's key or its projects, who sent it (first mate, or the start of crewmate, a word its row does not write) and its kind's chip.
+A card put aside that matches shows too, under its line, with the fold open until the words go.
+While words are typed the surface keeps the height and the key column it had whole, so the head, the filter and every title stay where they were, and the filter counts the matches out of all.
+The words live in the list alone and go when a card opens over it.
+The words never change the stack: `cardIndex` still names the entry the window's card commands act on, so it must be one the person sees.
+Typing lights the first match,
+and when a page key,
+a card leaving or one arriving puts `cardIndex` on a hidden row,
+the list moves it on to the nearest shown one the same way round (`litAmong`,
+`cardListFilter.ts`).
+With no waiting match, or while a card put aside is lit, the selected card is hidden, so every command that acts on a shown card is refused (`cardFilteredOut`, `commandRefusals.ts`);
+the head's minus is away and its command is refused while any words are typed (`listNarrowed`).
+In a column of its own beside the shown card, typing leaves that card where it is, and ↓ or ↑ goes to a match.
+`cardListFilter.bounded.test.ts` checks both rules, every list of up to seven rows and every card command, and `tests/e2e/card-list-view.spec.ts` walks them in the app.
 The stage stays mounted under the resting list, inert and hidden, preparing and drawing as it does in the stack view; the seen report and "N new"'s drawn mark wait until an entry opens, and a lit row that was new stays new.
 The resting list is never maximized and folds no rail, and a card opened from it draws no peeks.
 Opening a row and Esc back to the list are Depth: the list and the presentation shell trade `--scale-stack` and opacity over `--dur-page`, the shell held at its own width and centre so the card comes forward where it was; nothing waits for a move.

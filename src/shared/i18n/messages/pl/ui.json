@@ -38,6 +38,11 @@
     "many": "{count} kart",
     "other": "{count} karty"
   },
+  "uiCardListFilter": "Filtruj karty",
+  "uiCardListFilterAside": "Pasują tylko karty odłożone na bok.",
+  "uiCardListFilterClear": "Wyczyść filtr",
+  "uiCardListFilterCount": "{shown} z {total}",
+  "uiCardListFilterNone": "Żadna otwarta karta nie pasuje do „{words}”.",
   "uiCardListLabel": "Otwarte karty",
   "uiCardListShow": "Lista",
   "uiCardListStack": "Stos",

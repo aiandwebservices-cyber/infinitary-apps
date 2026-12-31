@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "تعرض علامة تبويب المتصفح صورة لصفحة، لذا لا يمكن البحث في كلماتها",
   "refuseCallsAreNotInThisBuild": "المكالمات غير موجودة في هذا الإصدار",
   "refuseCardIsComingUp": "ما زالت البطاقة تظهر",
+  "refuseClearTheFilterFirst": "امسح التصفية أولًا",
   "refuseCloseTheOpenDialogFirst": "أغلق مربع الحوار المفتوح أولًا",
   "refuseCommandSearchIsOpen": "البحث في الأوامر مفتوح",
   "refuseDevicesOn": "الأجهزة على {home}",

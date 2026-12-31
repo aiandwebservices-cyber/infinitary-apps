@@ -1,0 +1,11 @@
+reviewed es/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed de/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed fr/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed ja/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed ko/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed pt-br/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed ru/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed vi/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed zh-hans/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed zh-hant/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f
+reviewed ar/cards-and-decisions.md #the-list read=049e32200b910251 lines=b58e4958,8b57e82b,91c6144f

@@ -36,6 +36,11 @@
     "many": "{count} cartes",
     "other": "{count} cartes"
   },
+  "uiCardListFilter": "Filtrer les cartes",
+  "uiCardListFilterAside": "Seules des cartes mises de côté correspondent.",
+  "uiCardListFilterClear": "Effacer le filtre",
+  "uiCardListFilterCount": "{shown} sur {total}",
+  "uiCardListFilterNone": "Aucune carte ouverte ne correspond à « {words} ».",
   "uiCardListLabel": "Cartes ouvertes",
   "uiCardListShow": "Liste",
   "uiCardListStack": "Pile",

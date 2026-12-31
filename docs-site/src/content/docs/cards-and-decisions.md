@@ -48,6 +48,9 @@ Once you answer or put the card aside, the list comes back with the next card se
 Under the pointer, a row offers **Put aside**, and a note also offers its own check, so you can handle it without opening it.
 The minus at the top right of the list's title bar puts every card aside at once, as ⌥⇧⌘M (Ctrl+Alt+Shift+M on Linux and Windows) does, to clear the middle of the window.
 Cards you put aside are folded at the foot of the list.
+To find one card among many, press ⌘F (Ctrl+F on Linux and Windows) or the **Filter cards** box beside the list's title, and type a few letters of its title, its key, who sent it or its kind.
+Only the cards that hold every word you typed stay, cards you put aside included; ↑ and ↓ move among them, Enter opens one, and Esc clears the box.
+While the box holds words the minus is hidden and its key does nothing, so you never put aside a card you cannot see.
 Press **Stack** to go back to one card at a time; the app remembers your choice.
 
 ## Side by side on a wide window

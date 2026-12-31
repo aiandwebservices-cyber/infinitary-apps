@@ -32,6 +32,11 @@
     "plural": "count",
     "other": "{count} thẻ"
   },
+  "uiCardListFilter": "Lọc thẻ",
+  "uiCardListFilterAside": "Chỉ có thẻ đã gác lại khớp.",
+  "uiCardListFilterClear": "Xóa bộ lọc",
+  "uiCardListFilterCount": "{shown} / {total}",
+  "uiCardListFilterNone": "Không có thẻ đang mở nào khớp với “{words}”.",
   "uiCardListLabel": "Các thẻ đang mở",
   "uiCardListShow": "Danh sách",
   "uiCardListStack": "Xếp chồng",

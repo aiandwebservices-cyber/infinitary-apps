@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "Zakładka „Przeglądarka” pokazuje obraz strony, więc nie da się w niej szukać słów",
   "refuseCallsAreNotInThisBuild": "Ta wersja nie zawiera połączeń głosowych",
   "refuseCardIsComingUp": "Karta jeszcze się pojawia",
+  "refuseClearTheFilterFirst": "Najpierw wyczyść filtr",
   "refuseCloseTheOpenDialogFirst": "Najpierw zamknij otwarte okno dialogowe",
   "refuseCommandSearchIsOpen": "Wyszukiwanie poleceń jest otwarte",
   "refuseDevicesOn": "Sekcja „Urządzenia” jest na komputerze {home}",

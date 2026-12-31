@@ -34,6 +34,11 @@
     "one": "{count} Karte",
     "other": "{count} Karten"
   },
+  "uiCardListFilter": "Karten filtern",
+  "uiCardListFilterAside": "Nur beiseitegelegte Karten passen.",
+  "uiCardListFilterClear": "Filter leeren",
+  "uiCardListFilterCount": "{shown} von {total}",
+  "uiCardListFilterNone": "Keine offene Karte passt zu „{words}“.",
   "uiCardListLabel": "Offene Karten",
   "uiCardListShow": "Liste",
   "uiCardListStack": "Stapel",

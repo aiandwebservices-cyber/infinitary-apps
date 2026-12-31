@@ -133,6 +133,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1 alone ("1 zad
 | file (to the backlog) | dodać do backlogu | "Dlaczego trafiło do backlogu". |
 | file change service (fseventsd) | usługa zmian plików | |
 | file picker (the computer's own) | okno wyboru plików | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | filtr | "Filtruj karty", "Wyczyść filtr"; masculine. |
 | fingerprint (a computer's key) | odcisk klucza | |
 | first mate | pierwszy oficer | The captain's first officer, which every reader understands; "starszy oficer" is the merchant-navy title but reads as a rank. A common noun, lowercase mid-sentence ("twój pierwszy oficer"). |
 | first mate (thread author tag) | Pierwszy oficer | The short author label in a card's thread. |

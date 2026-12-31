@@ -118,6 +118,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | feedback (/feedback, to Infinitary's maker) | 피드백 | "피드백 보내기"; the card's button is "피드백 제출". |
 | file (to the backlog) | 백로그에 등록 | "Why it was filed" is 등록한 이유 |
 | file picker (the computer's own) | 파일 선택 창 | The system window for choosing a file, as Save encrypted backup and Restore from backup open it. |
+| filter (typed words that narrow a list) | 필터 | "카드 필터", "필터 지우기". |
 | fingerprint (a computer's key) | 지문 |  |
 | first mate | 일등항해사 | The ship's second-in-command, a common noun; the thread's short author tag is 항해사 |
 | fold (where an iPhone Duo folds) | 접히는 부분 | |

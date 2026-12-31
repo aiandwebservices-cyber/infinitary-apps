@@ -48,6 +48,9 @@ Khi bạn trả lời hoặc đặt thẻ sang một bên, danh sách trở lạ
 Khi con trỏ chuột nằm trên một hàng, hàng đó có **Đặt sang một bên**, và một ghi chú còn có dấu kiểm riêng của nó, để bạn xử lý mà không cần mở ra.
 Dấu trừ ở góc trên bên phải thanh tiêu đề của danh sách đặt mọi thẻ sang một bên cùng lúc, như ⌥⇧⌘M (Ctrl+Alt+Shift+M trên Linux và Windows), để dọn trống phần giữa cửa sổ.
 Các thẻ bạn đã đặt sang một bên được gấp lại ở cuối danh sách.
+Để tìm một thẻ trong nhiều thẻ, nhấn ⌘F (Ctrl+F trên Linux và Windows) hoặc ô **Lọc thẻ** bên cạnh tiêu đề danh sách, rồi gõ vài chữ cái trong tiêu đề, mã, người gửi hoặc loại của thẻ.
+Chỉ còn lại những thẻ chứa mọi từ bạn đã gõ, kể cả thẻ bạn đã đặt sang một bên; ↑ và ↓ di chuyển giữa các thẻ đó, Enter mở một thẻ và Esc xóa ô.
+Khi ô còn chữ, dấu trừ được ẩn và phím của nó không có tác dụng, nên bạn không bao giờ đặt sang một bên một thẻ mà bạn không thấy.
 Nhấn **Xếp chồng** để quay lại xem từng thẻ một; ứng dụng ghi nhớ lựa chọn của bạn.
 
 ## Cạnh nhau trên cửa sổ rộng {#side-by-side-on-a-wide-window}

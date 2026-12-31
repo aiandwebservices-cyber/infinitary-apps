@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "ブラウザタブはページの画像なので、その言葉は検索できません",
   "refuseCallsAreNotInThisBuild": "このビルドには通話がありません",
   "refuseCardIsComingUp": "カードはまだ表示中です",
+  "refuseClearTheFilterFirst": "絞り込みを先にクリアしてください",
   "refuseCloseTheOpenDialogFirst": "開いているダイアログを先に閉じてください",
   "refuseCommandSearchIsOpen": "コマンド検索が開いています",
   "refuseDevicesOn": "デバイスは {home} にあります",

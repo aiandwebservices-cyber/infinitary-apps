@@ -5,6 +5,7 @@
   "refuseBrowserTabCannotBeFound": "A aba Navegador mostra uma imagem de uma página, então as palavras dela não podem ser buscadas",
   "refuseCallsAreNotInThisBuild": "As ligações não estão nesta versão",
   "refuseCardIsComingUp": "O cartão ainda está aparecendo",
+  "refuseClearTheFilterFirst": "Limpe primeiro o filtro",
   "refuseCloseTheOpenDialogFirst": "Feche primeiro a caixa de diálogo aberta",
   "refuseCommandSearchIsOpen": "A busca de comandos está aberta",
   "refuseDevicesOn": "Dispositivos está em {home}",

@@ -32,6 +32,11 @@
     "plural": "count",
     "other": "{count}枚のカード"
   },
+  "uiCardListFilter": "カードを絞り込む",
+  "uiCardListFilterAside": "一致するのは脇に置いたカードだけです。",
+  "uiCardListFilterClear": "絞り込みをクリア",
+  "uiCardListFilterCount": "{total}枚中{shown}枚",
+  "uiCardListFilterNone": "「{words}」に一致する開いているカードはありません。",
   "uiCardListLabel": "開いているカード",
   "uiCardListShow": "リスト",
   "uiCardListStack": "スタック",

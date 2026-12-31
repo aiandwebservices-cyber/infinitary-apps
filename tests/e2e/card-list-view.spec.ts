@@ -10,7 +10,7 @@ import { launchApp, shippedChromiumEntry } from "./launch";
 import { promptInput } from "./prompt";
 import { expectNoCard, pager, shownCard, stageAtRest } from "./stack";
 import { MAC_ONLY_TAG } from "./tags";
-import { focusOn, pressWindowKey, regionAfter, runFromSearch } from "./windowKeys";
+import { focusOn, pressWindowKey, regionAfter, runFromSearch, typeInto } from "./windowKeys";
 
 // The card list view (the captain's ask: "switch between the stack view and
 // the list view ... jump straight to a card i want to handle - once i dealt
@@ -42,6 +42,7 @@ type SeedRow = {
   readonly task: string;
   readonly title: string;
   readonly note?: true;
+  readonly firstmate?: true;
 };
 
 function seed(userDataDir: string, items: readonly SeedRow[] = seeds): void {
@@ -49,14 +50,18 @@ function seed(userDataDir: string, items: readonly SeedRow[] = seeds): void {
   const tasks = new TaskService({ db, strict: true });
   const cards = new CardStore(db);
   items.forEach((row, index) => {
-    const task = seedTask(tasks, { id: `task-${row.id}`, title: row.task, status: "idle" });
+    const from = row.firstmate
+      ? ({ author: "firstmate", meta: "firstmate" } as const)
+      : ({
+          author: "crewmate",
+          meta: "crewmate",
+          taskId: seedTask(tasks, { id: `task-${row.id}`, title: row.task, status: "idle" }).id,
+        } as const);
     cards.upsert({
       id: row.id,
       title: row.title,
       body: `<p>${row.title}</p>`,
-      author: "crewmate",
-      meta: "crewmate",
-      taskId: task.id,
+      ...from,
       priority: 20,
       status: "ready",
       // A note offers only its acknowledgement.
@@ -179,6 +184,130 @@ test("the card list opens a card, goes back, and returns once the card is handle
     await expect(list(second.page)).toHaveCount(0);
   } finally {
     await second.close();
+  }
+});
+
+// The filter beside Open cards (issue #841, "let users search" the open cards;
+// docs/renderer.md, "The list view"), from the window's own keys to the core's
+// cards: letters leave the cards whose title, key, sender or kind holds them,
+// put aside ones too, and a card they hide is out of every card key's reach.
+// biome-ignore lint/correctness/noEmptyPattern: Playwright fixture signature.
+test("the card list narrows to the words typed, and no key acts on a card they hide", async ({}) => {
+  const userDataDir = scratchDir("infinitary-card-list-filter-");
+  const firstmate = {
+    id: "list-6",
+    task: "",
+    title: "Two reviews ended today",
+    note: true,
+    firstmate: true,
+  } as const;
+  seed(userDataDir, [...seeds, firstmate]);
+  const launched = await launchApp({ userDataDir, withMockProvider: true });
+  try {
+    const { app, page } = launched;
+    const field = list(page).getByRole("combobox", { name: m.uiCardListFilter() });
+    const count = list(page).locator("[data-card-list-filter-count]");
+    const none = list(page).locator("[data-card-list-filter-none]");
+    const fold = list(page).locator("[data-card-list-aside] > button");
+    const putAllAside = list(page).locator("[data-card-list-put-all-aside]");
+    const putAside = () =>
+      page.evaluate(async () =>
+        (await window.infinitary.cards.list()).flatMap((card) => (card.minimized ? [card.id] : [])),
+      );
+    /** Where the list's box, its filter and its first title start, and the box's height. */
+    const places = () =>
+      list(page).evaluate((drawn) => {
+        const at = (part: string) => drawn.querySelector(part)?.getBoundingClientRect();
+        const surface = at("[data-card-list-surface]");
+        const box = at("[data-card-list-filter-box]");
+        return [
+          surface?.top,
+          surface?.height,
+          box?.left,
+          box?.top,
+          at("[data-list-row-title]")?.left,
+        ];
+      });
+
+    // On an open card Find stays the card's own.
+    await expect(shownCard(page, seeds[0].title)).toBeVisible();
+    await pressWindowKey(app, "f", ["meta"]);
+    await expect(shownCard(page, seeds[0].title).locator("[data-card-find-field]")).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    // On the list the same key goes to the filter, and what is typed narrows it in place.
+    await viewSwitch(page, "list").click();
+    await expect(rows(page)).toHaveCount(6);
+    await stageAtRest(page);
+    const whole = await places();
+    const key = await rows(page).nth(2).locator("[data-list-row-key]").innerText();
+    await pressWindowKey(app, "f", ["meta"]);
+    await expect(field).toBeFocused();
+    for (const [words, titles] of [
+      ["fix ship", [seeds[2].title]],
+      [key.toLowerCase(), [seeds[2].title]],
+      ["first mate", [firstmate.title]],
+      ["note", [seeds[4].title, firstmate.title]],
+      ["crew note", [seeds[4].title]],
+    ] as const) {
+      await field.fill(words);
+      await expect(rows(page)).toHaveText(titles.map((title) => new RegExp(literal(title))));
+      await expect(count).toHaveText(`${titles.length} of 6`);
+      expect(await places(), `the list stays in place at "${words}"`).toEqual(whole);
+    }
+    await field.fill("zzz");
+    await expect(none).toHaveText(m.uiCardListFilterNone({ words: "zzz" }));
+    await expect(rows(page)).toHaveCount(0);
+    await list(page).locator("[data-card-list-filter-clear]").click();
+    await expect(rows(page)).toHaveCount(6);
+    await expect(field).toBeFocused();
+
+    // The arrows and the page key go round the matches alone, past the rows
+    // hidden between them; Enter opens the lit one and the list comes back whole.
+    await typeInto(field, "first");
+    await expect(rows(page)).toHaveCount(2);
+    await expect(litRow(page)).toContainText(seeds[1].title);
+    await page.keyboard.press("ArrowDown");
+    await expect(litRow(page)).toContainText(firstmate.title);
+    await pressWindowKey(app, "]", ["meta", "shift"]);
+    await expect(litRow(page)).toContainText(seeds[1].title);
+    await page.keyboard.press("Enter");
+    await expect(shownCard(page, seeds[1].title)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(rows(page)).toHaveCount(6);
+    await expect(field).toHaveValue("");
+
+    // Put card aside's key reaches the lit match, and nothing once no waiting
+    // card matches: the last press would otherwise put a hidden card aside, as
+    // the key that puts every card aside would before it.
+    await pressWindowKey(app, "f", ["meta"]);
+    await typeInto(field, "search");
+    await expect(litRow(page)).toContainText(seeds[3].title);
+    await expect(putAllAside).toHaveCount(0);
+    await pressWindowKey(app, "m", ["meta", "alt", "shift"]);
+    await pressWindowKey(app, "m", ["meta", "shift"]);
+    await expect(none).toHaveText(m.uiCardListFilterAside());
+    await expect(litRow(page)).toContainText(seeds[3].title);
+    await pressWindowKey(app, "m", ["meta", "shift"]);
+
+    // One Esc clears the words, with the fold closed as it was, and the next goes to the rows.
+    await page.keyboard.press("Escape");
+    await expect(rows(page)).toHaveCount(5);
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await expect(putAllAside).toBeVisible();
+    expect(await putAside()).toEqual([seeds[3].id]);
+    await page.keyboard.press("Escape");
+    await expect(list(page).getByRole("listbox")).toBeFocused();
+
+    // A card put aside is found with the fold closed, and Enter brings it back in front.
+    await pressWindowKey(app, "f", ["meta"]);
+    await typeInto(field, "search");
+    await expect(litRow(page)).toContainText(seeds[3].title);
+    await page.keyboard.press("Enter");
+    await expect(shownCard(page, seeds[3].title)).toBeVisible();
+    await expect.poll(putAside).toEqual([]);
+  } finally {
+    await launched.close();
   }
 });
 

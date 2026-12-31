@@ -38,6 +38,11 @@
     "many": "{count} карточек",
     "other": "{count} карточки"
   },
+  "uiCardListFilter": "Фильтр карточек",
+  "uiCardListFilterAside": "Подходят только карточки, убранные в сторону.",
+  "uiCardListFilterClear": "Очистить фильтр",
+  "uiCardListFilterCount": "{shown} из {total}",
+  "uiCardListFilterNone": "Нет открытых карточек по запросу «{words}».",
   "uiCardListLabel": "Открытые карточки",
   "uiCardListShow": "Список",
   "uiCardListStack": "Стопка",

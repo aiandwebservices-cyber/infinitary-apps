@@ -36,6 +36,11 @@
     "many": "{count} tarjetas",
     "other": "{count} tarjetas"
   },
+  "uiCardListFilter": "Filtrar tarjetas",
+  "uiCardListFilterAside": "Solo coinciden tarjetas que apartaste.",
+  "uiCardListFilterClear": "Borrar el filtro",
+  "uiCardListFilterCount": "{shown} de {total}",
+  "uiCardListFilterNone": "Ninguna tarjeta abierta coincide con «{words}».",
   "uiCardListLabel": "Tarjetas abiertas",
   "uiCardListShow": "Lista",
   "uiCardListStack": "Pila",
