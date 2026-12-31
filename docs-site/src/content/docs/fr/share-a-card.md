@@ -30,6 +30,17 @@ Une carte qui exécute ses propres scripts n’affiche qu’une page d’avertis
 
 Les cartes qui se connectent, paient, ouvrent un secret ou demandent votre consentement ne peuvent pas être partagées, pas plus que les cartes qu’Infinitary soulève lui-même.
 
+## Aperçu dans les publications et les discussions {#preview-in-posts-and-chats}
+
+Quand vous publiez un lien, les apps affichent avec lui une image et un titre.
+Le panneau de partage montre exactement ce qu’elles afficheront : votre nom, si la carte demande un avis ou est à lire, combien de choix elle propose et jusqu’à quand elle est ouverte, jamais un mot de la carte.
+Toute personne qui voit le lien les voit, les apps peuvent les conserver après la fin du lien, et notre service de partage peut les lire pendant qu’il répond à une demande du lien.
+
+Désactivez **Aperçu dans les publications et les discussions** pour afficher la même image que tous les autres liens ; le lien suivant commence avec votre dernier choix.
+Une carte qui exécute des scripts affiche toujours cette image.
+Pour ajouter un aperçu à un lien déjà créé, appuyez sur **Mettre à jour le lien**, puis copiez de nouveau le lien, car son adresse a changé.
+Le panneau ne propose cela que lorsque notre service de partage accepte les aperçus.
+
 ## Après le partage {#after-you-share}
 
 Appuyez sur **Copier le lien** et envoyez le lien comme vous voulez.
@@ -70,6 +81,7 @@ Pendant votre première semaine de partage, la limite est de 3 liens d’au plus
 La carte est scellée sur votre ordinateur avec une clé qui fait partie du lien, après le `#`.
 Les navigateurs n’envoient jamais cette partie, donc le service de partage ne garde que ce qu’il ne peut pas ouvrir.
 La première fois qu’un navigateur ouvre un lien, sa page le signale, et le service de partage compte un lecteur, sans adresse et sans rien qui nomme le lien ou le navigateur.
+L’image et le titre de **Aperçu dans les publications et les discussions** sont la seule partie qu’il peut lire, et seulement pendant qu’il répond à une demande du lien.
 Voir [Ce qui quitte votre ordinateur](/fr/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Une organisation peut désactiver le partage avec `disableCardSharing` ; voir [Gérer Infinitary dans votre organisation](/fr/manage-in-your-organization/).

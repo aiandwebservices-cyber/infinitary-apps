@@ -4,7 +4,7 @@ import { REF_PATTERN } from "../../src/core/browser/outline";
 import { renderWake } from "../../src/core/orchestrator/wakes";
 import { backgroundJobReceipt } from "../../src/core/pi/bashWords";
 import type { ScriptedCall } from "../helpers/scriptedCalls";
-import { providerMessages } from "./providerRequest";
+import { providerMessages, sinceLastAsked } from "./providerRequest";
 
 /**
  * A scripted crewmate's browser commands and how it reads their answers
@@ -93,10 +93,7 @@ export function browserShellMessages(messages: ReturnType<typeof providerMessage
       return { role: "assistant" as const, text: "" };
     }
     if (message.role !== "user") return message;
-    const wakes = parseServedInput(message.text)
-      ?.filter((part) => part.kind === "wake")
-      .map((part) => part.body) ?? [message.text];
-    for (const wake of wakes) {
+    for (const wake of servedWakes(message.text)) {
       const ended = endedJob(wake);
       if (ended === undefined || !pending.delete(ended)) continue;
       const output = wake.indexOf(OUTPUT_LEAD);
@@ -148,9 +145,9 @@ export function receiptJob(answer: string): string | undefined {
   return end < 0 ? undefined : answer.slice(before.length, end);
 }
 
-/** How the wake for job `id`'s exit opens, in the wake renderer's own words. */
-function exitOpening(id: string): string {
-  const exit = renderWake({
+/** The wake renderer's own words around the command in the wake for job `id`'s exit, up to its exit code. */
+function exitWords(id: string): { opening: string; closing: string } {
+  const [opening, after] = renderWake({
     facts: {
       kind: "job-exit",
       to: "crewmate",
@@ -159,27 +156,35 @@ function exitOpening(id: string): string {
       exitCode: 0,
       durationMs: 0,
     },
-  });
-  return exit.slice(0, exit.indexOf(HOLE));
+  }).split(HOLE) as [string, string];
+  return { opening, closing: after.slice(0, after.indexOf("0")) };
 }
 
 /**
  * Where a message says job `id` ended, and what the job printed: nothing for
  * one a quit or crash cut off, which gave no answer. A lane's rows due
- * together ride one message, a paragraph each (`laneTurnText`), and an app
- * command prints no blank line, so its end is one paragraph.
+ * together ride one message, a paragraph each (`laneTurnText`). An exit quotes
+ * its command whole, so a blank line in the command splits it over several;
+ * an app command prints none, so the output ends with its paragraph.
  */
 export function jobEnd(
   said: string,
   id: string,
 ): { from: number; to: number; printed: string | undefined } | undefined {
+  const { opening, closing } = exitWords(id);
   let from = 0;
   for (const told of said.split("\n\n")) {
     const to = from + told.length;
     if (endedJob(told) === id) {
-      const at = told.indexOf(OUTPUT_LEAD);
-      const printed = at < 0 ? "" : told.slice(at + OUTPUT_LEAD.length);
-      return { from, to, printed: told.startsWith(exitOpening(id)) ? printed : undefined };
+      if (!told.startsWith(opening)) return { from, to, printed: undefined };
+      const next = said.indexOf("\n\n", said.indexOf(closing, from));
+      const end = next < 0 ? said.length : next;
+      const at = said.slice(from, end).indexOf(OUTPUT_LEAD);
+      return {
+        from,
+        to: end,
+        printed: at < 0 ? "" : said.slice(from + at + OUTPUT_LEAD.length, end),
+      };
     }
     from = to + "\n\n".length;
   }
@@ -198,13 +203,48 @@ export function shellJobsRunning(body: string): boolean {
     const job = message.role === "tool" ? receiptJob(message.text) : undefined;
     if (job) running.add(job);
     if (message.role !== "user") continue;
-    const wakes = parseServedInput(message.text)
-      ?.filter((part) => part.kind === "wake")
-      .map((part) => part.body) ?? [message.text];
+    const wakes = servedWakes(message.text);
     for (const id of running)
-      if (wakes.some((wake) => wake.startsWith(exitOpening(id)))) running.delete(id);
+      if (wakes.some((wake) => wake.startsWith(exitWords(id).opening))) running.delete(id);
   }
   return running.size > 0;
+}
+
+/**
+ * The newest thing asked of a crewmate, and the answers of the commands its
+ * script writes itself since, oldest first. A command that became a background
+ * job is answered by what it printed, `undefined` until its exit wake comes.
+ * That wake is a message of its own and asks nothing, unless one of `asks`
+ * rides it: a lane's rows due together share one message (`laneTurnText`).
+ */
+export function shellAnswers(
+  body: string,
+  asks: (words: string) => boolean,
+): { asked: string; answers: (string | undefined)[] } {
+  const { user, results } = sinceLastAsked(
+    body,
+    (words) => servedWakes(words).some((wake) => endedJob(wake)) && !asks(words),
+  );
+  const wakes = providerMessages(body).flatMap(({ role, text }) =>
+    role === "user" ? servedWakes(text) : [],
+  );
+  return {
+    asked: user,
+    answers: results.map((answer) => {
+      const job = receiptJob(answer);
+      if (!job) return answer;
+      return wakes.map((wake) => jobEnd(wake, job)?.printed).find((told) => told !== undefined);
+    }),
+  };
+}
+
+/** The wakes a served message carries; the whole text of one that came without its frame. */
+function servedWakes(text: string): string[] {
+  return (
+    parseServedInput(text)
+      ?.filter((part) => part.kind === "wake")
+      .map((part) => part.body) ?? [text]
+  );
 }
 
 /**

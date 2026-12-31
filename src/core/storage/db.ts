@@ -7,6 +7,7 @@ import {
   repairMovedTaskFolders,
   repairMovedTaskFoldersOffThread,
 } from "../folderMove/taskFolders";
+import type { FreeBytes } from "../homeMove/space";
 import {
   addCardAfterMerge,
   addCardAnswerer,
@@ -31,11 +32,13 @@ import { stampPlanChainTicks } from "./planChainTicks";
 import { privateCopy } from "./privateCopy";
 import { createQueryIndexes, markDeferredQueryIndexes } from "./queryIndexes";
 import { moveReleaseWaitsToTags } from "./releaseWaitMigration";
+import { cleanSavedAddresses, cleanSavedAddressesOffThread } from "./savedAddresses";
 import {
   assertPersistedFormatsSupported,
   recordPersistedFormat,
   UnsupportedSavedDataError,
 } from "./savedDataCompatibility";
+import { fillTaskEventSetsNow, installTaskEventSets } from "./taskEventSets";
 import { addTaskPin } from "./taskPinMigration";
 import {
   migrateTaskDeliveryRecords,
@@ -202,8 +205,8 @@ export type OpenDatabaseOptions = {
    * (INF-9443, INF-9464).
    */
   deferQueryIndexes?: boolean;
-  /** Leave a moved home's task folders to `openDatabaseForStart`, which repairs them off this thread. */
-  deferFolderRepair?: boolean;
+  /** Leave the repairs that read the whole record to `openDatabaseForStart`, which makes them off this thread. */
+  deferRepairs?: boolean;
 };
 
 /**
@@ -233,10 +236,9 @@ export function openCheckedDatabase(
   registerViewFunctions(db);
   registerTaskSearch(db);
   migrate(db, throughVersion, options?.deferQueryIndexes === true);
-  // A nested write's undo pages stay in memory: past 64 KiB SQLite otherwise
-  // makes a temporary file for them inside the write, on this thread, and
-  // closes it in the commit, both of which macOS holds while it reserves disk
-  // space. The pages are never used for crash recovery. Set after the
+  // A nested write's statement journal stays in memory: past 64 KiB SQLite
+  // otherwise makes a temporary file for it inside the write and closes it in the commit; macOS can block this thread
+  // during both operations. The statement journal is not used for crash recovery. Set after the
   // migrations, whose large sorts may still spill to disk, and before any
   // temporary trigger or view, which changing this setting drops.
   // i18n-exempt: SQL, never shown to a person
@@ -244,10 +246,11 @@ export function openCheckedDatabase(
   // A home that already moved still names the older folder on a task held
   // elsewhere. Each move is repaired once, and a folder with no move record
   // is left alone (folderMove/taskFolders.ts).
-  if (!options?.deferFolderRepair) repairMovedTaskFolders(userDataDir, db);
+  if (!options?.deferRepairs) repairMovedTaskFolders(userDataDir, db);
   // A home moved from another kind of computer before the arrive read its paths in their own
   // form still names the old data folder (#1550). Idempotent (folderMove/taskFolders.ts).
   repairForeignHomePaths(userDataDir, db);
+  if (!options?.deferRepairs) cleanSavedAddresses(db);
   recordPersistedFormat(userDataDir);
   return db;
 }
@@ -255,15 +258,20 @@ export function openCheckedDatabase(
 /**
  * `openCheckedDatabase` for the first mate's start, whose window and phone
  * wait on this thread: the optional query indexes are built once the core
- * runs, and a moved home's task folders are repaired on the database thread,
- * before the caller can read a task.
+ * runs, and a moved home's task folders and the record's saved addresses are
+ * repaired on the database thread, before the caller can read a task. `free`
+ * reads the room on a disk, unless a test stands in one of known room.
  */
-export async function openDatabaseForStart(userDataDir: string): Promise<AppDatabase> {
+export async function openDatabaseForStart(
+  userDataDir: string,
+  free?: FreeBytes,
+): Promise<AppDatabase> {
   const db = openCheckedDatabase(userDataDir, undefined, {
     deferQueryIndexes: true,
-    deferFolderRepair: true,
+    deferRepairs: true,
   });
   await repairMovedTaskFoldersOffThread(userDataDir, db);
+  await cleanSavedAddressesOffThread(db, free);
   return db;
 }
 
@@ -305,8 +313,12 @@ function migrate(db: AppDatabase, throughVersion?: number, deferQueryIndexes = f
     run();
   });
   if (through === DATABASE_VERSION) {
+    installTaskEventSets(db);
     if (deferQueryIndexes && !fresh) markDeferredQueryIndexes(db);
-    else createQueryIndexes(db);
+    else {
+      createQueryIndexes(db);
+      fillTaskEventSetsNow(db);
+    }
   }
   // The one place the views are built, on every open: a quit between
   // two migrations leaves none, and an edit to views.ts has no migration of

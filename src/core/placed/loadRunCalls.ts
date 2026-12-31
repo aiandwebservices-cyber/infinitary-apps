@@ -4,10 +4,10 @@ import { RESOURCE_READ_TIMEOUT_MS } from "@shared/resourceReadTimeout";
 import { z } from "zod";
 import { hostPlatform } from "../platform";
 import { appGroupsOf, type GroupOwners, NOT_SIGNALLED, neverATasks } from "./groupOwners";
-import { childrenByParent, startedOutside } from "./loadGroup";
-import { macWrittenFiles, procWrittenFilesComplete } from "./openFiles";
+import { childrenByParent, startedOutside, stopOutside } from "./loadGroup";
+import { macCancelPass, macWrittenFiles, procWrittenFilesComplete } from "./openFiles";
 import type { ProcessReading } from "./processResources";
-import { readReceiptProcess } from "./processResources";
+import { readProcessPass, readReceiptProcess } from "./processResources";
 import { isRuntime, mayBeShared, type Writes } from "./sharedRuntimes";
 import { isWindowsBirth } from "./windowsProcesses";
 import { prefixesOf, under } from "./workingFolders";
@@ -169,8 +169,9 @@ export type LoadCancel = {
 };
 /**
  * What a run's wrapper prints when its program ends: the declaration beside the
- * most memory its programs held together in any of the line's readings, absent
- * when no reading measured it (`peakFootprint` says which count it is). `ended` is false while processes of its group still run.
+ * most memory its programs held together in any of the line's readings, or by
+ * Windows' own count of the run's job, which needs no reading (`readings` may be
+ * 0); absent when neither measured it (`peakFootprint` and `peakCommitted` say which count it is). `ended` is false while processes of its group still run.
  * `cancelled` says its task's cancel ended the run while its program still ran: on
  * Windows the cancel ends that program with status 143, which Git Bash reads as 0
  * for one of its own programs, so the wrapper learns the cancel from here.
@@ -180,6 +181,8 @@ export type LoadPeak = {
   demand: LoadDemand;
   peakBytes?: number;
   peakFootprint?: true;
+  /** The peak is committed memory (`peakCommittedSchema`), and Windows counts it even with no reading. */
+  peakCommitted?: true;
   readings: number;
   ended: boolean;
   cancelled?: true;
@@ -195,8 +198,20 @@ const CANCEL_POLL_MS = 100;
 // i18n-exempt: the cancelled run's journal and release reason, never shown in the window
 export const CANCELLED_WHY = "its task cancelled it";
 
-/** A running hold's highest reading, whether it is a footprint, how many readings measured it, and those sorted. */
-export type RunPeak = { bytes: number; footprint?: true; readings: number; reads: number[] };
+/** A running hold's highest reading, whether it is a footprint or committed memory, how many readings measured it, and those sorted. */
+export type RunPeak = {
+  bytes: number;
+  footprint?: true;
+  committed?: true;
+  readings: number;
+  reads: number[];
+};
+
+/** A run's peak as its wrapper, journal entries and ended record carry it. */
+export type PeakFields = Pick<
+  LoadPeak,
+  "peakBytes" | "peakFootprint" | "peakCommitted" | "readings"
+>;
 
 /**
  * What the line's run calls (cancel, peak, receipt) read and change of it.
@@ -235,6 +250,8 @@ export type LoadRunHost = {
   admit?: () => void;
   left: Map<string, string>;
   peaks: Map<string, RunPeak>;
+  /** The most memory the hold's Windows job had committed, by the system's own count; undefined elsewhere. */
+  jobPeak: (held: Held) => number | undefined;
   verified: Map<string, number>;
   leftRuns: () => (LoadPeak & {
     taskId: string;
@@ -242,6 +259,37 @@ export type LoadRunHost = {
     until: number;
   })[];
 };
+
+/** Optional cancel dependencies a `LoadLine` caller or test may pass. */
+export type LoadCancelOptions = Pick<LoadRunHost, "taskFolders" | "runtimeWrites"> & {
+  stopOutside?: LoadRunHost["stopOutside"];
+  cancelPass?: LoadRunHost["processPass"];
+};
+
+/** Resolves cancel defaults for `LoadLine`; stand-in `stopGroup` refuses implicit real-PID signals. */
+export function cancelDeps(
+  options: LoadCancelOptions & { processes?: LoadRunHost["processes"]; stopGroup?: unknown },
+): Pick<LoadRunHost, "processPass" | "taskFolders" | "runtimeWrites" | "stopOutside"> {
+  const { processes, cancelPass, taskFolders, runtimeWrites } = options;
+  const fallbackOutside: LoadRunHost["stopOutside"] = options.stopGroup
+    ? () => {
+        throw new Error("LoadLine with a stand-in stopGroup must also supply stopOutside.");
+      }
+    : stopOutside;
+  return {
+    processPass:
+      cancelPass ??
+      (processes
+        ? async () => ({ rows: await processes() })
+        : () =>
+            hostPlatform() === "darwin"
+              ? macCancelPass(RESOURCE_READ_TIMEOUT_MS)
+              : readProcessPass()),
+    taskFolders,
+    runtimeWrites,
+    stopOutside: options.stopOutside ?? fallbackOutside,
+  };
+}
 
 export class LoadRunCalls {
   /** Holds currently inside a cancel attempt, preventing concurrent rollback/signal races. */
@@ -776,23 +824,33 @@ export class LoadRunCalls {
       readings: run.readings,
       ...(run.peakBytes === undefined ? {} : { peakBytes: run.peakBytes }),
       ...(run.peakFootprint ? { peakFootprint: true } : {}),
+      ...(run.peakCommitted ? { peakCommitted: true } : {}),
       ended: true,
       ...(run.cancelled ? { cancelled: true as const } : {}),
     };
   }
 
-  private peakOf(held: Held): Pick<LoadPeak, "peakBytes" | "peakFootprint" | "readings"> {
+  private peakOf(held: Held): PeakFields {
     const peak = this.host.peaks.get(held.id);
+    // Two readings can miss a run's highest moment, or the whole of a short run; Windows' count misses neither.
+    const counted = this.host.jobPeak(held);
+    if (counted !== undefined && (!peak || peak.committed))
+      return {
+        peakBytes: Math.max(counted, peak?.bytes ?? 0),
+        peakCommitted: true,
+        readings: peak?.readings ?? 0,
+      };
     if (!peak) return { readings: 0 };
     return {
       peakBytes: peak.bytes,
       ...(peak.footprint ? { peakFootprint: true } : {}),
+      ...(peak.committed ? { peakCommitted: true } : {}),
       readings: peak.readings,
     };
   }
 
   /** A running hold's peak for its journal entries; a waiting hold has none. */
-  peakFields(held: Held): Partial<Pick<LoadPeak, "peakBytes" | "peakFootprint" | "readings">> {
+  peakFields(held: Held): Partial<PeakFields> {
     return held.state === "running" ? this.peakOf(held) : {};
   }
 

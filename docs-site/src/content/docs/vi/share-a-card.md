@@ -30,6 +30,17 @@ Thẻ chạy script của riêng nó chỉ hiện một trang cảnh báo trên 
 
 Không thể chia sẻ các thẻ đăng nhập, thanh toán, mở một bí mật hoặc xin sự đồng ý của bạn, và cả các thẻ do chính Infinitary đưa ra.
 
+## Xem trước trong bài đăng và cuộc trò chuyện {#preview-in-posts-and-chats}
+
+Khi bạn đăng một liên kết, các ứng dụng hiện kèm một hình và một tiêu đề.
+Bảng Chia sẻ hiện đúng những gì chúng sẽ hiện: tên của bạn, thẻ đang xin ý kiến hay để đọc, thẻ có bao nhiêu lựa chọn, và thẻ mở đến khi nào, không bao giờ có một từ nào của thẻ.
+Ai thấy liên kết cũng thấy hai phần này, các ứng dụng có thể giữ lại sau khi liên kết kết thúc, và dịch vụ chia sẻ của chúng tôi đọc được chúng trong lúc trả lời một yêu cầu mở liên kết.
+
+Tắt **Xem trước trong bài đăng và cuộc trò chuyện** để hiện cùng một hình như mọi liên kết khác; liên kết tiếp theo bắt đầu với lựa chọn gần nhất của bạn.
+Thẻ chạy tập lệnh luôn hiện hình đó.
+Để thêm bản xem trước vào một liên kết đã tạo, nhấn **Cập nhật liên kết** rồi sao chép lại liên kết, vì địa chỉ của nó đã đổi.
+Bảng chỉ đưa ra mục này khi dịch vụ chia sẻ của chúng tôi nhận bản xem trước.
+
 ## Sau khi chia sẻ {#after-you-share}
 
 Nhấn **Sao chép liên kết** và gửi liên kết theo cách bạn muốn.
@@ -70,6 +81,7 @@ Trong tuần đầu tiên bạn chia sẻ, giới hạn là 3 liên kết, mỗi
 Thẻ được niêm phong trên máy tính của bạn bằng một khóa là một phần của liên kết, nằm sau `#`.
 Trình duyệt không bao giờ gửi phần đó, nên dịch vụ chia sẻ chỉ giữ những gì nó không mở được.
 Lần đầu một trình duyệt mở một liên kết, trang của nó báo điều đó, và dịch vụ chia sẻ đếm một người xem, không kèm địa chỉ và không có gì chỉ ra liên kết hay trình duyệt.
+Hình và tiêu đề trong **Xem trước trong bài đăng và cuộc trò chuyện** là phần duy nhất dịch vụ đọc được, và chỉ trong lúc trả lời một yêu cầu mở liên kết.
 Xem [Những gì rời khỏi máy tính của bạn](/vi/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Một tổ chức có thể tắt việc chia sẻ bằng `disableCardSharing`; xem [Quản lý Infinitary trong tổ chức của bạn](/vi/manage-in-your-organization/).

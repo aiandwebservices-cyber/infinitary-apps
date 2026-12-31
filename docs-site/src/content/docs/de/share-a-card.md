@@ -30,6 +30,17 @@ Eine Karte, die eigene Skripte ausführt, zeigt im Web nur eine Warnseite, und d
 
 Karten, die sich anmelden, bezahlen, ein Geheimnis öffnen oder um deine Zustimmung bitten, lassen sich nicht teilen, ebenso wenig Karten, die Infinitary selbst stellt.
 
+## Vorschau in Beiträgen und Chats {#preview-in-posts-and-chats}
+
+Wenn du einen Link postest, zeigen Apps ein Bild und einen Titel dazu.
+Das Teilen-Fenster zeigt genau das, was sie zeigen werden: deinen Namen, ob die Karte eine Rückmeldung möchte oder zum Lesen ist, wie viele Auswahlmöglichkeiten sie hat und bis wann sie offen ist, nie ein Wort der Karte.
+Wer den Link sieht, sieht beides, Apps können beides behalten, nachdem der Link endet, und unser Teilen-Dienst kann beides lesen, während er eine Anfrage nach dem Link beantwortet.
+
+Schalte **Vorschau in Beiträgen und Chats** aus, um dasselbe Bild wie jeder andere Link zu zeigen; der nächste Link beginnt mit deiner letzten Wahl.
+Eine Karte, die Skripte ausführt, zeigt immer dieses Bild.
+Um einem schon erstellten Link eine Vorschau zu geben, drücke **Link aktualisieren** und kopiere den Link dann neu, denn seine Adresse hat sich geändert.
+Das Fenster bietet das nur an, solange unser Teilen-Dienst Vorschauen annimmt.
+
 ## Nachdem du geteilt hast {#after-you-share}
 
 Drück **Link kopieren** und schick den Link, wie du willst.
@@ -70,6 +81,7 @@ In deiner ersten Woche des Teilens liegt die Grenze bei 3 Links mit bis zu 7 Tag
 Die Karte wird auf deinem Computer mit einem Schlüssel versiegelt, der Teil des Links ist, nach dem `#`.
 Browser senden diesen Teil nie, also behält der Teilen-Dienst nur, was er nicht öffnen kann.
 Öffnet ein Browser einen Link zum ersten Mal, sagt seine Seite das, und der Teilen-Dienst zählt einen Betrachter, ohne Adresse und ohne etwas, das den Link oder den Browser benennt.
+Das Bild und der Titel in **Vorschau in Beiträgen und Chats** sind der einzige Teil, den er lesen kann, und nur, während er eine Anfrage nach dem Link beantwortet.
 Siehe [Was deinen Computer verlässt](/de/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Eine Organisation kann das Teilen mit `disableCardSharing` ausschalten; siehe [Infinitary in deiner Organisation verwalten](/de/manage-in-your-organization/).

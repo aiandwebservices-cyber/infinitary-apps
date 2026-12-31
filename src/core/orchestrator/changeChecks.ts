@@ -38,10 +38,12 @@ import {
   isSignInForgeFailure,
   isTransientForgeFailure,
 } from "../forge";
+import { failureWithBlock } from "../forge/projectBlocks";
 import { unstepped } from "../freeze/passSteps";
 import { noteStep } from "../session/requestLimit";
 import { appMergedAt, currentChange } from "../storage/changeProjection";
 import type { CiWatch, TaskDelivery, TaskRecord } from "../storage/taskRecords";
+import { ownRunsWith } from "../tasks/ownRuns";
 import type { TaskService } from "../tasks/taskService";
 import {
   type ChangeContext,
@@ -335,7 +337,7 @@ export class ChangeChecks {
           (refresh && noneStarted(checks)) ||
           waitsOnlyForRuns(checks.items) ||
           !this.checksPending(record, { change, forge, ...project }, checks))
-          ? await inTurn(forge.pull(change.number).catch(() => undefined))
+          ? await inTurn(this.context.readPull(taskId, forge, change.number).catch(() => undefined))
           : undefined;
       this.assertCheckTarget(record, change);
       const conflict = conflictsAt(reviewed, change.headSha);
@@ -420,7 +422,7 @@ export class ChangeChecks {
         };
       }
       round?.refused(forge, caught);
-      // A spent allowance is a wait until the host's reset (INF-2149).
+      // A rate limit refusal waits until the host resets the limit (INF-2149).
       const retryAt = allowanceResetOf(caught);
       return {
         kind: "failed",
@@ -648,6 +650,7 @@ export class ChangeChecks {
         reason: entry.reason,
         at: entry.at,
         ...(entry.notRun ? { notRun: entry.notRun } : {}),
+        ...(entry.skipped ? { skipped: entry.skipped } : {}),
         ...(entry.number !== undefined
           ? {
               change: this.options
@@ -672,6 +675,7 @@ export class ChangeChecks {
             words: status.words,
             ...(status.link ? { link: status.link } : {}),
             ...(status.leftOut ? { leftOut: true as const } : {}),
+            ...(status.checks ? { checks: status.checks } : {}),
             ...(status.startsAt !== undefined ? { startsAt: status.startsAt } : {}),
           }
         : {}),
@@ -769,7 +773,9 @@ export class ChangeChecks {
       // i18n-exempt: a step name served to the crewmate and the first mate
       noteStep("reading the pull request");
       const mergeability =
-        change.number !== undefined && forge.pull ? await forge.pull(change.number) : undefined;
+        change.number !== undefined && forge.pull
+          ? await this.context.readPull(record.id, forge, change.number)
+          : undefined;
       this.assertCheckTarget(record, change);
       if (mergeability) {
         this.observeContribution(record, forge, mergeability);
@@ -872,7 +878,7 @@ export class ChangeChecks {
           : {}),
       };
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : String(caught);
+      const message = await failureWithBlock(forge, caught);
       return {
         text: `Could not check CI for task ${record.id}: ${message}`,
         recorded: false,
@@ -902,6 +908,7 @@ export class ChangeChecks {
     if (
       record?.repoId &&
       reviewHolds(pull.review) &&
+      !pull.review?.projectRule &&
       !record.delivery?.checkTarget &&
       record.delivery?.prNumber === pull.number &&
       !contributesUpstream(record.delivery?.contribution)
@@ -1138,6 +1145,9 @@ export class ChangeChecks {
       checks.some((check) => isRedCheckState(check.state)),
       !dropsTold && !!snapshot && onlyStillRunning(told, snapshot),
     );
+    const failedIn = checks.flatMap(({ state, run }) =>
+      run !== undefined && isRedCheckState(state) ? [run] : [],
+    );
     this.options.tasks.delivery.recordChangeEvidence(
       taskId,
       {
@@ -1145,6 +1155,7 @@ export class ChangeChecks {
         ciAt: at,
         checks: snapshot,
         ...checksTimes(actual, checks),
+        ...(failedIn.length > 0 ? { ownRuns: ownRunsWith(task.delivery, failedIn) } : {}),
         ...(change ? { headSha: change.headSha } : {}),
         ...(change?.base ? { prBase: change.base } : {}),
         mainChecks: main,
@@ -1166,6 +1177,7 @@ export class ChangeChecks {
           }
         : undefined,
     );
+    if (checked) this.options.checksRecorded?.(taskId);
   }
 
   /**
@@ -1420,7 +1432,7 @@ function explainsBlock(checks: ForgeChecks, pull: ForgePull): boolean {
   return (
     checks.complete === false ||
     checks.problem !== undefined ||
-    reviewHolds(pull.review) ||
+    (reviewHolds(pull.review) && !pull.review?.projectRule) ||
     checks.items.some(
       (check) => check.state === "pending" || waitsToStart(check) || isRedCheckState(check.state),
     )

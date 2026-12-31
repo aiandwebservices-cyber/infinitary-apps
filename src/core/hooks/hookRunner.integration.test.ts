@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import type { HookRun } from "@shared/hooks";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { belowTaskScore } from "../../../tests/helpers/belowTaskScore";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { configureGitRoute } from "../hostEnv";
@@ -116,6 +116,68 @@ describe.runIf(windows)("a hook on Windows, under cmd.exe", () => {
     const pre = await before(`"${deny}"`);
     expect(pre.stop).toMatchObject({ answer: "deny" });
     expect(pre.stop?.words).toContain("no bulk deletes");
+  });
+
+  // Every line form below with every kind of search path entry, whether or
+  // not the app's own environment turns off Windows' search of the folder a
+  // program starts in: the Claude SDK does so in the app, not in this test.
+  describe("that names its program with no folder", () => {
+    const SEARCH_OFF = "NoDefaultCurrentDirectoryInExePath";
+    const inherited = { path: process.env.PATH, off: process.env[SEARCH_OFF] };
+    afterEach(() => {
+      process.env.PATH = inherited.path;
+      if (inherited.off === undefined) delete process.env[SEARCH_OFF];
+      else process.env[SEARCH_OFF] = inherited.off;
+    });
+
+    const tools = scratchDir("inf-hook-tools-");
+    const inBoth = `guard-both-${unique}`;
+    const inWork = `guard-work-${unique}`;
+    const saying = (words: string) => `@echo off\r\necho ${words} 1>&2\r\nexit /b 1\r\n`;
+    mkdirSync(join(work, "bin"));
+    for (const folder of [work, join(work, "bin")])
+      for (const name of [inBoth, inWork])
+        writeFileSync(join(folder, `${name}.cmd`), saying("from the working copy"));
+    writeFileSync(join(tools, `${inBoth}.cmd`), saying("from the search path"));
+
+    /** Lines whose program the runner looks up before they run. */
+    const lookedUp = (name: string) => [name, `${name}.cmd --check`, `"${name}"`, `(${name})`];
+    /** Lines whose program is left to cmd.exe to find. */
+    const leftToCmd = (name: string) => [
+      `echo checking & ${name}`,
+      `echo {} | ${name}`,
+      `call ${name}`,
+      `cmd /c ${name}`,
+      `if 1==1 ${name}`,
+      `for %i in (1) do @${name}`,
+    ];
+    const answer = async (command: string) => {
+      const pre = await before(command);
+      return { stopped: pre.stop !== undefined, words: pre.stop?.words ?? pre.notes.join("\n") };
+    };
+
+    const ENTRIES = ["", ".", "bin", ".\\bin", `${work.slice(0, 2)}bin`];
+    it.each(ENTRIES.flatMap((entry) => [undefined, "1"].map((off) => ({ entry, off }))))(
+      "runs the search path's program, never the working copy's (entry $entry, search off $off)",
+      async ({ entry, off }) => {
+        process.env.PATH = [entry, tools, inherited.path].join(delimiter);
+        if (off === undefined) delete process.env[SEARCH_OFF];
+        else process.env[SEARCH_OFF] = off;
+
+        for (const command of [...lookedUp(inBoth), ...leftToCmd(inBoth)]) {
+          const { stopped, words } = await answer(command);
+          expect(words, command).toContain("from the search path");
+          expect(stopped, command).toBe(false);
+        }
+        for (const command of lookedUp(inWork)) {
+          const { stopped, words } = await answer(command);
+          expect(words, command).toMatch(/guard-work-\w+(?:\.cmd)? was not found/);
+          expect(stopped, command).toBe(true);
+        }
+        for (const command of leftToCmd(inWork))
+          expect((await answer(command)).words, command).not.toContain("from the working copy");
+      },
+    );
   });
 });
 

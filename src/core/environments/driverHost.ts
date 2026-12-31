@@ -5,6 +5,7 @@ import {
   type ExecValues,
   startExec,
 } from "../../../worker-environments/lib/client.ts";
+import { gitAddress } from "../../../worker-environments/lib/git.ts";
 import {
   type DriverFacts,
   type Environment,
@@ -48,6 +49,8 @@ const REASONS = {
   weakened: "the driver gave less than was asked, so the environment was destroyed",
   destroyed: "this environment was destroyed",
   otherOwner: "this environment has another owner",
+  noStart: "this driver cannot start a stopped environment",
+  noResume: "this driver cannot resume a paused environment",
   noRenewal: "this driver cannot renew a lease",
   otherVersion: (version: string) => `the driver speaks version ${version}`,
   notTheirs: (field: string) => `the driver answered with someone else's environment (${field})`,
@@ -210,6 +213,22 @@ export class DriverHost {
     if (owner !== this.#options.owner) throw refused("id", REASONS.otherOwner);
   }
 
+  /** Starts a stopped environment again with what it held. */
+  async start(id: string): Promise<Environment> {
+    this.#refuseDestroyed(id);
+    const { capabilities } = await this.facts();
+    if (!capabilities.methods.includes("environment/start")) throw refused("id", REASONS.noStart);
+    return this.#request("environment/start", { id, owner: this.#options.owner });
+  }
+
+  /** Resumes a paused environment, with what it held in memory. */
+  async resume(id: string): Promise<Environment> {
+    this.#refuseDestroyed(id);
+    const { capabilities } = await this.facts();
+    if (!capabilities.methods.includes("environment/resume")) throw refused("id", REASONS.noResume);
+    return this.#request("environment/resume", { id, owner: this.#options.owner });
+  }
+
   /** Starts the lease's time again. */
   async renewLease(id: string): Promise<Environment> {
     this.#refuseDestroyed(id);
@@ -231,6 +250,11 @@ export class DriverHost {
     if (!this.#owned.has(id)) await this.get(id);
     this.#refuseDestroyed(id);
     return startExec(this.#command(), id, command, values);
+  }
+
+  /** Git's address for a repository inside (`gitAddress`), for an environment this host has. */
+  gitAddress(id: string, path: string, options?: readonly string[]): string {
+    return gitAddress(this.#command(), id, path, options);
   }
 
   /** Ends the driver's process. Environments stay, and the next call starts a driver again. */

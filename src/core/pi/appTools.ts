@@ -42,6 +42,10 @@ import {
   windowComputer,
 } from "./appReads";
 import { listSurfaces } from "./personalizeTool";
+import { actionLines } from "./settingsLines";
+
+/** Where the captain's words a direction change cites were heard, and when they gave them; neither when it cites none. */
+export type HeardDirection = { ok: true; heard?: KnowledgeDirectionHeard; heardAt?: number };
 
 export type AppToolsDelegate = {
   dispatch: CoreDispatch;
@@ -61,7 +65,7 @@ export type AppToolsDelegate = {
    */
   heard?: (
     change: DirectionCitation & { op: string; id?: string; text?: string; scope?: string },
-  ) => { ok: true; heard?: KnowledgeDirectionHeard } | { ok: false; text: string };
+  ) => HeardDirection | { ok: false; text: string };
   /**
    * For a direction change that cites no words of the captain's, read before
    * it saves: the words its answer opens with once saved, when the turn
@@ -76,6 +80,8 @@ export type AppToolsDelegate = {
   installedKeys?: () => KeymapSnapshot | null;
   /** The runbooks, which `runbooks.crew` and a runbook's `firstmate.guide` read; absent reads that none are connected. */
   runbooks?: ReadHost["runbooks"];
+  /** Measures a computer's low disk by open task, which `computers.largest-tasks` reads. */
+  lowDiskTasks?: ReadHost["lowDiskTasks"];
 };
 
 /** A direction change's value, as the delegate's checks read it. */
@@ -94,7 +100,7 @@ function heardChange(
 function heardOf(
   delegate: AppToolsDelegate,
   value: unknown,
-): { ok: true; heard?: KnowledgeDirectionHeard } | { ok: false; text: string } {
+): HeardDirection | { ok: false; text: string } {
   const change = heardChange(value);
   if (typeof change === "object" && change !== null && Object.hasOwn(change, "heard"))
     return { ok: false, text: DIRECTION_HEARD_FIELD_REFUSAL };
@@ -308,17 +314,17 @@ async function stateOf(
  * How to read on from the index, in the reader's flags: a first mate served
  * commands passes `--area`, where the tool takes `area`.
  */
-function stateFlag(name: string): string {
+export function stateFlag(name: string): string {
   return seatTool("app_state") === "app_state" ? name : `--${name}`;
 }
 
 function actionIndexNext(): string {
-  return `${stateFlag("area")} <area> answers an area's actions in full, ${stateFlag("action")} <name> one action; ${stateFlag("area")} reads lists the reads.`;
+  return `${stateFlag("area")} <area> answers a line for each of an area's actions, ${stateFlag("action")} <name> one action whole; ${stateFlag("area")} reads lists the reads.`;
 }
 
 /**
  * Said beside a refused area or read: a first mate that guessed a name for
- * one setting read whole areas of about 60,000 characters instead.
+ * one setting read the areas for it instead.
  */
 function oneActionPointer(): string {
   return `${stateFlag("action")} <name> answers one action's value format, current value and who may act.`;
@@ -362,7 +368,7 @@ const changeFields = {
 const changeParameters = Type.Object(changeFields);
 
 export function createAppTools(delegate: AppToolsDelegate) {
-  /** What a one-action read answers, and every area line carries too. */
+  /** What a one-action read answers whole, and an area's line shortens. */
   const actionReading = async (
     name: ActionName,
     namedWindow?: { deviceId: string; name: string },
@@ -371,6 +377,9 @@ export function createAppTools(delegate: AppToolsDelegate) {
     const line = ACTIONS[name];
     return {
       action: name,
+      area: line.area,
+      tier: line.tier,
+      line: inSeatCommands(line.lineOn?.(delegate.platform ?? "darwin") ?? line.line),
       ...actionActors(line),
       allowedNow:
         line.proposes === true ||
@@ -379,7 +388,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
         !actionRefusal(line, { ...delegate.actor(), evidence: "permission preview" }),
       valueSchema: line.value.toJSONSchema(),
       // A window's own setting: app_change's computer names which window.
-      ...(line.change && isWindowChannel(line.change) ? { window: true } : {}),
+      ...(line.change && isWindowChannel(line.change) ? { window: true as const } : {}),
       current: actionValue(
         name,
         line.current ? await stateOf(delegate, line, name, namedWindow, windowReads) : null,
@@ -391,7 +400,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
       name: "app_state",
       label: "App actions",
       description:
-        "App actions. Bare: each area's action names; area answers them in full: schemas, current values, who may act (captainAllowed, firstmateAllowed); action answers one's schema, current value and who may act; asked: the captain asked in any form, own-words: their typed words, judgment: your own reason, each at any wake. area reads lists reads, among them a runbook's crew part your text leaves out.",
+        "App actions. Bare: each area's action names; area answers a line for each: current value, who may act; action answers one whole: schema, current value, who may act (captainAllowed, firstmateAllowed); asked: the captain asked in any form, own-words: their typed words, judgment: your own reason, each at any wake. area reads lists reads, among them a runbook's crew part your text leaves out.",
       parameters: Type.Object({
         area: Type.Optional(
           stringEnum([
@@ -458,22 +467,13 @@ export function createAppTools(delegate: AppToolsDelegate) {
               ? await windowComputer(delegate.dispatch, params.computer as string)
               : undefined;
           const windowReads = namedWindow ? new Map<string, Promise<unknown>>() : undefined;
-          const lines = await Promise.all(
-            ACTION_NAMES.filter((name) => !params.area || ACTIONS[name].area === params.area).map(
-              async (name) => {
-                const line = ACTIONS[name];
-                const { action, ...reading } = await actionReading(name, namedWindow, windowReads);
-                return {
-                  action,
-                  area: line.area,
-                  tier: line.tier,
-                  line: inSeatCommands(line.lineOn?.(delegate.platform ?? "darwin") ?? line.line),
-                  ...reading,
-                };
-              },
+          const area = params.area as string;
+          const readings = await Promise.all(
+            ACTION_NAMES.filter((name) => ACTIONS[name].area === area).map((name) =>
+              actionReading(name, namedWindow, windowReads),
             ),
           );
-          return { text: JSON.stringify(lines) };
+          return { text: actionLines(area, readings, stateFlag("action")) };
         } catch (error) {
           return { text: inSeatCommands(error instanceof Error ? error.message : String(error)) };
         }
@@ -486,7 +486,7 @@ export function createAppTools(delegate: AppToolsDelegate) {
       parameters: changeParameters,
       // A guessed action must fail preflight, before any earlier command on its line runs.
       validationFields: { action: stringEnum(ACTION_NAMES) },
-      run: async (params) => {
+      run: async (params, signal) => {
         try {
           const action = params.action as ActionName;
           if (!ACTION_NAMES.includes(action)) return { text: "No such app action." };
@@ -518,9 +518,11 @@ export function createAppTools(delegate: AppToolsDelegate) {
             action,
             evidence: params.evidence as string,
             projectWords: params.on_words === true,
+            ...(signal ? { signal } : {}),
             ...(action === "panel" && typeof named === "string" ? { target: named } : {}),
             ...(window ? { window } : {}),
             ...(cited.heard ? { heard: cited.heard } : {}),
+            ...(cited.heardAt === undefined ? {} : { heardAt: cited.heardAt }),
           };
           // A window's own request, and the reads around it, go to that window.
           const asked: CoreDispatch = ((channel: CoreInvokeChannel, args: unknown) =>

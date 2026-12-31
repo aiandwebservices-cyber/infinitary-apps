@@ -11,9 +11,9 @@ import {
   type OrganizationHookRow,
 } from "@shared/hooks";
 import * as m from "@shared/i18n/messages.generated";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { followPolicyChanges } from "../app/followPolicy";
-import { Badge, type BadgeTone, Button, Input, Switch } from "../design";
+import { Badge, type BadgeTone, Button, Input, Switch, WorkingMark } from "../design";
 import { FIRSTMATE_SELECT_STYLE } from "./GeneralTab";
 import {
   hookCallsWords,
@@ -25,7 +25,30 @@ import {
 } from "./hooksWords";
 import { InfoMark } from "./InfoMark";
 import { PolicyLockedValue, PolicySourcesLine } from "./policyLock";
-import { SETTINGS_QUIET_TEXT, SettingRow } from "./settingRows";
+import { SETTINGS_QUIET_TEXT, SettingError, SettingRow } from "./settingRows";
+import { rowAt, type SettingDraw } from "./settingSave";
+import { useSettingSave } from "./useSettingSave";
+
+type Change = (asked: HooksChange, draw?: SettingDraw<HooksView>, at?: string) => Promise<boolean>;
+
+/** The hook being written here, which only the home can add. */
+const WRITING = "write";
+
+const drawRow =
+  (id: string, change: (row: HookRow) => HookRow | null): SettingDraw<HooksView> =>
+  (view) => ({
+    ...view,
+    rows: view.rows.flatMap((row) => {
+      const next = row.hook.id === id ? change(row) : row;
+      return next ? [next] : [];
+    }),
+  });
+
+/** A hook whose source went is listed only until it is turned off. */
+const drawOff = (id: string) =>
+  drawRow(id, ({ approved: _dropped, ...row }) =>
+    row.state === "removed" ? null : { ...row, state: "off" },
+  );
 
 /**
  * Settings → General's Hooks (docs/hooks.md): the person's own Claude Code
@@ -34,49 +57,30 @@ import { SETTINGS_QUIET_TEXT, SettingRow } from "./settingRows";
  * - when, which calls, the command, each file it names with its
  * fingerprint, its time limit and where it was found - and none runs until
  * the person presses its Turn on. A hook whose source changed since shows
- * Changed beside the copy that keeps running. An organization's hooks
+ * Changed beside what was turned on, which keeps running unless its own
+ * program changed. An organization's hooks
  * from its policy list first, read-only with their sources, whatever the
  * switch says; while the policy keeps only those, the switch is locked off.
  */
 export function HooksRow() {
-  const [view, setView] = useState<HooksView | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const {
+    value: view,
+    saved,
+    error,
+    errors,
+    working,
+    refresh,
+    save,
+  } = useSettingSave(() => window.infinitary.settings.getHooks());
 
   useEffect(() => {
-    let live = true;
-    const read = () =>
-      void window.infinitary.settings
-        .getHooks()
-        .then((next) => {
-          if (live) setView(next);
-        })
-        .catch(() => {});
-    read();
+    void refresh();
     // The organization's hooks and its lock come from the policy, so a changed policy redraws the list.
-    const stop = followPolicyChanges(read);
-    return () => {
-      live = false;
-      stop();
-    };
-  }, []);
+    return followPolicyChanges(() => void refresh());
+  }, [refresh]);
 
-  const change = useCallback((asked: HooksChange) => {
-    setSaving(true);
-    setError(null);
-    void window.infinitary.settings
-      .changeHooks(asked)
-      .then(setView)
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : String(caught));
-        // The list as it stands now, so a refusal over a changed hook shows the change.
-        void window.infinitary.settings
-          .getHooks()
-          .then(setView)
-          .catch(() => {});
-      })
-      .finally(() => setSaving(false));
-  }, []);
+  const change: Change = (asked, draw, at) =>
+    save(() => window.infinitary.settings.changeHooks(asked), draw, at);
 
   if (!view) return null;
   const managedOnly = view.managedOnly;
@@ -100,8 +104,9 @@ export function HooksRow() {
           <Switch
             aria-label={m.settingsHooks()}
             checked={view.enabled}
-            disabled={saving}
-            onChange={(enabled) => change({ kind: "enabled", enabled })}
+            onChange={(enabled) =>
+              void change({ kind: "enabled", enabled }, (now) => ({ ...now, enabled }))
+            }
           />
         )
       }
@@ -118,9 +123,12 @@ export function HooksRow() {
             }}
           >
             {organization.length > 0 ? <OrganizationHooks rows={organization} /> : null}
-            {view.enabled && !managedOnly ? (
-              <PersonalHooks view={view} saving={saving} change={change} />
-            ) : null}
+            {!view.enabled || managedOnly ? null : saved?.enabled ? (
+              <PersonalHooks view={view} errors={errors} working={working} change={change} />
+            ) : (
+              // Which hooks there are is found once Hooks is on.
+              <WorkingMark />
+            )}
           </div>
         ) : null
       }
@@ -131,12 +139,14 @@ export function HooksRow() {
 /** The person's own hooks while Hooks is on: where they run, each one found, and a way to write one. */
 function PersonalHooks({
   view,
-  saving,
+  errors,
+  working,
   change,
 }: {
   view: HooksView;
-  saving: boolean;
-  change: (asked: HooksChange) => void;
+  errors: Readonly<Record<string, string>> | undefined;
+  working: readonly string[] | undefined;
+  change: Change;
 }) {
   return (
     <>
@@ -152,13 +162,17 @@ function PersonalHooks({
           <HookEntry
             key={row.hook.id}
             row={row}
-            saving={saving}
+            error={errors?.[row.hook.id]}
             change={change}
             written={view.written.some((each) => row.hook.id === `settings-${each.id}`)}
           />
         ))
       )}
-      <WriteHook saving={saving} change={change} />
+      <WriteHook
+        saving={working?.includes(WRITING) ?? false}
+        error={errors?.[WRITING]}
+        change={change}
+      />
     </>
   );
 }
@@ -211,7 +225,9 @@ function OrganizationHooks({ rows }: { rows: readonly OrganizationHookRow[] }) {
             )}
           </div>
           {row.notRun ? <div style={QUIET}>{hookNotRunWords(row.notRun)}</div> : null}
-          {row.problem ? <div style={QUIET}>{organizationProblemWords(row.problem)}</div> : null}
+          {row.problem ? (
+            <div style={QUIET}>{organizationProblemWords(row.problemField ?? row.problem)}</div>
+          ) : null}
           {row.if !== undefined && !row.notRun ? (
             <div style={QUIET} data-hook-if="">
               {m.settingsHooksIfIgnored({ rule: row.if })}
@@ -318,20 +334,27 @@ function HookFileLine({ id, file }: { id: string; file: FoundHook["files"][numbe
   );
 }
 
-function HookEntry({
+export function HookEntry({
   row,
-  saving,
+  error,
   change,
   written,
 }: {
   row: HookRow;
-  saving: boolean;
-  change: (asked: HooksChange) => void;
+  /** Why the last change to it was not made. */
+  error: string | undefined;
+  change: Change;
   written: boolean;
 }) {
   const { hook, state, approved } = row;
   const id = hook.id;
   const fingerprint = hook.fingerprint;
+  const turnOn = () =>
+    void change(
+      { kind: "on", id, fingerprint },
+      drawRow(id, (now) => ({ ...now, state: "on" })),
+      rowAt(id, "state"),
+    );
   return (
     <div
       data-hook={id}
@@ -369,22 +392,12 @@ function HookEntry({
           </Badge>
         )}
         {!hook.notRun && state === "off" && fingerprint ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={saving}
-            onClick={() => change({ kind: "on", id, fingerprint })}
-          >
+          <Button size="sm" variant="secondary" onClick={turnOn}>
             {m.settingsHooksTurnOn()}
           </Button>
         ) : null}
         {!hook.notRun && state === "changed" && fingerprint ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={saving}
-            onClick={() => change({ kind: "on", id, fingerprint })}
-          >
+          <Button size="sm" variant="secondary" onClick={turnOn}>
             {m.settingsHooksTurnOnAgain()}
           </Button>
         ) : null}
@@ -392,8 +405,7 @@ function HookEntry({
           <Button
             size="sm"
             variant="ghost"
-            disabled={saving}
-            onClick={() => change({ kind: "off", id })}
+            onClick={() => void change({ kind: "off", id }, drawOff(id), rowAt(id, "state"))}
           >
             {m.settingsHooksTurnOff()}
           </Button>
@@ -402,8 +414,13 @@ function HookEntry({
           <Button
             size="sm"
             variant="ghost"
-            disabled={saving}
-            onClick={() => change({ kind: "unwrite", id: id.slice("settings-".length) })}
+            onClick={() =>
+              void change(
+                { kind: "unwrite", id: id.slice("settings-".length) },
+                drawRow(id, () => null),
+                rowAt(id, "remove"),
+              )
+            }
           >
             {m.settingsHooksRemove()}
           </Button>
@@ -411,13 +428,35 @@ function HookEntry({
       </div>
       {hook.notRun ? <div style={QUIET}>{hookNotRunWords(hook.notRun)}</div> : null}
       <HookRuns hook={hook} />
-      {approved && state !== "on" ? <ApprovedCopy approved={approved} state={state} /> : null}
+      {approved && state !== "on" ? <ApprovedCopy row={row} approved={approved} /> : null}
+      <SettingError error={error ?? null} />
     </div>
   );
 }
 
-/** The copy that keeps running while its source changed or went. */
-function ApprovedCopy({ approved, state }: { approved: ApprovedHook; state: HookRow["state"] }) {
+/**
+ * What the approved hook does and what ends it, naming Turn on again only
+ * where the row has that button: it keeps running from its copy, or stops
+ * its calls for want of a copy (`stops`) or once a program it runs changed
+ * (`stopsCalls`).
+ */
+function approvedWords({ hook, state, stops, stopsCalls }: HookRow): string {
+  if (state === "removed") {
+    if (stops) return m.settingsHooksStopsOffNote();
+    return stopsCalls ? m.settingsHooksRemovedProgramNote() : m.settingsHooksRemovedNote();
+  }
+  if (!hook.notRun) {
+    if (stops) return m.settingsHooksStopsNote();
+    return stopsCalls ? m.settingsHooksProgramChangedNote() : m.settingsHooksChangedNote();
+  }
+  if (!stops) return stopsCalls ? m.settingsHooksKeptProgramNote() : m.settingsHooksKeptNote();
+  return hook.notRun === "working-copy-file"
+    ? m.settingsHooksStopsPathNote()
+    : m.settingsHooksStopsOffNote();
+}
+
+/** What the person turned on, while its source changed or went, with what it does now. */
+function ApprovedCopy({ row, approved }: { row: HookRow; approved: ApprovedHook }) {
   return (
     <div
       data-hook-approved=""
@@ -429,16 +468,22 @@ function ApprovedCopy({ approved, state }: { approved: ApprovedHook; state: Hook
         borderInlineStart: "2px solid var(--warn)",
       }}
     >
-      <div style={QUIET}>
-        {state === "removed" ? m.settingsHooksRemovedNote() : m.settingsHooksChangedNote()}
-      </div>
+      <div style={QUIET}>{approvedWords(row)}</div>
       <HookRuns hook={approved} />
     </div>
   );
 }
 
 /** A hook written here, in Claude Code's terms: when, which calls, the command and its time limit. */
-function WriteHook({ saving, change }: { saving: boolean; change: (asked: HooksChange) => void }) {
+function WriteHook({
+  saving,
+  error,
+  change,
+}: {
+  saving: boolean;
+  error: string | undefined;
+  change: Change;
+}) {
   const [event, setEvent] = useState<HookEvent>("PreToolUse");
   const [matcher, setMatcher] = useState("");
   const [command, setCommand] = useState("");
@@ -451,7 +496,7 @@ function WriteHook({ saving, change }: { saving: boolean; change: (asked: HooksC
       (Number.isInteger(seconds) && seconds > 0 && seconds <= HOOK_TIMEOUT_MAX_SECONDS));
   const add = () => {
     if (!valid || saving) return;
-    change({
+    const written: HooksChange = {
       kind: "write",
       hook: {
         event,
@@ -459,10 +504,14 @@ function WriteHook({ saving, change }: { saving: boolean; change: (asked: HooksC
         command: command.trim(),
         ...(seconds !== undefined ? { timeout: seconds } : {}),
       },
+    };
+    void change(written, undefined, WRITING).then((made) => {
+      // One not added keeps its words, to try again.
+      if (!made) return;
+      setMatcher("");
+      setCommand("");
+      setTimeout("");
     });
-    setMatcher("");
-    setCommand("");
-    setTimeout("");
   };
   return (
     <fieldset
@@ -521,9 +570,10 @@ function WriteHook({ saving, change }: { saving: boolean; change: (asked: HooksC
         />
       </label>
       <div>
-        <Button size="sm" variant="secondary" disabled={!valid || saving} onClick={add}>
+        <Button size="sm" variant="secondary" disabled={!valid} pending={saving} onClick={add}>
           {m.settingsHooksWriteAdd()}
         </Button>
+        <SettingError error={error ?? null} />
       </div>
     </fieldset>
   );

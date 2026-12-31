@@ -241,7 +241,7 @@ test("Enter on a Last day row opens the details card on that batch, in view, mar
 });
 
 // Intent: outside report #819 - the running batch's row still opens the card on the running batch.
-test("a press on the open batch's row opens the card on it with its first change focused", async () => {
+test("a press on the open batch's row opens the card on it with its first fold focused", async () => {
   const { host: panel, emitted, close } = await mountPanel();
   const row = panel.querySelector<HTMLElement>(`[data-batches-stop="open:${REPO}"] button`);
   if (!row) throw new Error("the panel draws no open batch row");
@@ -256,7 +256,7 @@ test("a press on the open batch's row opens the card on it with its first change
   // so the mark can show before the focus lands.
   await expect
     .poll(() => document.activeElement?.getAttribute("data-batches-stop"))
-    .toBe("member:t-m0");
+    .toBe(`changes:${REPO}`);
   expect(open?.getAttribute("aria-current")).toBe("true");
   expect(host.querySelector('[data-batches-finished-row="31"]')?.getAttribute("aria-current")).toBe(
     null,

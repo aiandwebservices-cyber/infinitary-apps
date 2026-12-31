@@ -29,6 +29,7 @@ import { installSaid } from "../workspace/installText";
 import { syncTaskClone } from "../workspace/taskClone";
 import type { DependencyInstall } from "../workspace/workspaceService";
 import { AccountRefusals } from "./accountRefusals";
+import { AccountTurnStops } from "./accountTurnStops";
 import { takeAppReport } from "./appTakenReports";
 import { computerOfTask, openTasksOn, tellConnectionBack } from "./crewConnection";
 import type { CrewCore } from "./crewCore";
@@ -45,6 +46,8 @@ import { updatePauseLine } from "./crewUpdates";
 import { HeldWords } from "./heldWords";
 import { type BriefPart, briefText } from "./intentBrief";
 import { checkBackAskOnce } from "./jobWakes";
+import { noteQuestionsRead } from "./keepsOpen";
+import { leavesFirst } from "./laneSelection";
 import { outageFailedWake, type SameComputer } from "./outageWakes";
 import { commitLiveTurn } from "./personalCommit";
 import { dropOlderNotices, isPriorityNotice } from "./priorityNotice";
@@ -61,6 +64,7 @@ import { refusalsToStop } from "./refusalsToStop";
 import { implausibleReport } from "./reportPlausibility";
 import type { ReportSortResult } from "./reportSort";
 import { filedFacts, ReportSorting } from "./reportSorting";
+import { refusedUnread, type ToldPrompt, tellAgain } from "./unreadPrompt";
 import { approvalLeftOut, boundLeftOut, endTurnLeftOut, releaseLeftOut } from "./useOnHold";
 import {
   batchWakeKind,
@@ -113,12 +117,19 @@ export class CrewTurns {
   private readonly renewals: CrewRenewals;
   private readonly serving: CrewServing;
   private readonly lane: CrewLane;
+  /** The running turns on an account that takes none (docs/quota.md, "An account that takes no turn"). */
+  readonly accountStops: AccountTurnStops;
 
   constructor(private readonly core: CrewCore) {
     this.sorting = new ReportSorting(core);
     this.renewals = new CrewRenewals(core);
     this.serving = new CrewServing(core);
     this.lane = new CrewLane(core, this.renewals);
+    this.accountStops = new AccountTurnStops({
+      inbox: core.options.inbox,
+      runtimes: () => core.tasks.values(),
+      stopped: (taskId) => core.facts.accountStopped(taskId),
+    });
   }
 
   /**
@@ -190,7 +201,8 @@ export class CrewTurns {
    * The note a turn opens with when the last turn called report and then
    * stopped before it ended clean (INF-3165, docs/inbox.md "A report a
    * failed turn kept"): once per kept report in this runtime, so a restart
-   * names it again.
+   * names it again, as does the turn after a prompt that named it and was
+   * never read (`tellAgain`).
    */
   private keptReportToTell(task: TaskRuntime): string | undefined {
     const kept = this.core.options.tasks.turns.keptReport(task.id);
@@ -209,6 +221,13 @@ export class CrewTurns {
     images?: TurnImage[],
     options: { announce?: boolean; rows?: readonly InboxRow[]; lead?: string } = {},
   ): Promise<void> {
+    // Deliveries that waited for one reopened conversation each come here once it opens, and a
+    // client can go on by itself as it opens. A session refuses a second prompt, which would close
+    // the task as failed: these rows go back unspent, for the running turn or the one after it.
+    if (task.turn.running) {
+      this.core.options.inbox.reparkUndelivered(inboxIds);
+      return;
+    }
     // Use on (docs/subscriptions-tab.md) now leaves the project out of this account, or the crew's
     // approval mode its backend (`approvalLeftOut`): no turn; its rows go back unspent and the
     // lane's reopen binds an allowed account or model, or waits (`openResumed`).
@@ -222,10 +241,11 @@ export class CrewTurns {
     let laneIds = inboxIds;
     let ids = [...leading.map((row) => row.id), ...laneIds];
     this.beginTurn(task, ids);
-    // A report the last turn made before it stopped short is named once,
+    // A report the last turn made before it stopped short is named here,
     // after a renewed conversation's reason, so the crewmate checks and
     // reports again instead of redoing the work.
     const kept = this.keptReportToTell(task);
+    const told: ToldPrompt = { kept: kept !== undefined };
     // A fold since the last input is told ahead of the words that came after it.
     const fold = this.core.sessions.foldToTell(task);
     // A retry leaves out the words its conversation already holds from the
@@ -314,14 +334,16 @@ export class CrewTurns {
       // computer starts it once however often it is asked.
       let order = laneOrder(ids);
       // A computer that runs work takes one frame of its link per order, this turn's context
-      // included: the lane's last rows that would pass it leave the prompt, unspent, and go in the
-      // next one. The first row always goes; a prompt still too long is refused there.
-      const rows = options.rows ? [...options.rows] : [];
+      // included: the lane's last notices, then its last rows, that would pass it leave the
+      // prompt, unspent, and go in the next one. One row always goes; a prompt still too long is
+      // refused there.
+      let rows = options.rows ? [...options.rows] : [];
       while (
         rows.length > 1 &&
         (task.session?.promptOverflow?.(served, laneImages, order) ?? 0) > 0
       ) {
-        const left = rows.pop() as InboxRow;
+        const left = leavesFirst(rows) as InboxRow;
+        rows = rows.filter((row) => row !== left);
         this.core.options.inbox.reparkUndelivered([left.id]);
         task.turn.leave([left.id]);
         laneIds = laneIds.filter((id) => id !== left.id);
@@ -336,6 +358,9 @@ export class CrewTurns {
         if (!task.turn.pause) task.turn.hold({});
         throw new StoppedBeforeStartError();
       }
+      // Preparing the turn can take minutes (an install, a review's refresh): what began to hold
+      // it meanwhile found no request to stop.
+      if (this.accountStops.stopsBeforeStart(task)) throw new StoppedBeforeStartError();
       // Held once the session reads this input (`heardDirections`).
       const conversation = task.session?.sessionId;
       if (conversation)
@@ -348,7 +373,8 @@ export class CrewTurns {
             ? { read: current.read, serves: Boolean(assignment || !current.text) }
             : undefined,
         );
-      if (fold && task.fold) task.fold = handedFold(task.fold, served);
+      if (fold && task.fold) told.fold = task.fold = handedFold(task.fold, served);
+      told.served = served;
       task.turnedIn = conversation;
       // Kept guidance is noted delivered once the session took it. A session on another computer
       // took it only when its read names this prompt's order (`CrewSteer.readInput`): its answer
@@ -372,6 +398,7 @@ export class CrewTurns {
       else await task.session?.prompt(served);
       this.core.facts.yesWaitEnded(task.id);
       if (this.core.disposed()) return;
+      if (promptUnread) tellAgain(this.core, task, told);
       if (task.turn.closing) {
         this.core.sessions.finish(task, "cancelled");
       } else {
@@ -383,6 +410,7 @@ export class CrewTurns {
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : String(caught);
       if (this.core.disposed()) return;
+      if (refusedUnread(caught)) tellAgain(this.core, task, told);
       // Its computer must be updated before it takes this turn: the task
       // waits for that, open, and is never closed failed for it.
       const behind = computerBehind(caught);
@@ -481,6 +509,8 @@ export class CrewTurns {
     task.lastTurnError = undefined;
     task.lastTurnCutOff = undefined;
     task.lastTurnContextOverflow = undefined;
+    task.lastTurnWindowTooSmall = undefined;
+    task.lastTurnSummaryRefused = undefined;
     task.lastTurnTooLong = undefined;
     task.lastTurnStartShortage = undefined;
     task.lastTurnRefused = undefined;
@@ -710,7 +740,13 @@ export class CrewTurns {
     const counted = (receipt: string): string | Promise<string> =>
       this.core.reportIntake.noteCommittedVersion(task)?.then(() => receipt) ?? receipt;
     const receipt = this.recordReportCounted(task, text, summary, declared, responseText);
-    return typeof receipt === "string" ? counted(receipt) : receipt.then(counted);
+    const answered = typeof receipt === "string" ? counted(receipt) : receipt.then(counted);
+    if (declared?.sandboxLacks === undefined) return answered;
+    return Promise.resolve(answered).then(async (words) => {
+      // Read once the report counts: one with a validation record is checked and kept only then.
+      const missing = task.explicitDeclared?.sandboxLacks;
+      return missing ? `${words} ${await this.core.sandbox.said(task.id, missing)}` : words;
+    });
   }
 
   private recordReportCounted(
@@ -773,6 +809,8 @@ export class CrewTurns {
     this.beginTurn(task, inboxIds, true);
     // Its computer is being updated: the turn it began there stops too.
     this.core.updates.turnBegan(task);
+    // So does one its client began by itself on an account that takes none.
+    this.accountStops.checkTurn(task);
   }
 
   /**
@@ -893,7 +931,7 @@ export class CrewTurns {
     task.lastTurnUnexpected = undefined;
     // A turn that ended with the app still up breaks a run of unexpected
     // ends under the lane's turns (docs/inbox.md, "A turn the app stops under twice").
-    if (!cut && !cutByUpdate) this.core.options.inbox.answered(task.id);
+    if (!cut && !cutByUpdate) this.core.options.inbox.holds.answered(task.id);
     let crashHeld = false;
     const providerError = paused || cut ? undefined : task.lastTurnError;
     // Disconnect is a host decision, not a loss of credentials. Keep the
@@ -906,8 +944,12 @@ export class CrewTurns {
     // one fresh conversation, as the first mate's does; a second one, in
     // that fresh conversation, is the first mate's to act on, and whatever
     // wakes the task next opens another fresh conversation rather than
-    // failing in this one again (`contextSpent`).
+    // failing in this one again (`contextSpent`). A window too small for any
+    // conversation fails a fresh one the same way, so it gets neither: the
+    // first mate hears at once that only a larger-window model can help.
     const overflowed = providerError !== undefined && task.lastTurnContextOverflow === true;
+    const windowTooSmall = overflowed && task.lastTurnWindowTooSmall === true;
+    const summaryRefused = overflowed && task.lastTurnSummaryRefused === true;
     const tooLong = providerError !== undefined ? task.lastTurnTooLong : undefined;
     // The words the stuck count compares a refusal by: the backend's typed
     // refusal of the conversation, whose words name a fresh message each
@@ -929,15 +971,17 @@ export class CrewTurns {
     task.lastTurnError = undefined;
     task.lastTurnCutOff = undefined;
     task.lastTurnContextOverflow = undefined;
+    task.lastTurnWindowTooSmall = undefined;
+    task.lastTurnSummaryRefused = undefined;
     task.lastTurnTooLong = undefined;
     task.lastTurnStartShortage = undefined;
     task.lastTurnRefused = undefined;
     task.lastTurnServerReason = undefined;
     task.lastTurnReplyRefused = undefined;
     task.lastTurnBypassWithheld = undefined;
-    const recoverContext = overflowed && !task.contextRecovered;
+    const recoverContext = overflowed && !windowTooSmall && !task.contextRecovered;
     if (!providerError && !paused && !cut) task.contextRecovered = undefined;
-    if (overflowed && !recoverContext) task.contextSpent = true;
+    if (overflowed && !recoverContext && !windowTooSmall) task.contextSpent = true;
     // A cut-off is a fact about the account, not only this turn: it stands
     // there until a fact changes (docs/quota.md "Typed cut-offs"). A turn on
     // another computer met it on that computer's own sign-in, which records
@@ -1014,12 +1058,15 @@ export class CrewTurns {
     // and backs off, forever, so the guidance is delivered on the first
     // attempt after the provider answers. A sign-in failure is the
     // captain's to fix, so it spends the ladder as any refusal does. Every
-    // other cut-off class keeps the provider-failure path for now.
+    // other cut-off class keeps the provider-failure path for now. A refused
+    // summary is never one, though its words can be a refused sign-in's: the
+    // model answers on that sign-in.
     const signInFailure =
       !disconnecting &&
+      !summaryRefused &&
       providerError !== undefined &&
       isSignInFailure(task.session?.controlProfile, providerError, cutOff);
-    const outage = this.core.options.inbox.outage(task.id);
+    const outage = this.core.options.inbox.holds.outage(task.id);
     const inFlight = task.turn.takeRows();
     // A turn the client began by itself, such as after a background
     // command's notice, carries no lane row, so the honest retry below would
@@ -1101,10 +1148,10 @@ export class CrewTurns {
           task.id,
           task.session?.sessionId,
           inFlight,
-          task.heardRows ?? new Set(),
+          task.heardRows ?? new Map(),
         );
         // A spent allowance is not asked again before its reset.
-        released = this.core.options.inbox.releaseAfterProviderFailure(
+        released = this.core.options.inbox.holds.releaseAfterProviderFailure(
           inFlight,
           cutOff?.class === "no_headroom" && cutOff.resetsAt !== undefined
             ? { notBefore: cutOff.resetsAt }
@@ -1122,7 +1169,7 @@ export class CrewTurns {
         // As the home's own quit: each goes again, its attempt given back
         // and the cut said (`resetInFlight`).
         // The second unexpected end in a row there holds the lane instead.
-        crashHeld = this.core.options.inbox.releaseCut(inFlight, { unexpected }).held;
+        crashHeld = this.core.options.inbox.holds.releaseCut(inFlight, { unexpected }).held;
       } else if (cutByUpdate) {
         // Cut before it ended there: its words go again, due once its
         // computer is back, with no attempt spent.
@@ -1151,13 +1198,13 @@ export class CrewTurns {
     const firstFailure = !retrying || outage.failures === 0;
     const stuckAt = refusalsToStop({ bypassWithheld, replyRefused });
     const stuck = retrying && !cutOff && released !== undefined && released.refusals >= stuckAt;
-    if (stuck) this.core.options.inbox.holdStuck(task.id);
+    if (stuck) this.core.options.inbox.holds.holdStuck(task.id);
     // The outage as it stands after this failure, for the feed line.
     const retry =
       retrying && released && !cutOff
         ? {
             failures: released.failures,
-            since: this.core.options.inbox.outage(task.id).since ?? this.core.now(),
+            since: this.core.options.inbox.holds.outage(task.id).since ?? this.core.now(),
             ...(stuck ? { stuck: true as const } : {}),
           }
         : undefined;
@@ -1230,8 +1277,14 @@ export class CrewTurns {
     // A lane stuck in those words is not told either: that task's wake named it.
     const stuckToldElsewhere = toldForAccount && accountRefusal.teller !== task.id;
     // A paused turn that reported needs no carrying on: its report stands.
-    // Nor does one its model never took: its own rows carry it.
-    if (paused?.row !== undefined && (report || paused.unstarted))
+    // Nor does one its model never took whose own rows carry it, which a new conversation's
+    // reason alone does not: it rides a turn and starts none (`CrewFacts.served`).
+    const rowsCarryOn =
+      paused?.unstarted === true &&
+      inFlight.some(
+        (id) => this.core.options.inbox.get(id)?.facts?.kind !== "conversation-restart",
+      );
+    if (paused?.row !== undefined && (report || rowsCarryOn))
       this.core.options.inbox.withdraw([paused.row]);
     task.turn.rest();
     this.turnOver(task.id);
@@ -1265,6 +1318,8 @@ export class CrewTurns {
         // So is the context limit: the line says the crewmate goes on in a new
         // conversation, which a fresh one or the next wake opens, whatever the words.
         if (overflowed) typed = { ...typed, contextOverflow: true };
+        if (windowTooSmall) typed = { ...typed, windowTooSmall: true };
+        if (summaryRefused) typed = { ...typed, summaryRefused: true };
         // So is a client the system had no room to start, whatever words the client library used.
         if (startShortage) typed = { ...typed, startShortage: true };
         tasks.turns.recordTurnFailure(
@@ -1273,6 +1328,8 @@ export class CrewTurns {
           typed,
           retry,
           providerError !== undefined ? serverReason : undefined,
+          // The record keeps the mark, so a relaunch still opens a new conversation.
+          task.contextSpent ? (tasks.get(task.id)?.sessionFile ?? undefined) : undefined,
         );
         return undefined;
       }
@@ -1311,6 +1368,8 @@ export class CrewTurns {
     const missing = tasks.together(() => {
       const reportEventId = recordEnd();
       let noted: number[] = [];
+      if (!providerError && !cutByUpdate && !cut)
+        noteQuestionsRead(this.core, task.id, consumed, paused !== undefined && !report);
       if (!providerError && !cutByUpdate && !cut && consumed.length) {
         // The ordered remote event lane supplies the same completed-turn
         // boundary. An interrupted, paused or failed turn proves no miss.
@@ -1430,9 +1489,14 @@ export class CrewTurns {
               ...(serverReason ? { serverReason } : {}),
               ...(keptReport ? { keptReport } : {}),
               ...(sameAccount ? { sameAccount } : {}),
-              ...(task.contextSpent
-                ? { conversationFull: this.core.options.tasks.get(task.id)?.key || task.id }
-                : {}),
+              ...(windowTooSmall
+                ? { windowTooSmall: this.core.options.tasks.get(task.id)?.key || task.id }
+                : task.contextSpent
+                  ? {
+                      conversationFull: this.core.options.tasks.get(task.id)?.key || task.id,
+                      ...(summaryRefused ? { summaryRefused: true as const } : {}),
+                    }
+                  : {}),
             },
           };
       if (signInFailure) {
@@ -1448,7 +1512,11 @@ export class CrewTurns {
         // The fresh conversation carries the task on: a feed line, no wake.
         this.core.options.broadcastEvent({
           type: "firstmate_note",
-          text: `Task ${task.title} reached its conversation limit and continues with its brief in a new conversation.`,
+          ...(summaryRefused
+            ? saidLine(said("feedCrewConversationUnsummarized", { title: task.title }))
+            : {
+                text: `Task ${task.title} reached its conversation limit and continues with its brief in a new conversation.`,
+              }),
           taskId: task.id,
         });
       } else if (stuck && !accountTells && !stuckToldElsewhere) {
@@ -1476,9 +1544,9 @@ export class CrewTurns {
         type: "firstmate_note",
         text: `Task ${task.title} interrupted: it can still be told what to do`,
       });
-    } else if (paused?.cost && !report) {
-      // Its cost limit stopped it: the hold's card already asks the
-      // captain, and the lane carries it on once they answer.
+    } else if (paused?.held && !report) {
+      // Its cost limit or its account stopped it: that hold's card, wake
+      // and feed line already say so, and the lane carries it on once it ends.
     } else if (paused?.notOpen && !report) {
       // Its conversation did not open there again, or its computer waits for
       // its person's yes: the let-go, the wait for a model or the task's
@@ -1654,6 +1722,10 @@ export class CrewTurns {
 
   modelName(model: { provider: string; id: string }): string {
     return this.serving.modelName(model);
+  }
+
+  reviseGatewayCards(): void {
+    this.serving.reviseGatewayCards();
   }
 
   recordServedModel(...args: Parameters<CrewServing["recordServedModel"]>): void {

@@ -30,6 +30,17 @@ Um cartão que roda scripts próprios mostra só uma página de aviso na web, e 
 
 Cartões que fazem login, pagam, abrem um segredo ou pedem o seu consentimento não podem ser compartilhados, nem os cartões que o próprio Infinitary levanta.
 
+## Prévia em posts e chats {#preview-in-posts-and-chats}
+
+Quando você publica um link, os apps mostram com ele uma imagem e um título.
+O painel de compartilhamento mostra exatamente o que eles vão mostrar: o seu nome, se o cartão pede opinião ou é para ler, quantas opções ele tem e até quando está aberto, nunca uma palavra do cartão.
+Quem vê o link vê os dois, os apps podem guardá-los depois que o link terminar, e o nosso serviço de compartilhamento pode lê-los enquanto responde a um pedido do link.
+
+Desative **Prévia em posts e chats** para mostrar a mesma imagem que qualquer outro link; o próximo link começa com a sua última escolha.
+Um cartão que executa scripts sempre mostra essa imagem.
+Para adicionar uma prévia a um link que você já criou, pressione **Atualizar link** e copie o link de novo, porque o endereço dele mudou.
+O painel só oferece isso enquanto o nosso serviço de compartilhamento aceita prévias.
+
 ## Depois de compartilhar {#after-you-share}
 
 Pressione **Copiar link** e envie o link como quiser.
@@ -70,6 +81,7 @@ Na sua primeira semana compartilhando, o limite é de 3 links de até 7 dias; o 
 O cartão é lacrado no seu computador com uma chave que faz parte do link, depois do `#`.
 Os navegadores nunca enviam essa parte, então o serviço de compartilhamento guarda só o que não consegue abrir.
 Na primeira vez que um navegador abre um link, a página avisa, e o serviço de compartilhamento conta um leitor, sem endereço e sem nada que identifique o link ou o navegador.
+A imagem e o título em **Prévia em posts e chats** são a única parte que ele consegue ler, e só enquanto responde a um pedido do link.
 Veja [O que sai do seu computador](/pt-br/what-leaves-your-computer/#a-card-you-share-as-a-link).
 
 Uma organização pode desligar o compartilhamento com `disableCardSharing`; veja [Gerenciar o Infinitary na sua organização](/pt-br/manage-in-your-organization/).

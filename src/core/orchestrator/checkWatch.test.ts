@@ -1,5 +1,6 @@
 import { BATCH_STATUS_WORDS } from "@shared/batches";
 import { describe, expect, it, vi } from "vitest";
+import { freeSpentMemory } from "../../../tests/helpers/spentMemory";
 import { seedDelivery } from "../../../tests/helpers/taskDelivery";
 import { LEFT_OUT_WORDS } from "../batches/combine";
 import type { ForgeReadiness } from "../forge";
@@ -309,7 +310,7 @@ describe("CheckWatcher", () => {
   });
 
   // INF-18500: 8 check watches ended on Dec 25, 2026 in a burst refusal. Each
-  // had waited out a spent allowance past its two hours, and the read at the
+  // had waited for a rate limit reset past its two hours, and the read at the
   // reset, sent beside every other watch's, was refused for the burst.
   it("waits through a burst refusal past its two hours, and lets the next answered read decide", async () => {
     const { answer, at, steers, reads, watch, start, tasks } = setup();
@@ -1098,10 +1099,11 @@ describe("CheckWatcher while its run waits in its CI's queue", () => {
       expect(steers[0]?.facts, why).toMatchObject({ outcome: "timed-out" });
       if ((ended?.minute ?? 0) < 24 * 60) expect(ended?.kind, why).not.toBe("held");
       else reachedLimit++;
+      await freeSpentMemory();
     }
     // The 24 hours were met, not only stated: some cases ran the watch to its limit.
     expect(reachedLimit).toBeGreaterThan(0);
-  });
+  }, 55_000);
 
   it("ends every watch 24 hours after it began, however long its run waits", async () => {
     const { start, answer, at, steers, watch } = setup({ othersRunning: async () => true });

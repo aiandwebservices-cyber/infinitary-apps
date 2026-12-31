@@ -13,6 +13,7 @@ import {
   type ForgeCheckState,
   type ForgeComment,
   ForgeError,
+  type ForgeJob,
   type ForgeLocation,
   type ForgePull,
   type ForgePullOptions,
@@ -31,8 +32,8 @@ import { GitLabAttachments, gitlabStoryDestination } from "./attachments";
 import { GITLAB_READ_MAX_BYTES, GitLabClient, type GitLabOptions } from "./client";
 import { GitLabContributions } from "./contributions";
 import { GitLabProjects } from "./projects";
-import { gitlabDraftAsks, gitlabReview, gitlabRulesRequire } from "./reviews";
-import { GitLabWorkflows } from "./workflows";
+import { gitlabApprovals, gitlabDraftAsks, gitlabReview, gitlabRulesRequire } from "./reviews";
+import { GitLabWorkflows, MERGE_REQUEST_REF } from "./workflows";
 
 /**
  * GitLab over its REST API (`docs/forge.md`, "GitLab merge requests"), on
@@ -156,9 +157,6 @@ const TEAM_QUEUE_FILES: Record<string, readonly string[]> = {
 /** A pipeline's statuses past cancelling: finished, or already being cancelled. */
 const PIPELINE_ENDED = new Set(["success", "failed", "canceled", "canceling", "skipped"]);
 
-/** A merge request's own refs: its head, its merged result, its merge train. */
-const MERGE_REQUEST_REF = /^refs\/merge-requests\/(\d+)\/(head|merge|train)$/;
-
 /**
  * The pipeline sources GitLab counts toward a ref's status (its `ci_sources`):
  * a ref's own pipelines, which alone stand for their ref and are set aside by
@@ -205,7 +203,11 @@ export class GitLabForge implements Forge {
     this.place = forgePlace({ kind: "gitlab", host: this.host }) ?? this.host;
     this.client = new GitLabClient(this.host, options);
     this.projects = new GitLabProjects(this.host, options);
-    this.workflows = new GitLabWorkflows(this.client, () => this.projectPath());
+    this.workflows = new GitLabWorkflows(
+      this.client,
+      () => this.projectPath(),
+      () => this.defaultBranch(),
+    );
     const project = location.owner && location.name ? `${location.owner}/${location.name}` : null;
     this.api = {
       place: this.place,
@@ -215,6 +217,7 @@ export class GitLabForge implements Forge {
       call: (method, path, body) => this.client.call(method, path, body),
       releaseUpload: (raw) => gitLabReleaseUpload(raw, project),
       upload: (route, file) => this.client.upload(route.path, file),
+      repositoryById: (id) => this.repositoryById(id),
     };
     if (this.host === "gitlab.com" && project) {
       this.attachments = new GitLabAttachments({
@@ -276,6 +279,22 @@ export class GitLabForge implements Forge {
       throw new ForgeError("not-found", `${this.place} named no default branch`);
     }
     return project.default_branch;
+  }
+
+  private async repositoryById(id: string) {
+    const project = (await this.read(`/projects/${encodeURIComponent(id)}`)) as {
+      path_with_namespace?: string;
+      default_branch?: string | null;
+    } | null;
+    const path = project?.path_with_namespace ?? "";
+    const slash = path.lastIndexOf("/");
+    if (slash < 1 || !project?.default_branch)
+      throw new ForgeError("not-found", `${this.place} named no project or no default branch`);
+    return {
+      owner: path.slice(0, slash),
+      name: path.slice(slash + 1),
+      defaultBranch: project.default_branch,
+    };
   }
 
   async openChange(input: {
@@ -403,13 +422,15 @@ export class GitLabForge implements Forge {
       newestOnEachRef: true,
     });
     const items: ForgeCheck[] = [];
+    const jobs: ForgeJob[] = [];
     let complete = ofRequest.length < 100 && onHead.length < 100 && !unopened;
     for (const pipeline of counted) {
       const read = await this.pipelineChecks(pipeline, counted.length > 1);
       items.push(...read.items);
+      jobs.push(...read.jobs);
       complete &&= read.complete;
     }
-    return { items, complete };
+    return { items, complete, ...(change.batch ? { jobs } : {}) };
   }
 
   /** The project's pipelines GitLab reads running now, one read for the project. */
@@ -649,12 +670,18 @@ export class GitLabForge implements Forge {
       mergedSha !== undefined && mergedSha === head ? fastForwardStart(request) : undefined;
     const readiness = readinessOf(request);
     const open = request.state === "opened" || request.state === "locked";
-    // Only a merge request GitLab does not read clean may be held by a review.
+    const part = (name: "reviewers" | "approvals") =>
+      this.read(`${this.mergeRequestPath(number)}/${name}`);
+    const given = open && options?.approvals ? await gitlabApprovals(part) : undefined;
+    // A merge request GitLab reads clean is held by no review, unless the
+    // approvals read above say its rules still ask for one.
+    const status =
+      given && given.left > 0 && request.detailed_merge_status !== "requested_changes"
+        ? "not_approved"
+        : request.detailed_merge_status;
     const read =
-      open && readiness !== "clean"
-        ? await gitlabReview(request.detailed_merge_status, request.reviewers, (part) =>
-            this.read(`${this.mergeRequestPath(number)}/${part}`),
-          )
+      open && (readiness !== "clean" || status === "not_approved")
+        ? await gitlabReview(status, request.reviewers, part)
         : undefined;
     // A draft's eligible approvers: who its rules let approve once it is
     // ready, which GitLab requests from no one (docs/forge.md, "A project
@@ -699,6 +726,7 @@ export class GitLabForge implements Forge {
       ...withAuthor(pullAuthor(request.author?.id, request.author?.username)),
       readiness,
       ...(review ? { review } : {}),
+      ...(given ? { approvals: given.approvals } : {}),
       mergeable: null,
       mergeableState: request.detailed_merge_status ?? request.merge_status,
     };
@@ -952,12 +980,16 @@ export class GitLabForge implements Forge {
     }
   }
 
-  /** A pipeline as checks: the pipeline itself, then each of its jobs (latest attempts only). */
+  /**
+   * A pipeline as checks: the pipeline itself, then each of its jobs (latest attempts only).
+   * `jobs` names the same jobs without the kind of pipeline a check's name may carry.
+   */
   private async pipelineChecks(
     pipeline: PipelineJson,
     several: boolean,
-  ): Promise<{ items: ForgeCheck[]; complete: boolean }> {
+  ): Promise<{ items: ForgeCheck[]; jobs: ForgeJob[]; complete: boolean }> {
     const what = pipelineKind(pipeline.ref);
+    const named: ForgeJob[] = [];
     const items: ForgeCheck[] = [
       {
         name: `pipeline #${pipeline.id} (${what})`,
@@ -985,11 +1017,12 @@ export class GitLabForge implements Forge {
           event: pipeline.source,
           ref: pipeline.ref,
         };
+        named.push({ name: check.name, state: check.manual ? "pending" : check.state });
         items.push(several ? { ...check, name: `${check.name} [${what}]` } : check);
       }
-      if (jobs.length < 100) return { items: pipelineQueue(items), complete: true };
+      if (jobs.length < 100) return { items: pipelineQueue(items), jobs: named, complete: true };
     }
-    return { items: pipelineQueue(items), complete: false };
+    return { items: pipelineQueue(items), jobs: named, complete: false };
   }
 
   private read(path: string): Promise<unknown> {

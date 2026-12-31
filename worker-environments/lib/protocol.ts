@@ -67,6 +67,9 @@ export type Methods = {
   "environment/get": { params: { id: string }; result: Environment };
   "environment/list": { params: { owner: string }; result: { environments: Environment[] } };
   "environment/destroy": { params: { id: string; owner: string }; result: Record<string, never> };
+  "environment/start": { params: { id: string; owner: string }; result: Environment };
+  "environment/pause": { params: { id: string; owner: string }; result: Environment };
+  "environment/resume": { params: { id: string; owner: string }; result: Environment };
   "lease/renew": { params: { id: string; owner: string }; result: Environment };
 };
 export type Method = keyof Methods;

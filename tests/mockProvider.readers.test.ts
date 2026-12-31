@@ -595,7 +595,7 @@ describe("a task's id, read the way a first mate finds it", () => {
       title,
       project: "INF",
       priority: 2,
-      waiting: "Waiting for the first mate’s go · since Dec 5, 9:39 AM",
+      waiting: "Waiting for the first mate’s go\u2003since Dec 5, 9:39 AM",
       updated_at: "2026-12-05T17:39:12.418Z",
     });
     const tasks = createTasksQueryTool(() => ({
@@ -635,6 +635,7 @@ describe("a started task's id, read off spawn_crewmate's own answer", () => {
       title: "Ship the gauge",
       goal: "Ship the gauge.",
       user_words: "ship the gauge",
+      shape: { kind: "implement" },
     });
     return result?.text;
   };
@@ -984,12 +985,11 @@ describe("a slow app command's answer reaches the script that made the call", ()
     'exit 1\nerror: "Your earlier check is still running, so this command was not run"\ncode: BUSY\n';
   const kept = (verb: string, text: string) =>
     reply(verb, { kind: "earlier", command: "check", answer: { text } });
-  /** The same answer to the command run alone, which opens with its own header (`answerTaskAxiLine`, `src/core/axi/cli.ts`). */
-  const keptAlone = (text: string) =>
-    kept(CHANGE, text).replace(
-      "exit 0\n",
-      `exit 0\nbin: /Applications/Infinitary.app/Contents/Resources/axi-bin/${CHANGE}\ndescription: "Prepare change stories, open pull or merge requests, check CI status, and show merge cards."\n`,
-    );
+  /** What the command run alone opens with (`answerTaskAxiLine`, `src/core/axi/cli.ts`). */
+  const HEADER = `exit 0\nbin: /Applications/Infinitary.app/Contents/Resources/axi-bin/${CHANGE}\ndescription: "Prepare change stories, open pull or merge requests, check CI status, and show merge cards."\n`;
+  const keptAlone = (text: string) => kept(CHANGE, text).replace("exit 0\n", HEADER);
+  /** The command run alone when the app keeps no answer for it. */
+  const NOTHING_KEPT = `${HEADER}command: ${CHANGE}\nverbs[4]: prepare,open,check,merge-card\n`;
   const PREPARED = "Prepared presentation 1.";
   const answer = (verb: string, text: string) => reply(verb, { kind: "answer", answer: { text } });
 
@@ -1125,6 +1125,37 @@ describe("a slow app command's answer reaches the script that made the call", ()
         calls: ["check_change"],
         answers: ["No checks yet."],
       });
+    });
+
+    // Intent: the same ask. On a busy Mac the app gave the kept answer to the read the shell had
+    // moved, so the next read found nothing, and the merge request journey's script opened its
+    // change with no story (request-merge.spec.ts).
+    it("waits for the read the shell moved when the next one finds nothing kept", () => {
+      const receipt = backgroundJobReceipt("6cce0121", undefined, true);
+      const moved = request([
+        [{ command: CHECK, printed: RUNNING }],
+        [{ command: CHANGE, printed: receipt }],
+        [{ command: CHANGE, printed: NOTHING_KEPT }],
+      ]) as { messages?: unknown[]; input?: unknown[] };
+      expect(slowCommandStep(JSON.stringify(moved), false)).toBe("");
+
+      const end = renderWake({
+        facts: {
+          kind: "job-exit",
+          to: "crewmate",
+          jobId: "6cce0121",
+          command: CHANGE,
+          exitCode: 0,
+          durationMs: 8_000,
+          tail: keptAlone("No checks yet.").replace("exit 0\n", ""),
+        },
+      });
+      (moved.messages ?? moved.input)?.push({ role: "user", content: end });
+      const body = JSON.stringify(moved);
+      expect(slowCommandStep(body, false)).toBeUndefined();
+      expect(
+        providerMessages(asScripted(body)).filter((message) => message.role !== "assistant"),
+      ).toEqual([{ role: "tool", text: "No checks yet." }]);
     });
 
     it("runs a refused call again after the shell moved the one before it to the background", () => {
