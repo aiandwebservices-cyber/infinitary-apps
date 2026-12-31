@@ -181,7 +181,7 @@ export class SessionHost {
       stateOf: (held) => this.stateOf(held),
       record: (held, event) => this.record(held, event),
       recordJobs: (held, snapshot) => this.recordJobs(held, snapshot),
-      releaseConversation: (held) => this.releaseConversation(held),
+      releaseConversation: (held, moved) => this.releaseConversation(held, moved),
       tellWorking: () => this.tellWorking(),
     });
     this.outside = new SessionHostOutside(options, {
@@ -522,7 +522,7 @@ export class SessionHost {
           answer = { ok: true, letGo: false };
           break;
         }
-        await held.session.detach();
+        await (detach.moved ? this.endForMove(held, held.session) : held.session.detach());
         answer = { ok: true, letGo: true };
         break;
       }
@@ -650,7 +650,20 @@ export class SessionHost {
     };
   }
 
-  private async releaseConversation(held: Held): Promise<void> {
+  /**
+   * The task moves to another account or model here: its client ends while
+   * this still follows it, so each background task the move stops is told
+   * as the move's, with where its output is.
+   */
+  private async endForMove(held: Held, session: ModelSession): Promise<void> {
+    this.options.accountMoved?.(held.task);
+    this.jobEnds.clientMoving(held.task);
+    await session.detach().catch(() => undefined);
+    this.jobEnds.clientEnded(held.task);
+  }
+
+  private async releaseConversation(held: Held, moved = false): Promise<void> {
+    if (moved && held.session) await this.endForMove(held, held.session);
     await held.following?.();
     held.following = null;
     // A carried-on turn the home was told of ends with the session, after

@@ -33,6 +33,8 @@ const SLOTS = [
   "root",
   "authority-head",
   "task-uses-head",
+  "project-uses-head",
+  "standby-locks-head",
   "post-quantum",
   "forge-sign-ins",
 ] as const satisfies readonly CustodySlot[];
@@ -310,6 +312,14 @@ export function linuxSealedCustody(options: Choices): SecretCustody {
     }
     const service = await credentials();
     const { result, digest } = await inspectCredential(active, name(slot), service);
+    // A version from before this slot moves the others here and leaves it in
+    // the keyring. Calling it absent would trust the plain lock file again.
+    if (slot === "standby-locks-head" && result.kind === "absent" && !(await present(alone))) {
+      const left = await keyring.read(slot);
+      return left.kind === "unavailable" && (await keyring.setup?.()) === "no-store"
+        ? result
+        : left;
+    }
     if (result.kind === "unavailable") {
       state = "unavailable";
       if (digest && service && standby && slot !== "authority-head") {

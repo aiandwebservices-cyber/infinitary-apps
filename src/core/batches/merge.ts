@@ -569,6 +569,7 @@ export class BatchMerges {
         open.members.flatMap((member) => declarationsOf(record, member)),
       ),
     );
+    this.host.options.batchMerged?.(repo.id, open, record.repairSet?.passed?.head === open.head);
     this.host.options.note(BATCH_WORDS.merged(repo.name, label, members.length));
     for (const member of members) {
       const people = lost.get(member.taskId);

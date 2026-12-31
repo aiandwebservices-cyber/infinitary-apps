@@ -421,7 +421,7 @@ index 9892987cfbb88b6a7a94d3d13ee2bb372cee8d49..b94665033c205a7a7c8065e8dc645d82
      try {
          return JSON.parse(text);
 diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
-index add29251fd9bef7ff0b15d151328905548f24f40..886e72769bd346386e1fa71551a454f7082d3ec2 100644
+index add29251fd9bef7ff0b15d151328905548f24f40..8af6751c07e1c77e9d2d305055e253034e7e1b87 100644
 --- a/dist/api/openai-completions.js
 +++ b/dist/api/openai-completions.js	
 @@ -15,7 +15,7 @@ import { getSystemMessageText, renderSystemMessageUpdate } from "../utils/text.j
@@ -473,7 +473,28 @@ index add29251fd9bef7ff0b15d151328905548f24f40..886e72769bd346386e1fa71551a454f7
                      const reasoningDetails = choice.delta.reasoning_details;
                      if (Array.isArray(reasoningDetails)) {
                          for (const rawDetail of reasoningDetails) {
-@@ -977,6 +994,10 @@ export function convertMessages(model, context, compat, options) {
+@@ -388,6 +405,12 @@ export const stream = (model, context, options) => {
+                             if (!block.name && name) {
+                                 block.name = name;
+                             }
++                            // Google's own address puts a Gemini call's thought signature on the call and refuses the
++                            // turn's call sent back without it. Kept in Pi's own slot, which a move to another model drops.
++                            const googleSignature = toolCall.extra_content?.google?.thought_signature;
++                            if (typeof googleSignature === "string" && googleSignature.length > 0) {
++                                block.thoughtSignature = googleSignature;
++                            }
+                             let delta = "";
+                             const input = state.input;
+                             if (toolCall.function?.arguments && input.kind === "json") {
+@@ -974,9 +997,18 @@ export function convertMessages(model, context, compat, options) {
+                             name: tc.name,
+                             arguments: JSON.stringify(tc.arguments),
+                         },
++                        // Older sessions keep OpenRouter's encrypted detail in this slot, as JSON; it goes back as
++                        // `reasoning_details` instead.
++                        ...(tc.thoughtSignature && !tc.thoughtSignature.startsWith("{")
++                            ? { extra_content: { google: { thought_signature: tc.thoughtSignature } } }
++                            : {}),
                      };
                  });
              }
@@ -484,7 +505,7 @@ index add29251fd9bef7ff0b15d151328905548f24f40..886e72769bd346386e1fa71551a454f7
              if (reasoningReplay?.kind === "details") {
                  assistantMsg.reasoning_details = reasoningReplay.details;
              }
-@@ -1086,8 +1107,17 @@ function resolveReasoningReplay(thinkingBlocks, toolCalls) {
+@@ -1086,8 +1118,17 @@ function resolveReasoningReplay(thinkingBlocks, toolCalls) {
      if (opaque)
          return opaque;
      const firstWithText = signatures[thinkingBlocks.findIndex((block) => block.thinking.trim().length > 0)];

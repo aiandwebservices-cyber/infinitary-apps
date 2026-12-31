@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "Sélectionner des mots dans la carte",
   "commandCardsSelectWordsWords": "visuel, vim, sélectionner, surligner, copier, annoter",
   "commandCardsShare": "Partager la carte sous forme de lien",
+  "commandCardsShareVersion": "Partager une nouvelle version de ce que cette carte a changé",
+  "commandCardsShareVersionWords": "partager, nouvelle version, mise à jour, publier, communauté, panneau, procédure",
   "commandCardsShareWords": "lien, web, publier, url, envoyer",
   "commandCardsShowActivity": "Afficher Activité",
   "commandCardsShowActivityWords": "tâche, fiche, onglet, chronologie, historique",

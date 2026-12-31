@@ -449,6 +449,10 @@ One reader beside the board: the quiet check refresh skips a task whose posture 
 The card-thread Working badge still reads turn activity.
 
 Active means a running turn, a live host/client job, watched checks, deliverable guidance (including retry backoff or a captured captain reply), captured settlement, or a finite automatic wait.
+Guidance that waits for a Start on the lane of a task in the backlog is none of these,
+such as the choice that saved a plan or the app's own notices;
+words sent to that task are,
+until a turn takes them.
 A decision card does not cool a worker while evidenced work continues.
 Host jobs remain active past their two-hour inspection bound; that bound remains a supervision rule, not proof of exit.
 An account cut-off or quota gate pauses queued delivery.

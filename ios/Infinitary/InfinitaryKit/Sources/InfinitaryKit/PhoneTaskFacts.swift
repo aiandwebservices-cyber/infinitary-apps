@@ -177,7 +177,8 @@ public struct PhoneTaskFacts: Sendable {
         }
         // Started work back in the backlog (INF-2062): Backlog, marked started, since it went.
         if task.status == "active", let since = task.backlogSince {
-            return reading("backlog", PhoneMessages.phoneTaskFactsStartedInBacklog(), since: since)
+            return reading("backlog", task.savedPlan == true ? PhoneMessages.taskStatusSavedPlan() : PhoneMessages.phoneTaskFactsStartedInBacklog(),
+                           since: since)
         }
         if task.startNotice != nil && (task.status == "open" || task.status == "active") {
             return reading(onRequest ? "backlog" : "queued", PhoneMessages.phoneTaskFactsCouldNotStart())

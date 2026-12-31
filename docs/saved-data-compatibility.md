@@ -121,7 +121,7 @@ The move runs in this order, and writes its record, `folder-move.json`, before e
    Electron's own `chromium/`,
    `service.log`,
    `work.log`,
-   the guard's `guard.log` and `silence-guard.json`,
+   the guard's `guard.log`, `silence-guard.json` and `memory-stops.json`,
    the route and its lock,
    `running.lock`,
    the display's key,
@@ -1465,14 +1465,17 @@ The format revision therefore stays at 1.
 
 ## A kept job its task's close decides
 
-A job a task left running on a computer that runs work while still open,
+A job still waiting for a close to decide it,
+one a task left running on a computer that runs work while still open,
 as after a move off it,
+or one of a task another carries on,
+on the home or on a computer that runs work,
 is saved in `kept/jobs.json` beside the task folders with the optional `untilClose: true` (`KeptJobs`,
 `src/core/tasks/keptJobs.ts`,
 its one writer while a first mate runs;
 docs/leftover-programs.md,
 "A job the captain asked to keep").
-The task's close takes the field off, hands the job to the task that carries its work on, or removes the job; a job saved before it has none and reads as before.
+The close of the task it names takes the field off, hands the job to the task that carries its work on, or removes the job; a job saved before it has none and reads as before.
 An older build's schema strips the field on read, so it lists the job under Kept running as any kept job, its Remove still works, and its task's close leaves it running; its next write of the file drops the field.
 The format revision stays at 1.
 
@@ -1519,8 +1522,14 @@ No published view reads the columns; undoing it drops both columns and removes t
 
 ## A task's stay
 
-`task_execution` has `stay`, an integer that is never null and defaults to 0, and `stay_on`, the computer the stay is on, null for the first mate's computer (docs/helper.md, "A task's stay").
-Only `TaskExecutionStore` writes them, through `advanceStay`, and no published view reads them.
+`task_execution` has `stay`,
+an integer that is never null and defaults to 0,
+and `stay_on`,
+the computer the stay is on,
+null for the first mate's computer and empty while it has none yet (docs/helper.md,
+"A task's stay";
+[the empty value](saved-data/stay-with-no-computer-yet.md)).
+Only `TaskExecutionStore` writes them, through `advanceStay` and `placeStay`, and no published view reads them.
 The migration that adds them numbers every task already there as in its first stay, on the computer it runs on now (`addTaskStays`, `src/core/storage/taskStayMigration.ts`); a task a record import brings in has 0, no number, until its next start.
 The home's place in a computer's events keeps its stay in a `stay` file in the task's `placed` folder; one kept before has none and reads as the first stay.
 A computer keeps the stay in the task's `state.json` as an optional `stay`; one written before has none, and the computer takes the first stay its home names as its own.

@@ -1,6 +1,6 @@
 import { windowFrameText } from "@shared/browserFrames";
 import { type DrawnMark, keyStep, middleBox, movedBox, sizedBox } from "@shared/cardNoteMarks";
-import type { NotePlace } from "@shared/cardNotes";
+import type { NoteDrawn, NotePlace } from "@shared/cardNotes";
 import { isDrawingSource } from "@shared/cardPictures";
 import { FACT_GAP } from "@shared/factGap";
 import { formatNumber } from "@shared/i18n/format";
@@ -51,6 +51,8 @@ export type ViewerPicture = {
   of?: number | undefined;
   /** What the card calls the picture's place, such as its column's header, when it names one. */
   where?: string | undefined;
+  /** What the card showed around the picture when it opened, on a card whose own script draws. */
+  drawn?: NoteDrawn | undefined;
 };
 
 /**

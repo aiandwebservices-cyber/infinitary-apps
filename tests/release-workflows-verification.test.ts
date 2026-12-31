@@ -604,7 +604,7 @@ describe("the signed channel workflow", () => {
       ["batch-checks.yml mac-retry", "warn"],
       ["batch-checks.yml sweep", "warn"],
       // An outside pull request runs the batch's selection.
-      ["contributors.yml sweep", "warn"],
+      ["contributors-mac.yml sweep", "warn"],
       ["release.yml live-catalog", "only"],
     ]);
     expect(modes["release.yml verify"]).toBe("gate");

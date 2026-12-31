@@ -270,6 +270,7 @@ export type UntilParam = {
   integration?: string;
   event?: string;
   filter?: Record<string, string>;
+  backlog?: boolean;
 };
 
 export function putOffUntil(until: UntilParam): PutOffUntil {
@@ -282,7 +283,7 @@ export function putOffUntil(until: UntilParam): PutOffUntil {
       event: until.event?.trim() ?? "",
       ...(until.filter ? { filter: until.filter } : {}),
     };
-  return { kind: "word" };
+  return { kind: "word", ...(until.backlog ? { backlog: true as const } : {}) };
 }
 
 /**
@@ -292,6 +293,7 @@ export function putOffUntil(until: UntilParam): PutOffUntil {
 export function emittedAction(action: {
   id: string;
   label?: string;
+  follows?: string;
   default?: boolean;
   effect?: EffectParam;
   danger?: boolean;
@@ -301,6 +303,7 @@ export function emittedAction(action: {
   return {
     id: action.id,
     ...(action.label !== undefined ? { label: action.label } : {}),
+    ...(action.follows?.trim() ? { follows: action.follows.trim() } : {}),
     ...(action.default ? { default: true } : {}),
     ...(action.effect ? { effect: agentEffect(action.effect) } : {}),
     ...(action.danger ? { danger: true } : {}),
@@ -672,6 +675,7 @@ function actionParam<Effect extends TSchema>(effect: Effect) {
     {
       id: Type.String(),
       label: Type.String(),
+      follows: Type.Optional(Type.String()),
       default: Type.Optional(Type.Boolean()),
       effect: Type.Optional(effect),
       danger: Type.Optional(Type.Boolean()),
@@ -953,7 +957,7 @@ export function cardReadsOf(
  * missed it on every two-part card; emit_card refuses a careful question
  * written in the body all the same (`carefulAskRefusal`).
  */
-const PLAN_PARTS_DESCRIPTION = `Only on an answer task's plan card: the tasks its approval files, each {id (kebab-case), title (at most ${TASK_TITLE_MAX} characters), short_title (its name in at most ${SHORT_TITLE_WORDS} words and ${SHORT_TITLE_MAX} characters, in the title's language), goal (at most ${servedNumber(PLAN_PART_GOAL_MAX)} characters), repo? (project name, the plan's own when absent), kind (implement, fix or chore ships a change through its project's delivery; research, reproduce, retrieval or plan finds something out read-only and opens no pull request), when? {question, values}: filed only when the captain's answer holds one, review? (why you recommend a careful review of it), needs: [{on: a part id, step id or task key, moment: approved (default: it needs that work's code, files or output) or merged (only when something outside its working copy must see that work merged or released), why: what must see it, required with merged}], [] when none, waits_for?: {integration, event, filter?, why: a few words read after Waiting for, such as the runtime library's 1.8.0 release}: an outside event the part also waits for, as an Automation rule names it, moment?: tag with moment_tag?: a tag name expression, such as ^v[0-9]: it starts only once a tag, matching moment_tag when given, holds the work it needs merged}. A step's prerequisites may name part ids. The app draws a careful review tick on each change part's row, one part included, ticked for a part with a review; an answer part takes no review and no merged need on it; the body asks no careful question.`;
+const PLAN_PARTS_DESCRIPTION = `Only on an answer task's plan card: the tasks its approval files, each {id (kebab-case), title (at most ${TASK_TITLE_MAX} characters), short_title (its name in at most ${SHORT_TITLE_WORDS} words and ${SHORT_TITLE_MAX} characters, in the title's language), goal (at most ${servedNumber(PLAN_PART_GOAL_MAX)} characters), repo? (project name, the plan's own when absent), into? (the branch its change goes into, when not the project's own; into_new: true has the plan's start make it), kind (implement, fix or chore ships a change through its project's delivery; research, reproduce, retrieval or plan finds something out read-only and opens no pull request), when? {question, values}: filed only when the captain's answer holds one, review? (why you recommend a careful review of it), needs: [{on: a part id, step id or task key, moment: approved (default: it needs that work's code, files or output) or merged (only when something outside its working copy must see that work merged or released), why: what must see it, required with merged}], [] when none, waits_for?: {integration, event, filter?, why: a few words read after Waiting for, such as the runtime library's 1.8.0 release}: an outside event the part also waits for, as an Automation rule names it, moment?: tag with moment_tag?: a tag name expression, such as ^v[0-9]: it starts only once a tag, matching moment_tag when given, holds the work it needs merged}. A step's prerequisites may name part ids. The app draws a careful review tick on each change part's row, one part included, ticked for a part with a review; an answer part takes no review and no merged need on it; the body asks no careful question.`;
 
 const crewmateCardParams = Type.Object({
   ...sharedCardParams,
@@ -1323,6 +1327,26 @@ function refuseActionFields(
 }
 
 /**
+ * Refuses a card with a button that does not say what follows its press. The
+ * app words the line of an action whose effect or put-off it carries out
+ * (`appFollowsOf`), so only an action that returns to its author owes one.
+ * It asks here and not at the home, so a computer that runs work on an older
+ * version still gets its cards up.
+ */
+function refuseMissingFollows(actions: NonNullable<EmitCardParams["actions"]>): void {
+  const silent = actions.filter(
+    (action) => !action.effect && !action.until && !action.follows?.trim(),
+  );
+  if (silent.length === 0) return;
+  const named = silent
+    .map((action) => `"${action.label?.trim() || action.id}" (${action.id})`)
+    .join(", ");
+  // i18n-exempt: a refusal served only to the model that emits the card
+  const why = `${silent.length === 1 ? "button" : "buttons"} ${named} ${silent.length === 1 ? "has" : "have"} no follows. Give each one its own line of at most 20 words: what the press starts, what stays as it is, what waits and what brings it back.`;
+  throw new CardRefusedError(`Card refused: ${why}`, "shape", why);
+}
+
+/**
  * One emit_card call, whichever role and runtime made it: the size bound,
  * the stable id, the pictures, then the host, which reads the card as
  * declared. Thrown errors are the loud refusals the tool reports.
@@ -1447,6 +1471,7 @@ async function emitCard(
   if (options.firstmate && params.body_file !== undefined) {
     throw new Error("Card refused: the first mate's cards use inline body, not body_file.");
   }
+  refuseMissingFollows(params.actions ?? []);
   const sourceBody =
     params.body_file !== undefined
       ? await readCardBodyFile(params.body_file, options.cardBodiesDir)

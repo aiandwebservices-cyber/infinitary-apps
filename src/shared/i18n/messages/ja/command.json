@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "カード内の言葉を選択",
   "commandCardsSelectWordsWords": "ビジュアル, vim, 選択, ハイライト, コピー, 注釈",
   "commandCardsShare": "カードをリンクで共有",
+  "commandCardsShareVersion": "このカードで変わったものの新しいバージョンを共有",
+  "commandCardsShareVersionWords": "共有, 新しいバージョン, 更新, 公開, コミュニティ, パネル, ランブック",
   "commandCardsShareWords": "リンク, Web, 公開, URL, 送信",
   "commandCardsShowActivity": "アクティビティを表示",
   "commandCardsShowActivityWords": "タスク, 記録, タブ, タイムライン, 履歴",

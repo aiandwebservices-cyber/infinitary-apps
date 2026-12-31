@@ -203,7 +203,8 @@ class PhoneTaskFacts(task: PhoneTask, modelName: (String) -> String, unreadable:
             }
             // Started work back in the backlog (INF-2062): Backlog, marked started, since it went.
             if (task.status == "active" && task.backlogSince != null) {
-                return reading("backlog", PhoneMessages.phoneTaskFactsStartedInBacklog(), since = task.backlogSince)
+                return reading("backlog", if (task.savedPlan == true) PhoneMessages.taskStatusSavedPlan() else PhoneMessages.phoneTaskFactsStartedInBacklog(),
+                    since = task.backlogSince)
             }
             if (task.startNotice != null && (task.status == "open" || task.status == "active")) {
                 return reading(if (onRequest) "backlog" else "queued", PhoneMessages.phoneTaskFactsCouldNotStart())

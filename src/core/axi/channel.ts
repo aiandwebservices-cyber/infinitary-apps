@@ -1248,14 +1248,33 @@ export class AxiChannel {
           return await share.items();
         case "share.check":
           return await share.check({ folder: words(input.folder), meantPublic });
+        case "share.version":
+          return await share.version({
+            folder: words(input.folder),
+            ...(typeof input.item === "string" ? { item: input.item } : {}),
+          });
         case "share.draft":
           return await share.draft({
             folder: words(input.folder),
-            name: words(input.name),
-            description: words(input.description),
-            license: words(input.license),
+            ...(typeof input.name === "string" ? { name: input.name } : {}),
+            ...(typeof input.description === "string" ? { description: input.description } : {}),
+            ...(typeof input.license === "string" ? { license: input.license } : {}),
+            ...(typeof input.note === "string" ? { note: input.note } : {}),
+            ...(Array.isArray(input.changed) ? { changed: input.changed.map(String) } : {}),
+            ...(Array.isArray(input.settles)
+              ? {
+                  settles: input.settles.map((one) => ({
+                    path: words(one?.path),
+                    words: words(one?.words),
+                  })),
+                }
+              : {}),
             ...(typeof input.repository === "string" ? { repository: input.repository } : {}),
             meantPublic,
+            ...(typeof input.item === "string" ? { item: input.item } : {}),
+            ...(Array.isArray(input.sharesKept)
+              ? { sharesKept: input.sharesKept.map(String) }
+              : {}),
           });
         case "share.withdraw":
           return await share.withdraw({ id: words(input.id) });

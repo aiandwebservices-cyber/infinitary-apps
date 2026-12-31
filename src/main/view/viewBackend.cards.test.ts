@@ -1,6 +1,6 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { CONTRACT_CHANGES } from "@core/connection/contractChanges";
-import type { HomeLinkOptions } from "@core/devices/homeLink";
+import type { HomeLinkOptions, HomeLinkState } from "@core/devices/homeLink";
 import { JoinedHome } from "@core/devices/joinedHome";
 import { ROWS_DECISION_TASK } from "@core/secrets/approvals";
 import type { MacApproverHost } from "@core/secrets/approverKey";
@@ -77,6 +77,9 @@ function windowOf(answers: Answers, approver?: MacApproverHost) {
   const asked: [string, unknown[]][] = [];
   const told: [string, unknown][] = [];
   let hear: HomeLinkOptions["onPush"] = () => {};
+  let behind = false;
+  /** The link says whether a push an answer went ahead of is still on its way. */
+  let saysBehind: (now: boolean) => void = () => {};
   const view = new ViewBackend({
     joined: new JoinedHome(scratchDir("view-cards-")),
     record: {
@@ -100,19 +103,25 @@ function windowOf(answers: Answers, approver?: MacApproverHost) {
     ...(approver ? { approver: () => approver } : {}),
     link: (options) => {
       hear = options.onPush;
+      const state = (): HomeLinkState => ({
+        contact: "in-reach",
+        access: "full",
+        homeVersion: PROTOCOL_VERSION,
+        homeChanges: [...CONTRACT_CHANGES.names],
+        name: HOME,
+        takesWork: null,
+        onHomeMac: null,
+        heardAt: null,
+        removed: false,
+        behind,
+      });
+      saysBehind = (now) => {
+        behind = now;
+        options.onState?.(state());
+      };
       return {
         start: () => {},
-        state: () => ({
-          contact: "in-reach",
-          access: "full",
-          homeVersion: PROTOCOL_VERSION,
-          homeChanges: [...CONTRACT_CHANGES.names],
-          name: HOME,
-          takesWork: null,
-          onHomeMac: null,
-          heardAt: null,
-          removed: false,
-        }),
+        state,
         invoke: (async (channel: string, args: unknown[]) => {
           asked.push([channel, args]);
           return answers(channel, args);
@@ -126,7 +135,7 @@ function windowOf(answers: Answers, approver?: MacApproverHost) {
   const cardsTold = () =>
     told.filter(([channel]) => channel === "inf:cards").map(([, cards]) => cards as Card[]);
   const push = (channel: string, payload: unknown) => hear(channel as never, payload, false);
-  return { view, asked, told, push, cardsTold };
+  return { view, asked, told, push, cardsTold, saysBehind: (now: boolean) => saysBehind(now) };
 }
 
 const labels = (cards: unknown) =>
@@ -223,6 +232,32 @@ it("keeps a push that overtook a list read as the cards it redraws", async () =>
   push("inf:secrets:changed", {});
   await vi.waitFor(() => expect(cardsTold().length).toBeGreaterThan(told));
   expect(cardsTold().at(-1)).toEqual([]);
+});
+
+// INF-23991: the approvals answer goes ahead of a list still on its way, and that list may take the pressed card down.
+it("says an Allow's use is gone only once the list its approvals went ahead of has landed", async () => {
+  const { host, approvals } = approvingKey();
+  const window = windowOf((channel) => {
+    if (channel !== "inf:secrets:approvals") return {};
+    window.saysBehind(true);
+    return approvals;
+  }, host);
+  window.push("inf:cards", [useCard]);
+
+  const heard: unknown[] = [];
+  const pressed = window.view
+    .dispatch("inf:cards:act", [USE_CARD, PASSES.once, "card"] as never)
+    .then((answer) => heard.push(answer));
+  await vi.waitFor(() =>
+    expect(window.asked.map(([channel]) => channel)).toContain("inf:secrets:approvals"),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(heard).toEqual([]);
+  window.push("inf:cards", []);
+  heard.push("list");
+  window.saysBehind(false);
+  await pressed;
+  expect(heard).toEqual(["list", { refusal: SECRET_MAC_WORDS.gone }]);
 });
 
 type Step = "read" | "answer" | "push-1" | "push-2" | "standing";

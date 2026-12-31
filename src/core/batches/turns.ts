@@ -75,6 +75,7 @@ type Aside = {
   run: Run;
   /** Settles once the git command it runs ended; absent while it reads the host. */
   git?: Promise<unknown>;
+  since: number;
   /** Settles once the run went on or started over. */
   ended: Promise<void>;
   /** Its read ended while a write ran: that write's end calls this, the turn given back. */
@@ -94,6 +95,16 @@ type Line = {
   effects: number;
   /** Starts the next turn, if none runs. */
   next: () => void;
+  now: () => number;
+};
+
+/** What has a project's turn, as `BatchTurns.doing` says it. */
+export type TurnDoing = {
+  kind: TurnKind;
+  /** What it waits on while the writes have its turn. */
+  reads?: "git" | "host";
+  /** When that read, or else the turn, began. */
+  since: number;
 };
 
 /** The run that the code running now is part of. */
@@ -201,6 +212,7 @@ async function stepAside<T>(
   let end = () => {};
   const aside: Aside = {
     run,
+    since: line.now(),
     ...(git ? { git: answered } : {}),
     ended: new Promise((resolve) => {
       end = resolve;
@@ -269,7 +281,7 @@ export function passPhases(repoId: string, now: () => number) {
 /** A crewmate's write that left the line unrun; its words say nothing of it was recorded. */
 export class BatchTurnDropped extends Error {}
 
-function scheduleTimeout(ms: number, run: () => void): () => void {
+export function scheduleTimeout(ms: number, run: () => void): () => void {
   const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
 }
@@ -295,6 +307,25 @@ export class BatchTurns {
   /** Whether a turn at the project's record runs or waits now. */
   busy(repoId: string): boolean {
     return this.lines.has(repoId);
+  }
+
+  /**
+   * What the project's queue waits on now, or undefined while no turn runs or waits. A read a
+   * pass stepped aside for comes before the write that has its turn meanwhile.
+   */
+  doing(repoId: string): TurnDoing | undefined {
+    const line = this.lines.get(repoId);
+    if (!line) return undefined;
+    const { aside, running } = line;
+    if (aside && !aside.back)
+      return {
+        kind: aside.run.turn.kind,
+        reads: aside.git ? "git" : "host",
+        since: aside.since,
+      };
+    return running
+      ? { kind: running.turn.kind, since: running.since }
+      : { kind: "pass", since: this.options.now() };
   }
 
   /**
@@ -435,6 +466,7 @@ export class BatchTurns {
       version: 0,
       effects: 0,
       next: () => this.next(repoId),
+      now: () => this.options.now(),
     };
     this.lines.set(repoId, line);
     return line;

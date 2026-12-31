@@ -47,6 +47,7 @@ const FORGE_CALLS: Record<ForgeCall, "read" | "effect"> = {
   runsRunning: "read",
   watchedRuns: "read",
   watchedChecks: "read",
+  waitingPulls: "read",
   pull: "read",
   pullComments: "read",
   commitFiles: "read",

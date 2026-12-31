@@ -77,7 +77,7 @@ A summary of its conversation drops what it read, so the prompt tells it to read
 - **Its own guides** (`src/core/prompts/firstmateGuides.ts`):
   `plans`,
   the hand-over's parts for a plan's choice,
-  a saved build and authorized work to file or start (`FIRSTMATE_PLANS_GUIDE`,
+  a saved plan or build and authorized work to file or start (`FIRSTMATE_PLANS_GUIDE`,
   the `plans` reader of `HANDOFF_PARTS`);
   `escalation`,
   how a rejected result or a stronger-model click is answered and offered;
@@ -339,6 +339,7 @@ A rule that the core, a tool description and a parameter each stated is said onc
 
 The first mate's budget is derived: the 65,536-token floor, minus the 12,288 reserve, minus a promised 31,428-token conversation, is 21,820: the 19,772 its situational guides' move behind a read reached, raised by 2,048 until the AXI change brings the prompt back down.
 A crewmate's budget, for each runtime and kind of work, is derived from the same floor and reserve: the conversation is promised at least as much room as the fixed part takes, so the budget is half of what the floor leaves after the reserve, 26,624, and the captain raised that by 4,096 to 30,720 after per-task notes were counted and by a further 3,072 to 33,792 when the next trim stopped short of 90%, which leaves the conversation 19,456.
+A builder's readings ("What a builder is served") count against the same budget, and the test also holds each under three fifths of the same work's full text.
 The first mate's reading counts every one of its tools' schemas,
 though its session is served them as commands and pays less:
 the served size is the seat summary point's to read ("The first mate's commands" in `docs/axi-commands.md`).
@@ -375,11 +376,49 @@ The general validation resource rule owns secret handling on every tier;
 the core keeps the specific Keychain consent sentence,
 and the `keychain` guide holds the scratch home and stand-in instructions.
 
+### What a builder is served
+
+A builder is a crewmate that implements,
+fixes or does a chore on a project and ends with a change (`isBuilder`, `src/shared/builder.ts`).
+It is served a short text in place of most of the instructions every other crewmate reads,
+the same words on every model and client (`src/core/prompts/builderText.ts`),
+so less is read again at each of its steps.
+
+- **What stays word for word.**
+  Every protected sentence, whose words both texts take from `src/core/prompts/protectedWords.ts`, and how a change ends (`changeStoryGuide`).
+- **What each runbook says.**
+  Testing rules, Rigor levels and Commit and PR naming each hold a builder's section in their own folder (`builder.md`), chosen by the `builder` selector (`docs/runbooks.md`, "Typed crew reach").
+  So a switch still removes the runbook's words, and a person's own copy still replaces them.
+  Delivery judgment is served whole.
+- **Where the rest is.**
+  Its guides hold the card,
+  hand-off,
+  writing,
+  folder and consent rules ("Guides a crewmate opens"),
+  each command's `--help` how it is called,
+  and the captain's reply how a reply is answered (`THREAD_STEER_PREAMBLE`).
+  The standing directions it is served name the risk radar guide (`withRadarMoment`), since only a direction asks for a reading.
+  A few rules are left to its judgment: briefing itself, recording an acceptance plan and accounting for everything open.
+- **What is not added.**
+  Infinitary's own source facts go only to a builder whose project is Infinitary (`withoutSource`).
+- **Who keeps the full text.**
+  Planning, answers, research, reviews, work in the personal workspace, work with no project, tasks that act outside the project, unsafe data readers and a task whose kind is not recorded.
+- **Other computers.**
+  A builder on another computer is served the short text only where that computer lists the `builder-text` contract change, since that computer answers its guides.
+  One that does not serves the full text.
+
+The open conversation keeps the text it was opened with (`TaskRuntime.builderText`), so a runbook section added to it mid-task is read for the same reader.
+`src/core/pi/builderText.bounded.test.ts` and `tests/crewmate-fixed-context.test.ts` check every case: who is a builder,
+the protected sentences,
+how a change ends,
+and each runbook's switch and copy.
+
 ### Guides a crewmate opens
 
 Rules only some work needs leave a crewmate's prompt for a guide it reads whole when that work comes (INF-16001's approved plan,
 part 4):
 `infinitary-task-axi guide <name>` answers `cards`,
+`consent`,
 `demos`,
 `evidence`,
 `keychain` or `risk-radar`.
@@ -391,9 +430,18 @@ part 4):
   an unsafe data reader,
   and one on a computer that does not list the `crew-guides` contract change.
   `opensGuides` (`src/core/orchestrator/crewAppCommands.ts`) decides it once at the open, for the prompt and the command alike, and `src/core/prompts/crewGuides.test.ts` checks every setup.
+- **A builder's guides hold more.**
+  Its prompt leaves out the card, hand-off, writing and folder rules, so its `cards` and `evidence` guides add them, and its `consent` guide holds how the captain is asked and what a yes covers.
+  Only a builder's prompt names `consent`; every other crewmate's carries those words whole.
 - **What never moves.**
   A protected sentence stays in the prompt word for word (`docs/testing.md`, "The protected sentences").
-  So do the rules on pronouns, language, times and computer names (`CREWMATE_WRITING`), since they cover reports, replies, commits and comments as well as cards.
+  So do the rules on pronouns,
+  language,
+  times and computer names (`CREWMATE_WRITING`),
+  since they cover reports,
+  replies,
+  commits and comments as well as cards;
+  a builder's prompt keeps the pronoun and language rules and its `cards` guide the rest.
 - **After a fold.**
   The `cards` sentence asks for its guide again once the conversation folds into a summary, since the summary may not hold it.
 
@@ -609,6 +657,7 @@ Each input the first mate is served opens with one context, and a context carrie
   what its drawings and pictures say,
   its fields with the values each may send,
   its thread,
+  the notes the captain sent with a choice (`docs/card-threads.md`, "Pointing at a card"),
   and each choice with what pressing it does (`src/core/orchestrator/cardReadParts.ts`).
   It leaves the body's markup out and names the read that gives it, `card` with `markup` true, which answers the body exactly as saved.
   A bare `open_work` reads the full overview: each message's first 400 characters and the tasks it lists, and each card's choices and the captain's words it still owes an answer to.
@@ -713,6 +762,9 @@ On both, the summary point goes on as it was (`docs/firstmate-runaway-hardening.
 **When it does not open.**
 A copy that is missing, that the client cannot open or that the provider refuses leaves the same turn to the whole conversation, which is not cut again until the app restarts.
 On Pi the session branches back to before the first edit, writes again what failed turns had told the model since, and sends the prompt and its steers again.
+On a custom Claude connection,
+a refusal of the earlier thinking alone is answered first by the same request without that thinking,
+so the cut stays and the first mate goes on without it (`docs/custom-api.md`).
 An outage or a spent allowance says nothing about the cut, so the turn fails as any other would and its retry goes on in the copy.
 
 `src/core/pi/lateTurnCut.property.test.ts` holds what goes and what stays over generated Claude and Pi conversations,
@@ -788,4 +840,5 @@ input beyond what a change can say wait for the captain's answer on a card.
 The host keeps only typed facts: the declaration, its references, the captain's answers it reads `when` and the careful question from, and what the call filed.
 Whether a choice approved the plan, and which words are changes, stay the first mate's reading; the host's one `plan-unfiled` wake follows only a default-choice approval with no words or notes beside it.
 On a plan whose card declared parts, the captain's Start on its saved build is that approval: its `captain-start` wake names the plan, and the core tells the first mate to call `start_plan` then, never `start_now` on the build.
+A plan saved in the backlog has no build of its own: `start_now` on the plan task brings its card back and builds nothing (`docs/sequences.md`, "A plan saved for later").
 Work that waits on such a plan stays unstarted at the plan's answer, and the call moves that wait to the parts it files; when no part takes it, the host's one `plan-parts-wait` wake names the waiter and the plan (`docs/task-graph.md`, "A wait on a later plan").

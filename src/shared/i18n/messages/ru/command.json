@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "Выделить текст в карточке",
   "commandCardsSelectWordsWords": "визуальный, vim, выделить, подсветить, копировать, пометка",
   "commandCardsShare": "Поделиться карточкой по ссылке",
+  "commandCardsShareVersion": "Опубликовать новую версию того, что изменила эта карточка",
+  "commandCardsShareVersionWords": "опубликовать, новая версия, обновить, поделиться, сообщество, панель, руководство",
   "commandCardsShareWords": "ссылка, веб, опубликовать, url, отправить",
   "commandCardsShowActivity": "Показать вкладку «Активность»",
   "commandCardsShowActivityWords": "задача, журнал, вкладка, хронология, история",

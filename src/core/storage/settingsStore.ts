@@ -5,6 +5,7 @@ import {
 } from "@shared/allowanceReader";
 import { ownStylesSchema } from "@shared/ambientOwn";
 import { type ApprovalMode, approvalModeSchema, DEFAULT_APPROVAL_MODE } from "@shared/approvalMode";
+import { accountBudgetSchema } from "@shared/budget";
 import { colorThemeSchema } from "@shared/colorThemes";
 import { type CostLimit, costLimitSchema, DEFAULT_COST_LIMIT } from "@shared/costLimit";
 import {
@@ -117,6 +118,7 @@ import { runbookStateSchema } from "../../shared/runbooks";
 import { type LeftCommand, leftCommandSchema } from "../orchestrator/commandWakes";
 import { type InterruptedRun, interruptedRunSchema } from "../orchestrator/firstmateInterrupt";
 import { type SeatDigestEntry, seatDigestEntrySchema } from "../orchestrator/seatDigest";
+import { noteSave } from "./changeTurns";
 import { ComputerDictation } from "./computerDictation";
 import type { AppDatabase } from "./db";
 import { prepared } from "./statements";
@@ -166,6 +168,8 @@ const firstmatePausedSchema = z.object({
   accountId: z.string(),
   class: z.enum(["signed_out", "no_headroom", "refused", "client", "unavailable"]),
   move: z.string().optional(),
+  /** The spending budget that is spent, so a changed one is a new pause (`SeatPause.budget`). */
+  budget: accountBudgetSchema.optional(),
 });
 export type FirstmatePaused = z.infer<typeof firstmatePausedSchema>;
 
@@ -383,6 +387,7 @@ export class SettingsStore {
   }
 
   private set(key: string, value: unknown): void {
+    noteSave(this.db, key);
     this.projection?.delete(key);
     this.db
       .prepare(
@@ -392,6 +397,7 @@ export class SettingsStore {
   }
 
   private remove(key: string): void {
+    noteSave(this.db, key);
     this.projection?.delete(key);
     this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
   }

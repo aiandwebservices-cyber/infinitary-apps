@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "Zaznacz słowa w karcie",
   "commandCardsSelectWordsWords": "visual, vim, zaznacz, podświetl, kopiuj, adnotacja",
   "commandCardsShare": "Udostępnij kartę jako link",
+  "commandCardsShareVersion": "Udostępnij nową wersję tego, co zmieniła ta karta",
+  "commandCardsShareVersionWords": "udostępnij, nowa wersja, aktualizacja, opublikuj, społeczność, panel, procedura",
   "commandCardsShareWords": "link, sieć, web, opublikuj, url, wyślij",
   "commandCardsShowActivity": "Pokaż Aktywność",
   "commandCardsShowActivityWords": "zadanie, dziennik, zakładka, oś czasu, historia",

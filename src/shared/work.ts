@@ -69,7 +69,12 @@ export {
   type SinceRead,
   sinceReadSchema,
 } from "./workCopies";
-export { CHECKED_FILES_MAX_PER_ORDER } from "./workCopyOrders";
+export {
+  CHECKED_FILES_MAX_PER_ORDER,
+  followProjectOrder,
+  followsProjectAddress,
+  movedAddressOrder,
+} from "./workCopyOrders";
 export { placedSecretsSchema } from "./workSecrets";
 export { HANDOVER_FILE_NAME, type HandoverFile, handoverFileSchema } from "./workTools";
 
@@ -332,6 +337,15 @@ export const placedSpecSchema = z.object({
    * computer that lists `app-command-tool`.
    */
   appCommandTool: z.boolean().optional(),
+  /**
+   * The instructions are a builder's short text, so this computer's `guide`
+   * command answers with the rules that text leaves to the guides
+   * (docs/orchestrator-contract.md, "What a builder is served"). The home
+   * sends it, and `withoutSource`, only to a computer that lists `builder-text`.
+   */
+  builderText: z.literal(true).optional(),
+  /** The computer adds no Infinitary source facts to the instructions: the project is not the app. */
+  withoutSource: z.literal(true).optional(),
   /**
    * An unsafe data reader's fence (`SessionSpec.fenced`, docs/agents-reach.md):
    * only the coding set's reads, each confined to the working copy, and no
@@ -871,6 +885,8 @@ export const workRequests = {
         unseen: z.literal(true).optional(),
         /** With `interrupted`: that computer's pause for an update stopped it. */
         paused: z.literal(true).optional(),
+        /** With `interrupted`: its task's move to another account or model ended it (`moved-client-jobs.md`). */
+        moved: z.literal(true).optional(),
         /** When this run of it started, on that computer's clock: a resumed subagent runs again under its id. */
         startedAt: z.number().int().nonnegative().optional(),
       }),
@@ -1282,11 +1298,16 @@ export const workOrders = {
    * Lets go of the live client at an idle boundary; the next prompt
    * reattaches. `idle` lets go only while nothing of the conversation runs,
    * its client's own background work included, and `letGo` answers whether
-   * no client runs for it now (`idle-let-go.md`).
+   * no client runs for it now (`idle-let-go.md`). `moved`: the task moves
+   * to another account or model, so what its client ran says the move ended
+   * it, and its waiting heavy runs keep their places (`moved-client-jobs.md`).
    */
   "inf:session:detach": {
     effect: "change",
-    request: ordered({ idle: z.literal(true).optional() }),
+    request: ordered({
+      idle: z.literal(true).optional(),
+      moved: z.literal(true).optional(),
+    }),
     response: z.object({ ok: z.literal(true), letGo: z.boolean().optional() }),
   },
   /** Ends the conversation for good; its stops run there first (`closeOrder`, docs/leftover-programs.md). */

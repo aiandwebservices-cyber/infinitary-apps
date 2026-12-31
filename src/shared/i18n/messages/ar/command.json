@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "تحديد كلمات في البطاقة",
   "commandCardsSelectWordsWords": "مرئي، vim، تحديد، تمييز، نسخ، ملاحظة",
   "commandCardsShare": "مشاركة البطاقة كرابط",
+  "commandCardsShareVersion": "مشاركة نسخة جديدة مما غيّرته هذه البطاقة",
+  "commandCardsShareVersionWords": "مشاركة, نسخة جديدة, تحديث, نشر, المجتمع, لوحة, دليل تشغيل",
   "commandCardsShareWords": "رابط, ويب, نشر, url, إرسال",
   "commandCardsShowActivity": "عرض النشاط",
   "commandCardsShowActivityWords": "مهمة, سجل, علامة تبويب, خط زمني, تاريخ",

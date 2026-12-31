@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "Chọn từ trong thẻ",
   "commandCardsSelectWordsWords": "visual, vim, chọn, tô sáng, sao chép, chú thích",
   "commandCardsShare": "Chia sẻ thẻ dưới dạng liên kết",
+  "commandCardsShareVersion": "Chia sẻ phiên bản mới của phần thẻ này đã thay đổi",
+  "commandCardsShareVersionWords": "chia sẻ, phiên bản mới, cập nhật, công khai, cộng đồng, bảng, quy trình",
   "commandCardsShareWords": "liên kết, web, xuất bản, url, gửi",
   "commandCardsShowActivity": "Hiện Hoạt động",
   "commandCardsShowActivityWords": "tác vụ, hồ sơ, tab, thẻ mục, dòng thời gian, lịch sử",

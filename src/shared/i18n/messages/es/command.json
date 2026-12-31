@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "Seleccionar palabras en la tarjeta",
   "commandCardsSelectWordsWords": "visual, vim, seleccionar, resaltar, copiar, anotar",
   "commandCardsShare": "Compartir tarjeta como enlace",
+  "commandCardsShareVersion": "Compartir una versión nueva de lo que cambió esta tarjeta",
+  "commandCardsShareVersionWords": "compartir, versión nueva, actualizar, publicar, comunidad, panel, manual",
   "commandCardsShareWords": "enlace, web, publicar, url, enviar",
   "commandCardsShowActivity": "Mostrar actividad",
   "commandCardsShowActivityWords": "tarea, registro, pestaña, cronología, historial",

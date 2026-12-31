@@ -17,7 +17,7 @@ const CMD_COMMAND =
   /^(?:assoc|break|call|cd|chdir|cls|color|copy|date|del|dir|echo|endlocal|erase|exit|for|ftype|goto|if|md|mkdir|mklink|move|path|pause|popd|prompt|pushd|rd|rem|ren|rename|rmdir|set|setlocal|shift|start|time|title|type|ver|verify|vol)(?:$|[.:/\\+[\]])/i;
 
 export type ProgramLook = {
-  /** The folder the line runs in, which cmd.exe searches before the search path. */
+  /** The folder the line runs in, which a relative path is read from; a name with no folder is never looked for there. */
   cwd: string;
   /** The environment the line runs with: its `PATH` and `PATHEXT`. */
   env: NodeJS.ProcessEnv;
@@ -53,17 +53,44 @@ async function fileThere(path: string): Promise<boolean> {
   }
 }
 
-/** Each folder and name cmd.exe looks for the program as: its own path, or the working folder and then the search path. */
+/** The folder an entry of the search path names, which quotes may hold. */
+const entryFolder = (entry: string) => entry.replaceAll('"', "").trim();
+
+/**
+ * The search path's entries that are full paths; Windows reads any other
+ * from the folder a program starts in. A quoted entry may hold a semicolon.
+ */
+const fullEntries = (path = "") =>
+  (path.match(/(?:"[^"]*"?|[^";])+/g) ?? []).filter((entry) =>
+    win32.isAbsolute(entryFolder(entry)),
+  );
+
+/**
+ * The environment a hook runs with on Windows: a program named with no
+ * folder comes from the search path alone, never from the crewmate's
+ * working copy, which the crewmate writes.
+ *
+ * Windows looks in the folder a line runs in first, unless
+ * `NoDefaultCurrentDirectoryInExePath` is set, to any value. The Claude SDK
+ * sets it for the whole app as it loads; a hook does not rest on that. For
+ * a program started with no shell, Windows reads the variable from the app's
+ * own environment, never from this one.
+ */
+export function searchPathOnly(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    NoDefaultCurrentDirectoryInExePath: "1",
+    PATH: fullEntries(env.PATH).join(win32.delimiter),
+  };
+}
+
+/** Each folder and name cmd.exe looks for the program as under `searchPathOnly`: its own path, or the search path. */
 function places(program: string, look: ProgramLook): [string, string][] {
   if (/[\\/:]/.test(program)) {
     const path = win32.resolve(look.cwd, program);
     return [[win32.dirname(path), win32.basename(path)]];
   }
-  const search = (look.env.PATH ?? "")
-    .split(win32.delimiter)
-    .map((entry) => entry.trim().replace(/^"(.*)"$/, "$1"))
-    .filter(Boolean);
-  return [look.cwd, ...search].map((dir) => [dir, program]);
+  return fullEntries(look.env.PATH).map((entry) => [entryFolder(entry), program]);
 }
 
 /**

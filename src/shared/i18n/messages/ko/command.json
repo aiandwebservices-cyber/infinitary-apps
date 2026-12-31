@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "카드에서 단어 선택",
   "commandCardsSelectWordsWords": "비주얼, vim, 선택, 강조, 복사, 주석",
   "commandCardsShare": "카드를 링크로 공유",
+  "commandCardsShareVersion": "이 카드에서 바뀐 항목의 새 버전 공유",
+  "commandCardsShareVersionWords": "공유, 새 버전, 업데이트, 공개, 커뮤니티, 패널, 런북",
   "commandCardsShareWords": "링크, 웹, 게시, url, 보내기",
   "commandCardsShowActivity": "활동 보기",
   "commandCardsShowActivityWords": "작업, 기록, 탭, 타임라인, 내역",

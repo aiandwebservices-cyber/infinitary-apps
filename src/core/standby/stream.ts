@@ -50,6 +50,7 @@ import {
   type WalkOptions,
 } from "../homeMove/record";
 import { hostPlatform } from "../platform";
+import { removeTreeSync } from "../removeWhole";
 import { privateCopyApart } from "../storage/privateCopyApart";
 import type { LogFolding } from "../storage/sqliteThread";
 import { type CopyFile, CopySender, CopyStopped } from "./copyPacks";
@@ -345,6 +346,8 @@ export class StandbyStream {
         each.copyAt === null || kept === null ? (kept ?? each.copyAt) : Math.max(kept, each.copyAt),
       );
     }
+    // What a copy no longer kept left staged: only a stream that begins clears it otherwise.
+    if (!this.active) this.clear(this.host.stagingDir);
     for (const deviceId of standbys.dropping) void this.dropThere(deviceId);
     this.emit();
   }
@@ -642,11 +645,25 @@ export class StandbyStream {
     if (!this.disposed) this.host.emit(this.views());
   }
 
+  /**
+   * Clears staged copies, saying what refused rather than throwing: what
+   * stays costs only disk space until the next start clears it, so it never
+   * stops a start, a send, Stop keeping a copy or the quit.
+   */
+  private clear(path: string): void {
+    try {
+      removeTreeSync(path);
+    } catch (error) {
+      // i18n-exempt: a log line, never shown to a person
+      this.host.log(`could not clear the staged copies: ${String(error)}`);
+    }
+  }
+
   /** Begins watching the record and reading the logs, once any computer is named. */
   private activate(): void {
     if (this.active || this.disposed) return;
     this.active = true;
-    rmSync(this.host.stagingDir, { recursive: true, force: true });
+    this.clear(this.host.stagingDir);
     mkdirSync(join(this.host.stagingDir, "log"), { recursive: true, mode: 0o700 });
     this.stream = randomUUID();
     this.seq = 0;
@@ -705,7 +722,7 @@ export class StandbyStream {
     this.logs.giveBack();
     this.entries = [];
     this.keptBytes = 0;
-    rmSync(this.host.stagingDir, { recursive: true, force: true });
+    this.clear(this.host.stagingDir);
   }
 
   private abs(path: string): string {
@@ -1379,7 +1396,7 @@ export class StandbyStream {
       await this.sendFileBlob(follower, own, known.sha256, known.size);
       return { kind: "file", ...base, sha256: known.sha256, size: known.size };
     } finally {
-      rmSync(own, { force: true });
+      this.clear(own);
     }
   }
 
@@ -1498,7 +1515,7 @@ export class StandbyStream {
       if (stopped()) throw new CopyStopped();
     };
     const dir = join(this.host.stagingDir, "full", follower.deviceId);
-    rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     try {
       // One turn: nothing writes between the logs' end and each database's read pinned.
@@ -1654,7 +1671,7 @@ export class StandbyStream {
       follower.total = undefined;
       this.trim();
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      this.clear(dir);
     }
   }
 

@@ -176,7 +176,7 @@ export function communityLinks(starred: boolean): CommunityLink[] {
   ];
 }
 
-/** What the list still holds of an item the person made, taken back or not, which has a page. */
+/** What the list still holds of an item the person made, taken back or not. */
 const LISTED: ReadonlySet<MineItem["stands"]> = new Set([
   "shared",
   "taken-back",
@@ -184,7 +184,9 @@ const LISTED: ReadonlySet<MineItem["stands"]> = new Set([
   "gone",
 ]);
 
-export const mineHasPage = ({ stands }: MineItem): boolean => LISTED.has(stands);
+/** The page an item the person made opens, under the name the list holds it by. */
+export const minePage = ({ id, kind, name, listing, stands }: MineItem) =>
+  LISTED.has(stands) ? { id: listing ?? id, kind, name } : undefined;
 
 /**
  * How an item the person made stands in the public list, and once it is shared

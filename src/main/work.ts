@@ -285,7 +285,11 @@ export function runWorkMode(args: readonly string[], mainDir: string): void {
 
   const guardHost = silenceGuardHost(
     createSilenceGuardSpawner(join(mainDir, "silenceGuardProcess.js")),
-    { packaged: app.isPackaged, setting: settingFrom(process.env, "SILENCE_GUARD") },
+    {
+      packaged: app.isPackaged,
+      setting: settingFrom(process.env, "SILENCE_GUARD"),
+      reading: settingFrom(process.env, "MEMORY_READING"),
+    },
   );
   // The yes at this computer asks its person with a notification while the work runs here.
   const ask = askNotification({ isolated, packaged: app.isPackaged });

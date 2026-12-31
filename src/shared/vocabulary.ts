@@ -129,6 +129,14 @@ export const REVIEW_CAREFULLY_WORDS = englishOf(REVIEW_CAREFULLY_SAID);
 export const MERGE_ANYWAY_SAID: Said = said("mergeButtonAnyway");
 export const MERGE_ANYWAY_WORDS = englishOf(MERGE_ANYWAY_SAID);
 
+/**
+ * The button beside a merge that waits for the approval a project's Merges
+ * need a review asks for: the click merges with none, which someone working
+ * alone needs (docs/forge.md, "A project whose merges need a review").
+ */
+export const MERGE_WITHOUT_APPROVAL_SAID: Said = said("mergeButtonWithoutApproval");
+export const MERGE_WITHOUT_APPROVAL_WORDS = englishOf(MERGE_WITHOUT_APPROVAL_SAID);
+
 /** The host's button on a card that merges past the branch rules (FI3-1571 piece 2). */
 export function skipRulesMergeWords(): string {
   return m.mergeButtonSkippingRules();

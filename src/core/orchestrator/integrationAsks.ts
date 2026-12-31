@@ -211,6 +211,7 @@ export class IntegrationAsks {
       title: task.title,
       shortTitle: task.shortTitle,
       key: task.key,
+      shape: task.shape,
     };
     const reader = task.shape?.unsafe_data_reader === true;
     const first = listed[0];

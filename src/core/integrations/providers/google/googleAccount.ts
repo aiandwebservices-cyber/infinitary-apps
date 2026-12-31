@@ -780,6 +780,18 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
     options.changed();
   };
 
+  const forgetClient = async () => {
+    const own = clients.read();
+    // The file goes last: it alone names the secret.
+    if (
+      own &&
+      !shared.secretKept(own.secret, self) &&
+      !(await options.keys.forgetHidden(own.secret))
+    )
+      throw new Error(SECRETS_LOCKED);
+    clients.remove();
+  };
+
   /**
    * Write `other`, a sign-in Google issued as another account, as this
    * account's own, with the client it was made with: the person's Add on
@@ -996,6 +1008,7 @@ export function googleAccount(shared: GoogleShared, place: GoogleAccountFolder) 
       return record?.key === ref ? renewingClient(record) : undefined;
     },
     keepClient,
+    forgetClient,
     signIn,
     adopt,
     /** Everything the policy refuses, before a sign-in opens the browser. */

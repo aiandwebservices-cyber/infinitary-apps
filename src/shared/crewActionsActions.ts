@@ -39,7 +39,7 @@ export const crewActionsLines = {
     current: "inf:settings:hooks:get",
     value: z.strictObject({}),
     // i18n-exempt: served to the first mate, a model, never shown
-    line: "The captain's own hooks, commands that run before and after each crewmate call on every model: this line's current value says whether Hooks is on and lists each hook with its command and state (on runs its approved copy, changed runs the approved copy of a source edited since, off and not-run never run), then the organization's hooks from its administrator's policy, which run first whatever the switch says and which no one here can change (on Claude, one Claude Code's own managed settings also hold is run by Claude's client under Claude Code's rules, beside the captain's hooks), and managedOnly when that policy keeps only those. Say which are on when asked. Offer this line when the captain asks to turn one on or off: app_change offers one card whose button opens Settings → General, where only their click turns a hook on.",
+    line: "The captain's own hooks, commands that run before and after each crewmate call on every model: this line's current value says whether Hooks is on and lists each hook with its command and state (on runs its approved copy, changed and removed run the approved copy, whose source now reads differently or is gone, off and not-run never run, stops-every-call runs nothing and stops every call it covers because it was turned on with no copy kept of the script it names, until the captain does what its row in Settings says; stopsCalls on a hook means a program it runs changed or is gone, so it too runs nothing and stops every call it covers until then), then the organization's hooks from its administrator's policy, which run first whatever the switch says and which no one here can change (on Claude, one Claude Code's own managed settings also hold is run by Claude's client under Claude Code's rules, beside the captain's hooks), and managedOnly when that policy keeps only those. Say which are on when asked. Offer this line when the captain asks to turn one on or off: app_change offers one card whose button opens Settings → General, where only their click turns a hook on.",
     alwaysTrail: true,
     toRequest: () => [],
     readValue: (current) => {
@@ -52,7 +52,12 @@ export const crewActionsLines = {
           event: row.hook.event,
           matcher: row.hook.matcher,
           command: row.hook.command,
-          state: row.hook.notRun ? "not-run" : row.state,
+          state: row.stops
+            ? "stops-every-call"
+            : row.hook.notRun && row.state === "off"
+              ? "not-run"
+              : row.state,
+          ...(row.stopsCalls ? { stopsCalls: true } : {}),
         })),
         ...(view.organization?.length
           ? {

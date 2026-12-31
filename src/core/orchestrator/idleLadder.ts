@@ -23,7 +23,7 @@ import { ComputerOutages } from "./computerOutages";
 import { isQuietTurn, type TaskRuntime } from "./crewRuntime";
 import { awayCardOf } from "./critiqueHold";
 import type { HeldMergeFact } from "./heldMergeWake";
-import { AccountHolds, type AccountServeability, type TaskAccount } from "./idleAccountHolds";
+import { type AccountHoldFacts, AccountHolds, type TaskAccount } from "./idleAccountHolds";
 import { idleCardFacts, newestCard } from "./idleCardFacts";
 import { DependencySteers } from "./idleDependencySteers";
 import { IdlePass } from "./idlePass";
@@ -47,7 +47,7 @@ import {
 } from "./jobWakes";
 import { keptMergeRestsNow } from "./mergeAuthorization";
 import { NextMove } from "./nextMove";
-import { recoveredWake, type SpentMove, stillDownOnce, stillDownWake } from "./outageWakes";
+import { recoveredWake, stillDownOnce, stillDownWake } from "./outageWakes";
 import { crewRefusedKeyOfCard } from "./refusedAccounts";
 import { type IdleRule, idleTurn, reworking, type Witnesses } from "./reportSort";
 import { asksAbout, reviewedTaskOf } from "./reviewCard";
@@ -98,8 +98,8 @@ export { stallCardId, stallCardTitle };
 
 /** What the ladder needs from the supervisor that composes it. */
 export type IdleLadderHost = Pick<
-  import("./idleDependencySteers").DependencySteersHost,
-  "batchOf" | "stackDisposition" | "batchStanding"
+  import("./idleDependencySteers").DependencySteersHost & AccountHoldFacts,
+  "batchOf" | "stackDisposition" | "batchStanding" | keyof AccountHoldFacts
 > & {
   /** The host's one clock (the ticker's). */
   now: () => number;
@@ -164,19 +164,6 @@ export type IdleLadderHost = Pick<
   answerOwed(cardId: string): boolean;
   /** The ready sweep's effects: a queued start, a dead wait's wake, containers, counts. */
   dispatchQueuedTask(taskId: string): Promise<unknown>;
-  /** Accounts' serveability; absent = every account serves (no cut-off watch). */
-  serveability?: AccountServeability;
-  /**
-   * The account a task on a computer that runs work is served by there, as
-   * `serveability` keys it (`CrewMachines.accountOf`); absent = none is.
-   */
-  placedAccount?: (deviceId: string, taskId: string) => string | undefined;
-  /**
-   * What the first mate's `unstick` move would do now with a started task a
-   * spent allowance holds, for the cut-off's wake; absent = the wake names
-   * no move.
-   */
-  spentMove?: (taskId: string) => Promise<SpentMove>;
   /** The crew is shut down, so a wake still being planned is not sent; absent = never. */
   disposed?: () => boolean;
   /**
@@ -198,12 +185,6 @@ export type IdleLadderHost = Pick<
    * (`CrewSessions.restBuilder`); false when it stays open. Absent = none ends.
    */
   restBuilder?: (taskId: string) => Promise<boolean>;
-  /**
-   * The account a cut-off held a task on serves again: the sign-in card its
-   * turn raised comes down, since nothing is left to sign in to. Absent =
-   * no card is raised for one.
-   */
-  accountBack?: (taskId: string) => void;
   quotaGateCleared?: (
     ref: string,
     deviceId: string | null,
@@ -833,6 +814,10 @@ export class IdleLadder {
    */
   cutOffHolds(record: TaskAccount): boolean {
     return this.accountHolds.cutOffHolds(record);
+  }
+
+  stoppedByAccount(record: TaskAccount): boolean {
+    return this.accountHolds.stoppedByAccount(record);
   }
 
   heldBy(record: TaskAccount): ReturnType<AccountHolds["heldBy"]> {

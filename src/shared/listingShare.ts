@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { type Listing, listedAddsSchema, listingSchema } from "./listings";
+import type { CopyChange } from "./sharedCopies";
+import { type ShareItem, shareItemSchema } from "./shareItem";
+
+export { type ShareItem, shareItemSchema };
 
 /**
  * Sharing a panel or runbook of the person's own from the app
@@ -22,19 +26,16 @@ export const SHARE_AGREEMENT_VALUE = "accept";
 export const SHARE_AGREEMENT_SENTENCE =
   "I agree that my submission is governed by the Contributor License Agreement";
 
-/** What the person can share: a panel or runbook in their own workspace, by its id. */
-export const shareItemSchema = z.strictObject({
-  kind: z.enum(["panel", "runbook"]),
-  id: z.string().min(1).max(64),
-});
-export type ShareItem = z.infer<typeof shareItemSchema>;
-
 /** What a press asks of the item's one share task: to share it, or a new version of it, or to take its listing back. */
 export const SHARE_ASKS = ["share", "take-back"] as const;
 export type ShareAskKind = (typeof SHARE_ASKS)[number];
 
 /** A press on an item of the person's own; one with no `ask` shares it. */
-export const shareRequestSchema = shareItemSchema.extend({ ask: z.enum(SHARE_ASKS).optional() });
+export const shareRequestSchema = shareItemSchema.extend({
+  ask: z.enum(SHARE_ASKS).optional(),
+  /** The card it was pressed on (`Card.newVersions`); absent for a press in Settings. */
+  card: z.string().max(128).optional(),
+});
 export type ShareRequest = z.infer<typeof shareRequestSchema>;
 
 /**
@@ -61,6 +62,8 @@ export const mineItemSchema = shareItemSchema.extend({
   version: z.string().optional(),
   /** How many times a shared one was added; absent when the totals were never read. */
   adds: listedAddsSchema.optional(),
+  /** Its listing's id, which may differ from the item's own. */
+  listing: z.string().optional(),
   /** What the item's open share task was asked for. */
   open: z.enum(SHARE_ASKS).optional(),
 });
@@ -95,11 +98,55 @@ export type SharedFile = {
 };
 
 /**
+ * `undone`: a version drops or takes back part of what GitHub gained; `clash`: both sides changed the same place;
+ * `behind`: only the person's own changed, and the version drops part of it.
+ */
+export type SettledHow = "undone" | "clash" | "behind";
+
+/**
+ * What a share of an item already on GitHub says of the copy it builds on
+ * (docs/listing-share.md, "A new version"): sentences and file names, never a
+ * file's lines before and after.
+ */
+export type VersionFacts = {
+  /** The newest listed version; absent when an earlier share was never listed. */
+  was?: string;
+  /** For the people who added it, as the version's CHANGES.md holds it. */
+  note?: string;
+  /** What changed in the person's own, in sentences from the task records and commit messages. */
+  changed?: string[];
+  /** What GitHub gained since the last share and this version keeps. */
+  github?: { files: string[]; changes: CopyChange[] };
+  /** Each file where this version drops or alters what one side changed, with what each side did and what it does now. */
+  settled?: { path: string; how: SettledHow; words: string }[];
+  /** The changes kept to themself: what each did, and its files. */
+  leftOut?: { words: string[]; files: string[] }[];
+  /** The public name, line or license is another one now. */
+  reworded?: true;
+};
+
+/** One item's files as the personal workspace held them: a tree in its git, and each file's hash. */
+export type CopyState = {
+  commit: string;
+  tree: string;
+  files: Record<string, string>;
+  /** Files a version left behind, each at an earlier state than `commit`: the commit it is still level with. */
+  behind?: Record<string, string> | undefined;
+};
+
+/**
  * A share kept on its task until the captain's click (`ForgeWriteAsk.share`).
  * The files wait in `dir`, a folder of the app's, as one git commit whose id
  * the listing names; nothing here has left the computer.
  */
 export type ShareAskFacts = {
+  /**
+   * The person's own item it was made from, and how their copy stood then
+   * (`sharedCopyStore.ts`), null in a workspace that has no commit yet.
+   */
+  own?: { item: ShareItem; state: CopyState | null };
+  /** The changes kept to themself that the person said may go out after all and these files hold, each by its `keptId`. */
+  sharesKept?: string[];
   /** `list` publishes a new item or version; `withdraw` only takes a listing back. */
   change: "list" | "withdraw";
   /** The GitHub account it is published under, as its login. */
@@ -122,6 +169,10 @@ export type ShareAskFacts = {
   files?: SharedFile[];
   /** Files of the last version this one leaves out. */
   removed?: string[];
+  /** Present when it builds on files GitHub already has. */
+  version?: VersionFacts;
+  /** The made-up answers its pictures were drawn from, as JSON, for the next version's. */
+  samples?: string;
   /** Words the app holds about the person which the crewmate named as meant to be public. */
   meantPublic?: string[];
   /** The agreement the captain's tick accepts; absent once this account accepted that version. */

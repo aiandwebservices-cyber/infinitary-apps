@@ -33,6 +33,32 @@ So the base step keeps that commit in the ref `refs/infinitary/left-main` on a b
 and the second try gives the generators both back, then takes them away again before a test runs.
 
 Journeys, the critical path and the Windows-only tests get no second try: the first two run an app already built with the stale file.
+The one stale file that stops such an app is completed before the build reads it, as the next section says.
+
+## The migration order
+
+Repo rule: a run completes `src/core/storage/migrationOrder.generated.ts` itself before it loads the core (`completeMigrationOrder` in `scripts/migration-list.ts`).
+A version holds a step's file and not its line in two ways:
+a change rebuilt on a version leaves the file as that version holds it ("In a rebuild's own commit" below),
+so its own new step comes without a line;
+and a clash between two changes that each add a step keeps one side's copy.
+The core then starts without what the step makes.
+An app built on one such version stopped with `no such column: batch_names_json`,
+and 31 of the 33 tests in `src/core/core.boot.test.ts` failed on every branch built on another (INF-24094).
+
+These write the missing lines, in the order the batch's first job would, and name the steps they added:
+
+- the build and `pnpm dev` (`electron.vite.config.ts`), so also the journeys, the critical path and the container checks, which each build the app in the checkout they run from;
+- every Vitest run (`vitest.config.ts`);
+- the phone checks' test homes (`scripts/phone-test-home.ts`, `scripts/test-phone.ts`);
+- the replay gate (`scripts/replay-captain-session.ts`).
+
+They write the file itself because a run's processes load the core in several ways, and one that knows fewer steps refuses a database another made.
+So a local run on such a version leaves the file changed: leave it out of the commit, and `git checkout` it before a rebase.
+
+The install and `pnpm check` complete nothing, so a branch measured from where it left `main` still fails on a step without its line.
+The order is the batch's as long as the version's copy starts with `main`'s steps, which a copy taken whole from `main` or from the batch does.
+`tests/migration-order.test.ts` checks that for every such version of up to four steps, and that the build's and the tests' configurations write the file.
 
 ## The typecheck on a version
 

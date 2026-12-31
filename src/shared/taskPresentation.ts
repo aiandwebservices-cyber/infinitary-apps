@@ -76,6 +76,7 @@ export type TaskStatusInput = Pick<
       | "queueWait"
       | "backlogSince"
       | "backlogStop"
+      | "savedPlan"
       | "answerNoteId"
       | "answerSince"
       | "partsStatus"
@@ -220,11 +221,13 @@ export function taskStatusOf(task: TaskStatusInput, now = Date.now()): TaskStatu
   if (task.status === "active" && task.backlogSince !== undefined) {
     // A stop its crew declared names who stopped it and why (#357).
     const stop = task.backlogStop;
-    const reason = !stop
-      ? m.taskStatusStartedInBacklog()
-      : stop.by === "review"
-        ? m.taskStatusStoppedByReview({ review: stop.review ?? "", why: stop.why })
-        : m.taskStatusStoppedByCrewmate({ why: stop.why });
+    const reason = task.savedPlan
+      ? m.taskStatusSavedPlan()
+      : !stop
+        ? m.taskStatusStartedInBacklog()
+        : stop.by === "review"
+          ? m.taskStatusStoppedByReview({ review: stop.review ?? "", why: stop.why })
+          : m.taskStatusStoppedByCrewmate({ why: stop.why });
     return { ...reading("backlog", reason), since: task.backlogSince };
   }
   if (task.startNotice && (task.status === "open" || task.status === "active")) {

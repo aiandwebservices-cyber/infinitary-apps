@@ -19,6 +19,7 @@ import {
 } from "@shared/managedPolicy";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ResolveClaudeSettings } from "../claude/claudeAccess";
+import { policyHooksOf } from "../policy/readPolicy";
 import { HomeHooks } from "./homeHooks";
 import { afterCall, afterWords, beforeCall, type CrewHooks } from "./hookStep";
 import { organizationRuns } from "./organizationHooks";
@@ -243,6 +244,88 @@ describe("an organization's hooks at the gate", () => {
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "prompt" }] }],
       }),
     ).toEqual([]);
+  });
+});
+
+/**
+ * INF-23612 found that a policy hook's
+ * `shell` was dropped, so one written for PowerShell ran in the system
+ * shell. The rule, from docs/hooks.md, "An organization's hooks": a hook
+ * that asks for a shell other than bash never runs, and stops every call it
+ * covers before it and fails every result after it, whatever else it names.
+ */
+describe("an organization's hook that names a shell", () => {
+  const SHELLS: [shell: unknown, runs: boolean][] = [
+    [undefined, true],
+    ["bash", true],
+    ["powershell", false],
+    ["pwsh", false],
+    ["sh", false],
+    ["Bash", false],
+    ["", false],
+    ["bash ", false],
+    [`bash${" ".repeat(9000)}`, false],
+    [null, false],
+    [5, false],
+    [["bash"], false],
+    [{ name: "bash" }, false],
+  ];
+  const OTHER_FAULTS: Record<string, unknown>[] = [
+    {},
+    { command: "guard.ps1" },
+    { timeout: 601 },
+    { args: ["--deny"] },
+    { if: "Bash(git push *)" },
+  ];
+
+  it("runs only in bash, and otherwise stops every call it covers, for each shell, moment, matcher and other fault", async () => {
+    const guard = script(installed, "guard.sh", "exit 0");
+    for (const [shell, runs] of SHELLS)
+      for (const event of ["PreToolUse", "PostToolUse"])
+        for (const matcher of [undefined, "Bash", "Ba.*", "("])
+          for (const fault of OTHER_FAULTS) {
+            const label = JSON.stringify({ shell, event, matcher, fault }).slice(0, 200);
+            const read = policyHooksOf({
+              [event]: [{ matcher, hooks: [{ type: "command", command: guard, shell, ...fault }] }],
+            });
+            expect(read, label).not.toBeNull();
+            const policy = policyOf([source("/policy.json", { hooks: read ?? {} })]);
+            const crew = crewHooks(
+              store({}, () => policy),
+              policy,
+            );
+            const call = { command: "ls" };
+            const words =
+              event === "PreToolUse"
+                ? (await beforeCall(crew, "claude", work, "Bash", call)).stop?.words
+                : (await afterCall(crew, "claude", work, "Bash", call, "ok")).fail?.words;
+            const clean = matcher !== "(" && !("command" in fault || "timeout" in fault);
+            if (runs && clean && !("args" in fault)) {
+              expect(words, label).toBeUndefined();
+              expect(ran(), label).toEqual(["guard.sh"]);
+              rmSync(order);
+              continue;
+            }
+            expect(ran(), label).toEqual([]);
+            expect(words, label).toContain("in a way Infinitary cannot run");
+            if (!runs && clean && !("args" in fault))
+              expect(words, label).toContain("a shell other than bash");
+          }
+  });
+
+  it("lists it in Settings as stopping its calls, with the shell as the reason", async () => {
+    const hooks = policyHooksOf({
+      PreToolUse: [
+        {
+          matcher: "Bash",
+          hooks: [{ type: "command", command: "/opt/guard", shell: "powershell" }],
+        },
+      ],
+    });
+    const policy = policyOf([source("/policy.json", { hooks: hooks ?? {} })]);
+    const [row] = (await store({}, () => policy).view()).organization;
+    expect(row).toMatchObject({ problem: "args", problemField: "shell" });
+    expect(row?.sources).toEqual([{ kind: "file", location: "/policy.json" }]);
   });
 });
 

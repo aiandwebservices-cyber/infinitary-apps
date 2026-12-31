@@ -83,6 +83,8 @@
   "commandCardsSelectWords": "選取卡片中的文字",
   "commandCardsSelectWordsWords": "可視, vim, 選取, 醒目, 拷貝, 加註",
   "commandCardsShare": "以連結分享卡片",
+  "commandCardsShareVersion": "分享這張卡片所變更內容的新版本",
+  "commandCardsShareVersionWords": "分享, 新版本, 更新, 公開, 社群, 面板, 作業手冊",
   "commandCardsShareWords": "連結, 網頁, 發布, url, 傳送",
   "commandCardsShowActivity": "顯示動態",
   "commandCardsShowActivityWords": "任務, 紀錄, 分頁, 時間軸, 歷史",

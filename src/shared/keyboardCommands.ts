@@ -600,6 +600,19 @@ export const KEYBOARD_COMMANDS = {
     risk: "close",
     keys: [],
   },
+  "cards.share-version": {
+    get label() {
+      return m.commandCardsShareVersion();
+    },
+    get searchWords() {
+      return searchWords(m.commandCardsShareVersionWords());
+    },
+    scope: "window",
+    runs: "shell",
+    repeat: false,
+    risk: "view",
+    keys: [],
+  },
   // INF-3108: the shown decision's way to say no, the app's Decline or the
   // author's own, chosen by name; ⌘1-⌘4 also reach it by its place.
   "cards.decline": {

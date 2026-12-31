@@ -39,6 +39,7 @@ import {
   withoutFailure,
   withoutFirstInPlace,
   withoutLibraryNotLoaded,
+  withoutProjectAllowedBy,
   withoutRunFiles,
   withoutTaskAllowedBy,
 } from "../secrets/elsewhere";
@@ -95,6 +96,8 @@ const SECRET_LIBRARY_NOT_LOADED = contractChange("secret-library-not-loaded");
 const SECRET_ALWAYS_ALLOWED = contractChange("secret-always-allowed");
 /** That the asking task's allowance covered a run (`secret-task-any-program.md`). */
 const SECRET_TASK_ANY_PROGRAM = contractChange("secret-task-any-program");
+/** That its project's yes covered a run (`secret-project-yes.md`). */
+const SECRET_PROJECT_YES = contractChange("secret-project-yes");
 
 /**
  * A task's uses as `machine` reads them: the typed confirmation refusal only
@@ -107,8 +110,9 @@ const SECRET_TASK_ANY_PROGRAM = contractChange("secret-task-any-program");
  * and a failed run's typed reason only where it listed `secret-use-failure`;
  * and that the Always allowed setting allowed a run only where it listed
  * `secret-always-allowed`, and that the task's allowance covered it only
- * where it also listed `secret-task-any-program`; and that a library did not
- * load only where it listed `secret-library-not-loaded`.
+ * where it also listed `secret-task-any-program`, and that its project's yes
+ * did only where it also listed `secret-project-yes`; and that a library did
+ * not load only where it listed `secret-library-not-loaded`.
  */
 export function usesForComputer<
   T extends Pick<SecretUsesElsewhere, "use"> & Partial<Pick<SecretUsesElsewhere, "take">>,
@@ -124,9 +128,10 @@ export function usesForComputer<
   const failure = machines?.listsChange?.(machine, SECRET_USE_FAILURE) === true;
   const allowedBy = machines?.listsChange?.(machine, SECRET_ALWAYS_ALLOWED) === true;
   const byTask = machines?.listsChange?.(machine, SECRET_TASK_ANY_PROGRAM) === true;
+  const byProject = machines?.listsChange?.(machine, SECRET_PROJECT_YES) === true;
   const library = machines?.listsChange?.(machine, SECRET_LIBRARY_NOT_LOADED) === true;
-  const current = confirmation && runFiles && firstInPlace && failure && allowedBy && byTask;
-  if (!inPlace && current && library) return uses;
+  const reads = confirmation && runFiles && firstInPlace && failure && library;
+  if (!inPlace && reads && allowedBy && byTask && byProject) return uses;
   const take = uses.take;
   return {
     ...uses,
@@ -138,7 +143,8 @@ export function usesForComputer<
       const reasoned = failure ? started : withoutFailure(started);
       const told = library ? reasoned : withoutLibraryNotLoaded(reasoned);
       if (!allowedBy) return withoutAllowedBy(told);
-      return byTask ? told : withoutTaskAllowedBy(told);
+      const project = byProject ? told : withoutProjectAllowedBy(told);
+      return byTask ? project : withoutTaskAllowedBy(project);
     },
     // An older computer's strict schema refuses the field: it starts the run as bound.
     ...(take && !firstInPlace
@@ -445,6 +451,7 @@ export class CrewToolHooks {
     | "integrations"
     | "load"
     | "schedulerOff"
+    | "loadOnWindows"
     | "files"
     | "secrets"
     | "secretsCatalog"
@@ -469,6 +476,7 @@ export class CrewToolHooks {
       load?.available(machine) === true && !this.core.options.tasks.get(task.id)?.runsIn;
     // The command stays for cancel; its words on declaring a run come only with the line on.
     const schedulerOff = hasLoad && load?.scheduled?.(machine) === false;
+    const loadOnWindows = hasLoad && load?.onWindows?.(machine) === true;
     if (machine !== LOCAL_MACHINE_ID) {
       const browserEligible = availableBrowsers && machines?.keepsBrowsers?.(machine);
       const command =
@@ -478,6 +486,7 @@ export class CrewToolHooks {
       return {
         ...(hasLoad ? { load: true } : {}),
         ...(schedulerOff ? { schedulerOff: true } : {}),
+        ...(loadOnWindows ? { loadOnWindows: true } : {}),
         // Its stops are kept and run there, beside its shell (docs/leftover-programs.md).
         ...(machines?.takesStops?.(machine) ? { stops: true } : {}),
         ...(browserEligible ? { browserEligible: true as const } : {}),
@@ -521,6 +530,7 @@ export class CrewToolHooks {
     return {
       ...(hasLoad ? { load: true } : {}),
       ...(schedulerOff ? { schedulerOff: true } : {}),
+      ...(loadOnWindows ? { loadOnWindows: true } : {}),
       ...(taskStops ? { stops: true } : {}),
       ...(browser ? { browser } : {}),
       ...(reach ? { integrations: reach } : {}),
@@ -1133,6 +1143,7 @@ export class CrewToolHooks {
         task.lastTurnCutOff = event.cutOff;
         task.lastTurnContextOverflow = event.contextOverflow;
         task.lastTurnWindowTooSmall = event.windowTooSmall;
+        task.lastTurnSummaryRefused = event.summaryRefused;
         task.lastTurnRefused = event.refused;
         task.lastTurnServerReason = event.serverReason;
         task.lastTurnReplyRefused = event.replyRefused;
