@@ -56,7 +56,7 @@ Vietnamese does not inflect nouns for plural, so every plural message gives only
 | builder (the crewmate whose change a review reads) | người xây dựng | The crewmate whose change a review reads; "nhà cung cấp của người xây dựng". |
 | built in place | xây dựng tại chỗ | |
 | cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | dấu bộ nhớ đệm | |
-| Calendar, Drive, Docs, Sheets (Google's products) | Lịch, Drive, Tài liệu, Trang tính | Google's own Vietnamese names; Gmail stays Gmail. |
+| Calendar, Drive, Docs, Sheets (Google's products) | Lịch, Drive, Tài liệu, Trang tính | Google's own Vietnamese names; Gmail and Google Chat stay as they are. |
 | call (a voice call with the first mate) | cuộc gọi | Kept apart from "lệnh gọi", one request an integration sends. |
 | call (one request an integration action sends) | lệnh gọi | "{place} đã dừng lệnh gọi". |
 | camera (a computer's own, which a card may ask for) | camera | |
@@ -142,6 +142,7 @@ Vietnamese does not inflect nouns for plural, so every plural message gives only
 | Graphics chip | chip đồ họa | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | Chính sách Nhóm | |
 | guest (an anonymous viewer of a shared card) | khách | "Khách 3". |
+| guidance (a direction you have not confirmed) | hướng dẫn | Approves nothing. |
 | guidance (words held for a crewmate) | hướng dẫn |  |
 | hand-over folder | thư mục chuyển giao |  |
 | harness (the program the crew runs in, which enforces its rules) | môi trường chạy | "Infinitary là môi trường chạy của riêng nó". |

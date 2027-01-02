@@ -65,6 +65,7 @@ import { PageDiagnostics } from "./diagnostics";
 import { EndedBrowsers } from "./endedBrowsers";
 import { saveDownload } from "./evidenceFiles";
 import { HiddenKeys } from "./hiddenKeys";
+import { HiddenValues } from "./hiddenValues";
 import { HomeAnswers } from "./homeAnswers";
 import { RefBook } from "./outline";
 import { PageActions } from "./pageActions";
@@ -615,13 +616,20 @@ export class TaskBrowsers {
       // A mark made while the captain holds the browser reads as its crewmate's next read will.
       const held = browser.control === "captain";
       const hides = held || signedIn(browser);
+      // Read first: the address and title hide what the page's words do.
+      const places = pagePlaces(nodes, size, {
+        typedOnly: hides,
+        hideKeys: hides,
+        hiddenValues: browser.hiddenValues,
+      });
+      const title = titleOf(browser, browser.current, held).slice(0, 240);
       return {
         ok: true,
         ...size,
         // The address and title as the crewmate's own reads give them (`shown`, `titleOf`).
         url: shown(browser, addressOf(browser, browser.current), held).slice(0, 2_048),
-        title: titleOf(browser, browser.current, held).slice(0, 240),
-        places: pagePlaces(nodes, size, { typedOnly: hides, hideKeys: hides }),
+        title,
+        places,
       };
     } catch {
       return { ok: false };
@@ -838,6 +846,7 @@ export class TaskBrowsers {
       booksFrom: (this.books.get(taskId) ?? 0) + 1,
       origins: new Set(),
       hiddenAddresses: new Set(),
+      hiddenValues: new HiddenValues(),
       reached: new Set(),
       insecure: new Set(),
       heldPrivate: new Set(),

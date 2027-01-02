@@ -321,6 +321,8 @@ export type MergeAuthorization = {
    * The captain's click said to merge without the approval the project's
    * Merges need a review asks for: on Merge without an approval, or on the
    * plain merge words a sign-in the host lets skip reviews reads (INF-8780).
+   * Where that click marked the crew's draft ready, its merge also passes an
+   * approval the host requires once the checks pass (`clickPassesReview`).
    * Never set by the app's own approvals or by words. An older app ignores it
    * and merges as it always has.
    */
@@ -729,7 +731,8 @@ export type TaskDelivery = {
   headSha?: string;
   /**
    * Commits on the task's branch in its working copy that `pushed`, the
-   * `headSha` read beside it, does not hold (INF-7438): `head` is the
+   * `headSha` read beside it or, while the check watch reads none, the branch's own
+   * remote-tracking copy, does not hold (INF-7438): `head` is the
    * checked-out tip, `commits` the newest of the commits it is ahead by (at
    * most `UNPUSHED_COMMITS_KEPT`). Read by the host after
    * the crewmate's turn; absent while nothing is unpushed or nothing was

@@ -4,10 +4,20 @@
   "buildMenuAsksFirstDetail": "حتى حيث تسمح له إحدى قواعدك بالدمج",
   "buildMenuAt": "في",
   "buildMenuAutomatic": "تلقائي",
+  "buildMenuBuildsElsewhere": "تعمل المهام على {builds}: {buildsWait}. عملت هذه الخطة على {plan}: {planWait}.",
   "buildMenuChevron": "اختر إعدادات لـ {button}",
   "buildMenuChevronPicked": "اختر إعدادات لـ {button}، الآن {picks}. يمسحها Delete",
   "buildMenuComputer": "الحاسوب",
   "buildMenuHead": "إعدادات {button}",
+  "buildMenuHeavyRunsWaiting": {
+    "plural": "count",
+    "zero": "{count} تشغيلات ثقيلة تنتظر",
+    "one": "{count} تشغيل ثقيل ينتظر",
+    "two": "{count} تشغيلان ثقيلان ينتظران",
+    "few": "{count} تشغيلات ثقيلة تنتظر",
+    "many": "{count} تشغيلًا ثقيلًا ينتظر",
+    "other": "{count} تشغيل ثقيل ينتظر"
+  },
   "buildMenuHighPriority": "أولوية عالية",
   "buildMenuLowPriority": "أولوية منخفضة",
   "buildMenuMergesOnItsOwnDetail": "بمجرد نجاح فحوصه، أيًا كان الخطر",
@@ -19,5 +29,7 @@
   "buildMenuStartTime": "وقت البدء",
   "buildMenuStartsAt": "يبدأ في {time}",
   "buildMenuUnread": "تعذّرت قراءة الإعدادات",
-  "buildMenuUsual": "الإعدادات المعتادة"
+  "buildMenuUsual": "الإعدادات المعتادة",
+  "buildMenuWaitUnknown": "الانتظار غير معروف",
+  "buildMenuWaitUnknownInLine": "الانتظار غير معروف"
 }

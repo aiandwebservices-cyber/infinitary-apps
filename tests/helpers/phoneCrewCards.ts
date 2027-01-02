@@ -200,6 +200,28 @@ async function raiseCardEnd(core: Core): Promise<{ title: string }> {
 }
 
 /**
+ * INF-22934: a second long note, which comes while the captain reads `card-end`'s, so a card revealed after it has words
+ * enough to show whether it stands at its top. Answers its title.
+ */
+async function raiseCardEndNext(core: Core): Promise<{ title: string }> {
+  const title = "The launch rota is ready";
+  core.services.supervisor.addFirstmateCard({
+    id: "phone-card-end-next",
+    title,
+    body: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+      .map(
+        (day) =>
+          `<h3>${day}</h3><p>The morning launch leaves the north pier at seven and calls at the ferry slip on its way out to the sea wall.</p><p>The evening launch waits for the last ferry, then takes the fuel dock's crew home.</p>`,
+      )
+      .join(""),
+    actions: [],
+  });
+  core.services.supervisor.cards.closeOut({ kind: "firstmate" }, "turn-end");
+  core.services.supervisor.cards.flushBroadcast();
+  return { title };
+}
+
+/**
  * INF-16705's approved plan, part 1: a merge card about a pull request a
  * contributor opened on github.com, whose description carried the author's
  * own Infinitary Careful record for the version on offer. The home holds a
@@ -501,6 +523,7 @@ export const CREW_CARD_FIXTURES: Record<string, (core: Core) => Promise<unknown>
   "default-card": (core) => raiseDefaultCard(core),
   "copy-card": raiseCopyCard,
   "card-end": raiseCardEnd,
+  "card-end-next": raiseCardEndNext,
   "their-card": (core) => raiseTheirCard(core),
   "their-long-card": (core) => raiseTheirCard(core, true),
   "preview-default-card": (core) => raiseDefaultCard(core, true),

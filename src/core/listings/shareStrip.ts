@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import {
+  type BringFacts,
+  type BroughtHow,
   type SettledHow,
   SHARE_AGREEMENT_FIELD,
   SHARE_AGREEMENT_VALUE,
@@ -12,7 +14,10 @@ import {
   type VersionFacts,
 } from "@shared/listingShare";
 import { PANEL_PREVIEW_THEMES, panelPreviewFile } from "@shared/panelPreviewFiles";
+import { shareWords } from "@shared/vocabulary";
 import { escapeCardText } from "../orchestrator/cardText";
+import { askedLines } from "../plugins/consentWords";
+import { stagedIn } from "./bringBasis";
 import { blobOf } from "./shareTree";
 
 /**
@@ -20,8 +25,43 @@ import { blobOf } from "./shareTree";
  * drawn by the host from the staged files: the account, the repository, the
  * listing and every file whole. A file whose bytes are no longer the ones
  * the ask names throws, so no card ever shows other bytes than it publishes.
+ * What the click first brings into the person's own copy stands above it, and
+ * alone where that is all it does.
  */
 export async function shareStrip(share: ShareAskFacts): Promise<string> {
+  const { bring, change } = share;
+  const brought = bring ? await bringStrip(bring, change === "bring") : "";
+  return change === "bring" ? brought : brought + (await publishStrip(share));
+}
+
+const BROUGHT_WORDS: Record<BroughtHow, () => string> = {
+  clash: m.listingStripClash,
+  altered: m.listingBringAltered,
+};
+
+/** What the click changes in the person's own copy, in words: what the changes do, who made them and each file whole. */
+async function bringStrip(bring: BringFacts, alone: boolean): Promise<string> {
+  const { files, removed = [], says, reach, asks, github, settled = [] } = bring;
+  const drawn = await Promise.all(files.map((file) => fileStrip(stagedIn(bring), file, false)));
+  const settle = (how: BroughtHow) =>
+    part(BROUGHT_WORDS[how](), settledList(settled.filter((one) => one.how === how)));
+  return [
+    '<div class="inf-call" data-inf-call="write" data-inf-call-bring>',
+    `<div class="inf-call-k">${escapeCardText(m.listingBringHeading())}</div>`,
+    bullets(says.map(escapeCardText)),
+    `<p>${escapeCardText(reach)}</p>`,
+    asks ? part(m.listingBringAsks(), bullets(askedLines(asks))) : "",
+    settle("clash"),
+    settle("altered"),
+    part(m.listingBringGithub(), commitList(github)),
+    part(m.listingBringFiles(), drawn.join("")),
+    part(m.listingBringRemoved(), bullets(removed.map(named))),
+    `<p class="inf-muted">${escapeCardText(alone ? m.listingBringNoteAlone() : m.listingBringNote())}</p>`,
+    "</div>",
+  ].join("");
+}
+
+async function publishStrip(share: ShareAskFacts): Promise<string> {
   const { listing, repository, login, registry } = share;
   const back = share.change === "withdraw";
   const rows: [string, string][] = [[m.listingStripAccount(), login]];
@@ -47,17 +87,24 @@ export async function shareStrip(share: ShareAskFacts): Promise<string> {
     items?.length
       ? `<p>${escapeCardText(label)}</p><ul>${items.map((item) => `<li class="inf-mono">${escapeCardText(item)}</li>`).join("")}</ul>`
       : "";
+  const staged = join(share.dir, "files", listing.id);
   const drawn = new Map(
     await Promise.all(
       (share.files ?? []).map(
-        async (file) => [file.path, await fileStrip(share, file, was === undefined)] as const,
+        async (file) => [file.path, await fileStrip(staged, file, was === undefined)] as const,
       ),
     ),
   );
   const listed = listingStrip(share);
+  // Beside a bringing the card has a second button, which publishes nothing.
+  const publishes = back
+    ? m.listingStripBackHeading()
+    : share.bring
+      ? m.listingBringShareHeading({ button: shareWords(share) })
+      : m.listingStripHeading();
   return [
     '<div class="inf-call" data-inf-call="write" data-inf-call-share>',
-    `<div class="inf-call-k">${escapeCardText(back ? m.listingStripBackHeading() : m.listingStripHeading())}</div>`,
+    `<div class="inf-call-k">${escapeCardText(publishes)}</div>`,
     '<dl class="inf-grants">',
     ...rows.map(
       ([label, value]) => `<dt>${escapeCardText(label)}</dt><dd>${escapeCardText(value)}</dd>`,
@@ -97,7 +144,17 @@ const bullets = (items: readonly string[]) =>
   items.length > 0 ? `<ul>${items.map((item) => `<li>${item}</li>`).join("")}</ul>` : "";
 const heading = (words: string) =>
   `<p style="margin-top:var(--space-3)">${escapeCardText(words)}</p>`;
+const part = (label: string, inside: string) => (inside ? heading(label) + inside : "");
 const named = (path: string) => `<span class="inf-mono">${escapeCardText(path)}</span>`;
+
+const commitList = (changes: BringFacts["github"]) =>
+  bullets(
+    changes.map(({ words, by }) =>
+      escapeCardText(by ? m.listingStripGithubBy({ words, by }) : words),
+    ),
+  );
+const settledList = (settled: readonly { path: string; words: string }[]) =>
+  bullets(settled.map(({ path, words }) => `${named(path)} ${escapeCardText(words)}`));
 
 /** What changed in words, then each file it touched, whole: never a file's lines before and after. */
 function changedStrip(
@@ -114,33 +171,33 @@ function changedStrip(
 
 /** What the version makes of the copy on GitHub and of the person's own, each only where it has something to say. */
 function besideStrip(
-  { github, settled = [], leftOut = [] }: VersionFacts,
-  { files }: ShareAskFacts,
+  { github: gained, settled: all = [], leftOut = [] }: VersionFacts,
+  { files, bring }: ShareAskFacts,
   drawn: ReadonlyMap<string, string>,
 ): string {
-  const part = (label: string, inside: string) => (inside ? heading(label) + inside : "");
+  // What the block above says of the same changes is not said again.
+  const above = new Set(bring?.files.map(({ path, blob }) => `${path}\n${blob}`));
+  const shown = new Set(
+    files?.filter(({ path, blob }) => above.has(`${path}\n${blob}`)).map(({ path }) => path),
+  );
+  const github = {
+    changes: bring ? [] : (gained?.changes ?? []),
+    files: (gained?.files ?? []).filter(
+      (path) => !shown.has(path) && !bring?.removed?.includes(path),
+    ),
+  };
+  const told = new Set(bring?.settled?.map(({ path, words }) => `${path}\n${words}`));
+  const settled = all.filter(({ path, words }) => !told.has(`${path}\n${words}`));
   const whole = new Set(files?.filter(({ change }) => change === "same").map(({ path }) => path));
   const held = new Set(files?.map(({ path }) => path));
-  const kept = (github?.files ?? []).map((path) => {
+  const kept = github.files.map((path) => {
     if (whole.has(path)) return drawn.get(path);
     const gone = held.has(path) ? "" : ` ${escapeCardText(m.listingStripFileGone())}`;
     return `<p>${named(path)}${gone}</p>`;
   });
-  const settle = (how: SettledHow) =>
-    bullets(
-      settled
-        .filter((one) => one.how === how)
-        .map(({ path, words }) => `${named(path)} ${escapeCardText(words)}`),
-    );
+  const settle = (how: SettledHow) => settledList(settled.filter((one) => one.how === how));
   return [
-    part(
-      m.listingStripGithubKept(),
-      bullets(
-        (github?.changes ?? []).map(({ words, by }) =>
-          escapeCardText(by ? m.listingStripGithubBy({ words, by }) : words),
-        ),
-      ) + kept.join(""),
-    ),
+    part(m.listingStripGithubKept(), commitList(github.changes) + kept.join("")),
     part(m.listingStripClash(), settle("clash")),
     part(m.listingStripUndone(), settle("undone")),
     part(m.listingStripNotIn(), settle("behind")),
@@ -199,12 +256,13 @@ const CHANGE_WORDS: Record<SharedFile["change"], () => string> = {
 };
 
 async function fileStrip(
-  share: ShareAskFacts,
+  /** The app's folder holding the files as staged. */
+  staged: string,
   file: SharedFile,
   /** Whether the row says what the file is; under a heading that says so it goes unsaid. */
   marked: boolean,
 ): Promise<string> {
-  const bytes = await readFile(join(share.dir, "files", share.listing.id, file.path));
+  const bytes = await readFile(join(staged, file.path));
   // i18n-exempt: served to the crewmate as its card's refusal
   if (blobOf(bytes) !== file.blob)
     throw new Error(`Card refused: ${file.path} changed since it was drafted. Draft it again.`);

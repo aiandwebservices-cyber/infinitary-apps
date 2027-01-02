@@ -113,6 +113,30 @@
   overflow-wrap: anywhere;
 }
 
+/* The task it builds on: its title as a link, whole over as many lines as it takes. */
+.fm-task-facts .builds-on {
+  justify-self: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  cursor: pointer;
+}
+.fm-task-facts .builds-on:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fm-task-facts .builds-on:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 /* The fold under the goal: a quiet caret line, closed until opened. */
 .fm-record-fold {
   margin: var(--space-1) 0 0;

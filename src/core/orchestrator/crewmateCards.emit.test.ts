@@ -353,7 +353,7 @@ describe("CrewSupervisor", () => {
     "%s: the settle effect receipts the card before work, excludes duplicate settles through cleanup, and reports completion",
     async (action) => {
       const operation = deferred<void>();
-      const cleanup = deferred<void>();
+      const cleanup = deferred<undefined>();
       const mergePullRequest = vi.fn(() =>
         operation.promise.then(() => ({ ok: true, text: "Change #9 is in on GitHub." })),
       );
@@ -427,7 +427,7 @@ describe("CrewSupervisor", () => {
       expect(await supervisor.settling.settle.settleTask("receipt", "discard")).toContain(
         "its working copy is still being saved and removed",
       );
-      cleanup.resolve();
+      cleanup.resolve(undefined);
       await vi.waitFor(() =>
         expect(tasks.timeline("receipt").at(-1)).toMatchObject(
           action === "discard"

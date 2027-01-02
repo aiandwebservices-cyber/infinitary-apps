@@ -27,7 +27,7 @@ import {
   dropStartedRefusal,
 } from "@shared/recordDrop";
 import { assignedToFirstmate } from "@shared/routingPolicy";
-import { CHANGE_SETTING_OP } from "@shared/settingPress";
+import { CHANGE_SETTING_OP, isDirectionPress } from "@shared/settingPress";
 import type { DropTaskReview, TaskLifecycleOp } from "@shared/taskLifecycleOps";
 import type { BacklogStart } from "@shared/taskQueue";
 import {
@@ -36,7 +36,7 @@ import {
   queueStartedRefusal,
 } from "@shared/taskQueue";
 import type { CrewStop } from "@shared/tasks";
-import { TERMINAL_STEP_OP } from "@shared/terminalStep";
+import { TERMINAL_HERE_OP, TERMINAL_STEP_OP } from "@shared/terminalStep";
 import { inSeatCommands, seatTool } from "../axi/appToolWords";
 import { FIRSTMATE_RECIPIENT } from "../storage/inboxStore";
 import type { TaskRecord } from "../storage/taskRecords";
@@ -51,7 +51,9 @@ import { cardQuestionHolds, unreadFirstmateChoices } from "./cardHeldStart";
 import type { CrewCore } from "./crewCore";
 import type { InterruptSource } from "./crewRuntime";
 import type { PluginConsentHandler, ProjectSetupHandler } from "./crewSupervisorOptions";
+import type { DirectionCards } from "./directionCards";
 import { stallCardId } from "./idleLadder";
+import { folderGone, folderGoneText } from "./missingFolder";
 import { awaitsGo } from "./readyGo";
 import { crewRefusedOf } from "./refusedAccounts";
 import { REQUIRED_ACTION_TERMINAL } from "./requiredActionCard";
@@ -265,19 +267,28 @@ export class HostOps {
     this.settingPress = handler;
   }
 
+  private directionCards: Pick<DirectionCards, "check" | "start"> | undefined;
+
+  setDirectionCards(handler: Pick<DirectionCards, "check" | "start">): void {
+    this.directionCards = handler;
+  }
+
   /**
-   * A setting's card changes it only from the captain's own press on the app's
-   * card: never a body's script or a call's voice, nor a card another author wrote.
+   * A setting's or a standing direction's card changes it only from the
+   * captain's own press on the app's card: never a body's script or a call's
+   * voice, nor a card another author wrote.
    */
   checkSettingPress(
     card: { id: string; author: string },
     effect: HostEffect,
     source: ChoiceSource,
+    answers: readonly CardAnswer[] | undefined,
   ): void {
     if (effect.op !== CHANGE_SETTING_OP) return;
-    if (source !== "chrome" || card.author !== "host" || !this.settingPress)
+    const owner = isDirectionPress(effect.arg) ? this.directionCards : this.settingPress;
+    if (source !== "chrome" || card.author !== "host" || !owner)
       throw new CardChoiceUnavailableError("undeclared");
-    this.settingPress.check(effect.arg, card.id);
+    owner.check(effect.arg, card.id, answers);
   }
 
   private terminalSteps: Pick<TerminalSteps, "check" | "start"> | undefined;
@@ -369,7 +380,8 @@ export class HostOps {
         this.eventScreen?.(effect.arg);
         return {};
       case CHANGE_SETTING_OP:
-        void this.settingPress?.start(effect.arg);
+        if (isDirectionPress(effect.arg)) void this.directionCards?.start(effect.arg, answers);
+        else void this.settingPress?.start(effect.arg);
         return {};
       case "answer-run-card":
         // Answered in `CardActions`, which holds the clicked card's offer.
@@ -386,6 +398,9 @@ export class HostOps {
         return {};
       case TERMINAL_STEP_OP:
         void this.terminalSteps?.start(effect.arg);
+        return {};
+      // Run here opens in the window that pressed it and never comes as a choice (`CardActions`).
+      case TERMINAL_HERE_OP:
         return {};
       case "retry-firstmate":
         this.core.hooks().retryConverse();
@@ -1022,8 +1037,10 @@ export class HostOps {
       // Reopening a saved plan builds nothing, so what the plan waits on holds none of it.
       if (this.core.cards.putOffs.savedOn(record.id).length > 0) return undefined;
       const { blockers } = waits();
-      return blockers.length
-        ? startWaitRefusal(record, handle, blockers, audience, true, chainHead(graph, record))
+      if (blockers.length)
+        return startWaitRefusal(record, handle, blockers, audience, true, chainHead(graph, record));
+      return folderGone(record, this.core.options.tasks)
+        ? folderGoneText(record, audience)
         : undefined;
     }
     if (
@@ -1035,7 +1052,10 @@ export class HostOps {
         ? m.taskStartWithFirstmate({ task: handle })
         : // i18n-exempt: served to the first mate's start tools, never shown to a person
           `${handle} is assigned to you and was handed to you already; no crewmate starts on it. ${inSeatCommands(FIRSTMATE_TASK_CLOSE_WORDS)}`;
-    if (this.startsUnsaved(record)) return undefined;
+    if (this.startsUnsaved(record))
+      return folderGone(record, this.core.options.tasks)
+        ? folderGoneText(record, audience)
+        : undefined;
     if (record.status !== "open" || record.kind !== "work") {
       return `Cannot start ${handle} now: it is ${describeStatus(record)}, not queued work.${record.status === "dropped" ? (audience === "tool" ? ` On the captain’s request, use ${seatTool("update_task")} start_again to create a replacement.` : " Use Start again on its record to create a replacement.") : ""}`;
     }
@@ -1413,7 +1433,11 @@ export class HostOps {
     panel?: string,
   ): string | undefined {
     const record = this.core.options.tasks.get(taskId);
-    if (record?.status === "active" && record.backlogSince != null) {
+    if (
+      record?.status === "active" &&
+      record.backlogSince != null &&
+      !folderGone(record, this.core.options.tasks)
+    ) {
       this.startFromBacklog(record, "captain", from, panel);
       return undefined;
     }

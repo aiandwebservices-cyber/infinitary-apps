@@ -21,8 +21,9 @@ Quando seu imediato mora em um Mac, a linha abaixo da lista nele diz “Guardado
 Em um computador que o controla, a linha nomeia esse Mac, como “Guardados em Mac mini, onde vive seu imediato. Sua tripulação os usa, mas nunca os vê.”
 No Linux e no Windows, ela diz que sua tripulação só os usa com a sua aprovação, mas que qualquer programa que você executa pode alcançá-los enquanto o cofre de segredos do seu sistema estiver desbloqueado.
 
-No Linux sem tela ou após uma inicialização com o chaveiro bloqueado, o Infinitary usa o TPM do computador, se disponível, assim que você desbloqueia o chaveiro.
-Se o computador usa o TPM sem armazenamento de segredos, não há cópia no chaveiro.
+No Linux sem tela ou após uma inicialização com o chaveiro bloqueado, o Infinitary usa o TPM do computador, se disponível.
+Se o chaveiro estiver bloqueado, desbloqueie-o uma vez antes.
+Se o computador usa o TPM sem armazenamento de segredos ou sem chaveiro, não há cópia no chaveiro.
 O TPM abre os segredos na inicialização.
 A partir daí, os programas executados na sua conta podem lê-los.
 Criptografe o disco para protegê-los em caso de roubo do computador.
@@ -343,6 +344,7 @@ Se seu imediato mora em um computador Linux sem tela, o aviso do próprio armaze
 Se esse armazenamento for o GNOME Keyring, abra **Ajustes** e depois **Segredos** no computador de onde você controla seu imediato: **Configurar chaveiro** pede duas vezes uma nova senha de chaveiro, e **Desbloquear** pede a senha do chaveiro.
 A senha vai uma única vez para o computador sem tela e não fica guardada em lugar nenhum.
 Com outro armazenamento de segredos, Segredos diz que só a própria tela daquele computador o abre.
+Se esse computador tem um TPM que funciona e ainda não tem chaveiro, o Infinitary usa o TPM, e não há chaveiro para configurar.
 
 Se o Infinitary não conseguir mais ler o que guardou, Segredos mostra **Recuperação necessária** e não permite nenhum uso.
 **Opções de recuperação** abre **Backup e restauração**, para restaurar de um backup.

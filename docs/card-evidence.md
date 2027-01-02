@@ -125,6 +125,12 @@ What pressed a button never changes what the press does.
 A view leaves `input` out for a home that does not list `card-press-input` (`src/main/view/cardPressInput.ts`), since an older home reads the submission strictly.
 
 The core normally reads that metadata leniently: a missing or malformed submission does not refuse a choice.
+A submission that names another lifecycle than the one standing now does refuse it,
+on every choice and on a note's own button,
+since the person answered a question that is gone (`pressedBeforeItReopened`;
+`docs/card-authoring.md`,
+"The card's one field");
+one that names an earlier offer of the same lifecycle does not.
 For a durable required action's confirmation, a merge with declared requirements or a live validation decision, submitted metadata must name the current offer and lifecycle and must not say it remounted (`docs/required-actions.md`).
 The host refuses stale or unreadable submitted metadata before it records completion or authorizes merging; a legacy caller that submits no metadata remains supported.
 A yes on the app's approval card of a crewmate's held calls is the exception: it must submit metadata naming the current offer, and one with none is refused, while Not now needs none (`docs/integrations.md`, "The rules").

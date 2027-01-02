@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile, rm } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
+  type BringFacts,
   type DraftListing,
   parseListing,
   type ShareAskFacts,
@@ -67,6 +68,8 @@ export type LastShare = LastShared & {
   private: readonly string[];
   /** The captain's own item since then: its files that changed, in the trees that hold them before and after. */
   own?: { place: ItemPlace; from: string; to: string; files: readonly string[] };
+  /** What the same click brings into their own first, which the version starts from. */
+  bring?: BringFacts;
 };
 
 export type DraftHost = {

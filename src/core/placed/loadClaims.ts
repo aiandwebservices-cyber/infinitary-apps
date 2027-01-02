@@ -316,7 +316,7 @@ export class LoadClaims {
     const most = this.host.scheduled() ? this.host.most() : undefined;
     if (most !== undefined && demand.memoryBytes > most && !this.host.options.overridden?.(taskId))
       throw new Error(
-        `This run declares ${Math.ceil(demand.memoryBytes / MIB)} MiB of memory, more than this computer can ever give one run. Declare at most ${Math.floor(most / MIB)} MiB, ${most === this.host.options.crewCeiling?.() ? "the memory ceiling every task's programs share here" : "its installed memory less the margin"}; nothing started.`,
+        `This run declares ${Math.ceil(demand.memoryBytes / MIB)} MiB of memory, more than this computer can ever give one run. Declare at most ${Math.floor(most / MIB)} MiB, ${most === this.host.options.crewCeiling?.() ? "the most every task's programs together can hold here before the system slows them or refuses them memory" : "its installed memory less the margin"}; nothing started.`,
       );
     const existing = this.host
       .held()

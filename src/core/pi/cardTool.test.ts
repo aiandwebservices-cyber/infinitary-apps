@@ -330,6 +330,32 @@ describe("createEmitCardTool", () => {
     );
   });
 
+  // INF-20337: the saved-story branch hands on the thread and revision facts
+  // the ordinary branch does, so its answer can name the captain's message.
+  it("hands a saved-story merge card's answers_message, operation_id and read revision to the home", async () => {
+    const onCard = vi.fn(() => "card-task-story");
+    const tool = piToolOf(bindTool(EMIT_CARD_TOOL, { onCard })) as unknown as AnyTool;
+    await tool.execute("answer", {
+      id: "card-task-story",
+      title: "fix(cards): keep a replied card in place",
+      presentation: 4,
+      reply: " It reads true at night too. ",
+      answers_message: 12,
+      operation_id: " op-answer-12 ",
+      expected_revision: " r3 ",
+      actions: [{ id: "merge", default: true, effect: { kind: "merge", after: "close" } }],
+    });
+    expect(onCard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        presentationRevision: 4,
+        reply: "It reads true at night too.",
+        answersMessage: 12,
+        operationId: "op-answer-12",
+        expectedRevision: "r3",
+      }),
+    );
+  });
+
   // INF-92: a saved story is resolved at the home, never reconstructed by a second tool call.
   // INF-3060: three saved-story merge cards in a day repeated the story's
   // risk or required actions and were refused; the tool hands such a copy to

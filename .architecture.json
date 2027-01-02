@@ -59,7 +59,7 @@
     {
       "name": "tailscale helper",
       "path": "tailscale-helper",
-      "about": "Small Go tsnet program that joins Tailscale as this computer's own device and forwards raw streams",
+      "about": "Small Go tsnet program that joins Tailscale as this computer's own device and forwards raw streams, and on its own runs a crewmate's download through a relay that gives way",
       "group": "Desktop app"
     },
     {
@@ -101,7 +101,7 @@
     {
       "name": "worker environments",
       "path": "worker-environments",
-      "about": "The draft standard for the places workers run, its container, Tart and cloud drivers and its check kit"
+      "about": "The draft standard for the places workers run, its container, Tart, cloud and Windows drivers and its check kit"
     }
   ],
   "outside": [
@@ -187,7 +187,7 @@
     },
     {
       "name": "container runtimes",
-      "about": "Docker, Podman, Apple container or Tart, where the person has one"
+      "about": "Docker, Podman, Apple container or Tart, or WSL or Hyper-V on a Windows PC, where the person has one"
     }
   ],
   "links": [
@@ -244,7 +244,7 @@
     {
       "from": "main",
       "to": "the system",
-      "why": "keeps secrets, notifies, starts at login and keeps a working computer from idle sleep, opens Screen Sharing and chooses files for a held browser"
+      "why": "keeps secrets, notifies, starts at login and keeps a working computer from idle sleep, opens Screen Sharing, keeps the person's app in front while a task browser's page opens and chooses files for a held browser"
     },
     {
       "from": "main",
@@ -325,6 +325,11 @@
       "from": "task commands",
       "to": "core",
       "why": "send each command over the task channel"
+    },
+    {
+      "from": "task commands",
+      "to": "tailscale helper",
+      "why": "start a download's program behind its relay"
     },
     {
       "from": "panels",

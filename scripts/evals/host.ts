@@ -205,15 +205,21 @@ export async function approvalHost(
             : { get: () => undefined, list: () => [] },
         })
       : undefined;
-  for (const direction of test.directions ?? [])
-    knowledge!.directions.change({ ...direction, op: "add", reason: "Fictional audit fixture" });
+  for (const { confirmed, ...direction } of test.directions ?? [])
+    knowledge!.directions.change(
+      { ...direction, op: "add", reason: "Fictional audit fixture" },
+      confirmed ? { confirm: confirmed } : {},
+    );
   const ids = Object.fromEntries(Object.keys(test.tasks).map((alias) => [alias, randomUUID()]));
   const aliases = Object.fromEntries(Object.entries(ids).map(([alias, id]) => [id, alias]));
   // Work a fixture calls committed is a real commit on its task's branch, in a registered
   // disposable project the production branch and working-copy paths read (R5 of INF-1644).
   const committed = Object.values(test.tasks).some((task) => task.committed);
   const workspace = committed
-    ? new WorkspaceService(paths, { pool: false })
+    ? // No install, as in the isolated one: a first turn starts at once, with no real git to wait for.
+      Object.assign(new WorkspaceService(paths, { pool: false }), {
+        installDependencies: async () => ({ outcome: "skipped" as const }),
+      })
     : isolatedWorkspace(paths);
   // A builder's change is filed on a project, without which the app serves it the full text.
   const project =
@@ -590,6 +596,7 @@ export async function approvalHost(
       cardStore: cards,
       inbox,
       paths,
+      ...(knowledge ? { knowledge } : {}),
       mergePullRequest: async () => ({ ok: false, text: "Evaluation never merges" }),
       // A filed program's script is the model's own code: it is kept and read, never run.
       ...(test.programs ? { programProcess: unplayedProgram } : {}),

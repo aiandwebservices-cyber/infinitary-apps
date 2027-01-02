@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  type AutomaticCloudAsks,
   CLOUD_NAMES,
   type CloudLimits,
   type CloudProvider,
@@ -20,6 +21,7 @@ import { hostPlatform } from "../platform";
 import { type CloudConnection, CloudConnectionStore } from "../storage/cloudConnectionStore";
 import { CloudSpendingStore } from "../storage/cloudSpendingStore";
 import type { AppDatabase } from "../storage/db";
+import { SettingsStore } from "../storage/settingsStore";
 import type { TaskRecord } from "../storage/taskRecordTypes";
 import { cloudFolder, cloudHosts } from "./cloudDriver";
 import { CLOUD_CONSUMER, cloudKeys } from "./cloudKeys";
@@ -97,8 +99,15 @@ export type CloudSandboxes = {
   offered(): boolean;
   /** The account a task waits to be allowed at, when the person's yes is all it lacks there. */
   asks(taskId: string): { id: string; name: string; limitUsd: number } | undefined;
+  /** What Automatic asks the person of their projects, kept through a restart; `CloudHolds` alone writes it. */
+  automatic: { asks(): AutomaticCloudAsks; keep(asks: AutomaticCloudAsks): void };
   /** What a task's machines have cost until now, and at whose; undefined when it had none. */
   spent(taskId: string): { provider: string; usd: number } | undefined;
+  /**
+   * The sandbox a task has, or is being given, by its provider alone: from the choice of an account
+   * until the provider lets the machine go. Undefined for a task with none.
+   */
+  sandboxOf(taskId: string): { provider: CloudProvider; stopped: boolean } | undefined;
   /** The person's own click, and nothing else, calls it. */
   allow(ids: readonly string[], repoIds: readonly string[]): void;
   /** Whether the provider answers now. */
@@ -123,6 +132,8 @@ export function cloudSandboxes(options: {
   environments: () => Pick<TaskEnvironments, "leave" | "account">;
   /** A connection's row is not what it was. */
   changed: () => void;
+  /** These tasks' `sandboxOf` is not what it was. */
+  moved?: ((taskIds: string[]) => void) | undefined;
   /** Answers in every provider's place in a development run. */
   address?: string | undefined;
   now?: () => number;
@@ -132,6 +143,7 @@ export function cloudSandboxes(options: {
   const now = options.now ?? Date.now;
   const spending = new CloudSpendingStore(db, now);
   const store = new CloudConnectionStore(db, now);
+  const settings = new SettingsStore(db);
   const keys = cloudKeys({ secrets, store, address, marked: () => changed() });
   const stateDir = join(dataDir, ENVIRONMENTS_DIR);
   const supported = hostPlatform() !== "win32";
@@ -140,10 +152,40 @@ export function cloudSandboxes(options: {
   const nameOf = (one: CloudConnection) =>
     standing(one.id, null)?.name ?? one.name ?? CLOUD_NAMES[one.provider];
 
+  /** The account picked for a task whose machine is not asked for yet, and when. */
+  const picked = new Map<string, { connection: string; at: number }>();
+  const sandboxOf = (taskId: string): ReturnType<CloudSandboxes["sandboxOf"]> => {
+    const machine = spending.latest(taskId);
+    const pick = picked.get(taskId);
+    const asked = machine && (!pick || machine.from >= pick.at);
+    if (asked && machine.gone) return undefined;
+    const provider = store.get((asked ? machine : pick)?.connection ?? "")?.provider;
+    return provider && { provider, stopped: Boolean(asked && machine.until <= now()) };
+  };
+  const factOf = (taskId: string) => JSON.stringify(sandboxOf(taskId) ?? null);
+  /** What each task's sandbox was when last told. */
+  const told = new Map<string, string>();
+  const tell = () => {
+    const tasks = new Set([...told.keys(), ...picked.keys()]);
+    for (const { id } of store.all())
+      for (const environment of spending.environments(id))
+        tasks.add(taskOfEnvironment(environment));
+    const moved: string[] = [];
+    for (const taskId of tasks) {
+      const fact = factOf(taskId);
+      if (fact === (told.get(taskId) ?? "null")) continue;
+      if (fact === "null") told.delete(taskId);
+      else told.set(taskId, fact);
+      moved.push(taskId);
+    }
+    if (moved.length) options.moved?.(moved);
+  };
+
   // A machine that stops by its lease tells nobody, so its row is drawn again as that ends.
   let clock: NodeJS.Timeout | undefined;
   const changed = () => {
     options.changed();
+    tell();
     wind();
   };
   const wind = () => {
@@ -245,6 +287,9 @@ export function cloudSandboxes(options: {
     },
     choose(taskId) {
       const chosen = choice(taskId);
+      if ("refused" in chosen) picked.delete(taskId);
+      else picked.set(taskId, { connection: chosen.id, at: now() });
+      tell();
       if ("refused" in chosen) throw new SaidError(chosen.refused);
       return chosen.id;
     },
@@ -428,11 +473,16 @@ export function cloudSandboxes(options: {
       const one = "refused" in chosen ? chosen.asks : undefined;
       return one && { id: one.id, name: nameOf(one), limitUsd: one.limitUsd };
     },
+    automatic: {
+      asks: () => settings.getAutomaticCloudAsks(),
+      keep: (asks) => settings.setAutomaticCloudAsks(asks),
+    },
     spent(taskId) {
       const cost = spending.taskUsd(taskId);
       const one = cost && store.get(cost.connection);
       return one && { provider: nameOf(one), usd: cost.usd };
     },
+    sandboxOf,
     allow(ids, repoIds) {
       store.allow(ids, repoIds);
       changed();

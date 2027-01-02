@@ -398,6 +398,67 @@ const CASES: WordsCases<CrewmateOtherWakeKind> = {
         "Mac mini, which your task moved off while it was out of reach, is back. Its conversation there is closed, so it no longer runs your task. The working copy your task left there, if any, stays there. It held nothing that never merged beyond what your working copy started from. Keep working without restarting; this notice changes nothing else.",
     },
   ],
+  // #2613: a takeover made the task's folder again from what its branch had pushed.
+  "work-brought-back": [
+    {
+      name: "everything last read there was pushed",
+      wake: {
+        facts: {
+          kind: "work-brought-back",
+          computer: "MacBook Pro",
+          folder: "/Users/sam/infinitary/worktrees/479823ee",
+          head: "9f2c1e4b7a0d3c5e8f1a2b4c6d8e0f1a3b5c7d9e",
+          missing: 0,
+        },
+      },
+      words:
+        "MacBook Pro stopped answering, and your first mate now runs on another computer from its copy. Your working copy was made again here from what your branch had pushed, at 9f2c1e4. Anything you had not pushed, uncommitted edits included, is only on MacBook Pro, in /Users/sam/infinitary/worktrees/479823ee. Compare what the branch holds with what you had done, and install the project's dependencies again where your work needs them. This notice changes nothing else.",
+    },
+    {
+      name: "commits never pushed stayed there",
+      wake: {
+        facts: {
+          kind: "work-brought-back",
+          computer: "MacBook Pro",
+          folder: "/Users/sam/infinitary/worktrees/479823ee",
+          head: "9f2c1e4b7a0d3c5e8f1a2b4c6d8e0f1a3b5c7d9e",
+          missing: 3,
+        },
+      },
+      words:
+        "MacBook Pro stopped answering, and your first mate now runs on another computer from its copy. Your working copy was made again here from what your branch had pushed, at 9f2c1e4. 3 commits you never pushed are not in it: they are on MacBook Pro, in /Users/sam/infinitary/worktrees/479823ee. A merge of the version pushed before stays held, so do that work again here and push it. Compare what the branch holds with what you had done, and install the project's dependencies again where your work needs them. This notice changes nothing else.",
+    },
+    {
+      name: "commits an earlier takeover left on another computer",
+      wake: {
+        facts: {
+          kind: "work-brought-back",
+          computer: "Mac mini",
+          holder: "MacBook Pro",
+          folder: "/Users/sam/infinitary/worktrees/479823ee",
+          head: "9f2c1e4b7a0d3c5e8f1a2b4c6d8e0f1a3b5c7d9e",
+          missing: 1,
+        },
+      },
+      words:
+        "Mac mini stopped answering, and your first mate now runs on another computer from its copy. Your working copy was made again here from what your branch had pushed, at 9f2c1e4. 1 commit you never pushed is not in it: it is on MacBook Pro, in /Users/sam/infinitary/worktrees/479823ee. A merge of the version pushed before stays held, so do that work again here and push it. Compare what the branch holds with what you had done, and install the project's dependencies again where your work needs them. This notice changes nothing else.",
+    },
+    {
+      name: "its own folder still stood there",
+      wake: {
+        facts: {
+          kind: "work-brought-back",
+          computer: "Mac mini",
+          folder: "/Users/sam/infinitary/worktrees/479823ee",
+          head: "9f2c1e4b7a0d3c5e8f1a2b4c6d8e0f1a3b5c7d9e",
+          missing: 0,
+          kept: true,
+        },
+      },
+      words:
+        "Mac mini stopped answering, and your first mate now runs on another computer from its copy. That computer still had your task's own folder, /Users/sam/infinitary/worktrees/479823ee, which is your working copy again, at 9f2c1e4, with any edits left there uncommitted. Compare what it holds with what you had done. This notice changes nothing else.",
+    },
+  ],
   // INF-15290: a started task moved off a computer that runs work, and the close there ran its stops.
   "left-computer-leftovers": [
     {
@@ -829,7 +890,7 @@ const CASES: WordsCases<CrewmateOtherWakeKind> = {
         "The captain took back their standing override on this task: asking first hold again, and their earlier words no longer stand in for your consent asks.",
     },
     {
-      // INF-7021: the words are a heard direction's, so the override lasts
+      // INF-7021: the words are a confirmed direction's, so the override lasts
       // only while that revision does.
       name: "standing from a direction",
       wake: {
@@ -1146,6 +1207,22 @@ const CASES: WordsCases<CrewmateOtherWakeKind> = {
       },
       words:
         "[fm-op] The captain's kept merge of your approved change stopped: GitHub cannot merge 0123456789abcdef0123456789abcdef01234567: it conflicts with, or is behind, the branch work goes into. Bring the branch up to date with that branch, run what your project's rules ask of a change rebuilt or brought up to date like this, which can be nothing before the push, or your validation again if no rule covers it, push, and read the current check facts. When you push a new version, declare it with infinitary-change-axi check conflictRepair from 0123456789abcdef0123456789abcdef01234567: impact none keeps the captain's approval and the app merges once its checks pass, with no new merge card; changed-work ends the approval and you put up a new merge card. The host's words: This branch has conflicts that must be resolved.",
+    },
+    {
+      name: "a reviewed pull request on a branch of the project, which the crew never rewrites (outside request #3698)",
+      wake: {
+        facts: {
+          kind: "kept-merge-stopped",
+          issuer: "captain",
+          projectBranch: true,
+          wait: "conflict",
+          head: "0123456789abcdef0123456789abcdef01234567",
+          place: "GitHub",
+          text: "This branch has conflicts that must be resolved.",
+        },
+      },
+      words:
+        "[fm-op] The captain's kept merge of the pull request you review stopped at 0123456789abcdef0123456789abcdef01234567. Its branch is the captain's or a teammate's in this project: never rebase or force-push it. Where it conflicts with, or is behind, the branch work goes into, merge that branch into it with an ordinary merge commit that only brings it up to date, push and declare that update with infinitary-change-axi check conflictRepair from 0123456789abcdef0123456789abcdef01234567, impact none, which keeps the captain's approval. Where its owner pushed past the approved version, that newer version needs a new review with infinitary-change-axi check pull and a new merge card. The host's words: This branch has conflicts that must be resolved.",
     },
     {
       name: "a queue's removal of the approved version",

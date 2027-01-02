@@ -489,6 +489,12 @@ object PhoneRecord {
     }
 
     /**
+     * The task the record's Builds on row names (`recordBuildsOn` in src/shared/recordBuildsOn.ts), or null when its
+     * basis is also its parent, is no longer found, or comes from a computer on an older app.
+     */
+    fun buildsOn(task: PhoneTask): PhoneTask.Basis.Named? = task.basis?.task?.takeIf { it.id != task.parentId }
+
+    /**
      * The line under why a filing was filed, waiting or started (`filingVerdictOf` in src/renderer/src/cards/RecordHead.tsx):
      * the first mate's verdict, or that they have not said yet while they owe it a reading; null when they owe none.
      */

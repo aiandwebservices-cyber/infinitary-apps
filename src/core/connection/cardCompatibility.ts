@@ -147,6 +147,10 @@ export const GOOGLE_ACCOUNTS = contractChange("google-accounts");
 export const GOOGLE_ACCOUNTS_UNREAD = "googleAccounts";
 /** The first Google account's connection id, the one an older view reads. */
 const FIRST_GOOGLE = "google";
+/** A view that reads Google Chat on the Google row (`google-chat.md`), which an older view reads strictly. */
+export const GOOGLE_CHAT = contractChange("google-chat");
+/** What `unreadLook` names for a view without `google-chat`. */
+export const GOOGLE_CHAT_UNREAD = "googleChat";
 /**
  * A view that reads the host an own app's code and secret go to in the
  * integrations view's `signingIn`, which an older view reads strictly.
@@ -578,7 +582,8 @@ export function lookFor(channel: string, value: unknown, unread: readonly string
       const plain = unread.includes(CLOUD_UNREAD) ? withoutKind(whole, "cloud-sandboxes") : whole;
       const known = unread.includes(DISCORD_UNREAD) ? withoutKind(plain, "discord") : plain;
       const read = unread.includes(PANEL_OFFERS_UNREAD) ? withoutKind(known, "panel") : known;
-      const listed = unread.includes(GOOGLE_ACCOUNTS_UNREAD) ? firstGoogleOnly(read) : read;
+      const accounts = unread.includes(GOOGLE_ACCOUNTS_UNREAD) ? firstGoogleOnly(read) : read;
+      const listed = unread.includes(GOOGLE_CHAT_UNREAD) ? withoutGoogleChat(accounts) : accounts;
       const rowFields = [
         "runsRevision",
         "runsAt",
@@ -719,11 +724,32 @@ function withoutKind<T extends { integrations: object[]; addable?: object[] }>(
   };
 }
 
+/**
+ * The Google rows as a view without `google-chat` reads them: no word of
+ * Chat, and no refusal where Chat's server was the only one off.
+ */
+function withoutGoogleChat<T extends { integrations: object[]; addable?: object[] }>(listed: T): T {
+  const plain = (entry: object): object => {
+    const { client } = entry as { client?: { withoutChat?: true; mcp?: { off?: string[] } } };
+    if (!client) return entry;
+    const { withoutChat: _chat, mcp, ...kept } = client;
+    const off = mcp?.off?.filter((service) => service !== "chat");
+    const told = mcp && off?.length !== 0 ? { mcp: { ...mcp, ...(off ? { off } : {}) } } : {};
+    return { ...entry, client: { ...kept, ...told } };
+  };
+  return {
+    ...listed,
+    integrations: listed.integrations.map(plain),
+    ...(listed.addable ? { addable: listed.addable.map(plain) } : {}),
+  };
+}
+
 function integrationRowsRead(channel: string, unread: readonly string[]): boolean {
   return (
     (channel === "inf:integrations" || channel.startsWith("inf:integrations:")) &&
     (unread.includes(GOOGLE_ACCOUNTS_UNREAD) ||
       unread.includes(DISCORD_UNREAD) ||
+      unread.includes(GOOGLE_CHAT_UNREAD) ||
       unread.includes(CLOUD_UNREAD) ||
       unread.includes(PANEL_OFFERS_UNREAD) ||
       unread.includes("runsRevision") ||

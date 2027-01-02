@@ -1,4 +1,10 @@
-import type { FoundHook, HookNotRun, HookState, OrganizationHookProblem } from "@shared/hooks";
+import type {
+  FoundHook,
+  HookField,
+  HookNotRun,
+  HookState,
+  OrganizationHookProblem,
+} from "@shared/hooks";
 import * as m from "@shared/i18n/messages.generated";
 
 /** Settings → General's Hooks words (`HooksRow.tsx`, docs/hooks.md). */
@@ -99,6 +105,16 @@ export function hookNotRunWords(why: HookNotRun): string {
       return m.settingsHooksNotRunTimeout();
     case "too-many":
       return m.settingsHooksNotRunTooMany();
+  }
+}
+
+/** Why a hook whose `args` or `shell` Infinitary cannot take as written does not run. */
+export function hookFieldWords(field: HookField): string {
+  switch (field) {
+    case "args":
+      return m.settingsHooksNotRunArgs();
+    case "shell":
+      return m.settingsHooksNotRunShell();
   }
 }
 

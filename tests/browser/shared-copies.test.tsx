@@ -1,5 +1,6 @@
 import type { ThisMac } from "@shared/devices";
 import * as m from "@shared/i18n/messages.generated";
+import type { ShareRequest } from "@shared/listingShare";
 import type { Listing } from "@shared/listings";
 import type {
   CopiesView,
@@ -21,7 +22,8 @@ import { openSize, openWindow } from "./window";
 /**
  * How the person's own item stands beside the copy they shared (its approved
  * plan: "one saved link", four lines, "Keep to myself", "never guess when it
- * cannot be read"; and the ask that what changed is told in the words of
+ * cannot be read", and "Bring it in" or "Bring together" where GitHub is
+ * ahead; and the ask that what changed is told in the words of
  * commits and tasks, never as a line-by-line comparison). What the home
  * answers is given here; src/core/listings/sharedCopies.integration.test.ts
  * owns how it knows.
@@ -29,6 +31,7 @@ import { openSize, openWindow } from "./window";
 
 const HOUR = 3_600_000;
 const OWN_UNREAD = "Your copy could not be compared, so it may have changed.";
+const BOTH_NOTES = "Bring both copies of notes together";
 const commit = (words: string) => ({
   words,
   at: new Date(2026, 11, 24, 12).getTime(),
@@ -159,12 +162,17 @@ test("each shared item says which copy is ahead, and tells what changed in words
     [
       "clock",
       "Shared as version 1.0.0. The shared copy has a change yours does not.",
-      ["clock", "Take clock back", "What changed in clock"],
+      [
+        "clock",
+        "Bring the shared copy's change into clock",
+        "Take clock back",
+        "What changed in clock",
+      ],
     ],
     [
       "notes",
       "Shared as version 1.0.0. Both copies have changed since.",
-      ["notes", "Share a new version of notes", "Take notes back", "What changed in notes"],
+      ["notes", BOTH_NOTES, "Take notes back", "What changed in notes"],
     ],
   ] as const) {
     const row = await mineRow(id);
@@ -208,6 +216,68 @@ test("each shared item says which copy is ahead, and tells what changed in words
     .poll(() => silent.querySelector("[data-copy-no-words]")?.textContent)
     .toBe("Nothing describes this change.");
   expect(silent.querySelector("[data-copy-files]")?.textContent).toBe("Files: panel.tsx.");
+});
+
+/** The home starts a task for each press and says so on the item from then on. */
+function startsBringing() {
+  let items = [
+    shared("computers", { stands: "theirs", theirs: THEIRS }),
+    shared("notes", { stands: "both", yours: YOURS, theirs: THEIRS }),
+  ];
+  const asked: ShareRequest[] = [];
+  bridge.answer("inf:settings:share", (request) => {
+    asked.push(request);
+    items = items.map((one) =>
+      one.id === request.id ? { ...one, open: "share" as const, bringing: true as const } : one,
+    );
+    return { started: true, taskId: "t-bring", title: "Bring changes in", already: false };
+  });
+  return { asked, view: (): CopiesView => ({ items, unmatched: [] }) };
+}
+const BRINGING =
+  "Bringing in what changed on GitHub. A card asks you before anything in yours changes.";
+const BRING_COMPUTERS = "Bring the shared copy's change into computers";
+
+test("one key press starts bringing GitHub's change in, and the row says a card asks first", async () => {
+  const { asked, view } = startsBringing();
+  await openMine(view);
+  for (const [id, name, label] of [
+    ["computers", BRING_COMPUTERS, "Bring it in"],
+    ["notes", BOTH_NOTES, "Bring together"],
+  ] as const) {
+    const press = button(await mineRow(id), name);
+    // The word it shows while a press is on its way is held in the button too.
+    expect(press.textContent).toContain(label);
+    press.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(async () => line(await mineRow(id))).toBe(BRINGING);
+    expect(names(await mineRow(id))).not.toContain(name);
+  }
+  expect(asked).toEqual([
+    { kind: "panel", id: "computers", ask: "bring" },
+    { kind: "panel", id: "notes", ask: "bring" },
+  ]);
+});
+
+test("the item's page brings the change in too, keeps the focus, and says why when nothing starts", async () => {
+  const { asked, view } = startsBringing();
+  await openMine(view);
+  button(await mineRow("computers"), "computers").click();
+  const own = await shown("[data-own-copy]");
+  bridge.answer("inf:settings:share", { started: false, why: "could-not-start" });
+  button(own, BRING_COMPUTERS).click();
+  await expect.poll(() => own.textContent).toContain(m.communityBringFailed());
+  expect(own.textContent).toContain("The shared copy has a change yours does not.");
+
+  const again = startsBringing();
+  bridge.answer("inf:settings:listings:copies", again.view);
+  button(own, BRING_COMPUTERS).focus();
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => own.textContent).toContain(BRINGING);
+  await expect.poll(() => own.contains(document.activeElement)).toBe(true);
+  expect(names(own)).not.toContain(BRING_COMPUTERS);
+  expect([asked, again.asked]).toEqual([[], [{ kind: "panel", id: "computers", ask: "bring" }]]);
+  await userEvent.keyboard("{Escape}");
 });
 
 test("Keep to myself answers the state its line showed without reading GitHub again, and its place takes the focus", async () => {
@@ -412,11 +482,20 @@ test("a first mate's computer from before linked copies still lists what the per
   // One that links copies, but whose new versions start from the person's own, could undo the shared one's change.
   const items = [shared("notes", { stands: "both", yours: YOURS, theirs: THEIRS })];
   bridge.answer("inf:settings:listings:copies", () => ({ items, unmatched: [] }));
-  const offers = async () => names(await mineRow("notes")).includes("Share a new version of notes");
+  const share = "Share a new version of notes";
+  const offers = async () =>
+    names(await mineRow("notes")).filter((one) => one === share || one === BOTH_NOTES);
   bridge.push("inf:devices:this-mac", { ...view, linksCopies: true });
   await userEvent.click(page.getByRole("tab", { name: "Find", exact: true }));
   await userEvent.click(page.getByRole("tab", { name: "Mine", exact: true }));
-  await expect.poll(offers).toBe(false);
+  await expect.poll(offers).toEqual([]);
   bridge.push("inf:devices:this-mac", { ...view, linksCopies: true, versionsKeepGitHub: true });
-  await expect.poll(offers).toBe(true);
+  await expect.poll(offers).toEqual([share]);
+  bridge.push("inf:devices:this-mac", {
+    ...view,
+    linksCopies: true,
+    versionsKeepGitHub: true,
+    bringsShared: true,
+  });
+  await expect.poll(offers).toEqual([BOTH_NOTES]);
 });

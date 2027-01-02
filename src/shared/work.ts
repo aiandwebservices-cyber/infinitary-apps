@@ -1214,13 +1214,15 @@ export const workOrders = {
     /**
      * `state` always, but for a `reattach` open that found none to keep: `needsOpen` (`reattach-only-open.md`);
      * and for a `notOpened` open that failed leaving no new conversation there: `notOpened`, why (`open-not-opened.md`),
-     * with `leftOut` when Use on left the task's project no account there (`account-use-on.md`).
+     * with `leftOut` when Use on left the task's project no account there (`account-use-on.md`), or with
+     * `folderMissing`, the task's own folder there when it is not at its place (`missing-folder.md`).
      */
     response: z.object({
       state: placedStateSchema.optional(),
       needsOpen: z.literal(true).optional(),
       notOpened: z.string().optional(),
       leftOut: z.literal(true).optional(),
+      folderMissing: z.string().optional(),
     }),
   },
   /**

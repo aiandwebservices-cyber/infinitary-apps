@@ -11,11 +11,12 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HandoverOffer } from "@shared/actions";
-import type { Card } from "@shared/cards";
+import { type Card, withAnythingElse } from "@shared/cards";
 import { CONNECTION_CLOSE, CONNECTION_PORT, REPLACED_PUSH_CHANNEL } from "@shared/connection";
 import { deviceJoinedLine } from "@shared/deviceJoined";
 import { PAIRING_LINK_PREFIX, parsePairingLink } from "@shared/devices";
 import type { FmEvent } from "@shared/events";
+import { cardPressedClosed } from "@shared/i18n/messages.generated";
 import { NOTICE_ACCEPTED } from "@shared/integrations";
 import {
   HOME_CAPABILITIES,
@@ -263,6 +264,43 @@ describe("the connection serves the core to paired devices", () => {
       await core.dispatch("inf:devices:remove", [grant.deviceId]);
       await connection.settled();
     }
+  });
+
+  // Outside issue #2901: a view gives a refused press's words back to its card only while the newest list it heard
+  // still shows the question they answered, so the home sends the list without the card before it refuses the press.
+  it("sends a view the cards without a closed card before it refuses a press made on it", async () => {
+    const { grant } = await pairDevice("view", "Phone");
+    const view = await connectClient(grant);
+    const { cards } = core.services.supervisor;
+    const holds = (id: string) => (push: ReceivedPush) =>
+      push.channel === "inf:cards" && (push.payload as Card[]).some((card) => card.id === id);
+    const typed = { answers: withAnythingElse([], "Leave the porch light on") };
+    const late = {
+      "card-late-choice": async () =>
+        expect(
+          await view.invoke("inf:cards:act", ["card-late-choice", "go", "chrome", typed]),
+        ).toEqual({ refusal: cardPressedClosed() }),
+      "card-late-note": () =>
+        expect(
+          view.invoke("inf:cards:note-done", ["card-late-note", undefined, typed]),
+        ).rejects.toThrow(cardPressedClosed()),
+    };
+    for (const [id, refused] of Object.entries(late)) {
+      cards.hostCards.addSystemNoteCard(id, "Closed on another screen", "<p>Gone since</p>");
+      const shown = await view.push(holds(id));
+
+      cards.pressNote(cards.shown(id) as Card);
+      await refused();
+      const after = view.pushes.filter(
+        (push) => push.seq > shown.seq && push.channel === "inf:cards",
+      );
+      expect(after.at(-1), id).toBeDefined();
+      expect(holds(id)(after.at(-1)!), id).toBe(false);
+    }
+
+    await view.close();
+    await core.dispatch("inf:devices:remove", [grant.deviceId]);
+    await connection.settled();
   });
 
   it("says in Devices while a Mac that controls this Firstmate is connected, and since when it is out of reach", async () => {

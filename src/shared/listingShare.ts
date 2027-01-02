@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Listing, listedAddsSchema, listingSchema } from "./listings";
+import type { ConsentSummary } from "./plugins/manifest";
 import type { CopyChange } from "./sharedCopies";
 import { type ShareItem, shareItemSchema } from "./shareItem";
 
@@ -14,6 +15,11 @@ export { type ShareItem, shareItemSchema };
 /** The command a crewmate drafts, follows and finishes a share with. */
 export const SHARE_COMMAND = "infinitary-share-axi";
 
+/** What a click that only brings GitHub's changes in did, as its crewmate hears it. */
+// i18n-exempt: served to the crewmate as a command's answer and a wake
+export const BROUGHT_IN =
+  "The captain's own copy holds GitHub's changes now. Nothing was published.";
+
 /** The built-in runbook whose skill guides that crewmate. */
 export const SHARE_RUNBOOK_ID = "share";
 
@@ -26,8 +32,15 @@ export const SHARE_AGREEMENT_VALUE = "accept";
 export const SHARE_AGREEMENT_SENTENCE =
   "I agree that my submission is governed by the Contributor License Agreement";
 
-/** What a press asks of the item's one share task: to share it, or a new version of it, or to take its listing back. */
-export const SHARE_ASKS = ["share", "take-back"] as const;
+/** What an item's share task was asked for, as an app from before `bring` reads it too. */
+const OPEN_ASKS = ["share", "take-back"] as const;
+
+/**
+ * What a press asks of the item's one share task: to share it, or a new
+ * version of it, to take its listing back, or to bring what changed on GitHub
+ * into the person's own.
+ */
+export const SHARE_ASKS = [...OPEN_ASKS, "bring"] as const;
 export type ShareAskKind = (typeof SHARE_ASKS)[number];
 
 /** A press on an item of the person's own; one with no `ask` shares it. */
@@ -64,8 +77,9 @@ export const mineItemSchema = shareItemSchema.extend({
   adds: listedAddsSchema.optional(),
   /** Its listing's id, which may differ from the item's own. */
   listing: z.string().optional(),
-  /** What the item's open share task was asked for. */
-  open: z.enum(SHARE_ASKS).optional(),
+  /** What the item's open share task was asked for; one that brings changes in reads `share`, with `bringing`. */
+  open: z.enum(OPEN_ASKS).optional(),
+  bringing: z.literal(true).optional(),
 });
 export type MineItem = z.infer<typeof mineItemSchema>;
 
@@ -132,6 +146,52 @@ export type CopyState = {
   files: Record<string, string>;
   /** Files a version left behind, each at an earlier state than `commit`: the commit it is still level with. */
   behind?: Record<string, string> | undefined;
+  /** The commits since those that only brought GitHub's changes in, which are no change of the person's own. */
+  brought?: string[] | undefined;
+};
+
+/** Beside a clash, a place where the brought copy differs from both sides put together. */
+export type BroughtHow = "clash" | "altered";
+
+/** What a panel, or a runbook's panels, may read, use or change. */
+export type ItemReach = Pick<
+  ConsentSummary,
+  "reads" | "views" | "integrations" | "moves" | "actions"
+>;
+
+/**
+ * What changed on GitHub since the last share, worked into the person's own
+ * copy and kept for their yes (docs/listing-share.md, "Bringing changes in").
+ * The click writes `to` over `from` and saves `saved` and `shared` as level.
+ */
+export type BringFacts = {
+  item: ShareItem;
+  /** When GitHub's copy was read for it. */
+  at: number;
+  /** A folder of the app's holding the brought files as the card shows them, under the item's id. */
+  dir: string;
+  /** What the link held when this was worked out; a link that moved since needs a new one. */
+  level: { own: string; shared: string };
+  /** The person's own copy it was worked out from, and as it becomes. */
+  from: CopyState;
+  to: Pick<CopyState, "tree" | "files">;
+  /** Their saved copy with the same change added, so what they never shared still reads as theirs alone. */
+  saved: Omit<CopyState, "commit" | "brought">;
+  /** The shared copy it was read from. */
+  shared: { commit: string; files: Record<string, string> };
+  /** What else stays with them, where a change they keep to themself met one from GitHub. */
+  kept?: { at: number; from: string; to: string; files: string[]; changes: CopyChange[] }[];
+  /** Each file the click adds or changes, and the ones it takes away. */
+  files: SharedFile[];
+  removed?: string[];
+  /** What the changes do, a plain sentence each. */
+  says: string[];
+  /** Whether the item reads or changes more than before, in a sentence, and what its files now ask for beyond that. */
+  reach: string;
+  asks?: ItemReach;
+  /** The commits on GitHub, by whom. */
+  github: CopyChange[];
+  settled?: { path: string; how: BroughtHow; words: string }[];
 };
 
 /**
@@ -147,8 +207,10 @@ export type ShareAskFacts = {
   own?: { item: ShareItem; state: CopyState | null };
   /** The changes kept to themself that the person said may go out after all and these files hold, each by its `keptId`. */
   sharesKept?: string[];
-  /** `list` publishes a new item or version; `withdraw` only takes a listing back. */
-  change: "list" | "withdraw";
+  /** `list` publishes a new item or version; `withdraw` only takes a listing back; `bring` publishes nothing. */
+  change: "list" | "withdraw" | "bring";
+  /** What the click first brings into the person's own: all a `bring` does, and what a version shared with it builds on. */
+  bring?: BringFacts;
   /** The GitHub account it is published under, as its login. */
   login: string;
   dir: string;
@@ -190,6 +252,8 @@ export const parseListing = (text: string): Listing | undefined => {
 
 /** A share as the task's timeline and the crewmate's wake name it, in place of a call. */
 export function shareCall(share: Pick<ShareAskFacts, "change" | "listing">): string {
+  // i18n-exempt: a code word beside the item's own id, as a call is
+  if (share.change === "bring") return `bring-in ${share.listing.id}`;
   // i18n-exempt: a code word beside the item's own id, as a call is
   return `${share.change === "withdraw" ? "take-back" : "share"} ${share.listing.id} ${shareVersion(share.listing)}`;
 }

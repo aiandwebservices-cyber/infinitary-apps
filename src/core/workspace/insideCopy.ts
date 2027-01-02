@@ -1,4 +1,4 @@
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   NO_SUCH_COMMAND,
@@ -30,7 +30,7 @@ export type InsideCopy = {
   path: string;
   start: Start;
   /** Git's address for the copy, with git's own `options` for the side inside. */
-  address: (options?: readonly string[]) => string;
+  address: (options?: readonly string[]) => Promise<string>;
   /** The clone here already holds all it does, and it has stopped: reading it would start it for nothing. */
   home?: boolean;
 };
@@ -46,6 +46,11 @@ export function configureInsideCopies(by: Find | undefined): void {
 /** The task's copy inside once its work is there; undefined while the clone here is the only copy. */
 export async function insideCopyOf(taskId: string): Promise<InsideCopy | undefined> {
   return find?.(taskId);
+}
+
+/** Whether a copy inside can still hold the task's latest work; a runtime that does not answer may keep one. */
+export async function mayBeInside(taskId: string): Promise<boolean> {
+  return insideCopyOf(taskId).then(Boolean, () => true);
 }
 
 /** Git inside, where the copy's own hooks and watcher would be a command's, and never the app's to wait for. */
@@ -222,8 +227,9 @@ const TAKES = ["-c", "receive.denyCurrentBranch=ignore", "-c", "receive.shallowU
 const CARRIED = ["refs/heads/*", "refs/tags/*", "refs/remotes/*", "refs/infinitary/*"];
 const same = (ref: string) => `+${ref}:${ref}`;
 
-function push(cwd: string, copy: InsideCopy, refspecs: readonly string[]): Promise<string> {
-  return git(cwd, [...EXT, "push", "--quiet", "--no-verify", copy.address(TAKES), ...refspecs]);
+async function push(cwd: string, copy: InsideCopy, refspecs: readonly string[]): Promise<string> {
+  const address = await copy.address(TAKES);
+  return git(cwd, [...EXT, "push", "--quiet", "--no-verify", address, ...refspecs]);
 }
 
 /**
@@ -237,8 +243,8 @@ export async function enterInside(cwd: string, copy: InsideCopy): Promise<void> 
   const format = await git(gitDir, ["rev-parse", "--show-object-format"]);
   await scriptInside(copy.start, MAKE, [copy.path, format], await settingsText(gitDir));
   await rm(`${mirrorIndex(cwd)}.lock`, { force: true });
-  await seedMirrorIndex(cwd);
   const env = { GIT_INDEX_FILE: mirrorIndex(cwd) };
+  await seedMirrorIndex(cwd, env);
   const tree = await git(cwd, ["write-tree"], { env });
   const stashes = await stashesOf(gitDir);
   await push(cwd, copy, [
@@ -268,9 +274,11 @@ export function leftInside(id: string): readonly string[] {
 
 /** Makes the clone at `cwd` hold what the copy inside does: commits, saved work, edits and which branch it is on. */
 export async function bringOut(cwd: string, copy: InsideCopy): Promise<void> {
-  if (copy.home) return;
+  // What came out before is not in a clone made again since.
+  const took = await tookFromInside(cwd);
+  if (took && copy.home) return;
   const said = await scriptInside(copy.start, SNAPSHOT, [copy.path]);
-  if (brought.get(copy.id)?.said === said) return;
+  if (took && brought.get(copy.id)?.said === said) return;
   const { branch, head, tree, left } = snapshotIn(said);
   if (left.length)
     console.warn(`[workspace] git inside ${copy.path} could not read ${left.join(", ")}`);
@@ -286,7 +294,7 @@ export async function bringOut(cwd: string, copy: InsideCopy): Promise<void> {
     // Nobody works in the mirror, so its checked-out branch moves like any other.
     "--update-head-ok",
     "--update-shallow",
-    copy.address(),
+    await copy.address(),
     ...CARRIED.map(same),
   ]);
   if (branch) {
@@ -296,13 +304,15 @@ export async function bringOut(cwd: string, copy: InsideCopy): Promise<void> {
   await takeStashes(cwd);
   // Only a reading works in the mirror, one at a time, so a lock there is one cut short's.
   await rm(join(await ownGitDir(cwd), "index.lock"), { force: true });
-  await rm(`${mirrorIndex(cwd)}.lock`, { force: true });
-  if (!(await pathExists(mirrorIndex(cwd)))) await seedMirrorIndex(cwd);
-  const env = { GIT_INDEX_FILE: mirrorIndex(cwd) };
+  const index = took ? mirrorIndex(cwd) : `${mirrorIndex(cwd)}.first`;
+  await rm(`${index}.lock`, { force: true });
+  const env = { GIT_INDEX_FILE: index };
+  if (!took) await seedMirrorIndex(cwd, env);
   await git(cwd, ["read-tree", "--reset", "-u", tree], { env });
   await git(cwd, ["read-tree", ...(head ? [head] : ["--empty"])]);
   // It says with its exit code that files differ from the index, as edits do.
   await git(cwd, ["update-index", "-q", "--refresh"]).catch(() => "");
+  if (!took) await rename(index, mirrorIndex(cwd));
   brought.set(copy.id, { said, left });
 }
 
@@ -418,11 +428,24 @@ async function settingsText(gitDir: string, sections?: readonly string[]): Promi
   return lines.map((line) => `${line}\n`).join("");
 }
 
-/** The mirror's index of every file it shows, edits included; its ordinary one holds the checked-out commit. */
+/**
+ * The mirror's index of every file it shows, edits included; its ordinary one
+ * holds the checked-out commit. It is there only once the clone holds all its
+ * copy inside did when that was last read.
+ */
 const mirrorIndex = (cwd: string) => join(cloneSettingsDir(cwd), "mirror-index");
 
-async function seedMirrorIndex(cwd: string): Promise<void> {
-  const env = { GIT_INDEX_FILE: mirrorIndex(cwd) };
+/** Whether the clone at `cwd` holds what was last brought out of the copy inside. */
+export function tookFromInside(cwd: string): Promise<boolean> {
+  return pathExists(mirrorIndex(cwd));
+}
+
+/** The clone at `cwd` is made again, so the next reading brings all that the copy inside holds. */
+export async function startMirrorOver(cwd: string): Promise<void> {
+  await rm(mirrorIndex(cwd), { force: true });
+}
+
+async function seedMirrorIndex(cwd: string, env: { GIT_INDEX_FILE: string }): Promise<void> {
   await git(cwd, ["read-tree", "HEAD"], { env }).catch(() =>
     git(cwd, ["read-tree", "--empty"], { env }),
   );

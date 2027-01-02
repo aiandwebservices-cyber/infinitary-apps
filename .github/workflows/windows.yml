@@ -24,8 +24,8 @@ name: windows
 # contributors") calls it with hosted: the build runs on GitHub's hosted
 # Windows and the installer's check waits for the next alpha's release
 # check. Every other run builds on hosted Windows too, unless WINDOWS_RUNNER
-# names a place, and always checks the installer on hosted Windows. Only the
-# update check, on request, runs on the project's own Windows 11 machine.
+# names a place, and always checks the installer, and on request the app's own
+# update, on hosted Windows.
 
 on:
   workflow_dispatch:
@@ -54,11 +54,6 @@ on:
         required: false
         type: string
         default: ''
-      priority:
-        description: The requesting task's priority, whose queue the update check's fresh Windows 11 jobs wait in; normal is the ordinary queue (docs/testing.md, "A check's place in line")
-        type: choice
-        options: [urgent, high, normal, low]
-        default: normal
   workflow_call:
     inputs:
       trigger:
@@ -118,9 +113,9 @@ permissions:
 # steps' search path, checked by its SHA-256 (the release's own list): the
 # job's bash, git and curl are then this one, never whatever the machine
 # carries. The PC's Windows places carry Git 2.45.2, whose curl stops a plain
-# download with "A libcurl function was given a bad argument" (exit 43); its
-# fresh Windows 11 machine carries no Git at all, and the installer's check
-# takes the hosted machine's own away (.github/windows-person/sign-in.ps1).
+# download with "A libcurl function was given a bad argument" (exit 43), and
+# the installer's check and the update check take the hosted machine's own Git
+# away (.github/windows-person/sign-in.ps1).
 env:
   PORTABLE_GIT: https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/PortableGit-2.56.1-64-bit.7z.exe
   PORTABLE_GIT_SHA256: 9dd04a608ceb5f6ab32a73709e0ecb159d211da71b697c45ff81f6dd0c6b49c7
@@ -610,9 +605,10 @@ jobs:
   tests:
     name: ${{ format('{0} · Run the Windows-only tests', (inputs.trigger || 'Manual request')) }}
     runs-on: ${{ inputs.hosted && 'windows-2025' || vars.WINDOWS_RUNNER || 'windows-2025' }}
-    # The whole list took 20.5 minutes in an alpha cut, and three rounds of
-    # its slowest file add five.
-    timeout-minutes: ${{ inputs.confirm_tests && 45 || 30 }}
+    # Hosted machines differ: 41 files took 26 minutes in one batch, and a
+    # machine a quarter slower was stopped at 30 with 36 of 43 done. Three
+    # rounds of the slowest file add up to 15.
+    timeout-minutes: ${{ inputs.confirm_tests && 60 || 45 }}
     # The batch's and the cut's stop's group for this job, as the build's.
     concurrency:
       group: ${{ format('batch-stop-{0}-{1}-windows-tests', github.run_id, github.run_attempt) }}
@@ -1001,10 +997,10 @@ jobs:
           retention-days: 7
 
   update:
-    name: ${{ format('{0} · Update the Windows app on {1} (fresh Windows 11{2})', (inputs.trigger || 'Manual request'), matrix.channel, (strategy.job-total > 2 && format('; round {0}', matrix.round) || '')) }}
+    name: ${{ format('{0} · Update the Windows app on {1} (fresh Windows{2})', (inputs.trigger || 'Manual request'), matrix.channel, (strategy.job-total > 2 && format('; round {0}', matrix.round) || '')) }}
     needs: build
     # On request only (docs/windows.md, "The update check"): each channel's
-    # older test version installed on its own fresh Windows 11 machine,
+    # older test version installed on its own fresh hosted Windows machine,
     # updated by the app itself from the machine's own feed. Each round is a
     # fresh machine on the same test installers. With more than one round the
     # jobs run one at a time, in order, and a failed round cancels every round
@@ -1022,12 +1018,8 @@ jobs:
       matrix:
         round: ${{ fromJSON(needs.build.outputs.rounds) }}
         channel: [alpha, stable]
-    # A fresh Windows 11 virtual machine on the project's own Windows PC, a
-    # standard person signed in at its desktop. The priority a request names
-    # picks the label (MAC_QUEUES). Each queue needs a label of its own,
-    # since among jobs that share one label GitHub hands a new runner a job of
-    # its own choosing, whichever job the placement service started it for.
-    runs-on: ${{ vars.WINDOWS_CLEAN_RUNNER || fromJSON(vars.MAC_QUEUES || '{}')[format('windows_11_{0}', inputs.priority)] || 'shell-pc-win11' }}
+    # The check job's hosted machine, made over the same way.
+    runs-on: windows-2025
     timeout-minutes: 100
     defaults:
       run:
@@ -1084,6 +1076,7 @@ jobs:
             .github/actions/pnpm/
             .github/actions/electron-download/
             .github/actions/electron-builder-tools/
+            .github/windows-person/
             scripts/fetch-without-credential.sh
       - name: Wait until GitHub takes the job's token
         if: ${{ !cancelled() && steps.tooling.outcome == 'failure' }}
@@ -1096,13 +1089,22 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         timeout-minutes: 5
         with: *update-tooling
+      # The PC a person has, made of the hosted machine as the check job makes
+      # it: every step from here that runs the project's code or the app names
+      # that person's shell.
+      - name: Sign a standard person in at a fresh desktop
+        run: .release-tooling/.github/windows-person/sign-in.ps1
+      - name: Check the machine is that person's fresh PC
+        shell: *as-person
+        run: .release-tooling/.github/windows-person/read-machine.ps1
       - uses: ./.release-tooling/.github/actions/pnpm
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - uses: ./.release-tooling/.github/actions/electron-download
       # The journey reads the same release source the test versions carry.
-      - run: |
+      - shell: *as-person
+        run: |
           pnpm install --frozen-lockfile --ignore-scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/check-installed-packages.ts
@@ -1119,6 +1121,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Check the installers against the build's list
         working-directory: ${{ runner.temp }}/windows-installer
+        shell: *as-person
         run: |
           foreach ($line in Get-Content SHA256SUMS) {
             $sum, $file = $line -split '\s+\*?', 2
@@ -1129,6 +1132,7 @@ jobs:
         working-directory: ${{ runner.temp }}/windows-installer
         env:
           CHANNEL: ${{ matrix.channel }}
+        shell: *as-person
         run: |
           $older = node (Join-Path $env:GITHUB_WORKSPACE 'scripts/windows-update-source.ts') older $env:CHANNEL
           if ($LASTEXITCODE -ne 0 -or -not $older) { throw "no older $env:CHANNEL test version" }
@@ -1140,6 +1144,7 @@ jobs:
           INFINITARY_INSTALLED_EVIDENCE: ${{ runner.temp }}/windows-evidence
           INFINITARY_UPDATE_CHANNEL: ${{ matrix.channel }}
           INFINITARY_UPDATE_INSTALLERS: ${{ runner.temp }}/windows-installer
+        shell: *as-person
         run: pnpm exec playwright test --config playwright.windows.config.ts tests/windows/windows-update.spec.ts
       # On the version the update left installed (docs/windows.md, "The update check").
       - name: Keep a Windows PC's own copy for its work
@@ -1147,6 +1152,7 @@ jobs:
           INFINITARY_INSTALLED_EVIDENCE: ${{ runner.temp }}/windows-evidence
           INFINITARY_UPDATE_CHANNEL: ${{ matrix.channel }}
           INFINITARY_UPDATE_INSTALLERS: ${{ runner.temp }}/windows-installer
+        shell: *as-person
         run: pnpm exec playwright test --config playwright.windows.config.ts tests/windows/windows-work-copy.spec.ts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ always() }}

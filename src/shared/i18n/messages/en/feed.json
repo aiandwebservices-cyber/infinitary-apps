@@ -45,6 +45,7 @@
     "one": "{project}: {label} is held: {check} failed first, and {count} more after it. Changes approved meanwhile wait for it.",
     "other": "{project}: {label} is held: {check} failed first, and {count} more after it. Changes approved meanwhile wait for it."
   },
+  "feedBatchHeldMergedUnknown": "{project}: {label} merged at a version Infinitary does not know, so it cannot tell which changes went in. Nothing more is sent to it: Try again puts its changes back in line for a new pull request.",
   "feedBatchHeldNoWay": "{project}: {label} is held because the project allows no merge that keeps one commit for each change.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -72,6 +73,7 @@
     "other": "{project}: {label} merged with {count} changes, one commit each."
   },
   "feedBatchMergedOne": "{project}: {label} merged.",
+  "feedBatchMergedUnknownBack": "{project}: the changes of {label} are back in line with their approvals and go up in a new pull request.",
   "feedBatchNoStory": "{project}: {label} is open without the story of {titles}, which could not be added to its description. It is added as soon as it can be.",
   "feedBatchQueued": "{project}: {place} took {label} into the main branch's merge queue. It merges there once the queue's checks pass.",
   "feedBatchQueuedHost": "{project}: the project's host took {label} into the main branch's merge queue. It merges there once the queue's checks pass.",
@@ -272,6 +274,7 @@
   "feedProblemCrewUnsummarizedStopped": "the provider refused to summarize the conversation, so it stopped - a message or Nudge starts a new one",
   "feedProblemCrewWindowTooSmall": "the model's context window is too small for the crewmate's instructions - it needs a model with a larger window",
   "feedProblemFirstMateTold": "something went wrong - your first mate is told",
+  "feedProblemFolderMissing": "the folder it works in is missing - it goes on once the folder is back at {folder}",
   "feedProblemNamedFirstMateTold": "{problem} - your first mate is told",
   "feedProblemRetriedOnItsOwn": "{problem} - the app tries again on its own",
   "feedProblemRetryStopped": "{problem} - the app stopped retrying, and your first mate is choosing what to do",

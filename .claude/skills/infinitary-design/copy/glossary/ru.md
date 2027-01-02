@@ -64,7 +64,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1, 21, 31, "few
 | browser (a web browser paired with the first mate) | браузер | The button that pairs one is «Управлять из веб-браузера», the feature's one name. |
 | built in place | собрано прямо в папке | Says where the work happened without "in place" jargon. |
 | cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | отметка кеша | |
-| Calendar, Drive, Docs, Sheets (Google's products) | Календарь, Диск, Документы, Таблицы | Google's own Russian names; Gmail stays Gmail. |
+| Calendar, Drive, Docs, Sheets (Google's products) | Календарь, Диск, Документы, Таблицы | Google's own Russian names; Gmail and Google Chat stay as they are. |
 | call (a voice call with the first mate) | звонок | Masculine; kept apart from "вызов", one request an integration sends. |
 | call (one request an integration action sends) | вызов | Masculine; "{place} остановил вызов". |
 | camera (a computer's own, which a card may ask for) | камера | Feminine. |
@@ -152,6 +152,7 @@ The plural forms are "one", "few", "many" and "other": "one" for 1, 21, 31, "few
 | Graphics chip | графический процессор | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | групповая политика | Windows' own Russian word. |
 | guest (an anonymous viewer of a shared card) | гость | "Гость 3". |
+| guidance (a direction you have not confirmed) | ориентир | Approves nothing. |
 | guidance (words held for a crewmate) | сообщение |  |
 | hand-over folder | папка передачи |  |
 | harness (the program the crew runs in, which enforces its rules) | среда выполнения | "Infinitary — собственная среда выполнения". |

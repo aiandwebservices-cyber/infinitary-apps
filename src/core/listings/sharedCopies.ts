@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { join, relative, sep } from "node:path";
-import type { CopyState, MineItem, ShareAskFacts, ShareItem } from "@shared/listingShare";
+import type {
+  BringFacts,
+  CopyState,
+  MineItem,
+  ShareAskFacts,
+  ShareItem,
+} from "@shared/listingShare";
 import { type Listing, sameLogin } from "@shared/listings";
 import { newestListed } from "@shared/newestListed";
 import {
@@ -19,6 +25,7 @@ import {
 import type { ForgeWriteAsk } from "@shared/writeAsk";
 import type { ListedFacts } from "../plugins/listingFacts";
 import type { TaskService } from "../tasks/taskService";
+import { BringChanged, broughtAt, writeBrought } from "./bringClick";
 import { changedFiles, copyStands, type SideChange, sideChange } from "./copyStands";
 import { commitsTold } from "./githubChanges";
 import { type ItemLink, madeItems, ownListing } from "./madeItems";
@@ -72,6 +79,12 @@ export type SharedCopiesParts = {
   /** What the registry says of its items beside the list, as last read. */
   facts: () => Promise<ListedFacts>;
   tasks: Tasks;
+  /**
+   * Runs a write to one of the captain's own items beside no other git write
+   * of the workspace, and has the app read the item again after
+   * (`PersonalExtensions.changeOwn`); answers the task building it, when one is.
+   */
+  changeOwn: (item: ShareItem, write: () => Promise<void>) => Promise<{ building: string } | null>;
   now: () => number;
 };
 
@@ -146,6 +159,15 @@ export class SharedCopies {
     // What they keep to themself stays with the item, whichever listing it goes out under.
     const older = this.linkOf(item);
     const kept = older?.kept ?? [];
+    // What the same click brought in first is in their copy now, and the draft could not know that commit.
+    const level =
+      share.bring && own && older?.own
+        ? {
+            ...own,
+            commit: older.own.commit,
+            ...(own.behind && older.own.brought ? { brought: older.own.brought } : {}),
+          }
+        : own;
     const samples = share.samples ?? older?.samples;
     const shared = Object.fromEntries(files.map(({ path, blob }) => [path, blob]));
     this.parts.store.put({
@@ -158,7 +180,7 @@ export class SharedCopies {
       repositoryId: listing.repositoryId ?? same?.repositoryId ?? null,
       repository: `${login}/${repository.name}`,
       ...(listing.folder ? { folder: listing.folder } : {}),
-      own,
+      own: level,
       shared: { commit, files: shared },
       kept: kept.filter((change) => !share.sharesKept?.includes(keptId(change))),
       ...(samples === undefined ? {} : { samples }),
@@ -439,6 +461,36 @@ export class SharedCopies {
     return done ? { done } : { done: false, why: "changed" };
   }
 
+  /**
+   * The captain's yes to bring GitHub's changes in: their copy becomes the
+   * files the card held, and both saved states move with it. Run again after
+   * a stop it goes on from where that was; a copy that moved since is refused
+   * untouched. `published` is the commit a share on the same card put out.
+   */
+  async bringIn(bring: BringFacts, published?: string): Promise<void> {
+    const place = this.placeOf(await this.parts.items(), bring.item);
+    const held = await this.parts.changeOwn(bring.item, async () => {
+      const link = this.linkOf(bring.item);
+      if (!link?.own || !place)
+        // i18n-exempt: served to the crewmate as why nothing was brought in
+        throw new BringChanged("the captain's own copy is not there any more");
+      const { own, shared } = link;
+      if (published !== undefined && shared.commit === published) return;
+      if (shared.commit === bring.shared.commit)
+        if (own.tree === bring.saved.tree || (await broughtAt(place, bring))) return;
+      if (own.tree !== bring.level.own || shared.commit !== bring.level.shared)
+        // i18n-exempt: served to the crewmate as why nothing was brought in
+        throw new BringChanged(
+          "the shared copy was shared or brought in again since the card was shown",
+        );
+      const commit = await writeBrought(place, bring, this.scratch());
+      this.parts.store.change(link.listing, (newest) => broughtLink(newest, bring, commit));
+    });
+    if (held)
+      // i18n-exempt: served to the crewmate as why nothing was brought in
+      throw new BringChanged("another task is changing the captain's own copy right now");
+  }
+
   private async match(listingId: string, itemId: string | null): Promise<CopyChangeAnswer> {
     const unavailable = { done: false, why: "unavailable" } as const;
     const { store } = this.parts;
@@ -532,6 +584,32 @@ export class SharedCopies {
     const { kind, id } = found;
     return { item: { kind, id }, place, state: await ownSaved(place, this.scratch()) };
   }
+}
+
+/** A link once both states hold what was brought; GitHub's newer answer, and what waits there, stay. */
+function broughtLink(link: SharedCopyLink, bring: BringFacts, commit: string): SharedCopyLink {
+  const { at, shared, saved } = bring;
+  const { reading, own } = link;
+  const newer = reading !== undefined && reading.at > at && reading.commit !== shared.commit;
+  return {
+    ...link,
+    own: {
+      commit,
+      ...saved,
+      ...(saved.behind ? { brought: [...(own?.brought ?? []), commit] } : {}),
+    },
+    shared,
+    kept: [...link.kept, ...(bring.kept ?? [])],
+    reading: newer
+      ? reading
+      : {
+          at: Math.max(at, reading?.at ?? at),
+          ...shared,
+          since: shared.commit,
+          changes: [],
+          ...(reading?.proposed ? { proposed: reading.proposed } : {}),
+        },
+  };
 }
 
 function sideOf(files: readonly string[], changes: readonly CopyChange[]): CopySide {

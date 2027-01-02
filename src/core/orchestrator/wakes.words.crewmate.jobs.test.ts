@@ -318,7 +318,7 @@ const CASES: WordsCases<CrewmateJobWakeKind> = {
         },
       },
       words:
-        "The system is slowing your task's programs on Lab VM: together they use 1.19 GB, at the 1.32 GB memory ceiling that every task's programs share there. The largest is `exec python3 /home/admin/lab/hog.py 32`. While they stay there the system slows them rather than stopping one, so they may seem stuck. If a program is running away, end it; if the work needs this much memory, run less at once or wait for other programs to end. The app stopped nothing.",
+        "The system is slowing your task's programs on Lab VM: together they use 1.19 GB, at the 1.32 GB memory ceiling that every task's programs share there. The largest is `exec python3 /home/admin/lab/hog.py 32`. The system slows them first, so they may seem stuck, and stops one only if that does not free enough. If a program is running away, end it; if the work needs this much memory, run less at once or wait for other programs to end. The app stopped nothing.",
     },
     {
       name: "the system stops a program it can name",

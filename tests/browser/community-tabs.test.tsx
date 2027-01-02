@@ -227,7 +227,9 @@ test("Community's tabs: find, what was added, what the person made, and the proj
   bridge.answer("inf:settings:share", (request) => {
     asked.push(request);
     mine = mine.map((one) =>
-      one.id === request.id ? { ...one, open: request.ask ?? "share" } : one,
+      one.id === request.id
+        ? { ...one, open: request.ask === "take-back" ? "take-back" : "share" }
+        : one,
     );
     return { started: true, taskId: "t-share", title: "Take back Tokyo", already: false };
   });

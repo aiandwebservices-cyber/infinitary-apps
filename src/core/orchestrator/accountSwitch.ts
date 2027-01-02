@@ -1,4 +1,5 @@
 import { type Said, said, saidLine } from "@shared/i18n/said";
+import { failureSaid } from "@shared/i18n/saidError";
 import { offeringKey, type Slot } from "@shared/modelSlots";
 import { isOneActiveProvider } from "@shared/providers";
 import { accountKeyOn, parseAccountKey } from "../placed/placedAccounts";
@@ -309,11 +310,12 @@ export function runQueuedTaskAccountSwitch(
       }
     })
     .catch((error) => {
-      const detail = error instanceof Error ? error.message : String(error);
       const label = record ? `${record.key || record.id} "${record.title}"` : taskId;
       options.broadcastEvent({
         type: "firstmate_note",
-        ...saidLine(said("crewmateAccountSwitchFailed", { task: label, detail })),
+        ...saidLine(
+          said("crewmateAccountSwitchFailed", { task: label, detail: failureSaid(error) }),
+        ),
         taskId,
       });
       onFallback();

@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { HERE } from "./deviceNames.ts";
+import { HERE, HOME } from "./deviceNames.ts";
 import { formatList, formatNumber } from "./i18n/format.ts";
 import * as m from "./i18n/messages.generated.ts";
 import { sealStateSchema } from "./secretSeal.ts";
 import { type SecretsStillLocked, STILL_LOCKED_WORDS } from "./secretsUnlock.ts";
 import { secretUseFailureSchema } from "./secretUseFailure.ts";
+import { DOWNLOADS_PAGE } from "./sitePages.ts";
 
 export const secretRefSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/);
 export const secretRuleSchema = z.strictObject({
@@ -414,6 +415,8 @@ export const secretsViewSchema = z.strictObject({
   copied: z
     .strictObject({ ref: secretRefSchema, clears: z.number(), concealed: z.boolean() })
     .optional(),
+  /** Where to get a whole copy of the app, only while `message` says its own copy is damaged. */
+  appDownload: z.string().optional(),
   message: z.string().nullable(),
   /**
    * Only on the answer to a Settings entry: the record it saved, so an entry
@@ -1658,13 +1661,21 @@ export const SECRET_ASK_CARD_WORDS = {
    * The warning at the top of a card while storage is locked, which holds
    * Unlock instead of Save (`still` is what an Unlock that left it locked came to).
    */
-  lock: (still: SecretsStillLocked | undefined, mac: boolean) => ({
+  lock: (
+    still: SecretsStillLocked | undefined,
+    mac: boolean,
+    computer: string = HOME.the,
+    download: string = DOWNLOADS_PAGE,
+  ) => ({
     title: still ? m.secretsAskStillLockedTitle() : m.secretsAskLockedTitle(),
     how: still
-      ? SECRET_ASK_CARD_WORDS.stillLocked(still)
+      ? SECRET_ASK_CARD_WORDS.stillLocked(still, computer)
       : mac
         ? m.secretsAskLockedHowMac()
         : m.secretsAskLockedHow(),
+    ...(still === "app-damaged"
+      ? { link: { text: SECRET_ASK_CARD_WORDS.download, href: download } }
+      : {}),
   }),
   /**
    * The warning and button while the store lacks what a first key needs
@@ -1691,7 +1702,12 @@ export const SECRET_ASK_CARD_WORDS = {
    */
   noScreen: (computer: string) => m.secretsAskNoScreen({ computer }),
   /** What an Unlock that left storage locked came to and what to do, on the card and in Settings. */
-  stillLocked: (why: SecretsStillLocked): string => STILL_LOCKED_WORDS[why](),
+  stillLocked: (why: SecretsStillLocked, computer: string): string =>
+    STILL_LOCKED_WORDS[why](computer),
+  /** The way to a whole copy of the app where macOS finds this one damaged. */
+  get download() {
+    return m.secretsAskDownload();
+  },
   get recovery() {
     return m.secretsAskRecovery();
   },

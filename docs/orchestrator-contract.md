@@ -41,7 +41,9 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
   A turn ends with one plain sentence of about 40 characters saying what took effect, never the answer; on a captain turn it is the reply line beside the captain's message, and the typed line fills in when it is empty (`docs/composer.md` "The last turn").
   The first mate has no CI tool: `ChangeChecks` (`orchestrator/changeChecks.ts`) computes the PR-8 green rule in code and records per-task readings (the crewmate's `check_change`, the check watch and the merge card's gate take them), the host's settle-facts line renders them, and the first mate reads the latest in `crew_status`'s `ci` and at the end of a crewmate's report wake (`orchestrator/ciFact.ts`); a merge rechecks fresh whoever asks, and the first mate authors no merge card; `locate_project` (`workspace/projectLocator.ts`) replaces bash lookups.
   `spawn_crewmate` carries a structured intent (goal, verbatim user_words, typed constraints, delivery_note), with its work-shape facts in `shape` and its waits in `start_after`; the HOST renders the fixed brief template (`orchestrator/intentBrief.ts`) and the crewmate self-briefs on turn 1.
-  Builder and reviewer briefs put the captain's verbatim words before the goal so their precedence over every elaboration below includes the goal.
+  Builder and reviewer briefs put the captain's words before the goal so their precedence over every elaboration below includes the goal.
+  The brief serves those words verbatim except that a replacement labels and updates full-text attachment pointers for the verified copies it receives.
+  The saved words and their precedence stay unchanged.
   A check the project requires before a push holds the push, never the reviewer's code clearance: a code round names it owed and the read before the push confirms it at that exact head (`docs/delivery-rigor.md`, "The review").
   One plain fix or change in a known project is one `spawn_crewmate` call that declares its kind,
   which the core shows whole and which stands in for the plans and sequences guides;
@@ -64,6 +66,14 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
   A brief with the captain's words also says when its task was filed, in the captain's time zone (`renderFiledAtLine`), since a resumed crewmate's wakes carry no times and a card resuming the captain's ask names when it was made.
   A program's parts carry no words either: each part's own goal is its ask.
   The served prompt is `FIRSTMATE_PROMPT_CORE` plus `FIRSTMATE_CARD_AUTHORING` plus `CARD_REPLY` plus `FIRSTMATE_HANDOFF`, with the runbook guide index as Pi's appended section after it (`docs/runbooks.md`, "Serving and switches"; the captain's sequences are its Common workflows guide, `docs/sequences.md`) (the core stays byte-stable, six-way classify-first, no interpolation; the authoring constant is appended by `buildFirstmateSystemPrompt` exactly as `crewmateBackendNote` is on the crewmate side; the style appendix was folded away at v2.0, its one kept rule - a settle effect is run by the host, which reports the outcome - now lives in the first mate's emit_card addendum); a redline is a contract revision: add a file to `src/core/prompts/contract-revisions/`, and the session records the served prompt's sha itself (`recordContract`).
+  Both instruction sets say once,
+  in `CARD_AUTHORING`,
+  that a card names a standing direction by its whole `d:` id as plain text and never quotes its words,
+  except a change to its wording in a `data-inf-wording` figure (INF-17125's approved plan;
+  `docs/knowledge.md`,
+  "Directions a card names").
+  The one-time wake that asks which directions are the captain's own (`directions-to-confirm`) asks for each one's exact wording beside its whole id and says that its card is an exception,
+  since those words are what the captain confirms.
   The card lint (`src/core/pi/cardLint.ts`, `docs/card-authoring.md` "The shape lint") asks for SHAPE through htmlparser2, never for the absence of words - never bring back a progress-phrase ban list: `lintCardShape` (each rule a typed fact, consent for an effect, a physical limit or a product fact: a card with actions is a decision with 2 or 3 actions and exactly one default, figure text at 11px or more, an entity-escaped body - `&lt;p&gt;` with no real element - is refused as such, an action whose id or label reads like merge/land carries a `settle` effect, no `host` effect from an agent, and a required question arrives unpicked with a Something else row; the wording, length, lead, headings, voice and button labels are the author's since INF-484 move 5) runs at BOTH boundaries (crewmate cards in `CrewmateCards.addCrewmateCard`, any backend); the settle-needs-task rule, attach-first, the closed-task choice refusal, and the carded-task refusal are first-mate-only, and G-1 and the PR-link rule are gone.
   Supervision persona, brief close, output cap, watchdog, and inbox mechanics are unchanged.
 
@@ -189,7 +199,12 @@ This follows the captain's ask to fix the rigidness, the same way INF-638 lets t
 A message typed on a paired view is a captain message (the captain's pick on FI3-709, `docs/devices.md`).
 `hands` delegates to the captain, and `yours` is captain-only.
 `judgment` is the first mate's at any wake too, on its own judgment: its evidence is its reason, which the change keeps, never the captain's ask.
-`direction` (INF-638, `judgment`) adds, revises and retires one of the captain's standing directions through `inf:knowledge:direction:set`, and lists them as its current value from `inf:knowledge:directions`.
+`direction` (INF-638,
+`judgment`) adds,
+revises,
+retires,
+pauses and resumes one of the captain's standing directions through `inf:knowledge:direction:set`,
+and lists them as its current value from `inf:knowledge:directions`.
 The captain's ruling made it the first mate's judgment rather than a tier of the captain's words: "why not just give first mate a tool to freely read and write standing directions, and then rely on the agent's judgment on when/how to do it?"
 Its line names the three scopes and who reads each: everywhere (Everywhere, the first mate and every crewmate, for how work is done), captain (First mate only, for how the first mate runs the work, such as routing, merges and starts) and a project; a revise may move a direction's scope, and widening one to everywhere needs the captain's words cited with `from` (`docs/knowledge.md`, "Collections and who reads them").
 A direction is a setting like the rest, not a second store of its own: each change leaves the same feed line and operation, and `record_knowledge` refuses one (`docs/knowledge.md`, "Directions are the first mate's to keep").

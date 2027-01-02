@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { accessSync, constants, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { hostEnv, withTaskShell } from "../hostEnv";
 import { windowsBash } from "../pi/windowsBash";
@@ -225,7 +225,27 @@ const asOneArgument = (line: string) => (prefix: string) => [
   `${quoted(prefix)} ${quoted(line)}`,
 ];
 
+/**
+ * Starts Git Bash and the programs these cases run once, without the crew
+ * shell. Their first start on a hosted Windows machine reads them from its
+ * system disk in about 330 small reads, one after another: 1.2 to 2.4 s on
+ * a quiet disk and up to 54 s beside other programs' writes, against 0.2 to
+ * 1.2 s once they were read (INF-20949). Each case's limit then times the
+ * crew shell, not the machine's disk.
+ */
+async function startGitBashOnce(): Promise<void> {
+  const bash = windowsBash();
+  if (!bash) throw new Error("this Windows has no Git Bash");
+  const programs = "sh -c 'cat < /dev/null'; bash -c 'cat < /dev/null'";
+  const env = hostEnv({ HOME: scratchDir("infinitary-crew-shell-first-start-") });
+  const child = spawn(bash, ["-c", programs], { env, stdio: "ignore", windowsHide: true });
+  const [code] = await once(child, "close");
+  if (code !== 0) throw new Error(`Git Bash's first start ended with ${code}`);
+}
+
 describe("the input of what a Claude crewmate's client starts through the crew shell", () => {
+  if (process.platform === "win32") beforeAll(startGitBashOnce, 120_000);
+
   it("is empty for a shell command, whose heredoc still feeds its own program", async () => {
     const command = "cat > /dev/null; cat <<'EOF'\nfrom the heredoc\nEOF\necho after it";
     const { ended } = withOpenInput(asOneArgument(`eval ${quoted(command)}`));

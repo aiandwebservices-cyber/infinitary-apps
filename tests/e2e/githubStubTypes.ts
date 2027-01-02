@@ -1,3 +1,5 @@
+import type { ServerResponse } from "node:http";
+
 /** The shapes the GitHub stand-in (`githubStub.ts`) serves and hands its tests. */
 
 export type StubPull = {
@@ -46,6 +48,22 @@ export type StubOpenedPull = {
   closed: boolean;
   /** GitHub reads it a draft now. */
   draft: boolean;
+};
+
+/** Answers the request at hand with this status and JSON. */
+export type StubSend = (status: number, json: unknown) => void;
+
+/** One request for a project, `/repos/{owner}/{name}{rest}`, as the stand-in's owners answer it. */
+export type StubProjectCall = {
+  method: string;
+  path: string;
+  rest: string;
+  url: URL;
+  raw: string;
+  owner: string;
+  name: string;
+  res: ServerResponse;
+  send: StubSend;
 };
 
 export type StubDispatch = {

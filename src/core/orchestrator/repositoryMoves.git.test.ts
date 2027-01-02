@@ -7,7 +7,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { holdCopy } from "../../../tests/helpers/copyInUse";
@@ -108,6 +108,27 @@ describe("a started task moves to another repository of its project", () => {
     expect(crewmate.promptCalls[1]).toContain("Send card pushes to the new phone app.");
     expect(tasks.timeline(taskId).map((event) => event.text)).toContain(
       "Moved to the harbor-relay repository before its first commit; it starts again there",
+    );
+  });
+
+  // Outside report #3591: a cleanup leaves a folder that is not the task's own copy and says so.
+  it("leaves a person's worktree in its copy's place, and says so in place of the removal", async () => {
+    const { supervisor, tasks, taskId, first, app } = await startedInAppRepository();
+    renameSync(first.worktreeDir, `${first.worktreeDir}-moved`);
+    git(app.dir, "worktree", "prune");
+    git(app.dir, "worktree", "add", "--quiet", "-b", "theirs", first.worktreeDir);
+    writeFileSync(join(app.dir, ".git", "info", "exclude"), ".env\n");
+    writeFileSync(join(first.worktreeDir, ".env"), "SECRET=1\n");
+
+    const outcome = await supervisor.repositoryMoves.move(taskId, "harbor-relay", "firstmate");
+
+    expect(outcome).toEqual({
+      ok: true,
+      text: `Moved ${first.key} to the harbor-relay repository: its crewmate stopped, its working copy was not in its place, so the folder there was left as it is, and it starts again there with its key, brief and the captain's consents.`,
+    });
+    expect(readFileSync(join(first.worktreeDir, ".env"), "utf8")).toBe("SECRET=1\n");
+    expect(tasks.timeline(taskId).map((event) => event.text)).toContain(
+      "working copy not in its place - the folder there is not marked as this task's, so it was left as it is",
     );
   });
 

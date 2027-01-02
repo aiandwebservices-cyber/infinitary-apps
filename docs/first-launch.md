@@ -142,7 +142,10 @@ Every control is a button or field in tab order; the key line's question puts fo
 A release build (one with a diagnostics destination) also shows, under the input, the disclosure the captain asked for on 2026-09-22: anonymous usage events with a random install ID, reset when Diagnostics is turned off and on, never what the person types - with "Turn off" beside "OK".
 It is independent of the gate - it shows whether or not a model is connected - and it stays until its answer is saved; every event waits for it.
 A refused Turn off or OK keeps the reason and last saved Diagnostics state beside the choices (`docs/sharing.md`).
-The input reserves the notice's full height, and the gate stays above it in a scrolling band, including when refusal feedback needs more room.
+The input reserves the notice's full height,
+and the gate stays above it in a scrolling band,
+including when refusal feedback needs more room;
+the stage greeting lifts with the first mate instead of scrolling ("The stage greeting" below).
 The first-run steps themselves (the gate shown, the first sign-in, the first turn, the first crewmate's start, report and close) are Diagnostics' `ftue_*` events, each sent once per install.
 `docs/sharing.md` is its home.
 
@@ -168,6 +171,12 @@ The saved welcome card draws the folder and migration starters with `data-welcom
 Every starter press drafts through `beginDraft`, sends nothing, and is refused while the message box is held (`mainMessageRefusal`).
 Focus stays in the message box; Tab reaches each starter and Enter or Space activates it.
 The greeting fits the smallest window without clipping or overlapping the message box, and leaves immediately at the first accepted message (`markFirstTurn` / `noteCaptainTurn`).
+While its band is too short for every row,
+as while the Diagnostics notice raises the message box,
+the first mate and the greeting rise together by what the band lacks (`--stage-greeting-lift`,
+written by `StageGreeting`),
+so every row shows without scrolling;
+once the notice is answered they come back down.
 The first mate's context carries the stage greeting's English words (`STAGE_GREETING_TITLE`, `STAGE_GREETING_ANSWER` in `src/shared/stageGreeting.ts`) in `introduction` (`surface: "stage"`), without a composition wake.
 
 An existing profile whose How we work welcome card (`welcomeCardId`) already exists keeps that card, rendered via `appBodyOf` and `wordedTitle` (`src/shared/welcome.ts`), and never shows the stage greeting.

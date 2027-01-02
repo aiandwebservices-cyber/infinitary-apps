@@ -185,7 +185,7 @@ export class AddressSignIn {
       if ("keyStop" in signed) return { refused: signed.keyStop };
       const asked = signed.ran;
       if ("refusal" in asked) return refused(asked.refusal, asked.reach);
-      if ("none" in asked) return { refused: linkNoneRefusal(asked.none) };
+      if ("none" in asked) return linkNoneRefused(asked, options.finds === true, self);
       let key: string;
       try {
         key = parsePairingLink(asked.link).key;
@@ -387,17 +387,31 @@ function quietStep(address: string): SignInStep {
   };
 }
 
-function linkNoneRefusal(none: ComputerLinkNone): JoinAtRefusal {
+/** Why there is no link, in words the asking program reads: one from before `finds` hears the nearest older reason. */
+function linkNoneRefused(
+  { none, home }: { none: ComputerLinkNone; home?: string },
+  finds: boolean,
+  self: string | null,
+): Extract<LinkAtAnswer, { refused: JoinAtRefusal }> {
   switch (none) {
+    case COMPUTER_LINK_NONE.organization:
+      return { refused: finds ? "organization" : "no-link" };
+    case COMPUTER_LINK_NONE.worksFor:
+      if (!finds) return { refused: "not-open" };
+      return {
+        refused: "works-for",
+        ...(home ? { home } : {}),
+        ...(home && home === self ? { own: true as const } : {}),
+      };
     case COMPUTER_LINK_NONE.notOpen:
-      return "not-open";
+      return { refused: "not-open" };
     case COMPUTER_LINK_NONE.tooOld:
-      return "too-old";
+      return { refused: "too-old" };
     case COMPUTER_LINK_NONE.noCurl:
-      return "no-curl";
+      return { refused: "no-curl" };
     case COMPUTER_LINK_NONE.controls:
-      return "controls";
+      return { refused: "controls" };
     default:
-      return "no-link";
+      return { refused: "no-link" };
   }
 }

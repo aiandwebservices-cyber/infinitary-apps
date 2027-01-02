@@ -555,7 +555,7 @@ function renderCrewMemory(facts: CrewMemoryFacts): string {
     // i18n-exempt: a wake served to the crewmate, never shown to a person
     const most = facts.program === undefined ? "" : ` The largest is \`${facts.program}\`.`;
     // i18n-exempt: a wake served to the crewmate, never shown to a person
-    return `The system is slowing your task's programs on ${facts.label}: together they use ${gigabytes(facts.memoryBytes)}, at the ${ceiling}.${most} While they stay there the system slows them rather than stopping one, so they may seem stuck. If a program is running away, end it; if the work needs this much memory, run less at once or wait for other programs to end. The app stopped nothing.`;
+    return `The system is slowing your task's programs on ${facts.label}: together they use ${gigabytes(facts.memoryBytes)}, at the ${ceiling}.${most} The system slows them first, so they may seem stuck, and stops one only if that does not free enough. If a program is running away, end it; if the work needs this much memory, run less at once or wait for other programs to end. The app stopped nothing.`;
   }
   // i18n-exempt: a wake served to the crewmate, never shown to a person
   const which =

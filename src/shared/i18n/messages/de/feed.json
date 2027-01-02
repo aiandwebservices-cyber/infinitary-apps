@@ -45,6 +45,7 @@
     "one": "{project}: {label} ist angehalten: {check} ist zuerst fehlgeschlagen, danach {count} weitere. Inzwischen bestätigte Änderungen warten darauf.",
     "other": "{project}: {label} ist angehalten: {check} ist zuerst fehlgeschlagen, danach {count} weitere. Inzwischen bestätigte Änderungen warten darauf."
   },
+  "feedBatchHeldMergedUnknown": "{project}: {label} wurde in einer Version zusammengeführt, die Infinitary nicht kennt, daher ist unklar, welche Änderungen enthalten sind. Es wird nichts mehr dorthin gesendet: Erneut versuchen stellt die Änderungen für einen neuen Pull Request wieder in die Reihe.",
   "feedBatchHeldNoWay": "{project}: {label} ist angehalten, weil das Projekt kein Zusammenführen erlaubt, das einen Commit je Änderung behält.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -72,6 +73,7 @@
     "other": "{project}: {label} wurde mit {count} Änderungen zusammengeführt, mit einem Commit je Änderung."
   },
   "feedBatchMergedOne": "{project}: {label} wurde zusammengeführt.",
+  "feedBatchMergedUnknownBack": "{project}: Die Änderungen von {label} sind mit ihren Genehmigungen wieder in der Reihe und kommen in einen neuen Pull Request.",
   "feedBatchNoStory": "{project}: {label} ist ohne die Geschichte von {titles} offen, die seiner Beschreibung nicht hinzugefügt werden konnte. Sie wird hinzugefügt, sobald es geht.",
   "feedBatchQueued": "{project}: {place} hat {label} in die Merge-Warteschlange des Hauptbranchs aufgenommen. Er wird dort zusammengeführt, sobald die Überprüfungen der Warteschlange erfolgreich sind.",
   "feedBatchQueuedHost": "{project}: Der Host des Projekts hat {label} in die Merge-Warteschlange des Hauptbranchs aufgenommen. Er wird dort zusammengeführt, sobald die Überprüfungen der Warteschlange erfolgreich sind.",
@@ -272,6 +274,7 @@
   "feedProblemCrewUnsummarizedStopped": "der Anbieter hat es abgelehnt, die Unterhaltung zusammenzufassen, deshalb hat es angehalten – eine Nachricht oder Anstoßen beginnt eine neue",
   "feedProblemCrewWindowTooSmall": "das Kontextfenster des Modells ist zu klein für die Anweisungen des Crewmitglieds – es braucht ein Modell mit größerem Fenster",
   "feedProblemFirstMateTold": "etwas ist schiefgelaufen – dein erster Offizier ist informiert",
+  "feedProblemFolderMissing": "der Ordner, in dem es arbeitet, fehlt – es geht weiter, sobald der Ordner wieder unter {folder} liegt",
   "feedProblemNamedFirstMateTold": "{problem} – dein erster Offizier ist informiert",
   "feedProblemRetriedOnItsOwn": "{problem} – die App versucht es automatisch erneut",
   "feedProblemRetryStopped": "{problem} – die App versucht es nicht mehr, und dein erster Offizier entscheidet, wie es weitergeht",

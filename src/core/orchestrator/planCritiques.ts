@@ -9,6 +9,7 @@ import {
   planCritiqueVerdictOf,
 } from "@shared/planCritique";
 import type { PlanPart } from "@shared/planParts";
+import { type PutOffUntil, savesToBacklog } from "@shared/putOff";
 import type { EmittedAction } from "../session/tools";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { PlanCritique, PlanCritiqueRun } from "../storage/taskRecordTypes";
@@ -74,10 +75,11 @@ export function planCardVersion(card: {
  * Whether a card is a ready plan its captain may have critiqued: an open
  * answer task's decision that is a plan (its task's shape, or parts it
  * declares), is no design-only preview, and has exactly one default and no
- * host effect, so its one choice is the approval. Parts settle it whatever
- * the planner declared in `asking`: pressing that default approves them and
- * answers the card's question at once. With no parts, `asking` means the
- * card only asks.
+ * host effect, so its one choice is the approval. Its Save and defer may put
+ * the plan back in the backlog (`savesToBacklog`); any other put-off is no
+ * ready plan's. Parts settle it whatever the planner declared in `asking`:
+ * pressing that default approves them and answers the card's question at
+ * once. With no parts, `asking` means the card only asks.
  */
 export function isReadyPlanCard(
   task: TaskRecord | undefined,
@@ -85,7 +87,12 @@ export function isReadyPlanCard(
     planParts?: readonly unknown[];
     asking?: boolean;
     designOnly?: boolean;
-    actions?: readonly { default?: boolean; effect?: unknown; care?: unknown; until?: unknown }[];
+    actions?: readonly {
+      default?: boolean;
+      effect?: unknown;
+      care?: unknown;
+      until?: PutOffUntil;
+    }[];
   },
 ): boolean {
   if (task?.kind !== "work" || TaskService.isClosed(task)) return false;
@@ -96,7 +103,12 @@ export function isReadyPlanCard(
   const actions = card.actions ?? [];
   return (
     actions.filter((action) => action.default).length === 1 &&
-    !actions.some((action) => action.effect || action.care || action.until)
+    !actions.some(
+      (action) =>
+        action.effect ||
+        action.care ||
+        (action.until && (action.default || !savesToBacklog(action.until))),
+    )
   );
 }
 

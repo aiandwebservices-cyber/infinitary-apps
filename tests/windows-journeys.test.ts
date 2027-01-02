@@ -19,9 +19,9 @@ type Step = {
 };
 type Job = { outputs: Record<string, string>; steps: Step[] };
 const { jobs } = loadYamlFile(".github/workflows/windows.yml") as {
-  jobs: Record<"build" | "check", Job>;
+  jobs: Record<"build" | "check" | "update", Job>;
 };
-const { build, check } = jobs;
+const { build, check, update } = jobs;
 /** A build step's `if:`, or one of its `env` values. */
 const of = (id: string, field: "if" | "LOOK") => {
   const found = build.steps.find((s) => s.id === id);
@@ -84,13 +84,26 @@ describe("windows.yml's check job", () => {
   });
 
   // docs/windows.md, "The checks": a standard person installs and runs the app, never the hosted machine's administrator.
-  it("runs the project's code and the app in the shell that proved its person is not an administrator", () => {
-    const shell = check.steps.find((s) => s.run?.endsWith("read-machine.ps1"))?.shell;
-    expect(shell).toContain("person-step.ps1");
-    const running = check.steps.filter((s) => /\b(pnpm|node|installer)\b|\/S\b/.test(s.run ?? ""));
-    expect(running.length).toBeGreaterThanOrEqual(6);
-    for (const s of running) expect(s.shell, s.name ?? s.run).toBe(shell);
-  });
+  it.each([
+    { job: "check", steps: check.steps, atLeast: 6 },
+    { job: "update", steps: update.steps, atLeast: 4 },
+  ])(
+    "runs the project's code and the app in the $job job's shell that proved its person is not an administrator",
+    ({ steps, atLeast }) => {
+      const signIn = steps.findIndex((s) => s.run?.endsWith("sign-in.ps1"));
+      const proof = steps.findIndex((s) => s.run?.endsWith("read-machine.ps1"));
+      const shell = steps[proof]?.shell;
+      expect(shell).toContain("person-step.ps1");
+      const running = steps.filter((s) => /\b(pnpm|node|installer)\b|\/S\b/.test(s.run ?? ""));
+      expect(running.length).toBeGreaterThanOrEqual(atLeast);
+      for (const s of running) {
+        expect(s.shell, s.name ?? s.run).toBe(shell);
+        expect(steps.indexOf(s), s.name ?? s.run).toBeGreaterThan(proof);
+      }
+      expect(signIn).toBeGreaterThanOrEqual(0);
+      expect(proof).toBeGreaterThan(signIn);
+    },
+  );
 
   it("puts Git for Windows in place in the card overlay's job, whose machine never ran the installer journey", () => {
     const step = check.steps.find((s) => s.name?.startsWith("Put Git for Windows in place"));

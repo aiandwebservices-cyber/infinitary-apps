@@ -48,6 +48,7 @@
     "many": "{project}: {label} está retenido: {check} falló primero, y {count} más después. Los cambios aprobados mientras tanto lo esperan.",
     "other": "{project}: {label} está retenido: {check} falló primero, y {count} más después. Los cambios aprobados mientras tanto lo esperan."
   },
+  "feedBatchHeldMergedUnknown": "{project}: {label} se fusionó en una versión que Infinitary no conoce, así que no puede saber qué cambios entraron. No se le envía nada más: Volver a intentar devuelve sus cambios a la fila para una nueva solicitud de incorporación de cambios.",
   "feedBatchHeldNoWay": "{project}: {label} está retenido porque el proyecto no permite ninguna fusión que conserve una confirmación por cada cambio.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -78,6 +79,7 @@
     "other": "{project}: se fusionó {label} con {count} cambios, una confirmación por cada uno."
   },
   "feedBatchMergedOne": "{project}: se fusionó {label}.",
+  "feedBatchMergedUnknownBack": "{project}: los cambios de {label} vuelven a la fila con sus aprobaciones y van en una nueva solicitud de incorporación de cambios.",
   "feedBatchNoStory": "{project}: {label} está abierto sin la historia de {titles}, que no se pudo añadir a su descripción. Se añadirá en cuanto se pueda.",
   "feedBatchQueued": "{project}: {place} puso {label} en la cola de fusión de la rama principal. Se fusiona allí cuando se superen las comprobaciones de la cola.",
   "feedBatchQueuedHost": "{project}: el sitio que aloja el proyecto puso {label} en la cola de fusión de la rama principal. Se fusiona allí cuando se superen las comprobaciones de la cola.",
@@ -283,6 +285,7 @@
   "feedProblemCrewUnsummarizedStopped": "el proveedor rechazó resumir la conversación, así que se detuvo: un mensaje o Empujar inicia una nueva",
   "feedProblemCrewWindowTooSmall": "la ventana de contexto del modelo es demasiado pequeña para las instrucciones del tripulante: necesita un modelo con una ventana más grande",
   "feedProblemFirstMateTold": "algo salió mal: tu primer oficial ya lo sabe",
+  "feedProblemFolderMissing": "falta la carpeta en la que trabaja: seguirá cuando la carpeta vuelva a estar en {folder}",
   "feedProblemNamedFirstMateTold": "{problem}: tu primer oficial ya lo sabe",
   "feedProblemRetriedOnItsOwn": "{problem}: la app lo vuelve a intentar sola",
   "feedProblemRetryStopped": "{problem}: la app dejó de reintentarlo y tu primer oficial está decidiendo qué hacer",

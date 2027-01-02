@@ -455,6 +455,10 @@ and only a regular file reached through no link whose bytes match the recorded d
 A path recorded anywhere else is never opened, and a `kind: "reference"` file keeps its own path.
 When the task and the work it follows hold records of one text or file, the newest whose copy can be read is used.
 Pictures, complete text files, and kept attached files all go through the one verified hand-over writer (`deliverHandover` / `handOverFiles`) for both home and work computers, with private file permissions and digest-qualified names; referenced files (`kind: "reference"`) are never copied at send or brief time, and instead the brief or steer (`referencedFilesLines`) names the computer, path, expected sha256, and `infinitary-files-axi get <computer>:<path>` (or local read on the same computer), telling the crewmate to say so plainly and ask for the file again if the computer is out of reach or the file changed.
+A replacement brief reads retained text attachments through the chain of Start again records, without copying the original messages into those records.
+It updates full-text attachment pointers in the opening words, the predecessor's instructions and the replies copied from its answered cards.
+The complete saved path or generated spill name must match a verified hand-over copy unambiguously, including aliases for the same delivered bytes.
+The saved messages, card replies and reports stay unchanged.
 A remote computer that cannot receive handed files refuses the start or steer with the existing update request;
 a missing or changed text copy refuses the start rather than supplying only its preview,
 in words that name every such text and ask for it again (`keptTextsGone`),

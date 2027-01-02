@@ -19,6 +19,7 @@ import {
 } from "../plugins/point/openKnowledge";
 import { taskPeek } from "../plugins/point/taskPeek";
 import { appReadExecutor } from "../plugins/reads/appExecutor";
+import { directionEntry } from "./directionRefs";
 import { framedKeyBoxes } from "./taskLinks";
 
 /**
@@ -52,17 +53,6 @@ export function referenceLabel(ref: KnowledgeRef): string {
       ? `${FACT_GAP}${m.cardKnowledgeRetired()}`
       : "";
   return `${kind}${standing}`;
-}
-
-/** A direction as the document is told it: never its words, which its author may not read. */
-export function directionEntry({ asked, retired }: KnowledgeDirectionRef): FrameEntryRef {
-  const named = m.cardDirectionRef({ id: asked.id });
-  return {
-    id: asked.id,
-    label: retired ? `${named}${FACT_GAP}${m.cardKnowledgeRetired()}` : named,
-    tone: "none",
-    direction: asked.revision ? { revision: asked.revision } : {},
-  };
 }
 
 /** The mark a reference's standing takes: checked with evidence, worth another look, or neither. */

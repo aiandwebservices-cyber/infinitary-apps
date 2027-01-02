@@ -58,7 +58,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | builder (the crewmate whose change a review reads) | Ersteller | The crewmate whose change a review reads; "der Anbieter des Erstellers". |
 | built in place | direkt im Ordner gebaut | Says where the work happened without "in place" jargon. |
 | cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | Cache-Markierung | |
-| Calendar, Drive, Docs, Sheets (Google's products) | Kalender, Drive, Docs, Tabellen | Google's own German names; Gmail stays Gmail. |
+| Calendar, Drive, Docs, Sheets (Google's products) | Kalender, Drive, Docs, Tabellen | Google's own German names; Gmail and Google Chat stay as they are. |
 | call (a voice call with the first mate) | Anruf | Masculine; the same word as an integration's "Aufruf" would blur the two, so a voice call is always "Anruf". |
 | call (one request an integration action sends) | Aufruf | Masculine; "{place} hat den Aufruf gestoppt". |
 | camera (a computer's own, which a card may ask for) | Kamera | Feminine. |
@@ -140,6 +140,7 @@ The plural forms are "one" and "other"; menu items that open a dialog end in a s
 | Graphics chip | Grafikchip | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | Gruppenrichtlinie | Windows' own German word. |
 | guest (an anonymous viewer of a shared card) | Gast | "Gast 3". |
+| guidance (a direction you have not confirmed) | Orientierung | "als Orientierung"; approves nothing. |
 | guidance (words held for a crewmate) | Hinweise |  |
 | hand-over folder | Übergabeordner |  |
 | harness (the program the crew runs in, which enforces its rules) | Laufumgebung | Feminine; "Infinitary ist seine eigene Laufumgebung". |

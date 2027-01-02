@@ -1,6 +1,10 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { CheckChangeInput } from "@shared/checkRepair";
+import {
+  type CheckChangeInput,
+  type MergeRepairDeclaration,
+  repairImpact,
+} from "@shared/checkRepair";
 import { type SpeedSelection, speedNoteSaid, tierConfirmsSpeed } from "@shared/crewSpeed";
 import { COMPUTER, HOME } from "@shared/deviceNames";
 import { formatDurationShort } from "@shared/durationWords";
@@ -32,6 +36,7 @@ import {
 } from "../paths";
 import type { PanelPlaceResult } from "../personal/personalExtensions";
 import { renderPlaceText } from "../pi/panelTools";
+import { tasksReadWords } from "../pi/taskTools";
 import type { CrewFolders } from "../prompts/crewGuides";
 import {
   forOlderComputer,
@@ -44,9 +49,12 @@ import {
   withoutTaskAllowedBy,
 } from "../secrets/elsewhere";
 import { followCompletions } from "../session/followCompletions";
+import { withMissingFolder } from "../session/missingFolder";
 import {
+  type LateEnd,
   type LimitedRequest,
   RequestLimit,
+  RequestsToTheirEnd,
   throwIfGivenUp,
   untilLimit,
 } from "../session/requestLimit";
@@ -60,6 +68,7 @@ import {
   type TaskQueryReach,
   type TaskQueryResult,
 } from "../tasks/taskQuery";
+import { TaskService } from "../tasks/taskService";
 import type { WebReadInput } from "../web/publicPage";
 import { withCommitName } from "../workspace/commitName";
 import { withCopyReadings } from "../workspace/copyReadings";
@@ -68,7 +77,7 @@ import { declareRunCheck } from "./checkRepair";
 import { servedConversationRounds } from "./conversationWindowRead";
 import type { CrewCore } from "./crewCore";
 import { CrewmatePrograms } from "./crewmatePrograms";
-import type { TaskRuntime } from "./crewRuntime";
+import { SUPERVISOR_STEER, type TaskRuntime } from "./crewRuntime";
 import { hearServedFacts } from "./crewServedFacts";
 import type { CrewmateSpec } from "./crewSession";
 import type { PersonalLiveDelegate } from "./crewSupervisorOptions";
@@ -182,6 +191,7 @@ export class CrewToolHooks {
   private readonly programs: CrewmatePrograms;
   /** The home's limit on each request a crewmate's own tool asks (INF-7527 part B). */
   readonly requests: RequestLimit;
+  private readonly repairs = new RequestsToTheirEnd<string>();
 
   constructor(private readonly core: CrewCore) {
     this.programs = new CrewmatePrograms(core);
@@ -203,7 +213,8 @@ export class CrewToolHooks {
    * Every hook behind one of the app's own tools answers within the home's
    * limit, on this Mac and for a computer that runs work alike, since both
    * reach the home through these hooks. A late answer of the work behind a
-   * limited request changes nothing the crewmate heard.
+   * limited request changes nothing the crewmate heard, except a declared
+   * repair's, which reaches it as a message (`repairEndedLate`).
    */
   private limited<H extends Omit<CrewmateSpec, "taskId" | "machineId" | "cwd">>(
     taskId: string,
@@ -249,6 +260,27 @@ export class CrewToolHooks {
       },
       "agent",
     );
+  }
+
+  /** Tells the crewmate how the repair it declared ended, once no call of its waits for that. */
+  private repairEndedLate(
+    taskId: string,
+    { fromHead, toHead }: MergeRepairDeclaration,
+    end: LateEnd<string>,
+  ): void {
+    const record = this.core.options.tasks.get(taskId);
+    if (!record || TaskService.isClosed(record)) return;
+    const ended =
+      "value" in end
+        ? { answer: end.value }
+        : { stopped: end.error instanceof Error ? end.error.message : String(end.error) };
+    void this.core.steer
+      .steerInternal(
+        taskId,
+        { facts: { kind: "repair-ended-late", from: fromHead, to: toHead, ...ended } },
+        SUPERVISOR_STEER,
+      )
+      .catch((caught: unknown) => console.warn("[crew] repair's end not delivered:", caught));
   }
 
   /** The task's folders on the computer that runs work it runs on; undefined when it runs here. */
@@ -384,6 +416,7 @@ export class CrewToolHooks {
         : {
             onReadCard: (cardId: string) => this.core.crewmateCards.readCard(cardId),
             onQueryTasks: (input: TaskQueryInput) => this.queryTasks(input),
+            onReadTasks: tasksReadWords((input) => this.queryTasks(input)),
             onReadConversation: (input: ConversationWindowInput) => this.readConversation(input),
             ...this.sqlHooks(machine),
             ...this.knowledgeHooks(task, machine),
@@ -703,7 +736,11 @@ export class CrewToolHooks {
     this.core.jobEnds.clientClosed(task.id);
     const unsubscribe = await followCompletions(
       session,
-      (event) => {
+      (heard) => {
+        const event =
+          heard.type === "turn_failed" && !task.turn.pause
+            ? withMissingFolder(heard, task.workspace?.cwd, session.controlProfile)
+            : heard;
         if (event.type === "tool_observation") {
           this.core.options.tasks.observeTool(task.id, event, (notice) => {
             const queued = this.core.routeCrewEvent(
@@ -970,14 +1007,22 @@ export class CrewToolHooks {
                   },
                 }
               : {}),
-            onCheckChange: async (input?: CheckChangeInput) => {
-              const read = await checkChange(task.id, input);
-              // A declaration that ended the approval in front with a hold
-              // ends the task's other approvals now, not at the next run
-              // (INF-2746); one that ended it without a hold lets the next go.
-              if (input?.captainGuidance || input?.conflictRepair)
-                this.core.settling.approvals.promoteQueued(task.id);
-              return read;
+            onCheckChange: (input?: CheckChangeInput) => {
+              const check = async () => {
+                const read = await checkChange(task.id, input);
+                // A declaration that ended the approval in front with a hold
+                // ends the task's other approvals now, not at the next run
+                // (INF-2746); one that ended it without a hold lets the next go.
+                if (input?.captainGuidance || input?.conflictRepair)
+                  this.core.settling.approvals.promoteQueued(task.id);
+                return read;
+              };
+              const repair = input?.conflictRepair;
+              return repair
+                ? this.repairs.run(repairKey(task.id, repair, input), check, (end) =>
+                    this.repairEndedLate(task.id, repair, end),
+                  )
+                : check();
             },
           }
         : {}),
@@ -1144,6 +1189,7 @@ export class CrewToolHooks {
         task.lastTurnContextOverflow = event.contextOverflow;
         task.lastTurnWindowTooSmall = event.windowTooSmall;
         task.lastTurnSummaryRefused = event.summaryRefused;
+        task.lastTurnFolderMissing = event.folderMissing;
         task.lastTurnRefused = event.refused;
         task.lastTurnServerReason = event.serverReason;
         task.lastTurnReplyRefused = event.replyRefused;
@@ -1247,6 +1293,7 @@ export class CrewToolHooks {
       ahead: this.core.options.taskAhead,
       pendingResponses: (taskId) => this.core.options.inbox.pendingResponses(taskId),
       cardWords: (taskId) => servedNewestWords(this.core.cards, taskId),
+      consents: (taskId) => this.core.cards.threads.consents.forTask(taskId),
       projectFolder: (repoId) => this.core.options.repos.get(repoId)?.path,
       tags: this.core.inPlaceWork.tagWaits.reader,
       sessionFolderOf: (record) => ({
@@ -1272,6 +1319,26 @@ export class CrewToolHooks {
       },
     };
   }
+}
+
+/**
+ * What makes a declared repair the one that already runs: the repair itself and
+ * what the call asks beside it, never the words that argue for them, which a
+ * crewmate that asks again may write anew.
+ */
+function repairKey(
+  taskId: string,
+  { fromHead, toHead, newBase, impact, changedPaths }: MergeRepairDeclaration,
+  { change: _own, captainGuidance: guidance, ...beside }: CheckChangeInput,
+): string {
+  return JSON.stringify([
+    taskId,
+    ...[fromHead, toHead, newBase].map((head) => head.trim().toLowerCase()),
+    repairImpact(impact),
+    [...changedPaths].sort(),
+    guidance && [guidance.mark, guidance.impact],
+    { ...beside, conflictRepair: undefined },
+  ]);
 }
 
 /** The lane rows an order names; none for one this Mac did not mint from rows. */

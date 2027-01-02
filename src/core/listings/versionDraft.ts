@@ -15,6 +15,7 @@ import { sameFile } from "./fileMerge";
 import { commitsOf, commitsTold, githubSince, lossIn } from "./githubChanges";
 import { bytesIn } from "./ownCopy";
 import type { DraftHost, DraftInput, LastShare } from "./shareDraft";
+import { blobOf } from "./shareTree";
 
 /**
  * What a draft of an item already on GitHub is held to (docs/listing-share.md,
@@ -37,11 +38,11 @@ const TASK_KEY = /\b[A-Z][A-Z0-9]*-\d+\b/g;
 const SAY = {
   noNote: {
     why: "A new version needs a note for the people who added it.",
-    fix: 'Add --note "<one or two sentences on what they will notice>".',
+    fix: "Add --note '<one or two sentences on what they will notice>'.",
   },
   noChanged: {
     why: "The card has nothing to say changed.",
-    fix: 'Add --changed "<one plain sentence>" for each thing that changed, from the task records and commit messages, once the files show it.',
+    fix: "Add --changed '<one plain sentence>' for each thing that changed, from the task records and commit messages, once the files show it.",
   },
   long: {
     why: `The note is longer than ${VERSION_NOTE_MAX} characters.`,
@@ -117,11 +118,12 @@ const plain = (words: string) =>
 
 function noteRefusals(
   { note, changed }: DraftInput,
-  kept: readonly string[],
+  { private: kept, own, bring }: LastShare,
   isTaskKey: DraftHost["isTaskKey"],
 ): ListingRefusal[] {
   const wrong: ListingRefusal[] = [];
-  if (!changed?.length) wrong.push(SAY.noChanged);
+  // What a bringing on the same card says of GitHub's changes is all there is where nothing of theirs waits.
+  if (!changed?.length && !(bring && !own?.files.length)) wrong.push(SAY.noChanged);
   if (!note) return [SAY.noNote, ...wrong];
   if (note.length > VERSION_NOTE_MAX) wrong.push(SAY.long);
   if (note.startsWith("#")) wrong.push(SAY.heading);
@@ -149,8 +151,7 @@ export async function onGitHubs(
     const version = await versionIn(files, kind);
     if (version && !isNewer(version, was)) refusals.push(SAY.number(version, was));
   }
-  if (was !== undefined || input.note)
-    refusals.push(...noteRefusals(input, last.private, host.isTaskKey));
+  if (was !== undefined || input.note) refusals.push(...noteRefusals(input, last, host.isTaskKey));
 
   const scratch = join(files, "..", "..", "scratch");
   const theirs = await githubSince(bare, scratch, { tip: parent, folder }, last);
@@ -160,6 +161,12 @@ export async function onGitHubs(
     drafted.set(CHANGES_FILE, Buffer.from(changelog));
 
   const words = new Map((input.settles ?? []).map((one) => [one.path, one.words]));
+  for (const { path, words: said } of last.bring?.settled ?? []) {
+    const draft = drafted.get(path);
+    // The bringing's words hold for the version only while the file is the one they were written of.
+    const same = (draft && blobOf(draft)) === last.bring?.to.files[path];
+    if (same && !words.has(path)) words.set(path, said);
+  }
   const settled: NonNullable<VersionFacts["settled"]> = [];
   const keeps: string[] = [];
   const behind: string[] = [];
@@ -193,7 +200,7 @@ export async function onGitHubs(
     if (said && (how || changed)) settled.push({ path, how: how ?? "clash", words: said });
     else if (how) refusals.push({ why: SAY[lost ?? "behind"](path), fix: SAY.settle(path) });
   }
-  for (const path of words.keys())
+  for (const { path } of input.settles ?? [])
     if (!settled.some((one) => one.path === path)) refusals.push(SAY.nothing(path));
   if (refusals.length > 0) return { refusals };
   if (input.note) await writeNote(files, kind, input.note, changelog);

@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { readSaved, saveWhile } from "../../savedFile";
 import type { IntegrationKeys } from "../../secrets";
-import { readSaved, saveWhile } from "./savedFile";
 import type { McpSavedSignIn } from "./store";
 
 const GIVEN_APPS_FILE = "mcp-given-apps.json";

@@ -1,6 +1,6 @@
 import { win32 } from "node:path";
 import { describe, expect, it } from "vitest";
-import { missingWindowsProgram, searchPathOnly } from "./windowsProgram";
+import { missingWindowsProgram, programOnSearchPath, searchPathOnly } from "./windowsProgram";
 
 /**
  * docs/hooks.md, "Where it runs": on Windows a hook line's last command's
@@ -144,6 +144,23 @@ describe("a hook line's program on Windows", () => {
     const isFile = async (path: string) =>
       win32.normalize(path).toLowerCase() === "c:\\acme; inc\\bin\\acme-guard.exe";
     expect(await missingWindowsProgram("acme-guard", { ...look, env, isFile })).toBeUndefined();
+  });
+});
+
+describe("the program a hook with args starts on Windows", () => {
+  it.each([
+    ["whoami", "C:\\Windows\\System32\\whoami.exe"],
+    ["node.exe", "C:\\Program Files\\nodejs\\node.exe"],
+    ["C:\\no-such-folder\\guard.exe", "C:\\no-such-folder\\guard.exe"],
+    // A batch file of that name, which no program starts without cmd.exe.
+    ["guard", undefined],
+  ])("is, for %s, %s", async (name, path) => {
+    expect(await programOnSearchPath(name, look)).toBe(path);
+  });
+
+  it("is never found through a search path entry that is not a full path", async () => {
+    const env = { ...look.env, PATH: `.;${look.env.PATH}` };
+    expect(await programOnSearchPath("local-check.bat", { ...look, env })).toBeUndefined();
   });
 });
 

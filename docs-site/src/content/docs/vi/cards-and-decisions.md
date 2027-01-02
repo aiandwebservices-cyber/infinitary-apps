@@ -96,6 +96,20 @@ Nhấp vào bên trong thẻ không bao giờ tự gửi đi điều gì.
 - Mỗi câu hỏi có lựa chọn đều kết thúc bằng **Điều khác**.
   Chọn nó và viết câu trả lời của riêng bạn vào ô vừa mở ra.
 
+## Hoàn tác một lựa chọn {#taking-back-a-choice}
+
+Một lựa chọn đóng thẻ sẽ chờ 4 giây trước khi được gửi.
+Thẻ biến mất ngay, và **Hoàn tác** hiện ở chỗ số thẻ, kèm tên lựa chọn của bạn và một vòng tròn vơi dần theo thời gian.
+
+- Nhấn **Hoàn tác**, hoặc ⌘Z (Ctrl+Z trên Linux và Windows), và chính thẻ đó trở lại với các câu trả lời, nội dung đã gõ và tệp của bạn, và chưa có gì được gửi.
+  Trong ô mà bạn đã gõ thêm từ lúc đó, ⌘Z hoàn tác phần bạn gõ.
+- Khi con trỏ nằm trên **Hoàn tác**, thời gian dừng lại.
+- Lựa chọn tiếp theo của bạn trên thẻ khác gửi ngay lựa chọn đang chờ, và đóng cửa sổ hoặc thoát ứng dụng cũng vậy.
+
+Việc gộp, cấp quyền, **Đã hiểu** và **Từ chối** cũng chờ.
+Những thứ sau được gửi ngay: **Đặt sang một bên**, lựa chọn mở một thứ gì đó, lựa chọn hỏi bạn xác nhận trước, và mọi lựa chọn trên thẻ Secrets.
+Nếu thẻ thay đổi, hoặc máy tính của thuyền phó nằm ngoài tầm với, trong khi một lựa chọn đang chờ, lựa chọn đó không được gửi; thẻ trở lại và nói lý do.
+
 ## Cách viết cũ và mới {#old-and-new-wording}
 
 Khi một thẻ đề nghị bạn xác nhận cách viết mới cho một thứ đang có hiệu lực, chẳng hạn một chỉ dẫn, yêu cầu của một tự động hóa, một runbook hay tệp hướng dẫn của một dự án, thẻ sẽ hiển thị cách viết hiện tại bên cạnh cách viết đề xuất.
@@ -340,6 +354,7 @@ Nếu sau đó Infinitary tự gộp thay đổi, các nút trên thẻ sẽ bi�
 Khi máy chủ dự án vẫn cần một người rà soát, nút ghi **Gộp ngay khi được phê duyệt**: lần nhấp của bạn được giữ lại, tác vụ chờ những người rà soát mà nó nêu tên, và thay đổi được gộp ngay khi họ phê duyệt. Nếu GitHub cho phép tài khoản đăng nhập của bạn gộp mà không cần rà soát, nút vẫn là **Gộp pull request**, dòng Phê duyệt cho biết tài khoản đăng nhập của bạn có thể gộp mà không cần rà soát, và lần nhấp của bạn gộp ngay lập tức.
 Khi việc gộp của một dự án cần rà soát, pull request của nó mở dưới dạng bản nháp, và nút ghi **Gửi đi rà soát**: lần nhấp của bạn đánh dấu nó sẵn sàng cho những người rà soát mà thẻ nêu tên, hoặc cho biết ai có thể phê duyệt khi máy chủ không yêu cầu ai cả, và thay đổi được gộp ngay khi được phê duyệt.
 Việc gộp chờ phê duyệt đó ngay cả khi máy chủ của dự án không bắt buộc; **Gộp mà không cần phê duyệt** ở bên cạnh sẽ gộp ngay, dành cho người làm việc một mình.
+Trên GitHub, nếu việc đánh dấu bản nháp là sẵn sàng khởi chạy thêm các kiểm tra, việc gộp cũng chờ đến khi chúng đạt.
 Xem [Tác vụ đầu tiên của bạn](/vi/your-first-task/) để biết mỗi nút làm gì trong khi các kiểm tra đang chạy hoặc sau khi chúng thất bại.
 
 Nếu pull request của tác vụ đã tồn tại dưới dạng bản nháp, **Chỉ gửi đi rà soát** đánh dấu bản nháp là sẵn sàng mà không phê duyệt việc gộp, ngay cả khi các kiểm tra bỏ qua bản nháp.
@@ -360,17 +375,18 @@ Trong các ứng dụng cho iPhone, iPad và Android, mỗi lựa chọn là m�
 Khi kế hoạch liệt kê các tác vụ sẽ bắt đầu lúc được duyệt, nút chính của nó có một mũi tên nhỏ bên cạnh chữ, mở ra menu cài đặt cho các tác vụ đó.
 Menu bắt đầu ở **Cài đặt thường dùng**: nhấn nút mà không mở menu thì các tác vụ bắt đầu như mọi khi.
 
-- **Máy tính** chọn nơi chúng chạy, khi bạn có nhiều hơn một máy tính cho dự án.
+- **Máy tính** chọn nơi chúng chạy, khi bạn có nhiều hơn một máy tính cho dự án. Dưới tên mỗi máy tính, bạn thấy có bao nhiêu lượt chạy nặng đang chờ ở đó, hoặc **Không rõ hàng chờ**.
 - **Bắt đầu** giữ chúng đến giờ bạn đặt, lần tới đồng hồ của bạn chỉ giờ đó. Tác vụ còn cần việc khác xong trước sẽ bắt đầu vào thời điểm muộn hơn trong hai.
 - **Mô hình** chọn mô hình chúng chạy.
 - **Mức ưu tiên** đặt chúng trước hoặc sau các tác vụ khác của bạn.
 - **Gộp** là **Tự động gộp**, khi các kiểm tra của tác vụ đạt, hoặc **Hỏi trước**, kể cả khi một quy tắc của bạn cho phép gộp.
 
 Những gì bạn chọn hiện trên một dòng phía trên các nút và không bắt đầu gì cho đến khi bạn nhấn nút.
+Khi các tác vụ sẽ chạy trên máy tính khác với máy đã chạy kế hoạch, một dòng phía trên các nút nêu tên cả hai máy tính và số lượt chạy nặng đang chờ trên mỗi máy.
 Lựa chọn chỉ áp dụng cho thẻ đó, và các cửa sổ khác của bạn cũng hiện nó.
 Những gì bạn viết cho một tác vụ được ưu tiên cho tác vụ đó.
 Chọn **Cài đặt thường dùng**, hoặc nhấn Delete trên mũi tên, để xóa mọi lựa chọn.
-Trong ứng dụng iPhone, iPad và Android, nút không có mũi tên và duyệt với cài đặt thường dùng.
+Trong ứng dụng iPhone, iPad và Android, chạm vào mũi tên, hoặc nhấn giữ nút, để mở cùng menu đó.
 
 ## Phản biện một kế hoạch {#critique-a-plan}
 
@@ -434,6 +450,9 @@ Khi bạn hoãn một bước cho đến khi có điều gì xảy ra, như mộ
 Một bước cần quyền quản trị, chẳng hạn dựng lại hệ thống của một máy Mac, hiện nguyên vẹn lệnh chính xác của nó, kèm **Sao chép**.
 Trong cửa sổ Infinitary trên một máy tính mà bước đó nêu, **Chạy trong Terminal** mở lệnh trong terminal của chính bạn ở đó.
 Terminal hiện lại lệnh và chỉ chạy khi bạn nhấn Return; đóng cửa sổ thì không có gì chạy.
+**Chạy tại đây** thì mở terminal ngay trong thẻ, trong bất kỳ cửa sổ Infinitary nào trên máy tính đang điều khiển thuyền phó của bạn.
+Terminal hiện cùng lệnh đó và chỉ chạy trên máy tính mà bước đó nêu khi bạn nhấn Return.
+Hãy trả lời ngay tại đó những gì lệnh hỏi, chẳng hạn mật khẩu; đóng cửa sổ không làm dừng gì cả.
 Kết quả quay về luồng của thẻ cùng phần cuối đầu ra, và một bước hoàn tất khi lệnh thành công sẽ tự hoàn tất.
 Nếu bước này chỉ định máy Mac hoặc máy tính Linux của thuyền phó, bạn cũng có thể chọn **Chạy qua SSH** trong cửa sổ trên máy tính khác.
 Kiểm tra máy tính, tài khoản và lệnh, nhập mật khẩu quản trị viên nếu cần rồi chọn **Chạy lệnh**.
@@ -449,6 +468,7 @@ Khi một thủy thủ cần một bước như vậy trước khi có gì đư�
 
 Một thẻ bạn đã trả lời được giữ lại.
 Mở tác vụ của nó và chọn thẻ mục **Thẻ** để đọc lại, kèm lựa chọn của bạn.
+Một tác vụ dựa trên kế hoạch bạn đã trả lời sẽ mở thẻ của kế hoạch đó từ **Dựa trên**, trong thẻ mục **Thông tin**, và khi bạn ẩn thẻ, bạn trở lại tác vụ.
 Nếu thẻ mang theo tệp, chúng lại xuất hiện bên dưới với **Lưu** (hoặc **Mở** khi đã lưu) và **Lưu tất cả** khi chúng được gấp lại, lấy từ phiên bản mới nhất của thẻ; không gì được sao chép cho đến khi bạn nhấn chúng.
 Một tệp PDF, bản ghi, ảnh hoặc âm thanh ở đó cũng có **Xem**.
 [Toàn bộ cuộc trò chuyện](/vi/the-first-mate/#the-whole-conversation) cũng liệt kê các thẻ bạn đã trả lời, trong chế độ xem **Thẻ** của nó.

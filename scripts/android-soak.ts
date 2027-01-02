@@ -32,15 +32,21 @@ export const MISSING_HOURS = 3;
 /** Something read, with the time it speaks for; null when it could not be read. */
 export type Reading<T> = { at: number; value: T } | null;
 
-/** One crash or freeze Google groups under an id, which the public build this one goes out over did not have. */
-export type Fault = { id: string; kind: "crash" | "freeze"; people: number };
+/** One crash or freeze Google groups under an id. One the public build this goes out over had `before` is not new, though Google's rate counts it. */
+export type Fault = { id: string; kind: "crash" | "freeze"; people: number; before?: boolean };
 
 export type Readings = {
   play: Reading<Fault[]>;
   /** The share of people with a crash or a freeze, null for one Google does not show yet. */
   rates: Reading<{ crash: number | null; freeze: number | null }>;
-  /** Phones on this version: how many used it, by API level, and how many started after a crash or a freeze of it. */
-  phones: Reading<{ used: number; byApi: Record<string, number>; crashed: number; frozen: number }>;
+  /** The most people Google counted on one day with a crash, and with a freeze, whichever one each of them had. */
+  people: Reading<{ crash: number; freeze: number }>;
+  /**
+   * Phones on this version: how many used it and how many started after a crash or a freeze of it. Only some phones can
+   * tell: `byApi` counts among the `toldApi` used phones that named their Android version, and a crash or a freeze is
+   * ruled out only for the `toldLastRun` used phones that said how their last run ended.
+   */
+  phones: Reading<{ used: number; toldApi: number; byApi: Record<string, number>; toldLastRun: number; crashed: number; frozen: number }>;
   /** What the crew read in testers' reports. */
   reports: Reading<"none" | "blocking">;
 };
@@ -50,14 +56,35 @@ export type Judgment = {
   verdict: Verdict;
   /** What is short or missing, in words the card can repeat. */
   missing: string[];
-  /** What stops the build, each by a name that stays the same between looks. */
+  /** What stops the build, each by a name that stays the same between looks; a rate's name holds the rate. */
   causes: string[];
-  /** Freezes two people had in public, which stop nothing until Google shows the rate. */
+  /** What the crew is told of a public build that it does not stop for, named in the same way. */
   look: string[];
 };
 
 const fresh = <T>(reading: Reading<T>, maxAge: number, now: number): reading is { at: number; value: T } =>
   reading !== null && reading.at <= now && now - reading.at <= maxAge * HOUR;
+
+/** The fewest people the readings show with a crash or a freeze. One person can have two, so different ones are never added up. */
+export const affected = (kind: Fault["kind"], { play, people, phones }: Pick<Readings, "play" | "people" | "phones">): number =>
+  Math.max(
+    people?.value[kind] ?? 0,
+    phones?.value[kind === "crash" ? "crashed" : "frozen"] ?? 0,
+    ...(play?.value ?? []).filter((fault) => fault.kind === kind).map((fault) => fault.people),
+  );
+
+/** A rate as a cause, to a tenth of a percent rounded up: records are public, and an exact share says more about how many people there are. */
+const rateName = (kind: Fault["kind"], rate: number) => `rate:${kind}:${(Math.ceil(Number((rate * 1000).toFixed(6))) / 10).toFixed(1)}%`;
+const RATE_NAME = /^(rate:\w+):([\d.]+)%$/;
+
+/** Whether the captain accepted a cause: a fault for good, a rate only up to the highest one accepted. */
+const isKnown = (cause: string, known: readonly string[]) => {
+  const [, name, rate] = RATE_NAME.exec(cause) ?? [];
+  return known.some((accepted) => {
+    const [, same, upTo] = RATE_NAME.exec(accepted) ?? [];
+    return accepted === cause || (name !== undefined && name === same && Number(rate) <= Number(upTo));
+  });
+};
 
 export type Question = {
   audience: "testers" | "everyone";
@@ -81,13 +108,15 @@ export function judge({ audience, since, hours, readings, known, now }: Question
   const shown = audience === "everyone" && fresh(rates, MAX_AGE.rates, now) ? rates.value : { crash: null, freeze: null };
   for (const kind of ["crash", "freeze"] as const) {
     const rate = shown[kind];
-    if (rate !== null) {
-      if (rate >= (kind === "crash" ? BARS.crashRate : BARS.freezeRate)) causes.push(`rate:${kind}`);
-      continue;
+    if (rate !== null && rate >= (kind === "crash" ? BARS.crashRate : BARS.freezeRate)) {
+      if (affected(kind, readings) >= BARS.publicPeople) causes.push(rateName(kind, rate));
+      // Named without its rate: one person's share would tell the public how many people there are.
+      else if (!isKnown(rateName(kind, rate), known)) look.push(`rate:${kind}`);
     }
-    const counted = (play?.value ?? []).filter((fault) => fault.kind === kind && fault.people >= people).map(({ id }) => `play:${id}`);
+    const counted = (play?.value ?? []).filter((fault) => fault.kind === kind && !fault.before && fault.people >= people).map(({ id }) => `play:${id}`);
     if (phones && phones.value[kind === "crash" ? "crashed" : "frozen"] >= people) counted.push(`diagnostics:${kind}`);
-    (audience === "everyone" && kind === "freeze" ? look : causes).push(...counted);
+    // Once Google shows a rate, the rate alone stops a public build.
+    (rate !== null || (audience === "everyone" && kind === "freeze") ? look : causes).push(...counted);
   }
   if (audience === "testers" && reports?.value === "blocking") causes.push("report");
 
@@ -98,16 +127,18 @@ export function judge({ audience, since, hours, readings, known, now }: Question
   if (!fresh(phones, MAX_AGE.phones, now)) missing.push("no recent phone counts from Diagnostics");
   else if (audience === "testers") {
     if (phones.value.used < BARS.phones) missing.push(`fewer than ${BARS.phones} phones used it`);
-    for (const [api, name] of Object.entries(BARS.androids)) if (!((phones.value.byApi[api] ?? 0) >= 1)) missing.push(`no phone on ${name} used it`);
-  }
+    // The bar's phones are the ones with no crash, which a phone that never told may not be.
+    if (phones.value.toldLastRun < BARS.phones) missing.push(`fewer than ${BARS.phones} phones that used it told how their last run ended`);
+    for (const [api, name] of Object.entries(BARS.androids)) if (!((phones.value.byApi[api] ?? 0) >= 1)) missing.push(`no phone that told its Android version was on ${name}`);
+  } else if (phones.value.toldLastRun < 1) missing.push("no phone that used it told how its last run ended");
   if (audience === "testers" && !(reports && ends !== null && reports.at >= ends && reports.at <= now)) missing.push("testers' reports are not read since their time ended");
 
-  const unknown = causes.filter((cause) => !known.includes(cause));
+  const unknown = causes.filter((cause) => !isKnown(cause, known));
   return {
     verdict: unknown.length > 0 ? "stop" : missing.length > 0 ? "wait" : "pass",
     missing,
     causes: unknown,
-    look: look.filter((cause) => !known.includes(cause)),
+    look: look.filter((cause) => !isKnown(cause, known)),
   };
 }
 
@@ -146,7 +177,8 @@ export const WAKES = {
   "public-approved": "Google approved it for everyone",
   halted: "stop: it was halted for everyone, tell the captain and fix it",
   "press-halt": "stop: Play still gives it to new phones, press Halt in Play Console",
-  look: "two people had a freeze: look at it",
+  "look-rate": "Google's rate is over its limit and no second person is known, so it was not halted: tell the captain",
+  look: "two people had a new crash or freeze: look at it",
   readings: "a reading has been missing for hours: find out why",
   "watch-ended": "its days in public ended",
 } as const;
@@ -244,7 +276,7 @@ export function advance(mine: Watch | null, look: Look): { watch: Watch; wakes: 
   }
   const halt = phase === "everyone" && watch.causes.length > 0;
   if (halt) for (const cause of watch.causes) tell("halted", `halted:${cause}`);
-  if (phase === "everyone") for (const cause of seen?.look ?? []) tell("look", `look:${cause}`);
+  if (phase === "everyone") for (const cause of seen?.look ?? []) tell(cause.startsWith("rate:") ? "look-rate" : "look", `look:${cause}`);
   // A halt whose own look could not be recorded still reaches the captain.
   if (phase === "stopped" && live && mine?.phase === "everyone" && !watch.told.some((name) => name.startsWith("halted:"))) tell("halted", "halted:asked");
   if (phase === "stopped" && (look.everyone === "live" || look.testers === "live")) tell("press-halt");

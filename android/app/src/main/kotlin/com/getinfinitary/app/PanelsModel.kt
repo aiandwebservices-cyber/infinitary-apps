@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.getinfinitary.kit.PhoneAppPanelList
 import com.getinfinitary.kit.PhoneCard
+import com.getinfinitary.kit.PhoneCardDirection
 import com.getinfinitary.kit.PhoneCardFileOpening
 import com.getinfinitary.kit.PhoneError
 import com.getinfinitary.kit.PhoneJson
@@ -331,6 +332,18 @@ class PanelsModel(private val session: PhoneSession, context: Context) {
         }
         // An ask button shows only while the panel shows its body, so its page is there to hear the press.
         pages[panel.id]?.ask(button.id)
+    }
+
+    /**
+     * Puts the Knowledge browser at the front of Home on one direction, as the desktop's `openKnowledgeDirection` does; null
+     * while the computer serves no Knowledge panel with that browser.
+     */
+    val opensDirection: ((PhoneCardDirection) -> Unit)? get() {
+        if (!PanelPage.supported) return null
+        val knowledge = everyPanel.firstOrNull { it.id == "knowledge" && it.frameVersion != null && it.cards?.get("browser") != null } ?: return null
+        return { direction ->
+            cards.emitNamed(knowledge, "browser", direction.opening)?.let { entryId -> changedCards(); session.show(entryId) }
+        }
     }
 
     /** A page's card actions, checked by the page against the desktop's schema and the panel's card views first. */

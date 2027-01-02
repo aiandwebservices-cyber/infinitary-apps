@@ -517,7 +517,7 @@ export default function BatchesPanel({
                   )}
                 </div>
               )}
-              {showsTryAgain && (
+              {showsTryAgain && !open.hold?.mergedUnknown && (
                 <p className="fm-batches-panel-effect" data-batches-try-again-effect="">
                   {m.batchesPanelTryAgainEffect()}
                 </p>

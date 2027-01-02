@@ -461,7 +461,9 @@ jobs:
       # signing proof is verify.yml's own stage (docs/testing.md).
       # Playwright's window recorder is not part of an install; a journey
       # that records would otherwise fetch it in the middle of its test.
-      - run: pnpm exec playwright install ffmpeg
+      - uses: ./Application Support/firstmate/.github/actions/window-recorder
+        with:
+          working-directory: Application Support/firstmate
       # The browser door's journeys open the app in a plain headless Chromium
       # beside the Electron window (docs/browser-door.md), and each edited
       # journey runs once here.

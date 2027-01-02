@@ -15,6 +15,7 @@ import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody } from "./frames";
 import { type LaunchedApp, launchApp } from "./launch";
 import { type MockProviderServer, startMockProvider } from "./mockProvider";
+import { regionShot } from "./pictures";
 import { promptInput } from "./prompt";
 import {
   expandDock,
@@ -29,6 +30,7 @@ import {
   recordAttention,
   recordBarButton,
   recordCard,
+  recordTab,
   rowAtRest,
   startedLine,
   statusLine,
@@ -93,7 +95,8 @@ import {
   seqGoal,
   sequences,
 } from "./scenarios/sequences";
-import { cardReply, showCard, shownCard, shownCardFrame, shownEntry } from "./stack";
+import { cardReply, showCard, shownCard, shownCardFrame, shownEntry, stageAtRest } from "./stack";
+import { focusOn, untilFocused } from "./windowKeys";
 
 const SEQ_ROW_YES_ID = "rowyes01";
 const SEQ_ROW_NO_ID = "rowno001";
@@ -551,6 +554,38 @@ test("an ask for a prototype is a plan whose card is a playable preview, and App
   expect(words).toBeGreaterThan(-1);
   expect(brief.indexOf(`Constraints:\\n- ${SEQ_IMPLEMENT_LINE}`)).toBeGreaterThan(words);
   await page.screenshot({ path: testInfo.outputPath("prototype-build-started.png") });
+
+  // Outside request #471: the plan reads again from the work built on it.
+  await expandDock(page, "now");
+  await pressRow(page, build.key);
+  await expect(recordCard(page)).toHaveAttribute("data-task-record", build.id);
+  await expectRecordBody(page);
+  await stageAtRest(page);
+  await regionShot(recordCard(page), testInfo.outputPath("build-record.png"));
+  await focusOn(recordTab(page, "info"));
+  await page.keyboard.press("Tab");
+  const buildsOn = recordCard(page).locator('[data-record-fact="builds-on"]');
+  await expect(buildsOn).toHaveText(SEQ_PROTOTYPE.plan);
+  await untilFocused(buildsOn);
+  await page.keyboard.press("Enter");
+  const past = shownEntry(page).filter({ has: page.locator("[data-past-card]") });
+  await expect(past).toContainText(SEQ_PROTOTYPE_CARD_TITLE);
+  await stageAtRest(page);
+  await regionShot(past, testInfo.outputPath("plan-from-build.png"));
+  const question = "Which angle did I pick on that plan?";
+  await ask(page, question);
+  const asked = () => mockProvider.requestBodies().find((body) => body.includes(question)) ?? "";
+  await expect.poll(asked, { timeout: 30_000 }).not.toBe("");
+  const [planCard] = (await planDetail()).cards ?? [];
+  expect(asked()).toContain(`past card ${planCard?.id} `);
+  // A click outside every page gives the window the keys, as the message box held them.
+  await page.mouse.click(20, 100);
+  await page.keyboard.press("Escape");
+  await expect(past).toHaveCount(0);
+  await expect(recordCard(page)).toHaveAttribute("data-task-record", build.id);
+  // An open record would hold a later journey's lone card behind it.
+  await page.keyboard.press("Escape");
+  await expect(recordCard(page)).toHaveCount(0);
 });
 
 test("a single-place change declares its plan skip: one running task, no parent", async () => {

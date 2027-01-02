@@ -30,6 +30,7 @@ import type {
   PlacedSecretUseAnswer,
   PlacedSecretUseInput,
 } from "@shared/workSecrets";
+import type { TasksRead } from "@shared/workTools";
 import { parseWithZodRefusal, zodRefusal } from "@shared/zodRefusal";
 import { type Static, type TObject, type TUnsafe, Type } from "typebox";
 import { z } from "zod";
@@ -573,6 +574,12 @@ export type CrewmateToolDelegate = {
    * choices and thread with message ids. Reads only.
    */
   onReadCard?: (cardId: string, signal?: AbortSignal) => Awaitable<string>;
+  /**
+   * A `tasks` read answered in the words it shows, so whole rows never cross
+   * to a computer that runs work (`read-tasks.md`). Undefined from a home
+   * that cannot, and the read is shortened here from `onQueryTasks`.
+   */
+  onReadTasks?: (read: TasksRead, signal?: AbortSignal) => Awaitable<string | undefined>;
   /**
    * The read-only tasks query (cards/tasks/agents P0, WI-4): every crewmate
    * can search the backlog before filing, the way every engineer can read

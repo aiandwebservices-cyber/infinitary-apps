@@ -51,6 +51,7 @@
     "many": "{project}: pakiet {label} jest wstrzymany: jako pierwsza nie powiodła się kontrola {check}, a po niej jeszcze {count}. Zmiany zatwierdzone w tym czasie czekają na niego.",
     "other": "{project}: pakiet {label} jest wstrzymany: jako pierwsza nie powiodła się kontrola {check}, a po niej jeszcze {count}. Zmiany zatwierdzone w tym czasie czekają na niego."
   },
+  "feedBatchHeldMergedUnknown": "{project}: pakiet {label} scalono w wersji, której Infinitary nie zna, więc nie wiadomo, które zmiany weszły. Nic więcej nie zostanie do niego wysłane: „Spróbuj ponownie” przywróci jego zmiany do kolejki na nowy pull request.",
   "feedBatchHeldNoWay": "{project}: pakiet {label} jest wstrzymany, bo projekt nie pozwala na żadne scalenie, które zachowuje osobny commit dla każdej zmiany.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -84,6 +85,7 @@
     "other": "{project}: pakiet {label} scalono – {count} zmiany, każda w osobnym commicie."
   },
   "feedBatchMergedOne": "{project}: pakiet {label} scalono.",
+  "feedBatchMergedUnknownBack": "{project}: zmiany z pakietu {label} wróciły do kolejki ze swoimi zatwierdzeniami i trafią do nowego pull requesta.",
   "feedBatchNoStory": "{project}: pakiet {label} jest otwarty bez opisu zmiany {titles}, którego nie udało się dodać do jego opisu. Zostanie dodany, gdy tylko będzie to możliwe.",
   "feedBatchQueued": "{project}: {place} przyjmuje pakiet {label} do kolejki scalania gałęzi głównej. Pakiet zostanie tam scalony, gdy kontrole kolejki zostaną zaliczone.",
   "feedBatchQueuedHost": "{project}: hosting projektu przyjął pakiet {label} do kolejki scalania gałęzi głównej. Pakiet zostanie tam scalony, gdy kontrole kolejki zostaną zaliczone.",
@@ -294,6 +296,7 @@
   "feedProblemCrewUnsummarizedStopped": "dostawca odmówił streszczenia rozmowy, więc się zatrzymał – wiadomość lub „Ponaglij” zaczyna nową",
   "feedProblemCrewWindowTooSmall": "okno kontekstu modelu jest za małe na instrukcje członka załogi – potrzebny jest model z większym oknem",
   "feedProblemFirstMateTold": "coś poszło nie tak – twój pierwszy oficer już wie",
+  "feedProblemFolderMissing": "brakuje folderu, w którym pracuje – ruszy dalej, gdy folder wróci do {folder}",
   "feedProblemNamedFirstMateTold": "{problem} – twój pierwszy oficer już wie",
   "feedProblemRetriedOnItsOwn": "{problem} – aplikacja sama spróbuje ponownie",
   "feedProblemRetryStopped": "{problem} – aplikacja przestała ponawiać, a twój pierwszy oficer decyduje, co dalej",

@@ -24,6 +24,7 @@ import {
   type JobEnds,
 } from "../session/conversationRules";
 import { followCompletions } from "../session/followCompletions";
+import { missingFolder, withMissingFolder } from "../session/missingFolder";
 import {
   LOCAL_MACHINE_ID,
   type ModelSession,
@@ -103,10 +104,12 @@ export class SessionHostOpen {
     } catch (caught) {
       // One that left no new conversation here says so, when asked, so
       // the home may pass its model over (`open-not-opened.md`).
-      if (spec.notOpened && caught instanceof NothingOpened)
-        return caught.cause instanceof UseOnLeftOut
-          ? { notOpened: caught.message, leftOut: true }
-          : { notOpened: caught.message };
+      if (spec.notOpened && caught instanceof NothingOpened) {
+        if (caught.cause instanceof UseOnLeftOut)
+          return { notOpened: caught.message, leftOut: true };
+        const folderMissing = missingFolder(this.options.tasks.folders(held.task).work);
+        return { notOpened: caught.message, ...(folderMissing ? { folderMissing } : {}) };
+      }
       throw caught instanceof NothingOpened ? caught.cause : caught;
     }
   }
@@ -452,7 +455,11 @@ export class SessionHostOpen {
         held.heldRenewal = undefined;
         held.following = await followCompletions(
           session,
-          (event) => {
+          (heard) => {
+            const event =
+              heard.type === "turn_failed"
+                ? withMissingFolder(heard, folders.work, session.controlProfile)
+                : heard;
             if (event.type !== "tool_observation") held.endPending?.();
             // Work was admitted on this home's major, which includes folds:
             // its crewmate's directions go again.

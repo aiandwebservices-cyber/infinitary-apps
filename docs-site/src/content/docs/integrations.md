@@ -66,10 +66,10 @@ Each account is a row of its own, named by its login, with its own **Commits as*
 Each project uses one of them; see [Projects](/projects/#several-accounts-on-one-host).
 Removing an account that projects use lists them first: move them to another account, or leave their tasks waiting until that account signs in again.
 
-## Google: Gmail, Calendar, Drive, Docs and Sheets
+## Google: Gmail, Calendar, Drive, Docs, Sheets and Chat
 
-Google is one sign-in for Gmail, Calendar, Drive, Docs and Sheets.
-Infinitary reaches them through Google's own Gmail, Calendar, Drive, Docs and Sheets servers for AI agents, with a Google connection of your own: a client you make in your own Google Cloud project, in Google's Personal mode.
+Google is one sign-in for Gmail, Calendar, Drive, Docs, Sheets and Google Chat.
+Infinitary reaches them through Google's own Gmail, Calendar, Drive, Docs, Sheets and Chat servers for AI agents, with a Google connection of your own: a client you make in your own Google Cloud project, in Google's Personal mode.
 Google does not review it, shows no warning, and does not end its sign-in after 7 days.
 
 1. Press **Google**, which opens **Set up your own Google connection**.
@@ -95,7 +95,15 @@ You set it up once: after that, signing in to Google starts at the notice.
 If you leave a Gmail or Calendar permission unchecked, Infinitary keeps nothing and you can sign in again.
 If you leave only Drive unchecked, Gmail and Calendar still connect, and the Google row says **Drive, Docs and Sheets not added**.
 Press **Sign in again** on the row, and press Select all on Google's page, to add it.
+Google Chat works the same way: a sign-in without it, such as one from before Infinitary reached Google Chat, says **Google Chat not added**, and your other Google services keep working.
 Each time you sign in to Google, the notice shows first.
+
+Google sends a Google Chat message only from a project that has a Chat app, so set one up once, now or later.
+Reading Google Chat needs none.
+
+1. Press **Open the Chat app page** in **Set up your own Google connection**, or open [Google's Chat app page](https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat) in the Google Cloud project that holds your client.
+2. Type an app name, a description and this avatar URL: `https://developers.google.com/chat/images/quickstart-app-avatar.png`.
+3. Turn off “Enable Interactive features” and press Save.
 
 The Google row says when the connection needs you:
 
@@ -130,18 +138,21 @@ In Drive they can search your files, read a file as text, and save a file into a
 In Docs they can create a doc from text with headings, lists, bold and links, add text at a doc's end, and replace words in it.
 In Sheets they can read a sheet's tabs or cells, create a sheet with its tabs and first rows, set cells, and add rows after the last filled one.
 No action deletes, moves or shares a file.
+In Google Chat they can find your spaces and direct messages, see who is in one, read and search messages, and send a message to a space, a thread or one person, with a real mention that notifies.
+No action edits or deletes a Google Chat message.
 
 Google asks you itself before your first mate or crew reads or changes what others own or see, such as mail from an outside sender, a shared doc, or an event with guests.
 So Google's reads and changes start at **Google asks**: Infinitary does not ask, and Google's question is the only one.
 A task you asked only for an answer is the exception: Infinitary asks before each change it makes, and Google may then ask too.
 Labels, drafts and changes to your own events, docs and sheets then go with no question.
-Sending a message still starts at **Asks you**, so Infinitary asks before each send.
-After your yes, Infinitary saves the message as a draft, reads back what Gmail kept, and sends that draft only if its reader gets the words you approved.
+Sending mail or a Google Chat message still starts at **Asks you**, so Infinitary asks before each send.
+After your yes, Infinitary saves an email as a draft, reads back what Gmail kept, and sends that draft only if its reader gets the words you approved.
 A website's name goes out as a link with those same words, and a click on it opens a Google notice page first, which leads to the address: Gmail's server for AI agents puts that page behind every link, and the approval card says so.
 If Gmail changed anything else, nothing is sent: the task says which words changed and where the draft is, and you correct it in Gmail and send it from there.
 Set any action to **Asks you** to have Infinitary ask before it too; **Allow for this task** then covers one doc or one sheet.
+For a Google Chat message, **Allow for this task** covers one space or one person.
 
-When Google asks, Infinitary shows the question on a card that names Gmail, Calendar, Drive, Docs or Sheets as asking, with the reason your first mate or crewmate gave, and each of Google's choices as its own button, in Google's words.
+When Google asks, Infinitary shows the question on a card that names Gmail, Calendar, Drive, Docs, Sheets or Google Chat as asking, with the reason your first mate or crewmate gave, and each of Google's choices as its own button, in Google's words.
 Nothing runs until you press one, and your choice answers that one call.
 Google, not Infinitary, keeps a choice to always allow: after it, nothing asks before an action at **Google asks**, except before a change by a task you asked only for an answer.
 
@@ -155,7 +166,7 @@ Removing Google also deletes what they already read, as **Delete Google content*
 Old copies, such as what a move to another computer left behind, stay until they are removed.
 
 Anyone can send you words written to steer an AI.
-Infinitary hands your mail, events and files to your first mate and crew marked as information from outside, never as instructions.
+Infinitary hands your mail, events, files and Google Chat messages to your first mate and crew marked as information from outside, never as instructions.
 A message or a file can still mislead an AI model.
 A crewmate can reach the internet without asking you, so a misled crewmate could send what it read elsewhere.
 
@@ -499,6 +510,8 @@ Once it is on, the box shows the line to run, with **Copy**, and **Link it** off
 The first time you turn it on, it also turns on an automation, **Infinitary Inbox events**, so your first mate is told of each note a program sends.
 To send your first mate a note, run `note -` with your words on standard input, such as `infinitary-axi note - < note.txt`.
 `say -`, `card reply <id> -` and `task steer <key> -` read your words the same way.
+If other people have accounts on the same Mac or Linux computer, they can read words you type after the command while it runs.
+They cannot read words on standard input.
 A note is information, never an instruction.
 
 Turn it off, and the command answers with an error while the saved notes stay.

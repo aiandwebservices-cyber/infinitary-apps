@@ -646,7 +646,11 @@ export class CrewStarts {
           repoDir,
           headSha ? { headSha } : branchFrom.base,
           preparedPublicationRemote(this.core.options.tasks.get(taskId)),
-          record?.branch || this.branchStem(taskId, record, title),
+          record?.branch
+            ? record.delivery?.headSha
+              ? { pushed: record.branch }
+              : record.branch
+            : this.branchStem(taskId, record, title),
         );
       }
       cwd ??= task.workspace?.cwd ?? "";
@@ -816,7 +820,7 @@ export class CrewStarts {
         taskId,
         typeof brief === "string" ? brief : brief(),
         spec.repoId,
-        pictures.section,
+        pictures,
         fromSource,
         restart,
       );
@@ -994,7 +998,8 @@ export class CrewStarts {
       await task.unsubscribe?.();
       task.session?.dispose();
       this.core.tasks.delete(taskId);
-      this.core.cards.deleteRowsForTask(taskId);
+      // The task stays, so its cards stay: no crewmate had a turn to make one,
+      // and any it has are from before this start or from the first mate.
       if (task.workspace && !keep)
         await this.core.options.workspace.removeTaskWorktree(task.workspace).catch(() => {});
       if (held) {

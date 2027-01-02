@@ -588,6 +588,27 @@ describe("a builder briefed from a task whose cards were answered one by one", (
     ]);
   });
 
+  // Outside request #471: the record of the work built on a plan opens the card they answered.
+  it("names the card they answered for a Builds on row, never one still open or only read", async () => {
+    const h = await answerTask(ANSWER, PLAN);
+    const opens = () => h.supervisor.cards.answeredCardOf(h.taskId);
+    expect(opens()).toBeUndefined();
+    const plan = h.idOf(PLAN.title);
+    h.supervisor.cardActions.act(plan, "approve");
+    await settle();
+    expect(opens()).toBe(plan);
+    const saved = await answerTask(ANSWER);
+    const answer = saved.idOf(ANSWER.title);
+    saved.supervisor.pressNote(answer);
+    await settle();
+    expect(saved.supervisor.cards.answeredCardOf(saved.taskId)).toBe(answer);
+    const update = { ...ANSWER, answering: false };
+    const read = await answerTask(update);
+    read.supervisor.pressNote(read.idOf(update.title));
+    await settle();
+    expect(read.supervisor.cards.answeredCardOf(read.taskId)).toBeUndefined();
+  });
+
   it("hands over a plan the app approved beside the question the captain answered, naming who chose", async () => {
     const crewmate = fakeCrewmate();
     const base = setup(crewmate);

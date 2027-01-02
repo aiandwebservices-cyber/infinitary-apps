@@ -69,7 +69,6 @@ describe("public CI admission", () => {
     MAC_RUNNER: "mini-mac-any",
     MAC_QUEUES: '{"journeys":"q-journeys","split":"q-split","light":"q-light","native":"q-native"}',
     WINDOWS_RUNNER: "shell-pc-windows",
-    WINDOWS_CLEAN_RUNNER: "shell-pc-win11",
   };
   const hostedLabel = /^(ubuntu-2\d\.04|macos-\d+|windows-20\d\d)$/;
 

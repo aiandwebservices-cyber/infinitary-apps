@@ -15,6 +15,12 @@ held by `refs/shared-copies/<tree>`.
 `own.behind` in the facts, and `own.state.behind` in a share kept on a task, names each file whose change the last version dropped, with the workspace commit that file is still level with.
 It is absent where nothing was left behind, as on every older link.
 A build from before it drops it when it saves the row, which costs only the words for such a change: the saved files still say that it changed.
+`own.brought` in the facts names the workspace commits since that state that only brought GitHub's changes in,
+so Mine tells them as no change of the person's;
+it is absent once the state holds everything.
+A build from before it drops it when it saves the row, which costs only that such a commit is told as theirs.
+A write kept on a task may hold `share` with `change: "bring"` and `bring`, what its click writes over the person's own copy;
+an older build refuses that click, since it holds no files to share.
 An older build reads neither the table nor the refs,
 so the saved-data format revision stays.
 A share kept on a task may also hold `own` and `sharesKept` (the kept changes it lets out, each by `keptId`),

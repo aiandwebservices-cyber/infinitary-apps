@@ -407,6 +407,13 @@ import XCTest
         if !failures.isEmpty { XCTFail("\(failures.count) keyboard situations failed:\n" + failures.joined(separator: "\n")) }
     }
 
+    /// Waits out Undo after a tapped choice, Got it or Done has taken its card away: the press is sent only as Undo
+    /// leaves, 4 seconds on. A test that then reads the computer names the card, and this waits until it closed there too.
+    func undoRunsOut(closing title: String? = nil) async throws {
+        XCTAssertTrue(app.buttons["swipe-undo"].firstMatch.waitForAbsence(timeout: 10), "Undo never ran out: \(app.debugDescription)")
+        if let title { _ = try await home("closed-wait", body: title) }
+    }
+
     /// The field reads as a text field or, once it holds lines, a text view.
     func keyboardInput(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND (elementType == %d OR elementType == %d)",

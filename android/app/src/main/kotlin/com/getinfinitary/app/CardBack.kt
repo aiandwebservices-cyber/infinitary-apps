@@ -285,7 +285,7 @@ internal fun CardBack(
                 modifier = Modifier.fillMaxWidth().verticalScroll(whole, reverseScrolling = true),
                 content = {
                     if (headStays) Box(Modifier) else head()
-                    ThreadScroller(session, messages, working, onNote, chromeReads)
+                    ThreadScroller(session, card?.id, messages, working, onNote, chromeReads)
                     Column(
                         Modifier.fillMaxWidth().drawBehind { drawRect(palette.line, size = size.copy(height = 1.dp.toPx())) }
                             .padding(top = PhoneTheme.space2, bottom = PhoneTheme.space3),
@@ -319,7 +319,7 @@ private val threadFloor = 96.dp
  */
 @Composable
 private fun ThreadScroller(
-    session: PhoneSession, messages: List<JsonElement>, working: Boolean, onNote: (suspend (JsonElement) -> CardBody.NoteReveal)?,
+    session: PhoneSession, card: String?, messages: List<JsonElement>, working: Boolean, onNote: (suspend (JsonElement) -> CardBody.NoteReveal)?,
     chromeReads: Boolean,
 ) {
     val palette = LocalPalette.current
@@ -334,14 +334,14 @@ private fun ThreadScroller(
     val chrome = LocalHomeChrome.current
     val px = LocalDensity.current.density
     val readerMoves = rememberReaderMoves(scroll)
-    LaunchedEffect(scroll, chromeReads, chrome) {
+    LaunchedEffect(scroll, card, chromeReads, chrome) {
         if (!chromeReads || chrome == null) return@LaunchedEffect
         launch {
             snapshotFlow { scroll.value to scroll.maxValue }.collect { (value, max) ->
-                chrome.scrolled(value / px.toDouble(), max / px.toDouble(), 0.0, readerMoves.value)
+                chrome.scrolled(value / px.toDouble(), max / px.toDouble(), 0.0, readerMoves.value, card)
             }
         }
-        chrome.holdWords(scroll, px) { scroll.value < scroll.maxValue - 1 }
+        chrome.holdWords(scroll, px, card) { scroll.value < scroll.maxValue - 1 }
     }
     val scope = rememberCoroutineScope()
     var follows by remember { mutableStateOf(true) }

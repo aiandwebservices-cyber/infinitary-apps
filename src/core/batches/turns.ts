@@ -38,6 +38,8 @@ export type BatchTurnsOptions = {
   now: () => number;
   /** A project's name, as a waiting step names it. */
   name: (repoId: string) => string;
+  /** A read failed in a pass that starts over because the record changed meanwhile. */
+  dropped?: (repoId: string, caught: unknown) => void;
   /** Runs first in the turn of every write and job. A pass settles what it needs in its own step. */
   begins?: (repoId: string) => void;
   /** The crewmate request running now, if any. Absent, no turn is inside one. */
@@ -85,6 +87,8 @@ type Aside = {
 type Line = {
   running?: Run | undefined;
   aside?: Aside | undefined;
+  /** Hears a read that failed in a run that starts over, whose failure no caller gets. */
+  dropped: (caught: unknown) => void;
   writes: Turn[];
   /** Passes and jobs, in the order they were asked; the waiting pass moves to the back when asked again. */
   others: Turn[];
@@ -233,6 +237,7 @@ async function stepAside<T>(
   run.over = line.version !== version;
   end();
   if (run.over) {
+    if ("caught" in answer) line.dropped(answer.caught);
     line.running = undefined;
     line.others.unshift(turn);
     line.next();
@@ -461,6 +466,7 @@ export class BatchTurns {
     const known = this.lines.get(repoId);
     if (known) return known;
     const line: Line = {
+      dropped: (caught) => this.options.dropped?.(repoId, caught),
       writes: [],
       others: [],
       version: 0,

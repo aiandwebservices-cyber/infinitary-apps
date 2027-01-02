@@ -21,8 +21,9 @@ When your first mate lives on a Mac, the line under the list there reads "Kept o
 On a computer that controls it, the line names that Mac instead, such as "Kept on Mac mini, where your first mate lives. Your crew uses them but never sees them."
 On Linux and Windows, it says your crew uses them only with your approval, but any program you run can reach them while your system's secret store is unlocked.
 
-On Linux without a screen, or after a locked start, Infinitary uses the computer’s TPM if it can, once you unlock the keyring.
-Without a secret store, a computer that uses the TPM keeps no keyring copy.
+On Linux without a screen, or after a locked start, Infinitary uses the computer’s TPM if it can.
+If the keyring is locked, unlock it once first.
+Without a secret store or a keyring, a computer that uses the TPM keeps no keyring copy.
 The TPM opens Secrets at startup.
 Programs running as you can read them from then on.
 Encrypt the disk to protect them if someone takes the computer.
@@ -343,6 +344,7 @@ If your first mate lives on a Linux computer with no screen, the secret store's 
 Where that store is GNOME Keyring, open **Settings**, then **Secrets** on the computer you control your first mate from: **Set up keyring** asks for a new keyring password twice, and **Unlock** asks for the keyring password.
 The password goes to the computer with no screen once and is kept nowhere.
 With another secret store, Secrets says that only that computer's own screen opens it.
+If that computer has a working TPM and no keyring yet, Infinitary uses the TPM, and there is no keyring to set up.
 
 If Infinitary can no longer read what it kept, Secrets shows **Recovery needed** and allows no use.
 **Recovery options** opens **Backup and restore**, to restore from a backup.

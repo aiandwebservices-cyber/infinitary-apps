@@ -3,6 +3,7 @@ import { formatDurationShort } from "@shared/durationWords";
 import type { FmEvent } from "@shared/events";
 import { reportSummary } from "@shared/feed";
 import { englishOf, type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
+import { failureSaid } from "@shared/i18n/saidError";
 import { cutText } from "@shared/textCut";
 import { interruptedJobNote } from "../bootRecovery";
 import { OrderTooLongError } from "../connection/orderFrame";
@@ -25,6 +26,8 @@ import {
 import type { TaskRecord } from "../storage/taskRecords";
 import { carryOnWords } from "../tasks/recordActivity";
 import { TaskService } from "../tasks/taskService";
+import { atOnce } from "../turnParts";
+import { whyUnread } from "../workspace/ownCopy";
 import type { WorktreeRetirement } from "../workspace/workspaceService";
 import { recordLocalTip, recordUnpushed } from "./checkedOutHead";
 import { CheckWatcher } from "./checkWatch";
@@ -34,6 +37,7 @@ import { IDLE_CLIENT_LOOK_MS } from "./crewSessions";
 import { JOB_BOUND_MS } from "./idleLadder";
 import { retireLeftoverBranches } from "./leftoverBranches";
 import { MainCheckWatcher } from "./mainCheckWake";
+import { folderGone } from "./missingFolder";
 import { NamedTaskWakes } from "./namedTaskWakes";
 import { refusedKind } from "./promptContext";
 import { sendQuietLooks } from "./quietLook";
@@ -302,9 +306,10 @@ export class CrewWatch {
    * between creating a tree and recording it - retires like a closed
    * task's: work saved on the kept ref named for the directory, then
    * removed. A tree a live or dispatching row might own is never touched,
-   * and neither is one whose work cannot be saved or that a program is using.
-   * Answers the names of both; one its mounts keep has no record to say so
-   * on, so it is said here.
+   * and neither is one whose work cannot be saved or that a program is using,
+   * nor a folder that is not the copy of the task it is named for, which the
+   * feed names. Answers the names of the first two; one its mounts keep has
+   * no record to say so on, so it is said here.
    */
   private async retireOrphanWorktrees(): Promise<{ kept: string[]; inUse: string[] }> {
     const explained = (name: string): boolean => {
@@ -325,6 +330,11 @@ export class CrewWatch {
     const inUse: string[] = [];
     const staysMounted = (refusal: FolderHoldsMount): void =>
       this.core.options.broadcastEvent({ type: "firstmate_note", ...saidLine(refusal.said) });
+    const stands = (why: "recordFolderNotTaskCopy" | "recordFolderProjectMoved", folder: string) =>
+      this.core.options.broadcastEvent({
+        type: "firstmate_note",
+        ...saidLine(said(why, { folder })),
+      });
     for (const name of this.core.options.workspace.listWorktreeDirs()) {
       if (explained(name)) continue;
       const workspace = await this.core.options.workspace.workspaceAt(name);
@@ -339,7 +349,10 @@ export class CrewWatch {
           continue;
         }
         console.warn(`[workspace] kept ${name}: not a working copy of its own`);
-        kept.push(name);
+        const folder = resolvePath(this.core.options.paths.worktreesDir, name);
+        const why = await whyUnread(folder);
+        if (why === "unread") kept.push(name);
+        else stands(why, folder);
         continue;
       }
       const retired = await this.core.options.workspace.retireTaskWorktree(workspace).catch(
@@ -351,7 +364,8 @@ export class CrewWatch {
       if (retired.outcome === "kept" && retired.mounts)
         staysMounted(new FolderHoldsMount(retired.mounts, workspace.cwd));
       else if (retired.outcome === "kept") (retired.inUse ? inUse : kept).push(name);
-      else if (retired.kept) {
+      else if (retired.left) stands("recordFolderNotTaskCopy", workspace.cwd);
+      if (retired.outcome === "removed" && retired.kept) {
         console.info(`[workspace] removed ${name}; its work is saved at ${retired.kept.ref}`);
       }
     }
@@ -521,7 +535,9 @@ export class CrewWatch {
         if (!republish && taskIds.length > 0) this.lookAtNamedTasks(taskIds);
       }),
       ticker.register("quiet-turns", WATCHDOG_TICK_MS, (now) => this.checkQuietTasks(now)),
-      ticker.register("idle-ladder", WATCHDOG_TICK_MS, (now) => this.reconcileIdle(now)),
+      ticker.registerParts("idle-ladder", WATCHDOG_TICK_MS, (now) =>
+        this.core.ladder.reconcileIdle(() => now),
+      ),
       ticker.register("firstmate-quiet", WATCHDOG_TICK_MS, (now) =>
         this.core.hooks().checkQuiet?.(now),
       ),
@@ -765,6 +781,13 @@ export class CrewWatch {
       this.orphanTaskGuidance(taskId, record, saidPart("recordNoteCrewWhySubscriptionGone"));
       return;
     }
+    // Its folder is gone from this computer: no try can open its conversation,
+    // so the guidance is kept on its timeline, not retried.
+    if (folderGone(record, this.core.options.tasks)) {
+      this.core.restarts.recordRestartOutcome(taskId, "stopped", saidPart("restartWhyFolderGone"));
+      this.orphanTaskGuidance(taskId, record, saidPart("restartWhyFolderGone"));
+      return;
+    }
     // A task a previous process left idle or interrupted: resume and
     // deliver - this is what makes a quit-with-recorded-guidance heal at
     // the next boot instead of losing the message. A held lane waits for
@@ -806,11 +829,7 @@ export class CrewWatch {
         this.core.restarts.recordRestartOutcome(taskId, "waiting", caught.message);
         return;
       }
-      this.core.restarts.recordRestartOutcome(
-        taskId,
-        "stopped",
-        caught instanceof Error ? caught.message : String(caught),
-      );
+      this.core.restarts.recordRestartOutcome(taskId, "stopped", failureSaid(caught));
       this.core.options.inbox.release(ids);
     }
   }
@@ -1284,12 +1303,13 @@ export class CrewWatch {
 
   /** The idle reconciler over every live idle record (docs/report-sort.md; idleLadder.ts). */
   reconcileIdle(now: number): void {
-    this.core.ladder.reconcileIdle(now);
+    atOnce(this.core.ladder.reconcileIdle(() => now));
   }
 
   /** The start's sweep: the same pass, a page of tasks per turn of the main thread. */
-  reconcileIdleInTurns(now: () => number, nextTurn: () => Promise<void>): Promise<void> {
-    return this.core.ladder.reconcileIdleInTurns(now, nextTurn);
+  async reconcileIdleInTurns(now: () => number, nextTurn: () => Promise<void>): Promise<void> {
+    const parts = this.core.ladder.reconcileIdle(now);
+    while (!parts.next().done) await nextTurn();
   }
 
   /**
@@ -1404,6 +1424,11 @@ export class CrewWatch {
    */
   afterTurnReadOwed(record: TaskRecord): boolean {
     return this.checkWatch?.afterTurnReadOwed(record) === true;
+  }
+
+  /** Whether the check watch reads the task's pushed change (`CheckWatcher.readsPushed`). */
+  readsPushed(record: TaskRecord): boolean {
+    return this.checkWatch?.readsPushed(record) === true;
   }
 
   /**

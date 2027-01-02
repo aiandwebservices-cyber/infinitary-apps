@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import type { Page } from "@playwright/test";
 import { APP_GIT_IDENTITY } from "../../src/core/workspace/git";
 
-/** The person's shared clock in Community's Mine, and their own copy of it moving on. */
-export const row = (page: Page) =>
-  page.locator('[data-setting="community-mine-panel-tokyo-clock"]');
-export const line = (page: Page) => row(page).locator("[data-mine-stands]");
+/** One of the person's own in Community's Mine, their shared clock unless named, and their own copy of it moving on. */
+export const row = (page: Page, item = "panel-tokyo-clock") =>
+  page.locator(`[data-setting="community-mine-${item}"]`);
+export const line = (page: Page, item?: string) => row(page, item).locator("[data-mine-stands]");
 export const press = (page: Page, name: string) =>
   row(page).getByRole("button", { name, exact: true });
 export const tab = (page: Page, id: string) => page.locator(`[data-community-tab="${id}"]`);

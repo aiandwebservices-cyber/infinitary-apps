@@ -13,6 +13,7 @@ import {
   type MoveCancel,
   type PlacementSnapshot,
   type PlacementWait,
+  placementDevice,
   placementReasonNote,
   placementSnapshotSchema,
   UNCOMPARED_WAIT,
@@ -920,11 +921,15 @@ export class TaskPlacement {
       const snapshot = placementSnapshotSchema.parse(chosen);
       if (record.placement && snapshot.computerId !== record.placement.snapshot.computerId)
         throw new Error("A committed task cannot move to another computer.");
-      const placement: CommittedPlacement = { snapshot, reservation: "pending" };
+      // A sandbox takes no room on a computer, so nothing has to observe it before the next start.
+      const placement: CommittedPlacement = {
+        snapshot,
+        reservation: snapshot.computerId === CLOUD ? "observed" : "pending",
+      };
       this.writer.patch(id, {
         placement,
         // A cloud sandbox is no computer that runs work: the placement alone names it (`placeOf`).
-        deviceId: snapshot.computerId === CLOUD ? null : snapshot.computerId,
+        deviceId: placementDevice(snapshot),
         ...(snapshot.acceptedFallback
           ? {
               shape: {
@@ -1188,22 +1193,26 @@ export class TaskPlacement {
     })();
   }
 
-  /** The worktree is gone; the record and its session stay (D2). */
-  markWorkspaceRemoved(id: string): void {
+  /**
+   * The worktree is gone; the record and its session stay (D2). `left` is
+   * what the record says instead when a folder that is not the task's stands
+   * in its place, which goes to the feed, since that folder is a person's.
+   */
+  markWorkspaceRemoved(id: string, left?: Said): void {
     const at = this.writer.now();
     const run = this.writer.write(() => {
       const placement = this.writer.mustGet(id).placement;
       if (placement) this.releasePlacement(id, placement.snapshot.orderId, "ended");
       this.writer.patch(id, { workspaceState: "removed", updatedAt: at });
-      const line = saidLine(said("recordNoteTaskWorkingCopyRemoved"));
+      const line = saidLine(left ?? said("recordNoteTaskWorkingCopyRemoved"));
       this.writer.addEvent({
         taskId: id,
         at,
         actor: "host",
         kind: "note",
         text: line.text,
-        data: { news: false, said: line.said },
-        feed: false,
+        data: { news: Boolean(left), said: line.said },
+        feed: Boolean(left),
       });
     });
     run();

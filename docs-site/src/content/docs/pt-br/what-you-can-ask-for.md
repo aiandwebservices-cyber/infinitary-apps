@@ -42,6 +42,8 @@ Um cartão que recomenda a favor ou contra uma mudança diz ao lado da recomenda
 Um plano salvo aguarda no Backlog, e nada é construído a partir dele.
 Pressione **Reabrir o plano**, peça para reabri-lo ou diga o que quer mudar, e o mesmo cartão volta com suas respostas anteriores já escolhidas, exceto uma permissão que você deu.
 O tripulante dele verifica o que mudou no seu projeto desde que você o salvou e atualiza o cartão se algo mudou.
+Para ler de novo um plano aprovado, abra uma tarefa criada a partir dele e pressione o nome do plano ao lado de **Baseia-se em**.
+Se o plano aparecer ao lado de **Parte de**, abra-o ali e escolha a aba **Cartões** dele.
 
 Peça um protótipo ou um esboço, e o cartão traz uma prévia que você pode experimentar e ajustar antes de qualquer coisa ser construída.
 Para comparar, peça vários protótipos lado a lado e, se quiser, diga o modelo de cada um: “Me mostre duas versões da página de cadastro, uma do Claude e outra do Codex.”

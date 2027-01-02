@@ -42,6 +42,8 @@ Thẻ đề xuất nên hay không nên làm một thay đổi sẽ nói ngay c�
 Một kế hoạch đã lưu chờ trong Kho chờ, và chưa có gì được xây dựng từ nó.
 Nhấn **Mở lại kế hoạch**, yêu cầu mở lại, hoặc nói bạn muốn thay đổi gì, và chính thẻ ấy trở lại với các câu trả lời trước đây của bạn đã được chọn, trừ một sự cho phép bạn đã đưa ra.
 Thủy thủ của nó kiểm tra điều gì đã thay đổi trong dự án của bạn từ khi bạn lưu, và cập nhật thẻ nếu có thay đổi.
+Để đọc lại một kế hoạch đã duyệt, hãy mở một tác vụ được tạo từ kế hoạch đó và nhấn tên kế hoạch bên cạnh **Dựa trên**.
+Nếu kế hoạch nằm bên cạnh **Thuộc về**, hãy mở nó ở đó và chọn thẻ mục **Thẻ**.
 
 Hãy yêu cầu một bản mẫu hoặc một bản phác thảo, và thẻ sẽ chứa một bản xem trước mà bạn có thể thử và điều chỉnh trước khi bất cứ thứ gì được xây dựng.
 Để so sánh, hãy yêu cầu nhiều bản mẫu đặt cạnh nhau, và nêu tên mô hình cho từng bản nếu bạn muốn: “Cho tôi xem hai cách làm trang đăng ký, một từ Claude và một từ Codex.”

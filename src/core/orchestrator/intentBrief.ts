@@ -1041,6 +1041,7 @@ export type BasisBriefFacts = {
   ended?: { status: TaskStatus; reason: TaskClosedReason };
   /** The captain's own words on that task, when the record kept them. */
   userWords?: string;
+  updatedAttachmentLocations?: boolean;
   /** Its report, verbatim. */
   outcome?: string;
   /** Its latest typed result, as the host checked it (INF-799 piece 1). */
@@ -1081,6 +1082,7 @@ export type BasisBriefFacts = {
   elsewhere?: CodeElsewhere;
   /** The complete messages under its card, oldest first. */
   thread?: { who: string; text: string }[];
+  updatedReplyAttachmentLocations?: true;
   /** The action the captain chose on its card when it closed, when it closed on one. */
   choice?: string;
   /** The app chose it and its answers under the Decision cards setting, not the captain. */
@@ -1127,6 +1129,7 @@ export type AnsweredCardFacts = Pick<
   | "pictures"
   | "recordings"
   | "thread"
+  | "updatedReplyAttachmentLocations"
   | "choice"
   | "automatic"
   | "answers"
@@ -1224,7 +1227,14 @@ export function basisSectionParts(
         : `Recorded origin ${facts.key} "${facts.title}" (discovered-from provenance, not inferred approval).${source === "retried" ? ` It is the earlier attempt the captain rejected.${ending}` : ""} What that task recorded:`,
   ];
   if (facts.userWords) {
-    lines.push("", `What the captain asked of it, verbatim:`, facts.userWords);
+    lines.push(
+      "",
+      facts.updatedAttachmentLocations
+        ? // i18n-exempt: this is the model's brief, with its saved transcript using the same words.
+          "What the captain asked of it, with attachment locations updated:"
+        : "What the captain asked of it, verbatim:",
+      facts.userWords,
+    );
   }
   if (builderBasis && facts.carried?.length) lines.push("", APPROVAL_WORDS_LEAD, ...facts.carried);
   // A review's basis is the builder it reads, whose newest report its review
@@ -1417,12 +1427,16 @@ function cardAnswerLinesOf(facts: AnsweredCardFacts, answersLead: string): strin
   ];
 }
 
-function threadLines(facts: Pick<AnsweredCardFacts, "thread">): string[] {
+function threadLines(
+  facts: Pick<AnsweredCardFacts, "thread" | "updatedReplyAttachmentLocations">,
+): string[] {
   // i18n-exempt: served to a crewmate in its brief, stays English
   return facts.thread?.length
     ? [
         "",
-        "What was said under its card, newest last:",
+        facts.updatedReplyAttachmentLocations
+          ? "What was said under its card, newest last, with attachment locations updated:"
+          : "What was said under its card, newest last:",
         ...facts.thread.map((message) => `- ${message.who}: ${message.text}`),
       ]
     : [];

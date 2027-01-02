@@ -165,10 +165,18 @@ extension PhoneCardPane {
                     }
                 }
             }
-            if !card.isPast, let secrets, let use = secrets.use(card: card.id, answers: host.reading["answers"].list) {
-                approvalFoot(use, secrets)
+            if let secrets, PhoneSecrets.asksUse(card) {
+                approvalFoot(secrets.named(card: card.id, answers: host.reading["answers"].list), secrets)
             } else if !card.actions.isEmpty {
                 if broughtOver > 0 { broughtOverLine }
+                if let picks = footerOrder.lazy.compactMap(buildPicks).first {
+                    PhoneBuildPicksLine(picks: picks).onChange(of: picks, initial: true) {
+                        guard buildPicked, !back else { return }
+                        buildPicked = false
+                        // The change comes before the line's new height, which the scroll to the card's end must hold.
+                        DispatchQueue.main.async { questionMoves += 1 }
+                    }
+                }
                 PhoneChoiceRow {
                     // The Mac's Chat on a card with a masked field: the reply is typed on the thread's back, never beside it.
                     if takesReply && !showsBack && PhoneSecretAsk.of(card) != nil {
@@ -185,6 +193,8 @@ extension PhoneCardPane {
                         let lit = armed(action)
                         if !card.isPast, session.cardDrafts.takesReviewModels, PhoneReviewModels.offers(action) {
                             reviewChoice(action, armed: lit, keys: shown && back == showsBack)
+                        } else if !card.isPast, session.cardDrafts.takesBuildSettings, PhoneBuildMenu.offers(action) {
+                            buildChoice(action, armed: lit, keys: shown && back == showsBack)
                         } else {
                             Button { if !endsTypingInstead() { choose(action) } } label: {
                                 HStack(spacing: 6) {
@@ -236,6 +246,31 @@ extension PhoneCardPane {
             pick: reviewPick(action),
             read: { try await session.ask(.reviewModels, [.string(card.id), .string(id)]) },
             choose: { session.cardDrafts.pick(card.id, reviewModel: $0) },
+            press: { if !endsTypingInstead() { choose(action) } })
+            .disabled(host.changing || !session.canChange || !host.cardReady || carry.holds)
+    }
+
+    /// The settings picked on a ready plan's approval, which the line above the buttons names and the press carries.
+    func buildPicks(_ action: PhoneJSON) -> PhoneBuildPicks? {
+        PhoneBuildMenu.picks(session.cardDrafts.buildSettings[card.id], for: action, homeTakes: session.cardDrafts.takesBuildSettings)
+    }
+
+    /// A ready plan's approval with its settings menu, on a computer that reads the picks (docs/ios.md, "The approval's
+    /// settings menu"). `keys` as `reviewChoice` takes it.
+    func buildChoice(_ action: PhoneJSON, armed: Bool, keys: Bool) -> some View {
+        let id = action["id"].text ?? ""
+        let picks = buildPicks(action)
+        return PhoneBuildSplit(
+            id: id, label: card.label(of: action) ?? PhoneMessages.phoneCardsChooseFallback(), follows: card.follows(of: action),
+            kind: replyTyping ? .muted : footerKind(action), armed: armed, sending: pending != nil && pending == id, keys: keys,
+            picks: picks,
+            read: { try await session.ask(.buildMenu, [.string(card.id), .string(id), picks?.computer.map { .string($0) } ?? .null]) },
+            choose: {
+                let before = buildPicks(action)
+                session.cardDrafts.pick(card.id, build: $0, actionID: id)
+                let now = buildPicks(action)
+                buildPicked = now != nil && now != before && !showsBack
+            },
             press: { if !endsTypingInstead() { choose(action) } })
             .disabled(host.changing || !session.canChange || !host.cardReady || carry.holds)
     }
@@ -385,46 +420,60 @@ extension PhoneCardPane {
     /// names, rather than the foot saying them twice beside a three-line title; otherwise the foot names every secret. A home
     /// that draws the Allow menu names the title's secrets on its actions instead (`yes.named`).
     /// A choice only the computer makes is a small link beside the note, so the choices made here keep one row.
-    func approvalFoot(_ use: PhoneApprovals.Use, _ secrets: PhoneSecrets) -> some View {
-        let names = use.secrets.map(use.named)
+    /// Until the computer's list names the use, the note says the phone is still reading and only Not now takes a press.
+    func approvalFoot(_ use: PhoneApprovals.Use?, _ secrets: PhoneSecrets) -> some View {
+        let names = use.map { $0.secrets.map($0.named) } ?? []
         let phrases = names.count == 1 ? ["the \(names[0]) secret to "] // i18n-exempt: matched in the computer's own title, not shown
             : names.count == 2 ? ["the \(names[0]) and \(names[1]) secrets to ", "the \(names[1]) and \(names[0]) secrets to "] // i18n-exempt: matched in the computer's own title, not shown
             : []
         let titled = card.actions.lazy.map { $0["yes"]["named"].list.compactMap(\.text) }.first { !$0.isEmpty } ?? []
         let titleNames = Set(titled) == Set(names) || phrases.contains { card.title.contains($0) }
         return VStack(alignment: .leading, spacing: PhoneTheme.space2) {
-            ForEach(titleNames ? [] : use.secrets, id: \.ref) { secret in
+            if let use, !titleNames { ForEach(use.secrets, id: \.ref) { secret in
                 let said = PhoneWords.row([secret.label, PhoneWords.row(use.detail(secret)).joined()], between: "  ")
                 (Text(said[0]).font(PhoneFont.headline).foregroundStyle(PhoneTheme.text)
                     + Text(said[1]).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary))
                     .accessibilityLabel(use.named(secret)).accessibilityIdentifier("approval-secret-\(secret.ref)")
-            }
-            let choices = footerOrder.map { ($0, secrets.choice($0["id"].text, for: use)) }, computer = session.mac.name, choose = { (action: PhoneJSON, choice: PhoneSecrets.Choice) in
-                if choice == .setUpFirst || choice == .onComputer {
-                    if let words = choice.notice(computer: computer, approvers: secrets.approvals?.approvers) { host.notice = words }
-                } else if choice == .deny && secrets.shares(card: card.id) { self.choose(action) }
-                else { decide { try await secrets.decide(choice, use, card: card.id, pass: action["id"].text, answers: host.reading["answers"].list) } } }
+            } }
+            let choices = footerOrder.map { ($0, secrets.choice($0["id"].text, for: use)) }, computer = session.mac.name
+            let aside = { (pair: (PhoneJSON, PhoneSecrets.Choice)) in PhoneSecrets.aside(pair.1, pass: pair.0["id"].text) }
             PhoneCaptionLinks {
                 if let note = secrets.note(use, computer: computer) {
-                    Text(note).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary).accessibilityIdentifier("approval-note")
+                    Text(note).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
+                        .accessibilityIdentifier(use == nil ? "approval-reading" : "approval-note")
                 }
             } links: {
-                ForEach(Array(choices.enumerated()).filter { $0.element.1 == .onComputer }, id: \.offset) { _, pair in
-                    Button(card.label(of: pair.0) ?? PhoneMessages.phoneCardsChooseFallback()) { choose(pair.0, pair.1) }.font(PhoneFont.caption)
+                ForEach(Array(choices.enumerated()).filter { aside($0.element) }, id: \.offset) { _, pair in
+                    Button(card.label(of: pair.0) ?? PhoneMessages.phoneCardsChooseFallback()) { pressUse(pair.0, secrets) }.font(PhoneFont.caption)
+                        .disabled(pair.1 == .reading)
                         .foregroundStyle(PhoneTheme.accent).buttonStyle(.plain).accessibilityIdentifier(pair.1.identifier(pair.0["id"].text))
                 }
             }.disabled(host.changing || !session.canChange || !host.cardReady)
             PhoneChoiceRow {
-                ForEach(Array(choices.enumerated()).filter { $0.element.1 != .onComputer }, id: \.offset) { _, pair in
-                    Button(card.label(of: pair.0) ?? PhoneMessages.phoneCardsChooseFallback()) { choose(pair.0, pair.1) }
-                        .buttonStyle(PhoneChoiceStyle(footerKind(pair.0))).accessibilityIdentifier(pair.1.identifier(pair.0["id"].text))
+                ForEach(Array(choices.enumerated()).filter { !aside($0.element) }, id: \.offset) { _, pair in
+                    Button(card.label(of: pair.0) ?? PhoneMessages.phoneCardsChooseFallback()) { pressUse(pair.0, secrets) }
+                        .buttonStyle(PhoneChoiceStyle(footerKind(pair.0))).disabled(pair.1 == .reading).accessibilityIdentifier(pair.1.identifier(pair.0["id"].text))
                 }
             // As on every card (INF-1083, INF-1574), a press waits for the revealed body, so it cannot land beside a moving choice.
             }.disabled(host.changing || !session.canChange || !host.cardReady)
         }
+        .task(id: use == nil) { if use == nil { secrets.look() } }
+    }
+    /// A press on one of a use card's own choices, from its foot or the deck's menu: decided here, sent as the card's own
+    /// choice, or answered with where to make it (`PhoneSecrets.press`).
+    func pressUse(_ action: PhoneJSON, _ secrets: PhoneSecrets) {
+        guard host.cardReady else { return }
+        let answers = host.reading["answers"].list
+        switch secrets.press(action["id"].text, card: card.id, answers: answers, computer: session.mac.name) {
+        case .says(let words): if let words { host.notice = words }
+        case .asCard: choose(action)
+        case .decides(let choice, let use):
+            decide { try await secrets.decide(choice, use, card: card.id, pass: action["id"].text, answers: answers) }
+        }
     }
     func decide(_ decision: @escaping @MainActor () async throws -> PhoneSecrets.Outcome) {
         let activeHost = host
+        deckBridge?.flushBeforeTap?()
         perform {
             switch try await decision() {
             case .accepted: break

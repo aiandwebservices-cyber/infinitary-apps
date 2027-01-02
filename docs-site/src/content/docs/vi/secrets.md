@@ -21,8 +21,9 @@ Khi thuyền phó của bạn sống trên một máy Mac, dòng bên dưới da
 Trên máy tính điều khiển thuyền phó, dòng này nêu tên máy Mac đó, chẳng hạn “Lưu trên Mac mini, nơi thuyền phó của bạn ở. Thủy thủ đoàn dùng chúng nhưng không bao giờ thấy nội dung.”
 Trên Linux và Windows, dòng này cho biết thủy thủ đoàn của bạn chỉ dùng chúng khi bạn duyệt, nhưng bất kỳ chương trình nào bạn chạy cũng có thể truy cập chúng khi kho bí mật của hệ thống đang mở khóa.
 
-Trên máy Linux không có màn hình hoặc sau khi khởi động với chuỗi khóa bị khóa, Infinitary dùng TPM của máy nếu có thể ngay khi bạn mở chuỗi khóa.
-Máy tính dùng TPM mà không có kho bí mật sẽ không giữ bản sao trong chuỗi khóa.
+Trên máy Linux không có màn hình hoặc sau khi khởi động với chuỗi khóa bị khóa, Infinitary dùng TPM của máy nếu có thể.
+Nếu chuỗi khóa đang bị khóa, hãy mở khóa một lần trước.
+Máy tính dùng TPM mà không có kho bí mật hoặc không có chuỗi khóa sẽ không giữ bản sao trong chuỗi khóa.
 TPM mở Bí mật khi khởi động.
 Từ lúc đó, các chương trình chạy bằng tài khoản của bạn có thể đọc chúng.
 Hãy mã hóa ổ đĩa để bảo vệ chúng nếu máy tính bị lấy cắp.
@@ -343,6 +344,7 @@ Nếu thuyền phó của bạn ở trên một máy tính Linux không có màn
 Nếu kho đó là GNOME Keyring, hãy mở **Cài đặt**, rồi **Bí mật** trên máy tính bạn dùng để điều khiển thuyền phó: **Thiết lập chuỗi khóa** hỏi mật khẩu chuỗi khóa mới hai lần, và **Mở khóa** hỏi mật khẩu chuỗi khóa.
 Mật khẩu được gửi đến máy tính không có màn hình một lần và không được lưu ở đâu cả.
 Với một kho bí mật khác, Bí mật cho biết chỉ màn hình của chính máy tính đó mới mở được nó.
+Nếu máy tính đó có TPM hoạt động và chưa có chuỗi khóa, Infinitary dùng TPM và không có chuỗi khóa nào cần thiết lập.
 
 Nếu Infinitary không còn đọc được những gì nó đã giữ, Bí mật hiển thị **Cần khôi phục** và không cho phép lần dùng nào.
 **Tùy chọn khôi phục** mở **Sao lưu và khôi phục**, để khôi phục từ một bản sao lưu.

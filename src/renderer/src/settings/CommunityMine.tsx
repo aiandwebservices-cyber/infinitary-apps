@@ -9,8 +9,9 @@ import { focusWithRing } from "../design/focus";
 import { changesOff, changesOffWords, isView } from "../devices/viewWords";
 import type { OpenedItem } from "./CommunityItem";
 import { CommunityNotice, LINE } from "./CommunityLists";
-import { CopyStory, copyLine } from "./CopyStory";
-import { type MinePress, minePage, minePresses, mineStandsLine } from "./communityWords";
+import { CopyStory } from "./CopyStory";
+import { type MinePress, minePage } from "./communityWords";
+import { copyChanged, matchable, mineLine, mineRowPresses, unlinks } from "./copyWords";
 import { addsWords } from "./listedAddsWords";
 import { ShareSaid, useShare } from "./ShareItem";
 import { ROW_GAP, SECTION_GAP, SectionLabel, SettingRow } from "./settingRows";
@@ -21,7 +22,7 @@ import { useFocusThroughSave } from "./useFocusThroughSave";
 /**
  * Community's Mine (docs/listing-share.md, "Mine"): every runbook and panel
  * the person made, with how each stands in the public list, and Share, Share
- * new version and Take back. A shared one also says which copy changed since
+ * new version, Bring it in and Take back. A shared one also says which copy changed since
  * (CopyStory.tsx), and a listing no item matches asks which it is
  * (UnmatchedRow.tsx). Each press starts the item's share task, whose card asks
  * before anything is public or taken back.
@@ -36,16 +37,6 @@ const FOCUS_ROOM: React.CSSProperties = {
 
 const itemKey = ({ kind, id }: Pick<LinkedItem, "kind" | "id">) => `${kind}-${id}`;
 
-/** Its line then says what changed, so how often it was added stands beside it. */
-const copyChanged = ({ copy }: LinkedItem) =>
-  copy?.yours !== undefined || copy?.theirs !== undefined;
-
-/** Where the item stands: which copy changed, or once both are level how many times it was added. */
-const standsLine = (item: LinkedItem): string =>
-  item.open === undefined && item.stands === "shared" && copyChanged(item)
-    ? copyLine(item)
-    : mineStandsLine(item);
-
 export function CommunityMine({
   community,
   onOpen,
@@ -57,6 +48,7 @@ export function CommunityMine({
   const sharing = useShare();
   const thisMac = useShellStore((s) => s.thisMac);
   const keepsGitHub = !isView(thisMac) || thisMac.versionsKeepGitHub === true;
+  const brings = !isView(thisMac) || thisMac.bringsShared === true;
   const off = isView(thisMac) && changesOff(thisMac) ? changesOffWords(thisMac) : undefined;
   const keepFocus = useFocusThroughSave(sharing.busy);
   const box = useRef<HTMLDivElement>(null);
@@ -120,11 +112,9 @@ export function CommunityMine({
   };
   const row = (item: LinkedItem) => {
     const said = sharing.line(item);
-    const presses = minePresses(item);
     const page = minePage(item);
-    // Nothing of theirs is new, or a first mate from before versions kept GitHub's changes would undo one.
-    const behind =
-      item.copy?.stands === "theirs" || (item.copy?.theirs !== undefined && !keepsGitHub);
+    const presses = mineRowPresses(item, { brings, keepsGitHub });
+    const linked = unlinks(item);
     return (
       <SettingRow
         key={itemKey(item)}
@@ -139,7 +129,7 @@ export function CommunityMine({
               tabIndex={-1}
               style={FOCUS_ROOM}
             >
-              {standsLine(item)}
+              {mineLine(item)}
             </span>
             {item.adds && item.open === undefined && copyChanged(item) && (
               <span data-mine-adds="">{addsWords(item.adds)}</span>
@@ -157,12 +147,12 @@ export function CommunityMine({
         control={
           presses.length > 0 ? (
             <div style={{ display: "flex", alignItems: "center", gap: ROW_GAP }}>
-              {presses.map((one) => !(behind && one.ask === "share") && button(item, one))}
-              {item.copy?.chosen && item.listing !== undefined && (
+              {presses.map((one) => button(item, one))}
+              {linked !== undefined && (
                 <Unlink
                   name={item.name}
                   off={off}
-                  unlink={() => match(item.listing ?? "", null, rowId(item))}
+                  unlink={() => match(linked, null, rowId(item))}
                 />
               )}
             </div>
@@ -184,7 +174,7 @@ export function CommunityMine({
             <UnmatchedRow
               key={one.listing}
               listing={one}
-              items={(rows ?? []).filter(({ listing }) => listing === undefined)}
+              items={matchable(mine ?? [], one)}
               off={off}
               match={(id) =>
                 match(

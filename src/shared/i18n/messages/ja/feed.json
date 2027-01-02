@@ -42,6 +42,7 @@
     "plural": "count",
     "other": "{project}：{label} は保留中です。最初に {check} が失敗し、その後さらに{count}件が失敗しました。その間に承認された変更は、これを待ちます。"
   },
+  "feedBatchHeldMergedUnknown": "{project}：{label} は Infinitary が把握していないバージョンでマージされたため、どの変更が入ったか分かりません。これ以上は何も送りません。再試行すると、変更を新しいプルリクエストの順番待ちに戻します。",
   "feedBatchHeldNoWay": "{project}：変更ごとに1つのコミットを残すマージをプロジェクトが許可していないため、{label} は保留中です。",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -66,6 +67,7 @@
     "other": "{project}：{label} を {count} 件の変更とともに、変更ごとに1つのコミットでマージしました。"
   },
   "feedBatchMergedOne": "{project}：{label} をマージしました。",
+  "feedBatchMergedUnknownBack": "{project}：{label} の変更は承認されたまま順番待ちに戻り、新しいプルリクエストで送られます。",
   "feedBatchNoStory": "{project}：{label} は {titles} のストーリーなしで開いています。説明に追加できなかったためです。追加できしだい追加します。",
   "feedBatchQueued": "{project}：{place} が {label} をメインブランチのマージキューに入れました。キューのチェックに合格すると、そこでマージされます。",
   "feedBatchQueuedHost": "{project}：プロジェクトのホストが {label} をメインブランチのマージキューに入れました。キューのチェックに合格すると、そこでマージされます。",
@@ -261,6 +263,7 @@
   "feedProblemCrewUnsummarizedStopped": "プロバイダーが会話の要約を拒否したため停止しました - メッセージか「促す」で新しい会話が始まります",
   "feedProblemCrewWindowTooSmall": "モデルのコンテキストウィンドウが乗組員の指示に対して小さすぎます - より大きなウィンドウのモデルが必要です",
   "feedProblemFirstMateTold": "問題が発生しました - 一等航海士に伝えました",
+  "feedProblemFolderMissing": "作業中のフォルダーが見つかりません - フォルダーが {folder} に戻ると続きを始めます",
   "feedProblemNamedFirstMateTold": "{problem} - 一等航海士に伝えました",
   "feedProblemRetriedOnItsOwn": "{problem} - アプリが自動的にもう一度試します",
   "feedProblemRetryStopped": "{problem} - アプリは再試行をやめました。一等航海士が対応を決めています",

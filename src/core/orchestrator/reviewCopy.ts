@@ -66,7 +66,7 @@ export async function ownWork(
   // While its checks follow a change it selected, `headSha` is that change's
   // version, and the read past a version answers nothing.
   if (!started || record.delivery?.checkTarget || work.unlandedCommits === 0) return work;
-  const past = await unpushedCommits(record, started, machines, null);
+  const past = await unpushedCommits(record, started, machines);
   if (past === null) return work;
   // Commits it took in from the main branch also lie past its version, and
   // the reading as read leaves those out, so the smaller count stands.

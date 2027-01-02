@@ -96,6 +96,20 @@ Para enviar suas respostas sem escolher, pressione ⌘Enter (Ctrl+Enter no Linux
 - Cada pergunta com opções termina com **Outra coisa**.
   Escolha essa opção e escreva sua própria resposta no campo que se abre.
 
+## Desfazer uma escolha {#taking-back-a-choice}
+
+Uma escolha que fecha o cartão espera 4 segundos antes de ser enviada.
+O cartão sai na hora, e **Desfazer** aparece no lugar dos números dos cartões, com o nome da sua escolha e um anel que se esvazia conforme o tempo passa.
+
+- Pressione **Desfazer**, ou ⌘Z (Ctrl+Z no Linux e no Windows), e o mesmo cartão volta com suas respostas, seu texto e seus arquivos, sem que nada tenha sido enviado.
+  Em um campo em que você digitou desde então, ⌘Z desfaz o que você digitou.
+- Enquanto o ponteiro está sobre **Desfazer**, o tempo para.
+- Sua próxima escolha, em outro cartão, envia na hora a que está esperando, e fechar a janela ou sair do app também.
+
+Mesclagens, permissões, **Entendi** e **Recusar** também esperam.
+Estas vão na hora: **Deixar de lado**, uma escolha que abre algo, uma que primeiro pede sua confirmação e todas as escolhas em um cartão do Secrets.
+Se o cartão mudar, ou o computador do seu imediato ficar fora de alcance, enquanto uma escolha espera, ela não é enviada; o cartão volta e diz o motivo.
+
 ## Redação antiga e nova {#old-and-new-wording}
 
 Quando um cartão pede que você confirme uma nova redação para algo que já está em vigor, como uma diretriz, o pedido de uma automação, um manual ou o arquivo de instruções de um projeto, ele mostra a redação atual ao lado da redação proposta.
@@ -340,6 +354,7 @@ Se depois o Infinitary mesclar a mudança por conta própria, os botões do cart
 Quando o servidor do projeto ainda precisa da revisão de uma pessoa, o botão diz **Mesclar quando for aprovada**: seu clique fica guardado, a tarefa espera pelos revisores indicados, e a mudança é mesclada assim que eles aprovam. Se o GitHub deixa sua conta conectada mesclar sem a revisão, o botão continua **Mesclar a solicitação de pull**, a linha **Aprovação** diz que sua conta pode mesclar sem ela, e seu clique mescla na hora.
 Quando as mesclagens de um projeto precisam de revisão, a solicitação de pull abre como um rascunho, e o botão diz **Enviar para revisão**: seu clique a marca como pronta para quem o cartão nomeia, ou o cartão diz quem pode aprovar quando o serviço não chama ninguém, e a mudança é mesclada quando aprovada.
 Ela espera essa aprovação mesmo quando o host do projeto não exige nenhuma; **Mesclar sem aprovação**, ao lado, mescla na hora, para quem trabalha só.
+No GitHub, se marcar o rascunho como pronto inicia mais verificações, a mesclagem também espera que elas passem.
 Veja [Sua primeira tarefa](/pt-br/your-first-task/) para saber o que cada botão faz enquanto as verificações rodam ou depois que elas falham.
 
 Se a solicitação de pull da tarefa já existe como rascunho, **Enviar apenas para revisão** a marca como pronta sem aprovar a mesclagem, mesmo quando as verificações ignoram rascunhos.
@@ -360,17 +375,18 @@ Nos apps para iPhone, iPad e Android, cada opção tem seu próprio botão.
 Quando um plano lista as tarefas que a aprovação vai iniciar, o botão principal tem uma pequena seta ao lado das palavras que abre um menu de ajustes para essas tarefas.
 Ele começa em **Ajustes habituais**: aperte o botão sem abrir o menu e as tarefas começam como sempre.
 
-- **Computador** escolhe onde elas rodam, quando você tem mais de um computador para o projeto.
+- **Computador** escolhe onde elas rodam, quando você tem mais de um computador para o projeto. Abaixo do nome de cada computador você vê quantas execuções pesadas estão na fila dele agora, ou **Espera desconhecida**.
 - **Início** segura as tarefas até o horário que você definir, a próxima vez que seu relógio marcar essa hora. Uma tarefa que também precisa de outro trabalho antes começa no mais tarde dos dois momentos.
 - **Modelo** escolhe o modelo em que elas rodam.
 - **Prioridade** coloca as tarefas à frente ou atrás das suas outras tarefas.
 - **Mesclagem** é **Mescla por conta própria**, quando as verificações de uma tarefa passam, ou **Pergunta antes**, mesmo onde uma regra sua deixaria mesclar.
 
 O que você escolhe aparece em uma linha acima dos botões e não inicia nada até você apertar o botão.
+Quando as tarefas rodariam em outro computador que não o do plano, uma linha acima dos botões mostra os dois computadores e quantas execuções pesadas estão na fila de cada um.
 Vale só para esse cartão, e suas outras janelas também mostram.
 O que você escrever para uma tarefa vale mais para essa tarefa.
 Escolha **Ajustes habituais**, ou aperte Delete na seta, para limpar tudo o que escolheu.
-Nos apps de iPhone, iPad e Android, o botão não tem seta e aprova com os ajustes habituais.
+Nos apps de iPhone, iPad e Android, toque na seta, ou mantenha o botão pressionado, para abrir o mesmo menu.
 
 ## Pedir uma crítica de um plano {#critique-a-plan}
 
@@ -434,6 +450,9 @@ Quando você adia um passo até que algo aconteça, como uma versão, seu imedia
 Uma etapa que precisa de permissões de administrador, como reconstruir o sistema de um Mac, mostra o comando exato por inteiro, com **Copiar**.
 Na janela do Infinitary em um computador que a etapa indica, **Executar no Terminal** abre o comando no seu próprio terminal lá.
 Seu terminal mostra o comando de novo e só o executa quando você pressiona Return; fechar a janela não executa nada.
+**Executar aqui** abre um terminal no próprio cartão, em qualquer janela do Infinitary em um computador que controle seu imediato.
+Ele mostra o mesmo comando e só o executa no computador que a etapa indica quando você pressiona Return.
+Responda ali mesmo ao que o comando pedir, como uma senha; fechar a janela não interrompe nada.
 Como terminou volta para a conversa do cartão com o final da saída, e uma etapa concluída pelo sucesso do comando se conclui sozinha.
 Se a etapa indicar o Mac ou o computador Linux do seu imediato, você também pode escolher **Executar via SSH** na janela de outro computador.
 Confira o computador, a conta e o comando, digite a senha de administrador se necessário e escolha **Executar comando**.
@@ -449,6 +468,7 @@ Quando um tripulante precisa de uma etapa assim antes de qualquer aprovação, c
 
 Um cartão que você respondeu fica guardado.
 Abra a tarefa dele e escolha a aba **Cartões** para lê-lo de novo, com o que você escolheu.
+Uma tarefa que se baseia em um plano que você respondeu abre o cartão desse plano em **Baseia-se em**, na aba **Info**, e ocultar o cartão traz você de volta à tarefa.
 Se o cartão trazia arquivos, eles voltam a aparecer abaixo dele com **Salvar** (ou **Abrir** depois de salvos) e **Salvar tudo** quando se recolhem, da versão mais recente do cartão; nada é copiado até você pressioná-los.
 Um PDF, uma gravação, uma imagem ou um som ali também tem **Ver**.
 [A conversa inteira](/pt-br/the-first-mate/#the-whole-conversation) também lista os cartões que você respondeu, na visualização **Cartões**.

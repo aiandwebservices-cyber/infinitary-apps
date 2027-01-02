@@ -58,14 +58,22 @@ export const WRITERS = new Set(["admin", "write"]);
 /** At most this many updates in a row, so a cycle of marks ends. */
 const MOST_UPDATES = 20;
 
-/** The hidden last line of a review's comment that passes one exact version (docs/outside-intake.md, "Check starts"). */
-export const passMark = (sha) => `<!-- infinitary-review-pass v1 sha=${sha} -->`;
+/**
+ * The hidden last line of a review's comment that passes one exact version (docs/outside-intake.md,
+ * "Check starts"). `place` names an earlier passed version whose place in line it keeps, for an author's
+ * version that only brings main in: it moves the version in line and lets nothing start.
+ */
+export const passMark = (sha, place) => `<!-- infinitary-review-pass v1 sha=${sha}${place ? ` place=${place}` : ""} -->`;
+const PASS_MARK = /^<!-- infinitary-review-pass v1 sha=([0-9a-f]{40})(?: place=([0-9a-f]{40}))? -->$/;
 
 /** Where a pass and an update mark count, alone: both let a stranger's code run, so a comment quoting one must do nothing. */
 const lastLine = (body) => String(body ?? "").trimEnd().split("\n").at(-1);
 
 /** The version a comment passes, or null. */
-export const readPass = (body) => /^<!-- infinitary-review-pass v1 sha=([0-9a-f]{40}) -->$/.exec(lastLine(body))?.[1] ?? null;
+export const readPass = (body) => PASS_MARK.exec(lastLine(body))?.[1] ?? null;
+
+/** The earlier version whose place in line a comment's pass keeps, or null. */
+export const readPlace = (body) => PASS_MARK.exec(lastLine(body))?.[2] ?? null;
 
 /** The update a comment's mark names, as a list of one `{from, to}` pair or none. */
 export function readUpdates(body) {

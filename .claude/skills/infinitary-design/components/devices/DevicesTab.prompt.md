@@ -26,8 +26,10 @@ The shown row's dot is the only one that glows, and its name stays `--fg-1`.
 Every other row's name is `--fg-3` and its dot `idle`, except a first mate not answering from here, whose dot stays `warn`; its line under the name still says how it answers.
 The shown row keeps its look while its Leave question is open.
 Every row the window does not show has a small secondary "Switch" (named "Switch to MacBook Pro"); the shown row, when it is another computer's, has a small secondary "Leave", which asks in place as the Controlling row's Leave does.
-Under the box, "Add another first mate" as a micro label beside "+ Paste its link" and "+ Join by its address" (`JoinAnotherMac.prompt.md`), with no "+ Set up from your first mate's computer", which stays at a first launch with no work and no first mate.
-The label and chips sit in one row aligned to the box's left edge, with no hairline above them: the box's edge already separates them, and the first launch's centered group under a hairline belongs to the stage.
+Under the box, `--space-5` below it, the micro label `Add another first mate`, then one row: "Connect to an existing first mate" beside "+ Join by its address" and "+ Paste its link" (`JoinAnotherMac.prompt.md`), with no "+ Set up from your first mate's computer", which stays at a first launch with no work and no first mate.
+The row and the form it opens align to the box's left edge, with no hairline above them: the heading already separates them, and the first launch's centered group under a hairline belongs to the stage.
+A landing marks this section with the accent bar alone, `--space-2` out from its words, with no tint (`SettingsTabs.prompt.md`, "A landed row").
+Where this computer's organization lets no other first mate be shown, the label stays over `--text-sm --fg-2` lines in place of the row: what the organization allows, as Devices says it, then "This computer cannot show another first mate."
 Its question ends "Your other first mates stay.
 Switch between them at the top of the window." and never says it runs work.
 On a computer that keeps only one other computer's first mate, the `Controlling` section stays as it is (`RemoteControl.prompt.md`) and this section holds only Add another first mate, under it.
@@ -231,6 +233,12 @@ A run that has not reached that computer reads "This window reaches MacBook Pro,
 Not now folds it into a quiet ghost line at the top bar's left, after the line that names the other computer: a 6px `--warn` dot and the state it leaves this computer in, "No new work here", in `--text-sm`, whose press opens the notice again.
 A window that cannot control has no input, so the strip stands at its foot instead (`RemoteControl.prompt.md`, "A computer that cannot control").
 It stays folded while the window runs and the reason stays the same; a new reason, or a stop after the work ran, shows it whole again.
+
+**A record left behind** (outside issue #2774).
+A computer its first mate moved off, whose old record could not be set aside, says so in the same quiet strip, under the input or at the foot of a window that cannot control: "Your first mate now runs on another computer, but Infinitary could not set aside the files it left here: it cannot move C:\Users\sam\AppData\Roaming\Infinitary\firstmate.db, which another program may have open.
+Close that program or restart this computer, then try again.", with one small secondary "Try again", which reads "Trying again" while it runs.
+It has no Not now: the window tries by itself as it opens and as it comes back to the front, and the strip goes once the files are set aside.
+The path wraps anywhere and is never cut short, since it names what to close.
 
 **Reached over your SSH.**
 A computer added by its address is reached over this computer's own SSH connection while Infinitary runs here, and while it is out of reach its status says where that connection stands: "connecting using SSH…" before its work said hello through it, "reconnecting using SSH…" while this computer tries again by itself after a connection it had before, "connecting using SSH…" for every try of a computer never seen, whether a first attempt failed or it dropped before its first hello, "starts the next time sam logs in there" while nobody is logged in there as that user, and "could not start" when that user's session holds no background work, which no login mends.

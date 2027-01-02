@@ -48,6 +48,7 @@
     "many": "{project}: {label} está retido: {check} falhou primeiro, e mais {count} depois. As alterações aprovadas enquanto isso esperam por ele.",
     "other": "{project}: {label} está retido: {check} falhou primeiro, e mais {count} depois. As alterações aprovadas enquanto isso esperam por ele."
   },
+  "feedBatchHeldMergedUnknown": "{project}: {label} foi mesclado em uma versão que o Infinitary não conhece, então não dá para saber quais alterações entraram. Nada mais é enviado para ele: Tentar de novo devolve as alterações à fila para uma nova solicitação de pull.",
   "feedBatchHeldNoWay": "{project}: {label} está retido porque o projeto não permite nenhuma mesclagem que mantenha um commit para cada alteração.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -78,6 +79,7 @@
     "other": "{project}: {label} foi mesclado com {count} alterações, um commit para cada uma."
   },
   "feedBatchMergedOne": "{project}: {label} foi mesclado.",
+  "feedBatchMergedUnknownBack": "{project}: as alterações de {label} voltaram para a fila com suas aprovações e vão em uma nova solicitação de pull.",
   "feedBatchNoStory": "{project}: {label} está aberto sem a história de {titles}, que não pôde ser adicionada à descrição. Ela é adicionada assim que for possível.",
   "feedBatchQueued": "{project}: o {place} colocou {label} na fila de mesclagem do branch principal. Ele é mesclado lá assim que as verificações da fila passarem.",
   "feedBatchQueuedHost": "{project}: o host do projeto colocou {label} na fila de mesclagem do branch principal. Ele é mesclado lá assim que as verificações da fila passarem.",
@@ -283,6 +285,7 @@
   "feedProblemCrewUnsummarizedStopped": "o provedor se recusou a resumir a conversa, então parou - uma mensagem ou Cutucar inicia uma nova",
   "feedProblemCrewWindowTooSmall": "a janela de contexto do modelo é pequena demais para as instruções do tripulante - ele precisa de um modelo com uma janela maior",
   "feedProblemFirstMateTold": "algo deu errado - seu imediato foi avisado",
+  "feedProblemFolderMissing": "a pasta em que ele trabalha não está lá - ele continua quando a pasta voltar para {folder}",
   "feedProblemNamedFirstMateTold": "{problem} - seu imediato foi avisado",
   "feedProblemRetriedOnItsOwn": "{problem} - o app tenta de novo sozinho",
   "feedProblemRetryStopped": "{problem} - o app parou de tentar de novo, e seu imediato está escolhendo o que fazer",

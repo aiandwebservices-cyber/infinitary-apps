@@ -5,7 +5,7 @@ import { freshDatabase } from "../../../tests/helpers/database";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { type ItemLink, madeItems } from "./madeItems";
-import { shareMarker, TAKE_BACK_MARKER } from "./shareFromApp";
+import { BRING_MARKER, shareMarker, TAKE_BACK_MARKER } from "./shareFromApp";
 
 /**
  * Settings, Community's Mine (the approved plan for tabs there): "a listing
@@ -177,6 +177,9 @@ describe("What the person made, as it stands in the public list", () => {
     expect(await read([])).toMatchObject({ stands: "unshared", open: "share" });
     tasks.replaceMarkers("sharing", [shareMarker(CLOCK), TAKE_BACK_MARKER], "host");
     expect(await read([listing()])).toMatchObject({ stands: "shared", open: "take-back" });
+    tasks.replaceMarkers("sharing", [shareMarker(CLOCK), BRING_MARKER], "host");
+    // An app from before Bring it in knows only the two older words, so the new one stands beside them.
+    expect(await read([listing()])).toMatchObject({ open: "share", bringing: true });
     tasks.close("sharing", { status: "dropped", reason: "discarded", actor: "captain" });
     expect(await read([listing()])).not.toHaveProperty("open");
     // Another item's share is not this one's.

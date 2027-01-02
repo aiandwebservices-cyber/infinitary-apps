@@ -42,6 +42,7 @@
     "plural": "count",
     "other": "{project}：{label} 已暂缓：{check} 最先失败，之后还有 {count} 项失败。期间批准的改动会等它。"
   },
+  "feedBatchHeldMergedUnknown": "{project}：{label} 合并的版本是 Infinitary 不认识的，因此无法判断哪些改动已进入。不会再向它发送任何内容：重试会让它的改动重新排队，等待新的拉取请求。",
   "feedBatchHeldNoWay": "{project}：项目不允许每个改动保留一个提交的合并方式，{label} 已暂缓。",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -66,6 +67,7 @@
     "other": "{project}：{label} 已连同 {count} 个改动合并，每个改动一个提交。"
   },
   "feedBatchMergedOne": "{project}：{label} 已合并。",
+  "feedBatchMergedUnknownBack": "{project}：{label} 的改动已带着批准重新排队，会通过新的拉取请求提交。",
   "feedBatchNoStory": "{project}：{label} 已打开，但缺少 {titles} 的改动说明，未能加入它的描述。一旦可以就会加入。",
   "feedBatchQueued": "{project}：{place} 已把 {label} 放入主分支的合并队列。队列的检查通过后，它会在那里合并。",
   "feedBatchQueuedHost": "{project}：项目的托管平台已把 {label} 放入主分支的合并队列。队列的检查通过后，它会在那里合并。",
@@ -261,6 +263,7 @@
   "feedProblemCrewUnsummarizedStopped": "服务商拒绝总结这段对话，所以它停了下来——发一条消息或点“催促”即可开始新对话",
   "feedProblemCrewWindowTooSmall": "模型的上下文窗口太小，装不下船员的指令——需要换一个窗口更大的模型",
   "feedProblemFirstMateTold": "出了点问题——已告知你的大副",
+  "feedProblemFolderMissing": "它工作所在的文件夹不见了——文件夹回到 {folder} 后会继续",
   "feedProblemNamedFirstMateTold": "{problem}——已告知你的大副",
   "feedProblemRetriedOnItsOwn": "{problem}——应用会自动重试",
   "feedProblemRetryStopped": "{problem}——应用已停止重试，你的大副正在决定怎么做",

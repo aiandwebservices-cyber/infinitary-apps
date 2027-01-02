@@ -341,6 +341,14 @@ export const FRAME_LINK_SCRIPT = `  function keyLink(target) {
     if (box) message.box = box;
     post(message);
   }
+  // A phone has no pointer to rest: a direction's press carries its place, so its words open beside the link.
+  function openEntry(link) {
+    postEntry(link, "open", link.hasAttribute("data-inf-direction") ? boxOf(link) : undefined);
+  }
+  function boxOf(link) {
+    var at = link.getBoundingClientRect();
+    return { top: at.top, right: at.right, bottom: at.bottom, left: at.left };
+  }
   function leaveKey() {
     var link = keys.rested;
     if (!link) return;
@@ -350,8 +358,7 @@ export const FRAME_LINK_SCRIPT = `  function keyLink(target) {
   }
   function restKey(link) {
     keys.rested = link;
-    var at = link.getBoundingClientRect();
-    var box = { top: at.top, right: at.right, bottom: at.bottom, left: at.left };
+    var box = boxOf(link);
     if (keyLink(link)) post({ type: "task", gesture: "rest", key: keyOf(link), part: partOf(link), box: box });
     else postEntry(link, "rest", box);
   }
@@ -393,6 +400,6 @@ export const FRAME_LINK_SCRIPT = `  function keyLink(target) {
     var reference = entryLink(event.target);
     if (event.key === "Enter" && reference && reference === event.target) {
       event.preventDefault();
-      postEntry(reference, "open");
+      openEntry(reference);
     }
   }, true);`;

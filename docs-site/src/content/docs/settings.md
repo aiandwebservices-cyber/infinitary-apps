@@ -114,8 +114,9 @@ Nothing there can be changed in the app; see [Manage Infinitary in your organiza
 - **Crew labels** chooses what each crewmate's label in the crew animation shows: **Model**, **Task key**, **Short title**, the default, which names its task in a few words, or **Off**.
   Labels show while one orbit holds 12 crew or fewer, and pointing at a crewmate still opens its summary.
 - **Group crew animation** seats the crew in the crew animation **By computer**, the default, **By project**, each project's crew together whichever computer runs them, or with **No grouping**, every crewmate around your first mate.
+  **By computer** also gives the crew in [cloud sandboxes](/projects/#cloud-sandboxes) a group for each provider, such as **E2B**.
   It is set on this computer only, so your other computers and phones keep their own choice.
-  It shows once you have two projects or more or a second computer that runs work, and command search and your first mate can change it too.
+  It shows once you have two projects or more, a second computer that runs work or crew in a cloud sandbox, and command search and your first mate can change it too.
 - **Window wash**, on a Mac, sets how much of the theme color covers the blurred background.
   40% is the default, which keeps words readable over a bright desktop.
 - **Theme** is **Dark**, **Light**, or one of thirteen themes under their makers' names, such as **Dracula**, **Catppuccin Mocha** or **Rosé Pine Dawn**.
@@ -199,6 +200,8 @@ Community has four tabs, and opens on the one you used last until you close the 
   **Share**, **Share new version** and **Take back** each start a crewmate, and nothing is public or taken back before you press the button on its card.
   When a crewmate finishes a change to one you shared, the card that tells you about it also has **Share new version**; its **Got it** works as before.
   A new version starts from the copy on GitHub as it is now and adds what changed in yours, so it undoes nobody's change there; its card says in words what changed, what it keeps from GitHub and what it leaves out.
+  **Bring it in** adds what changed on GitHub to your own copy, and **Bring together** does it when both copies changed.
+  A crewmate's card says in words what those changes do and whether they read or change more than before, and your copy stays as it is until you choose there to bring them in, or to bring them in and share the result as a new version.
 - **GitHub, Discord and X** has the places where people who use Infinitary meet.
 
 Each button on that last tab opens a page in your browser.

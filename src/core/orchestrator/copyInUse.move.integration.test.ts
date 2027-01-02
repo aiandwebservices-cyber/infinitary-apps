@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PLACE_SAID } from "@shared/deviceNames";
 import { RUNS_ON_THIS_MAC } from "@shared/repos";
@@ -59,6 +59,36 @@ it("saves what a program wrote in the copy a task left here before a later try r
   expect(await copyWhole(h.cwd)).toEqual(before);
 
   await goesWithItsSave(h, h.cwd, free, moveOf(h)?.at ?? 0);
+});
+
+// Outside report #3591: a cleanup leaves a folder that is not the task's own copy and says so.
+it("saves nothing from a person's worktree put where a copy that stayed was", async () => {
+  const h = await startedHere();
+  const free = await holdCopy(h.cwd);
+  expect((await h.supervisor.moves.requestComputerMove(h.taskId, MINI, "captain")).ok).toBe(true);
+  h.crewmate.finishPrompt();
+  await vi.waitFor(() => expect(moveOf(h)?.problem).toBeDefined(), GIT_WAIT);
+  const ref = `refs/infinitary/away-copy/${h.taskId}/${moveOf(h)?.at}`;
+  await free();
+  renameSync(h.cwd, `${h.cwd}-moved`);
+  await git(h.repo.path, ["worktree", "prune"]);
+  await git(h.repo.path, ["worktree", "add", "--quiet", "-b", "theirs", h.cwd]);
+  writeFileSync(join(h.cwd, "private.txt"), "typed by hand\n");
+
+  await h.supervisor.watch.sweepGates(Date.now());
+  await vi.waitFor(() => expect(moveOf(h)).toBeUndefined(), GIT_WAIT);
+
+  expect(readFileSync(join(h.cwd, "private.txt"), "utf8")).toBe("typed by hand\n");
+  expect(await git(h.repo.path, ["ls-tree", "-r", "--name-only", ref])).not.toContain(
+    "private.txt",
+  );
+  const notes = h.tasks.timeline(h.taskId).map(({ data }) => data);
+  expect(notes).toContainEqual(
+    expect.objectContaining({ said: { m: "recordNoteHostCopyNotInPlace" }, ref }),
+  );
+  expect(notes.map((data) => (data?.said as { m: string } | undefined)?.m)).not.toContain(
+    "recordNoteAwayCopyRemovedSaved",
+  );
 });
 
 it("leaves no save behind when the first try removes the copy", async () => {

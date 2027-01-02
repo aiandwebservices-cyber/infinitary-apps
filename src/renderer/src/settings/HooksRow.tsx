@@ -8,6 +8,7 @@ import {
   type HookRow,
   type HooksChange,
   type HooksView,
+  hookRowState,
   type OrganizationHookRow,
 } from "@shared/hooks";
 import * as m from "@shared/i18n/messages.generated";
@@ -17,6 +18,7 @@ import { Badge, type BadgeTone, Button, Input, Switch, WorkingMark } from "../de
 import { FIRSTMATE_SELECT_STYLE } from "./GeneralTab";
 import {
   hookCallsWords,
+  hookFieldWords,
   hookNotRunWords,
   hookSourceWords,
   hookStateWords,
@@ -116,6 +118,10 @@ export function HooksRow() {
             data-hooks-list=""
             style={{
               flexBasis: "100%",
+              // As a flex item its automatic minimum is the longest unbreakable
+              // matcher or path, which would stretch every hook card past the row.
+              minWidth: 0,
+              overflowWrap: "break-word",
               display: "flex",
               flexDirection: "column",
               gap: "var(--space-3)",
@@ -228,11 +234,7 @@ function OrganizationHooks({ rows }: { rows: readonly OrganizationHookRow[] }) {
           {row.problem ? (
             <div style={QUIET}>{organizationProblemWords(row.problemField ?? row.problem)}</div>
           ) : null}
-          {row.if !== undefined && !row.notRun ? (
-            <div style={QUIET} data-hook-if="">
-              {m.settingsHooksIfIgnored({ rule: row.if })}
-            </div>
-          ) : null}
+          {row.if !== undefined && !row.notRun ? <IfIgnored rule={row.if} /> : null}
           {row.command ? (
             <div style={MONO_BLOCK} data-hook-command="">
               {row.command}
@@ -267,18 +269,63 @@ const MONO_BLOCK = {
 
 const QUIET = { fontSize: "var(--text-sm)", color: SETTINGS_QUIET_TEXT } as const;
 
-/** What a hook runs: its command, each file it names with its fingerprint and a way to read it, and its time limit. */
-function HookRuns({ hook }: { hook: Pick<FoundHook, "id" | "command" | "files" | "timeout"> }) {
+/** A hook's `if` rule, which narrows it in Claude Code and does nothing here. */
+function IfIgnored({ rule }: { rule: string }) {
+  return (
+    <div style={QUIET} data-hook-if="">
+      {m.settingsHooksIfIgnored({ rule })}
+    </div>
+  );
+}
+
+/** What a hook runs: its command and arguments, each file it names with its fingerprint and a way to read it, and its time limit. */
+function HookRuns({
+  hook,
+}: {
+  hook: Pick<FoundHook, "id" | "command" | "args" | "files" | "timeout">;
+}) {
   return (
     <>
       <div style={MONO_BLOCK} data-hook-command="">
         {hook.command}
       </div>
+      {hook.args?.length ? <HookArgs args={hook.args} /> : null}
       {hook.files.map((file) => (
         <HookFileLine key={file.path} id={hook.id} file={file} />
       ))}
       <div style={QUIET}>{m.settingsHooksTimeLimit({ seconds: String(hook.timeout) })}</div>
     </>
+  );
+}
+
+/** Each argument in a box of its own, since a line of them would hide where one with spaces ends. */
+function HookArgs({ args }: { args: NonNullable<FoundHook["args"]> }) {
+  const label = useId();
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-1)" }}>
+      <div style={QUIET} id={label}>
+        {m.settingsHooksArgs()}
+      </div>
+      <ol
+        data-hook-args=""
+        aria-labelledby={label}
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "var(--space-2)",
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+        }}
+      >
+        {args.map((arg, place) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: an argument is its place, and two may hold the same text.
+          <li key={place} style={{ ...MONO_BLOCK, minWidth: 0, minHeight: "1lh" }}>
+            {arg.text}
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -347,6 +394,7 @@ export function HookEntry({
   written: boolean;
 }) {
   const { hook, state, approved } = row;
+  const shown = hookRowState(row);
   const id = hook.id;
   const fingerprint = hook.fingerprint;
   const turnOn = () =>
@@ -358,7 +406,7 @@ export function HookEntry({
   return (
     <div
       data-hook={id}
-      data-hook-state={hook.notRun ? "not-run" : state}
+      data-hook-state={shown}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -384,11 +432,11 @@ export function HookEntry({
               : hookSourceWords(hook)}
           </div>
         </div>
-        {hook.notRun ? (
+        {shown === "not-run" ? (
           <Badge tone="neutral">{m.settingsHooksStateNotRun()}</Badge>
         ) : (
-          <Badge tone={STATE_TONE[state]} dot={state === "on"}>
-            {hookStateWords(state)}
+          <Badge tone={STATE_TONE[shown]} dot={shown === "on"}>
+            {hookStateWords(shown)}
           </Badge>
         )}
         {!hook.notRun && state === "off" && fingerprint ? (
@@ -426,7 +474,17 @@ export function HookEntry({
           </Button>
         ) : null}
       </div>
-      {hook.notRun ? <div style={QUIET}>{hookNotRunWords(hook.notRun)}</div> : null}
+      {hook.notRun ? (
+        <div style={QUIET}>
+          {hook.notRunField ? hookFieldWords(hook.notRunField) : hookNotRunWords(hook.notRun)}
+        </div>
+      ) : null}
+      {hook.if !== undefined && !hook.notRun ? <IfIgnored rule={hook.if} /> : null}
+      {hook.mayRun !== undefined ? (
+        <div style={QUIET} data-hook-may-run="">
+          {m.settingsHooksMayRun({ program: hook.mayRun })}
+        </div>
+      ) : null}
       <HookRuns hook={hook} />
       {approved && state !== "on" ? <ApprovedCopy row={row} approved={approved} /> : null}
       <SettingError error={error ?? null} />
@@ -437,10 +495,11 @@ export function HookEntry({
 /**
  * What the approved hook does and what ends it, naming Turn on again only
  * where the row has that button: it keeps running from its copy, or stops
- * its calls for want of a copy (`stops`) or once a program it runs changed
- * (`stopsCalls`).
+ * its calls since it was turned on without a field (`fieldMissed`), for
+ * want of a copy (`stops`) or once a program it runs changed (`stopsCalls`).
  */
-function approvedWords({ hook, state, stops, stopsCalls }: HookRow): string {
+function approvedWords({ hook, state, approved, stops, stopsCalls }: HookRow): string {
+  if (approved?.fieldMissed) return m.settingsHooksFieldMissedNote({ field: approved.fieldMissed });
   if (state === "removed") {
     if (stops) return m.settingsHooksStopsOffNote();
     return stopsCalls ? m.settingsHooksRemovedProgramNote() : m.settingsHooksRemovedNote();
@@ -457,6 +516,9 @@ function approvedWords({ hook, state, stops, stopsCalls }: HookRow): string {
 
 /** What the person turned on, while its source changed or went, with what it does now. */
 function ApprovedCopy({ row, approved }: { row: HookRow; approved: ApprovedHook }) {
+  // Those words name Turn on again, which the row lacks while its source holds nothing to turn on.
+  const correctFirst =
+    approved.fieldMissed !== undefined && (row.hook.notRun || row.state === "removed");
   return (
     <div
       data-hook-approved=""
@@ -469,6 +531,7 @@ function ApprovedCopy({ row, approved }: { row: HookRow; approved: ApprovedHook 
       }}
     >
       <div style={QUIET}>{approvedWords(row)}</div>
+      {correctFirst ? <div style={QUIET}>{m.settingsHooksCorrectFirst()}</div> : null}
       <HookRuns hook={approved} />
     </div>
   );

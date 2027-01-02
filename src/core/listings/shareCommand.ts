@@ -2,9 +2,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import {
+  BROUGHT_IN,
+  type BringFacts,
   type DraftListing,
   SHARE_COMMAND,
   type ShareAskFacts,
+  type SharedFile,
   type ShareItem,
   shareVersion,
 } from "@shared/listingShare";
@@ -15,9 +18,11 @@ import { PANEL_PREVIEW_THEMES, panelPreviewFile } from "@shared/panelPreviewFile
 import type { WriteAskOutcome } from "@shared/writeAsk";
 import { isRegistryComment } from "../../../scripts/registry/rules.mjs";
 import { copyPlainTree } from "../plugins/pluginSource";
+import { BRING_AGAIN, stagedIn, withBrought } from "./bringBasis";
+import { type BringInput, draftBring, startBring } from "./bringIn";
 import { changedFiles } from "./copyStands";
 import { type HeldChange, heldLines, keptInDraft } from "./keptChanges";
-import { startVersion } from "./newVersion";
+import { fencedChanges, startVersion } from "./newVersion";
 import { ownBehind } from "./ownCopy";
 import { type PanelPreviewer, savePanelPreviews } from "./panelPreview";
 import { checkShare, refusalLines } from "./shareCheck";
@@ -54,6 +59,10 @@ export type TaskShare = {
   /** Writes the files a new version starts from into a new folder of the crewmate's. */
   version(input: { folder: string; item?: string }): Promise<ShareAnswer>;
   draft(input: DraftInput): Promise<ShareAnswer>;
+  /** Writes the captain's own copy with GitHub's changes into a new folder of the crewmate's. */
+  bring(input: { folder: string; item?: string }): Promise<ShareAnswer>;
+  /** Keeps that folder for the captain's click, which writes it over their own copy. */
+  bringDraft(input: BringInput): Promise<ShareAnswer>;
   withdraw(input: { id: string }): Promise<ShareAnswer>;
   status(input: { id?: string }): Promise<ShareAnswer>;
   finish(): Promise<ShareAnswer>;
@@ -82,6 +91,8 @@ export type ShareHost = Omit<DraftHost, "github"> & {
   /** Keeps the share for the captain's click; answers the ask's id. */
   keep: (taskId: string, share: ShareAskFacts) => string;
   shareOf: (taskId: string) => HeldShare | undefined;
+  /** What the task keeps to bring into the captain's own copy, while no click took it. */
+  bringOf?: (taskId: string) => { ask: string; bring: BringFacts } | undefined;
   /** The captain's items linked to what they already shared. */
   copies?: Pick<SharedCopies, "drafting" | "linkedShare" | "leveled" | "ownSince">;
   /** The public list as last read, asking for nothing. */
@@ -90,6 +101,9 @@ export type ShareHost = Omit<DraftHost, "github"> & {
 };
 
 const FENCE_BYTES = 8;
+
+/** A reason as the end of a sentence, since some are written with their full stop and some without. */
+const ended = (why: string) => why.replace(/\.?$/, ".");
 
 // i18n-exempt: the share command's answers are read by a crewmate, in English
 const SAY = {
@@ -101,12 +115,21 @@ const SAY = {
     ),
   kept: (ask: string, agreement: boolean) =>
     `Kept for the captain's click; nothing has left this computer. Emit your card with one action whose effect is {"kind":"request_write","ask":"${ask}"} and no label, beside your own Not now. The app draws the account, the repository, the listing and every file under your words${agreement ? ", and asks for the contributor agreement with one tick" : ""}, so repeat none of it.`,
+  bring: (ask: string, item: string) =>
+    `Kept for the captain's click; nothing in their own copy has changed. To offer sharing it as a new version too, run ${SHARE_COMMAND} version --folder <a new folder of yours> --item ${item}, which starts from this, and draft that one. Then emit one card with two actions, whose effects are {"kind":"request_write","ask":"<the version's ask>"} and {"kind":"request_write","ask":"${ask}"}, neither with a label, beside your own Not now. The app draws what the changes do, what it asks for beyond before, the changed files, who made the changes and your --settles words under your own, so repeat none of it.`,
+  both: (ask: string, bring: string) =>
+    `Kept for the captain's click; nothing has left this computer and nothing in their own copy has changed. Emit one card with two actions, whose effects are {"kind":"request_write","ask":"${ask}"} (brings it in and shares this version) and {"kind":"request_write","ask":"${bring}"} (brings it in only), neither with a label, beside your own Not now. The app draws both under your words, so repeat none of it.`,
+  broughtIn: BROUGHT_IN,
+  notBrought: (why: string) =>
+    `Not brought in: ${ended(why)} Run ${SHARE_COMMAND} bring again and show its new card to go on.`,
   none: "This task has no share, and no --id was given.",
   unsent: "Waiting for the captain's click on your card. Nothing has been sent.",
   running: "The app is publishing it now.",
+  bringing: "The app is bringing GitHub's changes in now.",
   stopped: (why: string) =>
-    `It stopped partway after the captain's click: ${why} Run ${SHARE_COMMAND} finish; it makes nothing twice and needs no new click.`,
-  notSent: (why: string) => `Not published: ${why} Draft it again and show its new card to go on.`,
+    `It stopped partway after the captain's click: ${ended(why)} Run ${SHARE_COMMAND} finish; it makes nothing twice and needs no new click.`,
+  notSent: (why: string) =>
+    `Not published: ${ended(why)} Draft it again and show its new card to go on.`,
   noPull: "GitHub shows no pull request for this listing.",
   listed: "It is live: anyone can add it from the app.",
   takenBack: "It is taken back: nobody can add it from the app any more.",
@@ -119,15 +142,25 @@ const invalid = (text: string): ShareAnswer => ({ text, refused: "invalid" });
 const refuse = (text: string): ShareAnswer => ({ text, refused: "refused" });
 
 /** Every file the card draws as a picture gets the app's own copy of it now. */
-function withPictures(share: ShareAskFacts, keep: (file: string) => string | undefined) {
-  if (!share.files) return share;
-  const files = share.files.map((file) => {
-    if (!/\.(?:png|jpe?g|webp)$/i.test(file.path)) return file;
-    const picture = keep(join(share.dir, "files", share.listing.id, file.path));
-    if (!picture) throw new Error(`${file.path} could not be read as a picture.`);
-    return { ...file, picture };
-  });
-  return { ...share, files };
+function withPictures(
+  share: ShareAskFacts,
+  keep: (file: string) => string | undefined,
+): ShareAskFacts {
+  const drawn = (files: SharedFile[], folder: string) =>
+    files.map((file) => {
+      if (!/\.(?:png|jpe?g|webp)$/i.test(file.path)) return file;
+      const picture = keep(join(folder, file.path));
+      if (!picture) throw new Error(`${file.path} could not be read as a picture.`);
+      return { ...file, picture };
+    });
+  const { bring, change, files } = share;
+  if (change === "bring")
+    return bring
+      ? { ...share, bring: { ...bring, files: drawn(bring.files, stagedIn(bring)) } }
+      : share;
+  return files
+    ? { ...share, files: drawn(files, join(share.dir, "files", share.listing.id)) }
+    : share;
 }
 
 /** `capture_panel`'s made-up side for one task (docs/listing-share.md, "A panel's pictures"). */
@@ -177,11 +210,15 @@ async function samplesFor(
 
 export function taskShare(host: ShareHost, taskId: string): TaskShare {
   const root = () => host.root(taskId);
+  const live = async () => (await host.items()).map(({ folder }) => folder);
+  const bringing = () => host.bringOf?.(taskId)?.bring;
 
   const keep = (drafted: Awaited<ReturnType<typeof draftShare>>): ShareAnswer => {
     if ("refusals" in drafted) return refuse(SAY.blocked(refusalLines(drafted.refusals)));
     const share = withPictures(drafted.share, (file) => host.keepPicture(taskId, file));
     const ask = host.keep(taskId, share);
+    if (share.change === "bring" && share.bring) return bringFacts(ask, share.bring, host.now());
+    const beside = share.bring && host.bringOf?.(taskId)?.ask;
     // i18n-exempt: served to the crewmate as the share command's answer
     return {
       data: {
@@ -206,7 +243,7 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
         ...(share.removed ? { removed: share.removed } : {}),
         ...(share.version ? { version: share.version } : {}),
         ...(share.meantPublic ? { meantPublic: share.meantPublic } : {}),
-        note: SAY.kept(ask, share.agreement !== undefined),
+        note: beside ? SAY.both(ask, beside) : SAY.kept(ask, share.agreement !== undefined),
       },
     };
   };
@@ -283,13 +320,13 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
     version: async (input) => {
       const github = host.github();
       if (!github) return refuse(SAY.signIn);
-      const live = async () => (await host.items()).map(({ folder }) => folder);
       const said = await startVersion(root(), taskId, input, {
         registry: host.registry,
         now: host.now,
         github,
         copies: host.copies,
         live,
+        bringing,
       });
       if ("invalid" in said) return invalid(said.invalid);
       return "refused" in said ? refuse(said.refused) : said;
@@ -300,6 +337,21 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
       const github = host.github();
       if (!github) return refuse(SAY.signIn);
       return keep(await draftLinked(root(), taskId, input, { ...host, github }));
+    },
+
+    bring: async (input) => {
+      const github = host.github();
+      if (!github) return refuse(SAY.signIn);
+      const said = await startBring(root(), taskId, input, { ...host, github, live });
+      if ("invalid" in said) return invalid(said.invalid);
+      return "refused" in said ? refuse(said.refused) : said;
+    },
+
+    bringDraft: async (input) => {
+      if (!isAbsolute(input.folder)) return invalid(SAY.folder);
+      const github = host.github();
+      if (!github) return refuse(SAY.signIn);
+      return keep(await draftBring(root(), taskId, input, { ...host, github, live }));
     },
 
     withdraw: async ({ id }) => {
@@ -313,7 +365,11 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
       const share = held?.ask.share;
       if (held && share && (id === undefined || id === share.listing.id)) {
         const { ask, running, stopped } = held;
-        if (running) return { data: { state: "publishing", note: SAY.running } };
+        if (running)
+          // i18n-exempt: served to the crewmate as the share command's answer
+          return share.change === "bring"
+            ? { data: { state: "bringing in", note: SAY.bringing } }
+            : { data: { state: "publishing", note: SAY.running } };
         if (stopped) {
           // i18n-exempt: served to the crewmate as the share command's answer
           const why = ask.outcome?.kind === "unknown" ? ask.outcome.why : "the app was closed.";
@@ -323,7 +379,14 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
         if (ask.sentAt === undefined) return { data: { state: "not sent", note: SAY.unsent } };
         if (ask.outcome?.kind === "refused")
           // i18n-exempt: served to the crewmate as the share command's answer
-          return { data: { state: "not sent", note: SAY.notSent(ask.outcome.why) } };
+          return {
+            data: {
+              state: "not sent",
+              note: (share.change === "bring" ? SAY.notBrought : SAY.notSent)(ask.outcome.why),
+            },
+          };
+        // i18n-exempt: served to the crewmate as the share command's answer
+        if (share.change === "bring") return { data: { state: "brought in", note: SAY.broughtIn } };
       }
       const about = id ?? share?.listing.id;
       if (!about) return invalid(SAY.none);
@@ -333,11 +396,15 @@ export function taskShare(host: ShareHost, taskId: string): TaskShare {
     },
 
     finish: async () => {
+      const brings = host.shareOf(taskId)?.ask.share?.change === "bring";
       const sent = await host.finish(taskId);
       if (!sent) return refuse(SAY.nothingToFinish);
       const { outcome } = sent;
       if (outcome.kind === "unknown") return refuse(SAY.stopped(outcome.why));
-      if (outcome.kind === "refused") return refuse(SAY.notSent(outcome.why));
+      if (outcome.kind === "refused")
+        return refuse((brings ? SAY.notBrought : SAY.notSent)(outcome.why));
+      // i18n-exempt: served to the crewmate as the share command's answer
+      if (brings) return { data: { state: "brought in", note: SAY.broughtIn } };
       return { data: { published: true, ...(sent.answer ? { answer: sent.answer } : {}) } };
     },
   };
@@ -356,11 +423,18 @@ async function draftLinked(
 ): Promise<Drafted> {
   const { copies, github, registry } = host;
   const draft = await itemIn(resolve(input.folder));
-  const from = await copies?.drafting(taskId, draft, input.item);
-  if (input.item !== undefined && !from)
+  const now = await copies?.drafting(taskId, draft, input.item);
+  if (input.item !== undefined && !now)
     // i18n-exempt: served to the crewmate as the share command's refusal
     return refusedDraft(`The captain has no ${draft.kind} "${input.item}" of their own.`);
-  const linked = from && copies?.linkedShare(from.item);
+  const link = now && copies?.linkedShare(now.item);
+  const basis =
+    now && link
+      ? withBrought({ from: now, linked: link }, host.bringOf?.(taskId)?.bring)
+      : { from: now, linked: link };
+  if ("refused" in basis) return refusedDraft(basis.refused);
+  const { from, linked } = basis;
+  const bring = "bring" in basis ? basis.bring : undefined;
   if (from && linked && linked.listing !== draft.id) {
     const listed = (await host.listed?.())?.some((one) => one.id === linked.listing);
     // A first share the registry turned down holds no name, so the item may take another.
@@ -397,11 +471,16 @@ async function draftLinked(
       ...last,
       private: out.flatMap(({ changes }) => changes.map(({ words }) => words)),
       ...(own ? { own } : {}),
+      ...(bring ? { bring } : {}),
     },
   );
   if ("refusals" in drafted || !from) return drafted;
   const { share, behind = [] } = drafted;
   const { repository, listing } = share;
+  if (bring && repository?.parent !== bring.shared.commit) {
+    await rm(share.dir, { recursive: true, force: true });
+    return refusedDraft(BRING_AGAIN);
+  }
   const files = join(share.dir, "files", listing.id);
   const scratch = join(share.dir, "scratch");
   const bare = join(share.dir, `${repository?.name}.git`);
@@ -430,9 +509,7 @@ async function draftLinked(
       })),
     };
   }
-  const leftOut = kept
-    .filter((change) => !sharesKept.includes(keptId(change)))
-    .map(({ changes, files }) => ({ words: changes.map(({ words }) => words), files }));
+  const leftOut = leavesOut(kept.filter((change) => !sharesKept.includes(keptId(change))));
   // What the version leaves behind is still to come, so the click may not save it as shared.
   const state =
     linked?.own && from.state
@@ -443,6 +520,7 @@ async function draftLinked(
     share: {
       ...share,
       own: { item: from.item, state },
+      ...(bring ? { bring } : {}),
       ...(sharesKept.length > 0 ? { sharesKept } : {}),
       ...(share.version
         ? {
@@ -457,6 +535,18 @@ async function draftLinked(
   };
 }
 
+/** Kept changes as the card names them, one that GitHub's own change split in two told once. */
+function leavesOut(kept: readonly KeptChange[]) {
+  const told = new Map<string, { words: string[]; files: string[] }>();
+  for (const { changes, files } of kept) {
+    const words = changes.map((change) => change.words);
+    const key = words.join("\n") || files.join("\n");
+    const held = told.get(key);
+    told.set(key, { words, files: [...new Set([...(held?.files ?? []), ...files])] });
+  }
+  return [...told.values()];
+}
+
 const refusedDraft = (why: string, fix?: string): Drafted => ({
   refusals: [{ why, ...(fix ? { fix } : {}) }],
 });
@@ -466,6 +556,24 @@ export function keptWords({ changes, files }: KeptChange): string {
   const words = changes.map((change) => change.words).join(" ");
   // i18n-exempt: served to the crewmate, never shown to a person
   return `${words || "no description was kept."} (${files.join(", ")})`;
+}
+
+/** What a kept bringing holds, as the crewmate checks it before the card. */
+function bringFacts(ask: string, bring: BringFacts, at: number): ShareAnswer {
+  const { files, removed, reach, asks, github, settled, item } = bring;
+  return {
+    data: {
+      ask,
+      item: item.id,
+      files: files.map(({ path, bytes, change }) => ({ path, bytes, change })),
+      ...(removed ? { removed } : {}),
+      reach,
+      ...(asks ? { asksBeyondBefore: asks } : {}),
+      ...(github.length > 0 ? { changesOnGitHub: fencedChanges(github, at) } : {}),
+      ...(settled ? { settled } : {}),
+      note: SAY.bring(ask, item.id),
+    },
+  };
 }
 
 function listingFacts(listing: DraftListing) {

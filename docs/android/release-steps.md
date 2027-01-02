@@ -39,6 +39,7 @@ Name the stopped build in `replaces` on `closed` and on `publishable`; any other
 ## Pass and stop
 
 A build passes with one full day with testers, 25 phones that used it, at least one each on Android 16 and 17, and no new crash, freeze or blocking report.
+A phone that never told its Android version or how its last run ended proves neither, so those 25 are phones that told how their last run ended (`docs/android/soak-check.md`, "What it reads").
 The card in step 5 comes when the day ends either way, and names what is missing.
 `publishable` with `captain_choice` `publish` checks the time, the review and the order; it reads no phones or crashes, so the card names those from the check's `print`.
 `publish-before-testers-time` records that the captain accepted a shorter time with testers.
@@ -46,7 +47,11 @@ The card in step 5 comes when the day ends either way, and names what is missing
 A build stops when:
 
 - with testers, one phone has a new crash or freeze, or someone cannot open the app, join, answer or send;
-- in public, two people have a new crash, until Google shows rates; after that, 1.09% of people have a crash or 0.47% a freeze.
+- in public, two people have a new crash, until Google shows a rate for crashes;
+- in public, once Google shows a rate, 1.09% of people have a crash or 0.47% a freeze, and at least two people are affected.
+
+When Google's rate reaches its limit and no second person is known, nothing halts: the check tells the crew, who tell the captain.
+Nothing halts either when two people have a new crash and Google's rate is under its limit, and the check tells the crew.
 
 ## When a build must stop
 
@@ -65,6 +70,7 @@ A build stops when:
 
 If the testers' day ends before a fix is ready, the captain chooses to wait or to publish with the fault named.
 Request `resumed` only when the captain asks for it.
+A build put back over Google's rate stops again when that rate goes higher (`docs/android/soak-check.md`, "Pass, wait or stop").
 A build resumed in Play Console after a `halted` request needs a `resumed` request too, which records it.
 
 ## Build the fix on the build people have

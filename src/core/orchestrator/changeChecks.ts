@@ -75,7 +75,7 @@ import { approvalOwner, type MergeIssuer } from "./mergeIssuerWords";
 import { ProjectRuns } from "./projectRuns";
 import { publicationPlace } from "./publicationRepo";
 import { told as toldOfComments } from "./pullComments";
-import { observePullReview } from "./pullReviews";
+import { observeChangeDraft, observePullReview } from "./pullReviews";
 import { ReadingTurns } from "./readingTurns";
 import { watchTimedOut } from "./watchQueue";
 import type { VersionAsk, WatchedPlace, WatchRound } from "./watchRound";
@@ -277,6 +277,7 @@ export class ChangeChecks {
         this.missingOnce.delete(taskId);
         return { kind: "gone", ...branchOnly };
       }
+      observeChangeDraft(this.options.tasks, taskId, change, this.context.now());
       change = await this.readiness.readyPrerequisite(taskId, forge, change);
       const batched = this.batchOf(record, branch);
       const read = hostChecks(
@@ -857,6 +858,7 @@ export class ChangeChecks {
           ...(held ? [held] : []),
           ...(conflictLine ? [conflictLine] : []),
           ...(checks.items.length > 0 ? lines : ["- no checks reported on the head SHA"]),
+          ...(checks.outsideOnly ? [outsideOnlyWords(checks.outsideOnly)] : []),
           ...(noCheckRan(checks.items) && this.projectRunsNoChecks(checked)
             ? [PROJECT_NO_CHECKS_WORDS]
             : []),
@@ -1110,7 +1112,17 @@ export class ChangeChecks {
           headSha: checked.change.headSha,
           ...(checked.change.number !== undefined ? { prNumber: checked.change.number } : {}),
           items: checks.map(
-            ({ name, state, manual, expected, failureAllowed, queued, queuedAt, awaited }) => ({
+            ({
+              name,
+              state,
+              manual,
+              expected,
+              failureAllowed,
+              queued,
+              queuedAt,
+              awaited,
+              onReady,
+            }) => ({
               name,
               state,
               ...(manual ? { manual } : {}),
@@ -1119,6 +1131,7 @@ export class ChangeChecks {
               ...(queued && state === "pending" ? { queued } : {}),
               ...(queued && state === "pending" && queuedAt !== undefined ? { queuedAt } : {}),
               ...(awaited ? { awaited } : {}),
+              ...(onReady ? { onReady } : {}),
             }),
           ),
           absenceDeclared: this.absenceDeclared(task, checked),
@@ -1246,14 +1259,14 @@ export class ChangeChecks {
   /** An unread observation survives a restart until it reaches the crew's durable inbox. */
   /**
    * The project whose batch carries this branch's version: the task's own
-   * branch, or an outside pull request the task reviewed whose click puts it
+   * branch, or a pull request the task reviewed whose click puts it
    * in line (docs/forge.md, "An outside pull request in a batch"), so the
    * watch follows that batch and wakes the task when it fails.
    */
   private batchOf(record: TaskRecord, branch: string): RepoView | undefined {
     // A contributor's branch may carry the task's own branch name; its review decides.
     const target = record.delivery?.checkTarget;
-    if (target && isForkReview(target))
+    if (target && (target.batch || isForkReview(target)))
       return target.batch && target.branch === branch
         ? this.context.ownBatch(record.id, "own")
         : undefined;
@@ -1352,6 +1365,12 @@ function emptyWords(audience: Audience, branch: boolean): string[] {
   return [
     `No check has started at this version, and nothing declares that it has none. The host is watching in case checks start, and wakes the crewmate when they finish or when its watch ends with none started. If this pull request runs no checks, the crewmate ends the wait by declaring that with ${appTool("check_change")} absentChecks, for the whole project when its default branch runs none, or by reporting that it has no evidence to declare; an empty reading alone stays pending. On the captain's word, project-settings requireChecks false records the same for the project's later changes.`,
   ];
+}
+
+/** Why a pass the host's page shows counts for nothing (`ForgeChecks.outsideOnly`). */
+function outsideOnlyWords(names: string[]): string {
+  // i18n-exempt: check_change's answer, which only a model reads
+  return `Not counted: ${names.join(", ")} passed, but only an outside service reported there. This project runs its own pipeline, and none has run at this version, so none of the project's own checks passed. If one should run, start a pipeline on this branch.`;
 }
 
 /** Some check is still queued or running: the only reading a watch waits on. */

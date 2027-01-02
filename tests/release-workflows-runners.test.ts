@@ -847,19 +847,25 @@ it("sends every Linux job to LINUX_RUNNER, and hosted Ubuntu when it is unset, u
     "missing-basics.yml:read",
     "missing-basics.yml:post",
     // GitHub's review of outside pull requests, whose readers hold the intake plan's token and read
-    // strangers' words, and whose post job holds a write token (docs/outside-intake.md, "Reviewed on GitHub").
+    // strangers' words, whose try job runs what one of them wrote, and whose post job holds a write
+    // token (docs/outside-intake.md, "Reviewed on GitHub").
     "outside-review.yml:list",
     "outside-review.yml:checks",
     "outside-review.yml:review",
+    "outside-review.yml:try",
     "outside-review.yml:look",
     "outside-review.yml:second",
     "outside-review.yml:decide",
     "outside-review.yml:post",
+    // Main's checks of one outside version, whose files it holds as data (docs/outside-intake.md, "Main's checks from GitHub").
+    "outside-checks.yml:checks",
     // The failed-check note, which holds a write token for an outside pull
     // request (docs/public-ci.md, "Outside contributors").
     "failed-checks.yml:note",
     // It decides when a stranger's code runs, and its token may start runs (docs/public-ci.md, "Outside contributors").
     "outside-start.yml:start",
+    // It names a version to an automation, which trusts its success (docs/outside-intake.md, "Check starts").
+    "outside-conflict.yml:hand-over",
     // The rerun of a batch's jobs GitHub never placed, which holds an Actions
     // write token (docs/testing.md, "A job GitHub never placed").
     "unplaced-jobs.yml:rerun",
@@ -1474,9 +1480,9 @@ describe("a release's hosted machines", () => {
 
 /**
  * INF-6155's answer: the unsigned Windows installer reads no secret, so its build
- * runs on GitHub's hosted Windows. The installer's check runs there too, the
- * captain's "move to github hosted machines for good"; the update check a request
- * asks for stays on the project's own Windows 11 machine.
+ * runs on GitHub's hosted Windows. The installer's check and the update check a
+ * request asks for run there too, the captain's "move to github hosted machines
+ * for good".
  */
 describe("windows.yml's runners", () => {
   type Job = { "runs-on"?: string; if?: string; needs?: string };
@@ -1494,20 +1500,18 @@ describe("windows.yml's runners", () => {
     expect(runner("build", { WINDOWS_RUNNER: "shell-pc-windows" }, true)).toBe("windows-2025");
   });
 
-  it("checks the installer on hosted Windows whatever a variable or a request names", () => {
-    const vars = {
-      WINDOWS_CLEAN_RUNNER: "clean",
-      WINDOWS_RUNNER: "shell-pc-windows",
-      MAC_QUEUES: '{"windows_11_urgent":"shell-pc-win11-urgent"}',
-    };
-    expect(runner("check", {})).toBe("windows-2025");
-    expect(runner("check", vars, false, { priority: "urgent" })).toBe("windows-2025");
-  });
-
-  it("runs the update check on the clean Windows 11 machine whatever else is set", () => {
-    expect(runner("update", {})).toBe("shell-pc-win11");
-    expect(runner("update", { WINDOWS_CLEAN_RUNNER: "clean" })).toBe("clean");
-  });
+  it.each(["check", "update"])(
+    "runs %s on hosted Windows whatever a variable or a request names",
+    (id) => {
+      const vars = {
+        WINDOWS_CLEAN_RUNNER: "clean",
+        WINDOWS_RUNNER: "shell-pc-windows",
+        MAC_QUEUES: '{"windows_11_urgent":"shell-pc-win11-urgent"}',
+      };
+      expect(runner(id, {})).toBe("windows-2025");
+      expect(runner(id, vars, false, { priority: "urgent" })).toBe("windows-2025");
+    },
+  );
 
   it("starts each check only on an installer its run built, and never for a hosted call", () => {
     const starts = (id: string, inputs: Record<string, boolean>, built = true, cancelled = false) =>
@@ -1526,37 +1530,5 @@ describe("windows.yml's runners", () => {
     }
     expect(starts("check", { update_check: true })).toBe(false);
     expect(starts("update", {})).toBe(false);
-  });
-
-  // The captain's "i want the full priority order to be respected, not just one urgent lane": a request names its
-  // task's priority, and each priority but normal has a queue of its own.
-  it("sends the update check to its request's own priority queue", () => {
-    const MAC_QUEUES = JSON.stringify({
-      windows_11_urgent: "shell-pc-win11-urgent",
-      windows_11_high: "shell-pc-win11-high",
-      windows_11_low: "shell-pc-win11-low",
-    });
-    const at = (inputs: Record<string, unknown>, vars: Record<string, string> = { MAC_QUEUES }) =>
-      runner("update", vars, false, inputs);
-    expect(at({ priority: "urgent" })).toBe("shell-pc-win11-urgent");
-    expect(at({ priority: "high" })).toBe("shell-pc-win11-high");
-    expect(at({ priority: "normal" })).toBe("shell-pc-win11");
-    expect(at({ priority: "low" })).toBe("shell-pc-win11-low");
-    expect(at({})).toBe("shell-pc-win11");
-    // A priority no queue is named for waits in the ordinary queue, with the variable set or not.
-    for (const vars of [{}, { MAC_QUEUES: "{}" }] as Record<string, string>[])
-      expect(at({ priority: "urgent" }, vars)).toBe("shell-pc-win11");
-  });
-
-  it("offers a Windows request the four priorities, normal unless it names one, and a call none", () => {
-    const { on } = loadYamlFile(".github/workflows/windows.yml") as {
-      on: Record<"workflow_dispatch" | "workflow_call", { inputs: Record<string, unknown> }>;
-    };
-    expect(on.workflow_dispatch.inputs.priority).toMatchObject({
-      type: "choice",
-      options: ["urgent", "high", "normal", "low"],
-      default: "normal",
-    });
-    expect(on.workflow_call.inputs).not.toHaveProperty("priority");
   });
 });

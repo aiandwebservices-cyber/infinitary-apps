@@ -342,6 +342,7 @@ describe("ipc contract", () => {
       // Reset Infinitary quits this program and starts it again (docs/reset.md).
       "inf:app:reset",
       "inf:app:restart-command",
+      "inf:app:restart-here",
       // Wrapped's save sheet, on the window the person pressed Save picture in (docs/usage.md).
       "inf:app:save-picture",
       "inf:app:start-details",
@@ -413,6 +414,8 @@ describe("ipc contract", () => {
       "inf:devices:reach-at",
       "inf:devices:screen-sharing",
       "inf:devices:secret-recovery",
+      // Try again on what a first mate that moved off this computer left (docs/devices.md, "The computer it leaves").
+      "inf:devices:set-record-aside",
       "inf:devices:set-up-here",
       // Try again on a Mac whose work could not be set up (docs/view.md, "A Mac that runs work").
       "inf:devices:set-up-work",
@@ -437,6 +440,7 @@ describe("ipc contract", () => {
       "inf:keyboard:run",
       "inf:keyboard:save",
       "inf:keyboard:send",
+      "inf:keyboard:terminal",
       // INF-10846's approved plan: the yes a person gives at a work computer's own window, which
       // that computer's helper keeps, so no home's protocol carries it.
       "inf:local-yes:work-answer",
@@ -480,6 +484,8 @@ describe("ipc contract", () => {
       "inf:window:fence",
       // How long this computer went untouched, for a card's seen report (src/main/presence.ts).
       "inf:window:idle",
+      // INF-19811's approved plan: the window sent the choice waiting for Undo as the app quits.
+      "inf:window:left",
       // INF-21934's approved plan: whether the window is parked past a display's edge.
       "inf:window:parked",
       // Whether someone is at this computer, for the ambient music (src/main/presence.ts).
@@ -523,6 +529,8 @@ describe("ipc contract", () => {
       // INF-17658's approved plan: a card's capture ended by the computer locking, sleeping or another window.
       "inf:capture:ended",
       "inf:window:fence",
+      // INF-19811's approved plan: the window told the app is quitting.
+      "inf:window:leaving",
       // INF-10846's approved plan: the yes a work computer's own helper keeps, told to its window.
       "inf:local-yes:work",
     ]);
@@ -645,6 +653,7 @@ describe("ipc contract", () => {
       "inf:card-links:update",
       "inf:cards:act",
       "inf:cards:build-menu",
+      "inf:cards:build-waits",
       "inf:cards:close",
       "inf:cards:data",
       "inf:cards:draft",
@@ -995,6 +1004,10 @@ describe("ipc contract", () => {
       "inf:tasks:opened",
       "inf:tasks:search",
       "inf:tasks:secret",
+      "inf:terminal:read",
+      "inf:terminal:resize",
+      "inf:terminal:start-step",
+      "inf:terminal:type",
       "inf:usage:reporting",
       "inf:usage:summary",
       "inf:usage:task-costs",
@@ -1064,6 +1077,7 @@ describe("ipc contract", () => {
       "inf:work:private-sites",
       "inf:work:progress",
       "inf:work:read-card",
+      "inf:work:read-tasks",
       "inf:work:read-workflow",
       "inf:work:reader-integrations",
       "inf:work:reader-use-integration",

@@ -184,6 +184,7 @@ export function PastCardColumn({
   const writer = past.author === "firstmate" ? cardModelWords(past) : undefined;
   return (
     <ResponseCard
+      phone={phone}
       bodyRef={bodyRef}
       title={shownTitle}
       titleWords={<KeyedText text={shownTitle} />}
@@ -192,6 +193,10 @@ export function PastCardColumn({
           ? { node: <RiskChart risk={risk} />, width: riskChartBox().width, ref: setAside }
           : undefined
       }
+      // On a phone the strip alone stays while the words scroll; these open the words.
+      {...(phone
+        ? { model: writer, headExtra: past.risk ? <PhoneRisk risk={past.risk} /> : undefined }
+        : {})}
       width={width}
       surface={surface}
       chrome={(backToTitle) => (
@@ -202,7 +207,7 @@ export function PastCardColumn({
               display: "flex",
               alignItems: "center",
               gap: 10,
-              padding: "12px 10px 0 20px",
+              padding: phone ? "10px 10px 8px 20px" : "12px 10px 0 20px",
               flexShrink: 0,
               minWidth: 0,
             }}
@@ -230,18 +235,20 @@ export function PastCardColumn({
               ))}
             <CardCorner style={{ marginInlineStart: "auto" }} />
           </div>
-          {writer && (
+          {writer && !phone && (
             <div style={{ padding: "var(--space-2) 20px 0" }}>
               <ModelChip label={writer} />
             </div>
           )}
-          {phone && past.risk && (
-            <div style={{ padding: "var(--space-2) 20px 0" }}>
-              <PhoneRisk risk={past.risk} />
-            </div>
-          )}
         </>
       )}
+      thread={
+        threadBelow ? (
+          <div data-card-thread-below="" data-past-thread="">
+            <MessageList messages={past.messages} />
+          </div>
+        ) : undefined
+      }
       attachment={
         refusedLink !== null || past.files?.length ? (
           <>
@@ -378,11 +385,6 @@ export function PastCardColumn({
           onInteraction={onInteraction}
         />
       </div>
-      {threadBelow && (
-        <div data-card-thread-below="" data-past-thread="">
-          <MessageList messages={past.messages} />
-        </div>
-      )}
     </ResponseCard>
   );
 }

@@ -58,6 +58,12 @@
   },
   "taskChecksIncomplete": "leitura incompleta",
   "taskChecksMergedOutside": "mesclada fora do app",
+  "taskChecksNamedStartOnReady": {
+    "plural": "count",
+    "one": "{names} começa quando for marcada como pronta",
+    "many": "{names} começam quando for marcada como pronta",
+    "other": "{names} começam quando for marcada como pronta"
+  },
   "taskChecksNeedsDecision": "precisa de uma decisão",
   "taskChecksNeedsDecisionCount": {
     "plural": "count",
@@ -111,6 +117,13 @@
     "many": "{count} puladas",
     "other": "{count} puladas"
   },
+  "taskChecksStartOnReady": "começa quando for marcada como pronta",
+  "taskChecksStartOnReadyCount": {
+    "plural": "count",
+    "one": "{count} começa quando for marcada como pronta",
+    "many": "{count} começam quando for marcada como pronta",
+    "other": "{count} começam quando for marcada como pronta"
+  },
   "taskChecksTimedOut": "com tempo esgotado",
   "taskChecksTimedOutCount": {
     "plural": "count",
@@ -138,6 +151,7 @@
   "taskFilesNone": "Nenhum cartão desta tarefa tem ainda um arquivo, imagem, gravação ou clipe de som.",
   "taskFilesOpenPicture": "Abrir imagem: {alt}",
   "taskFilesPlayRecording": "Reproduzir gravação: {caption}",
+  "taskFolderGone": "{task} não pode continuar: a pasta dela não está no computador onde seu imediato mora. Nada foi enviado nem iniciado. Para refazer o trabalho, abandone a tarefa e pressione “Iniciar de novo”.",
   "taskGroupBacklog": "Backlog",
   "taskGroupLanded": "Concluídas, 7 d",
   "taskGroupPutOffByYou": "Adiado por você",
@@ -200,6 +214,7 @@
   "taskNoteStepPutOff": "Você adiou esta etapa com “Agora não”. {back}.",
   "taskNoteStepPutOffNothing": "Você adiou esta etapa com “Agora não”. Nada está configurado para trazer o cartão de volta; “Mostrar o cartão” nesta tarefa o mostra de novo.",
   "taskOverrideDirectionGone": "Sua diretriz d:{direction} não vale mais, então deixa de liberar {holds} nesta tarefa.",
+  "taskOverrideDirectionPaused": "Sua diretriz d:{direction} está pausada ou não foi confirmada com seu clique, então deixa de liberar {holds} nesta tarefa.",
   "taskOverrideDirectionRevised": "Sua diretriz d:{direction} tem uma nova versão, então deixa de liberar {holds} nesta tarefa.",
   "taskOverrideDirectionTask": "Sua diretriz d:{direction} libera {holds} pelo resto desta tarefa, até ganhar uma nova versão ou ser desativada: “{words}”",
   "taskOverrideDirectionVersion": "Sua diretriz d:{direction} libera {holds} para a mudança como está agora, até ganhar uma nova versão ou ser desativada: “{words}”",

@@ -113,7 +113,15 @@ export type ApprovalCase = {
   projects?: string[];
   firstmateThread?: { title: string; body: string; reply: string };
   /** Disposable standing directions; never imported from the captain's collection. */
-  directions?: { id: string; text: string; heard?: KnowledgeDirectionHeard }[];
+  directions?: {
+    id: string;
+    text: string;
+    heard?: KnowledgeDirectionHeard;
+    /** Whose work it is served to; the first mate's alone when left out. */
+    scope?: "everywhere";
+    /** The captain's click on a card showing its exact words, so it stands as their yes. */
+    confirmed?: { from: "card"; card: string; title: string };
+  }[];
   /**
    * Run the app's reply checks over the disposable stores, every captain reply flagged, and serve
    * the first mate `correction_case` beside the direction tools.

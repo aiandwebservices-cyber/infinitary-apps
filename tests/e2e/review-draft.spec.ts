@@ -22,6 +22,7 @@ import {
   MOCK_GITHUB_CHANGE,
 } from "./scenarios/githubChange";
 import { publishOverDraft } from "./scenarios/publishOverDraft";
+import { githubChangeAfterTaskBranchRename } from "./scenarios/renamedReviewDraft";
 import { REVIEWER_REPLY, REVIEWER_REPLY_ANSWER, reviewerReply } from "./scenarios/reviewerReply";
 import { cardReply, expectNoCard, factsStrip, shownCard, shownEntry } from "./stack";
 import { pressKey } from "./windowKeys";
@@ -211,6 +212,143 @@ test("github: the crew's draft goes for review on the click, a named reviewer is
       .toEqual([{ number: 100, sha: head }]);
     expect(github.readied()).toEqual([100]);
     expect(github.reviewRequests()).toHaveLength(1);
+  } finally {
+    await launched.close();
+    await github.close();
+  }
+});
+
+// Intent: INF-9's approved extension and review finding 8135108087.
+// Keep review facts and draft state after the task branch rename opens its draft.
+test("github: a renamed task branch keeps review facts through the draft handoff", async () => {
+  const userDataDir = scratchDir("infinitary-renamed-review-draft-");
+  const project = seedPushedProject(
+    userDataDir,
+    "meterlab",
+    "https://github.com/octo/meterlab.git",
+  );
+  seedGitHubSignIn(userDataDir);
+  const github = await startGitHubStub();
+  github.headOf(project.head);
+  github.setRulesets([
+    {
+      id: 7,
+      name: "main",
+      bypass: "never",
+      rules: [{ type: "pull_request", parameters: { required_approving_review_count: 1 } }],
+    },
+  ]);
+  github.setOpenedReview({ decision: "REVIEW_REQUIRED", requested: [{ login: "alice" }] });
+  github.setOpenedFiles(["src/meter.ts"]);
+  github.setCheckFiles({ ".github/CODEOWNERS": "/src/ @alice\n" });
+  const branch = "bugfix/abo/renamed-meter";
+  const scenarios = [githubChangeAfterTaskBranchRename(branch)];
+  const launched = await launchApp({
+    withMockProvider: true,
+    scenarios,
+    userDataDir,
+    env: { ...github.env, ...SHORT_TICK },
+  });
+  try {
+    const { page } = launched;
+    const title = `meterlab ${GITHUB_CHANGE_PROMPT_MARKER}`;
+    await send(page, `${SPAWN_PROMPT_MARKER} ${title}`);
+    const card = shownCard(page, MOCK_GITHUB_CHANGE.title);
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    const task = await taskOf(page, title);
+    const head = project.head(branch);
+    const delivery = () =>
+      readSavedData(userDataDir, (db) => new TaskStore(db).get(task.id)?.delivery);
+
+    expect(github.pulls()).toMatchObject([{ number: 100, branch, draft: true }]);
+    await expect.poll(delivery, { timeout: 20_000 }).toMatchObject({
+      reviewDraft: { number: 100, draft: true },
+      pullReview: { number: 100, head, asks: [{ name: "alice", codeOwner: true }] },
+    });
+    const button = page.getByRole("button", { name: m.mergeButtonSendForReview(), exact: true });
+    await expect(button).toBeVisible({ timeout: 30_000 });
+    await expect(factsStrip(cardBody(page, MOCK_GITHUB_CHANGE.title)).approval).toContainText(
+      m.settleApprovalDraftAsksOwners({ who: "@alice" }),
+    );
+    await regionShot(card, test.info().outputPath("evidence", "renamed-draft-reviewers.png"));
+    expect(github.readied()).toEqual([]);
+    expect(github.merges()).toEqual([]);
+
+    await pressKey(button, "Enter");
+    await expectNoCard(page, MOCK_GITHUB_CHANGE.title);
+    await expect.poll(() => github.readied(), { timeout: 20_000 }).toEqual([100]);
+    await expect.poll(delivery, { timeout: 20_000 }).toMatchObject({
+      mergeAuthorization: { status: "standing", waiting: { on: "review" } },
+      reviewDraft: { number: 100, draft: false, sent: { head } },
+      pullReview: { number: 100, head, state: "required", waitsOn: [{ name: "alice" }] },
+    });
+    expect(github.merges()).toEqual([]);
+  } finally {
+    await launched.close();
+    await github.close();
+  }
+});
+
+test("github: a renamed task branch shows merge wording when the sign-in may skip review", async () => {
+  const userDataDir = scratchDir("infinitary-renamed-review-draft-admin-");
+  const project = seedPushedProject(
+    userDataDir,
+    "meterlab",
+    "https://github.com/octo/meterlab.git",
+  );
+  seedGitHubSignIn(userDataDir);
+  const github = await startGitHubStub();
+  github.headOf(project.head);
+  github.setRulesets([
+    {
+      id: 7,
+      name: "main",
+      bypass: "never",
+      rules: [{ type: "pull_request", parameters: { required_approving_review_count: 1 } }],
+    },
+  ]);
+  const review = {
+    decision: "REVIEW_REQUIRED" as const,
+    requested: [{ login: "alice" }],
+    adminMayMerge: true,
+  };
+  github.setOpenedReview(review);
+  github.setReview(100, review);
+  const branch = "bugfix/abo/renamed-meter";
+  const scenarios = [githubChangeAfterTaskBranchRename(branch)];
+  const launched = await launchApp({
+    withMockProvider: true,
+    scenarios,
+    userDataDir,
+    env: { ...github.env, ...SHORT_TICK },
+  });
+  try {
+    const { page } = launched;
+    const title = `meterlab ${GITHUB_CHANGE_PROMPT_MARKER}`;
+    await send(page, `${SPAWN_PROMPT_MARKER} ${title}`);
+    const card = shownCard(page, MOCK_GITHUB_CHANGE.title);
+    await expect(card).toBeVisible({ timeout: 45_000 });
+    const task = await taskOf(page, title);
+    const delivery = () =>
+      readSavedData(userDataDir, (db) => new TaskStore(db).get(task.id)?.delivery);
+
+    expect(github.pulls()).toMatchObject([{ number: 100, branch, draft: true }]);
+    await expect.poll(delivery, { timeout: 20_000 }).toMatchObject({
+      reviewDraft: { number: 100, draft: true },
+      pullReview: { number: 100, signInMaySkip: true },
+    });
+    await expect(
+      page.getByRole("button", { name: m.mergeButtonPullRequest(), exact: true }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      page.getByRole("button", { name: m.mergeButtonSendForReview(), exact: true }),
+    ).toHaveCount(0);
+    await expect(factsStrip(cardBody(page, MOCK_GITHUB_CHANGE.title)).approval).toContainText(
+      m.settleApprovalDraftSignInMaySkip(),
+    );
+    await regionShot(card, test.info().outputPath("evidence", "renamed-draft-admin.png"));
+    expect(github.readied()).toEqual([]);
+    expect(github.merges()).toEqual([]);
   } finally {
     await launched.close();
     await github.close();

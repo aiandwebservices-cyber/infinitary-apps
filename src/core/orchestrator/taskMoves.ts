@@ -1,10 +1,11 @@
 import { budgetPart } from "@shared/budgetWords";
 import { englishOf, type Said, type SaidPart, said, saidLine, saidPart } from "@shared/i18n/said";
+import { failureSaid } from "@shared/i18n/saidError";
 import type { LeftoversReport } from "@shared/leftoverPrograms";
 import { namesOffering, offeringKey, parseOfferingKey, type Slot } from "@shared/modelSlots";
 import type { ModelSwitch, ModelSwitchView, SpentHold, SwitchOptions } from "@shared/modelSwitch";
 import { resetWhen } from "@shared/modelWhy";
-import { PROVIDER_CATALOG, providerEnters } from "@shared/providers";
+import { backendEnters, backendForProvider, PROVIDER_CATALOG } from "@shared/providers";
 import { servedModelKey, servedProviderOf } from "@shared/quota";
 import { moveOutOfReach } from "@shared/recordBar";
 import { levelDefaultReasoning, type WorkShape } from "@shared/routingPolicy";
@@ -671,8 +672,9 @@ export class TaskMoves {
     // Routing answers a named model whatever it can enter (`Router`), and a task moved to one
     // that cannot would lose its conversation for a new one that never opens.
     const runsIn = savedRunsIn(record.runsIn);
-    if (runsIn && !providerEnters(servedProviderOf(choice.provider))) {
-      const { text, said: why } = saidLine(notEntered(runsIn));
+    const backend = backendForProvider(servedProviderOf(choice.provider));
+    if (runsIn && !backendEnters(backend, runsIn)) {
+      const { text, said: why } = saidLine(notEntered(runsIn, backend));
       return { refused: text, said: why };
     }
     if (record.model === offeringKey(choice))
@@ -1074,9 +1076,11 @@ export class TaskMoves {
       // that, and the wait already said so (`CrewUpdates.waitForUpdate`).
       if (computerBehind(caught) && this.host.waitsForUpdate(taskId)) return;
       const message = caught instanceof Error ? caught.message : String(caught);
-      this.options.tasks.note(taskId, said("recordNoteCrewMoveNotReopened", { message }), {
-        news: true,
-      });
+      this.options.tasks.note(
+        taskId,
+        said("recordNoteCrewMoveNotReopened", { message: failureSaid(caught) }),
+        { news: true },
+      );
       this.options.broadcastEvent({
         type: "firstmate_note",
         text: `Task ${this.options.tasks.get(taskId)?.title ?? taskId} could not move: ${message}`,

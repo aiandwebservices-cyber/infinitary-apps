@@ -12,6 +12,7 @@ import {
   saidPart,
   saidWords,
 } from "./i18n/said.ts";
+import type { ShareAskFacts } from "./listingShare";
 import type { RepoDelivery } from "./repos";
 import type { Rigor } from "./rigor";
 import type { RunChecks, TaskDeliveryView } from "./tasks";
@@ -164,9 +165,17 @@ export function submitFeedbackWords(): string {
   return m.feedbackSubmitButton();
 }
 
-/** The host's button on a share's card (docs/listing-share.md, "The card"). */
-export function shareWords(change: "list" | "withdraw"): string {
-  return change === "withdraw" ? m.listingTakeBackButton() : m.listingPublishButton();
+/**
+ * The host's button on a share's card (docs/listing-share.md, "The card"). A
+ * bringing named beside the version that shares it says it stops short of that.
+ */
+export function shareWords(
+  { change, bring }: Pick<ShareAskFacts, "change" | "bring">,
+  beside = false,
+): string {
+  if (change === "withdraw") return m.listingTakeBackButton();
+  if (change === "bring") return beside ? m.listingBringOnlyButton() : m.listingBringButton();
+  return bring ? m.listingBringShareButton() : m.listingPublishButton();
 }
 
 export const RIGOR_WORDS: Words<Rigor> = {

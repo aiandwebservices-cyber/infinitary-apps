@@ -204,12 +204,13 @@ Slack, Google 서비스, 그리고 설정에서 고르는 Notion, Linear, Atlass
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*`는 Google의 다섯 서비스를 모두 포함하고, 다른 Google 주소는 포함하지 않아요.
-Drive 없이 로그인한 Google 계정은 Gmail과 Calendar에만 닿고, 목록이 둘 중 하나라도 허용하면 그 행은 계속 쓸 수 있어요.
+`https://*mcp.googleapis.com/*`는 Google의 여섯 서비스를 모두 포함하고, 다른 Google 주소는 포함하지 않아요.
+Drive와 Google Chat 없이 로그인한 Google 계정은 Gmail과 Calendar에만 닿고, 목록이 둘 중 하나라도 허용하면 그 행은 계속 쓸 수 있어요.
 
 ### 이 컴퓨터의 MCP 서버 {#mcp-servers-on-this-computer}
 

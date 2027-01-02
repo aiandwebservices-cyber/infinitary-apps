@@ -95,7 +95,13 @@ export function IntegrationNoticeAside({
             {notice.cancel}
           </Button>
           {onReplaceClient && (
-            <Button variant="ghost" size="sm" onClick={onReplaceClient} disabled={removing}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onReplaceClient}
+              disabled={removing}
+              aria-describedby={`${ids}-client`}
+            >
               {m.integrationsGoogleClientReplace()}
             </Button>
           )}
@@ -106,11 +112,21 @@ export function IntegrationNoticeAside({
               pending={removing}
               pendingLabel={m.integrationsGoogleClientRemoving()}
               onClick={() => void remove()}
+              aria-describedby={`${ids}-client`}
             >
               {m.integrationsGoogleClientRemove()}
             </Button>
           )}
         </div>
+        {(onReplaceClient || onRemoveClient) && (
+          <p
+            id={`${ids}-client`}
+            className="fm-integrations-notice-closing"
+            data-integration-notice-client=""
+          >
+            {m.integrationsGoogleClientAbout()}
+          </p>
+        )}
       </section>
     </div>
   );

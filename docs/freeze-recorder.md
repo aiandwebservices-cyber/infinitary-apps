@@ -318,8 +318,9 @@ Most recorded stalls began in the seconds right after the once-a-minute pass ove
 The recorder now times each step and tags each stall with the step that was running (`src/core/freeze/passSteps.ts`, `PassSteps`).
 A step is one pass the ticker runs (`src/core/orchestrator/ticker.ts`),
 named as it registered,
+such as `gate-sweep` or `check-watch`,
+one turn of a pass that rests between its parts (`Ticker.registerParts`),
 such as `idle-ladder`,
-`gate-sweep` or `check-watch`,
 and five pieces of work that run in turns of their own:
 `sweep-release`,
 which lets the held board and presentation updates go,

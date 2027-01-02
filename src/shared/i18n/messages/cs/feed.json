@@ -51,6 +51,7 @@
     "many": "{project}: dávka {label} je zadržena: jako první selhala kontrola {check} a po ní {count} další. Změny schválené mezitím na ni čekají.",
     "other": "{project}: dávka {label} je zadržena: jako první selhala kontrola {check} a po ní {count} dalších. Změny schválené mezitím na ni čekají."
   },
+  "feedBatchHeldMergedUnknown": "{project}: dávka {label} se sloučila ve verzi, kterou Infinitary nezná, takže nedokáže určit, které změny se dostaly dovnitř. Nic dalšího se do ní neodešle: „Zkusit znovu“ vrátí její změny do řady pro nový pull request.",
   "feedBatchHeldNoWay": "{project}: dávka {label} je zadržena, protože projekt nepovoluje žádný způsob sloučení, který zachová jeden commit pro každou změnu.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -84,6 +85,7 @@
     "other": "{project}: dávka {label} je sloučena: {count} změn, každá ve vlastním commitu."
   },
   "feedBatchMergedOne": "{project}: dávka {label} je sloučena.",
+  "feedBatchMergedUnknownBack": "{project}: změny z dávky {label} jsou zpět v řadě se svými schváleními a půjdou v novém pull requestu.",
   "feedBatchNoStory": "{project}: dávka {label} je otevřená bez příběhů těchto změn: {titles}. Do jejího popisu je nebylo možné přidat; přidají se, jakmile to půjde.",
   "feedBatchQueued": "{project}: služba {place} zařadila dávku {label} do fronty sloučení hlavní větve. Sloučí se tam, jakmile projdou kontroly fronty.",
   "feedBatchQueuedHost": "{project}: hostitel projektu zařadil dávku {label} do fronty sloučení hlavní větve. Sloučí se tam, jakmile projdou kontroly fronty.",
@@ -294,6 +296,7 @@
   "feedProblemCrewUnsummarizedStopped": "poskytovatel odmítl konverzaci shrnout, a tak se zastavil – zpráva nebo „Nudge“ začne novou",
   "feedProblemCrewWindowTooSmall": "kontextové okno modelu je pro pokyny člena posádky příliš malé – potřebuje model s větším oknem",
   "feedProblemFirstMateTold": "něco se pokazilo – váš první důstojník o tom ví",
+  "feedProblemFolderMissing": "složka, ve které pracuje, chybí – bude pokračovat, až bude složka zpět na {folder}",
   "feedProblemNamedFirstMateTold": "{problem} – váš první důstojník o tom ví",
   "feedProblemRetriedOnItsOwn": "{problem} – aplikace to sama zkouší znovu",
   "feedProblemRetryStopped": "{problem} – aplikace přestala opakovat pokusy a váš první důstojník vybírá, co dál",

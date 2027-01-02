@@ -207,7 +207,7 @@ it("keeps the copy an ordinary move left there while a program is in it, and sav
 
   writeFileSync(join(work, "notes.txt"), "thought it through\n");
   await free();
-  expect(await retire()).toBe(ref);
+  expect(await retire()).toEqual({ ref });
   expect(existsSync(work)).toBe(false);
   expect(await git(project.home, ["show", `${ref}:notes.txt`])).toBe("thought it through");
 });

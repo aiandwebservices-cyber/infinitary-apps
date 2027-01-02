@@ -114,8 +114,9 @@ Không có gì ở đó có thể thay đổi trong ứng dụng; xem [Quản l�
 - **Nhãn thủy thủ đoàn** chọn nội dung nhãn của mỗi thủy thủ trong hình động thủy thủ đoàn: **Mô hình**, **Mã tác vụ**, **Tiêu đề ngắn** (mặc định) gồm vài chữ gọi tên tác vụ, hoặc **Tắt**.
   Nhãn hiện khi một quỹ đạo có từ 12 thủy thủ trở xuống, và trỏ vào một thủy thủ vẫn mở phần tóm tắt của thủy thủ đó.
 - **Nhóm hình động thủy thủ đoàn** xếp thủy thủ đoàn trong hoạt ảnh **Theo máy tính**, mặc định, **Theo dự án**, thủy thủ đoàn của mỗi dự án ngồi cùng nhau dù máy tính nào đang chạy họ, hoặc **Không nhóm**, mọi thành viên ngồi quanh thuyền phó.
+  **Theo máy tính** cũng xếp thủy thủ đoàn trong [sandbox đám mây](/vi/projects/#cloud-sandboxes) thành một nhóm cho mỗi nhà cung cấp, chẳng hạn **E2B**.
   Nó chỉ áp dụng trên máy tính này, nên các máy tính và điện thoại khác của bạn giữ lựa chọn riêng.
-  Nó hiện khi bạn có từ hai dự án trở lên hoặc một máy tính thứ hai chạy công việc, và tìm kiếm lệnh cùng thuyền phó cũng có thể đổi nó.
+  Nó hiện khi bạn có từ hai dự án trở lên, một máy tính thứ hai chạy công việc hoặc thành viên trong sandbox đám mây, và tìm kiếm lệnh cùng thuyền phó cũng có thể đổi nó.
 - **Lớp phủ cửa sổ**, trên máy Mac, đặt mức màu chủ đề phủ lên nền mờ.
   Mặc định là 40%, giúp chữ vẫn dễ đọc trên một màn hình nền sáng.
 - **Chủ đề** là **Tối**, **Sáng**, hoặc một trong mười ba chủ đề mang tên người tạo, chẳng hạn **Dracula**, **Catppuccin Mocha** hoặc **Rosé Pine Dawn**.
@@ -199,6 +200,8 @@ Cộng đồng có bốn thẻ mục và mở ở thẻ mục bạn dùng gần 
   **Chia sẻ**, **Chia sẻ phiên bản mới** và **Rút lại** đều giao việc cho một thủy thủ, và không có gì được công khai hay rút lại trước khi bạn nhấn nút trên thẻ của thủy thủ đó.
   Khi một thành viên thủy thủ đoàn hoàn tất thay đổi cho thứ bạn đã chia sẻ, thẻ báo cho bạn cũng có **Chia sẻ phiên bản mới**; nút **Đã hiểu** vẫn hoạt động như trước.
   Phiên bản mới bắt đầu từ bản trên GitHub như hiện tại rồi thêm những gì đã thay đổi trong bản của bạn, nên không hủy thay đổi của ai ở đó; thẻ của nó nói bằng lời điều gì đã thay đổi, điều gì được giữ lại từ GitHub và điều gì bị để ra ngoài.
+  **Đưa vào** thêm những gì đã thay đổi trên GitHub vào bản của bạn, còn **Gộp hai bản** làm việc đó khi cả hai bản đều đã thay đổi.
+  Thẻ của một thủy thủ nói bằng lời các thay đổi đó làm gì và chúng có đọc hay thay đổi nhiều hơn trước không, và bản của bạn giữ nguyên cho đến khi bạn chọn ở đó đưa chúng vào, hoặc đưa vào rồi chia sẻ kết quả thành phiên bản mới.
 - **GitHub, Discord và X** có những nơi mà người dùng Infinitary gặp nhau.
 
 Mỗi nút trong thẻ mục cuối đó mở một trang trong trình duyệt của bạn.

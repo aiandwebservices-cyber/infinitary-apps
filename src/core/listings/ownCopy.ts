@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { reportSummary } from "@shared/feed";
 import type { CopyState, ShareItem } from "@shared/listingShare";
 import { cutText } from "@shared/textCut";
@@ -131,30 +131,128 @@ export async function ownBehind(
 ): Promise<CopyState> {
   if (files.length === 0) return now;
   const { workspaceDir } = place;
+  const entries = await Promise.all(
+    files.map(async (path) => {
+      const args = ["--literal-pathspecs", "ls-tree", "-z", was.tree, "--", path];
+      const [, mode, blob] = /^(\d+) blob ([0-9a-f]+)\t/.exec(await git(workspaceDir, args)) ?? [];
+      return { path, ...(mode && blob ? { mode, blob } : {}) };
+    }),
+  );
+  const tree = await treeOf(workspaceDir, now.tree, entries, scratchIndex);
+  const behind = Object.fromEntries(files.map((path) => [path, levelAt(was, path)]));
+  return {
+    commit: now.commit,
+    tree,
+    files: await filesOf(place, tree),
+    behind,
+    ...(was.brought ? { brought: was.brought } : {}),
+  };
+}
+
+type TreeEntry = { path: string; mode?: string; blob?: string };
+
+/** `base` with each entry in place of its own file, or without it where the entry names no blob; held. */
+async function treeOf(
+  workspaceDir: string,
+  base: string,
+  entries: readonly TreeEntry[],
+  scratchIndex: string,
+): Promise<string> {
   const env = { GIT_INDEX_FILE: scratchIndex };
-  const run = (...args: string[]) => git(workspaceDir, args, { env });
   await mkdir(dirname(scratchIndex), { recursive: true });
   try {
-    await run("read-tree", now.tree);
-    for (const path of files) {
-      const held = await run("--literal-pathspecs", "ls-tree", "-z", was.tree, "--", path);
-      const [, mode, blob] = /^(\d+) blob ([0-9a-f]+)\t/.exec(held) ?? [];
-      if (mode && blob)
-        await run("update-index", "--add", "--replace", "--cacheinfo", mode, blob, path);
-      else await run("update-index", "--force-remove", "--", path);
-    }
-    const tree = await run("write-tree");
+    await git(workspaceDir, ["read-tree", base], { env });
+    const lines = entries.map(({ path, mode, blob }) =>
+      mode && blob ? `${mode} ${blob}\t${path}\0` : `0 ${"0".repeat(40)}\t${path}\0`,
+    );
+    await git(workspaceDir, ["update-index", "-z", "--index-info"], {
+      env,
+      input: lines.join(""),
+    });
+    const tree = await git(workspaceDir, ["write-tree"], { env });
     await hold(workspaceDir, tree);
-    const behind = Object.fromEntries(files.map((path) => [path, levelAt(was, path)]));
-    return { commit: now.commit, tree, files: await filesOf(place, tree), behind };
+    return tree;
   } finally {
     await rm(scratchIndex, { force: true });
   }
 }
 
+/** A file's own mode in a kept tree, or a plain file's where the tree has none. */
+async function modeIn({ workspaceDir }: ItemPlace, tree: string, path: string): Promise<string> {
+  const args = ["--literal-pathspecs", "ls-tree", "-z", tree, "--", path];
+  return /^(\d+) blob /.exec(await git(workspaceDir, args))?.[1] ?? "100644";
+}
+
+/** `base` with each of `files` holding these bytes, or gone where there are none, as a held state's tree. */
+export async function ownWith(
+  place: ItemPlace,
+  base: Pick<CopyState, "tree">,
+  files: ReadonlyMap<string, Buffer | undefined>,
+  /** A folder of the app's own for the bytes on their way in. */
+  scratchDir: string,
+): Promise<Pick<CopyState, "tree" | "files">> {
+  const { workspaceDir } = place;
+  await mkdir(scratchDir, { recursive: true });
+  const entries: TreeEntry[] = [];
+  for (const [path, bytes] of files) {
+    if (!bytes) {
+      entries.push({ path });
+      continue;
+    }
+    const file = join(scratchDir, `blob-${randomUUID()}`);
+    await writeFile(
+      file,
+      isStamped(place.kind, path) ? await stampedAs(place, base, bytes) : bytes,
+    );
+    try {
+      // Named by its place, so a computer whose git rewrites line endings makes the blob `ownNow` will read.
+      const at = `--path=${place.path}/${path}`;
+      const blob = await git(workspaceDir, ["hash-object", "-w", at, "--", file]);
+      entries.push({ path, blob, mode: await modeIn(place, base.tree, path) });
+    } finally {
+      await rm(file, { force: true });
+    }
+  }
+  const index = join(scratchDir, `index-${randomUUID()}`);
+  const tree = await treeOf(workspaceDir, base.tree, entries, index);
+  return { tree, files: await filesOf(place, tree) };
+}
+
+/** A panel's manifest carrying the stamp `base` has, laid out as `stampOrigin` lays it out. */
+async function stampedAs(
+  { workspaceDir }: ItemPlace,
+  { tree }: Pick<CopyState, "tree">,
+  bytes: Buffer,
+): Promise<Buffer> {
+  try {
+    const held = await git(workspaceDir, ["cat-file", "blob", `${tree}:manifest.json`]);
+    const { origin } = JSON.parse(held) as { origin?: unknown };
+    const manifest = JSON.parse(withoutStamp(bytes.toString("utf8"))) as Record<string, unknown>;
+    if (origin === undefined) return bytes;
+    return Buffer.from(`${JSON.stringify({ ...manifest, origin }, null, 2)}\n`);
+  } catch {
+    // No manifest there, or one that is no JSON, carries no stamp.
+    return bytes;
+  }
+}
+
 /** The commit one file of a saved state was last level at. */
-const levelAt = ({ commit, behind }: CopyState, path: string) =>
+export const levelAt = ({ commit, behind }: Pick<CopyState, "commit" | "behind">, path: string) =>
   behind && Object.hasOwn(behind, path) ? (behind[path] as string) : commit;
+
+/** The item's files as one commit of the workspace holds them, or null where it has none. */
+export async function ownIn(
+  place: ItemPlace,
+  commit: string,
+): Promise<Pick<CopyState, "tree" | "files"> | null> {
+  const tree = await git(place.workspaceDir, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${commit}:${place.path}`,
+  ]).catch(() => null);
+  return tree ? { tree, files: await filesOf(place, tree) } : null;
+}
 
 /** The item as the workspace's history held it at `at`, or null when it had none yet. */
 export async function ownAt(place: ItemPlace, at: number): Promise<CopyState | null> {
@@ -171,7 +269,10 @@ export async function ownAt(place: ItemPlace, at: number): Promise<CopyState | n
   }
 }
 
-/** The turns that changed any of `files` since `state` was saved, newest first, each in its own report's words. */
+/**
+ * The turns that changed any of `files` since `state` was saved, newest first, each in its own
+ * report's words; a commit that only brought GitHub's changes in is none of them.
+ */
 export async function ownChanges(
   place: ItemPlace,
   since: CopyState,
@@ -186,6 +287,7 @@ export async function ownChanges(
       else found.set(change.commit, change);
     }
   }
+  for (const commit of since.brought ?? []) found.delete(commit);
   return [...found.values()].sort((a, b) => b.at - a.at);
 }
 

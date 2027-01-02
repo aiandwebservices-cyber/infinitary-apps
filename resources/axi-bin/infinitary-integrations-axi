@@ -139,9 +139,13 @@ if [ -n "$person" ]; then
   # The pin is base64url; curl reads standard base64 with its padding.
   pin=$(printf '%s' "$pin" | tr '_-' '/+')
   while [ $((${#pin} % 4)) -ne 0 ]; do pin="$pin="; done
-  header=$(mktemp) || exit 1
-  trap 'rm -f "$header"' EXIT
-  trap 'rm -f "$header"; exit 1' TERM INT HUP
+  # The traps come before the file, and mktemp itself ignores the signals:
+  # a stop that ended it between making the file and printing its name would
+  # leave a file nothing knows of. A trapped signal waits for the name.
+  header=
+  trap '[ -z "$header" ] || rm -f "$header"' EXIT
+  trap '[ -z "$header" ] || rm -f "$header"; exit 1' TERM INT HUP
+  header=$(trap '' TERM INT HUP; exec mktemp) || exit 1
   IFS= read -r secret <"$door/key" || :
   printf 'x-infinitary-local-key: %s\n' "$secret" >"$header"
   secret=
@@ -259,7 +263,9 @@ if [ "$load_operation" = receipt ]; then
     [ "$transport" = starting ] || finish_receipt
   }
   trap cancel_receipt TERM INT HUP
-  output=$(mktemp) || exit 1
+  # A run's cancel signals its whole group, mktemp included: ignoring it there
+  # keeps a file made from being left unnamed, and the trap above then removes it.
+  output=$(trap '' TERM INT HUP; exec mktemp) || exit 1
   transport=starting
   "$curl" -q --silent --show-error --noproxy '*' --max-time 120 \
     -H @"$key" --data-urlencode "tool=$tool" --data-urlencode "bin=$0" \

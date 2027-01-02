@@ -5,7 +5,7 @@ import type { ListedFacts } from "../plugins/listingFacts";
 import type { TaskService } from "../tasks/taskService";
 import type { ShareHost } from "./shareCommand";
 import type { SharedCopyLink } from "./sharedCopyStore";
-import { shareMarker, TAKE_BACK_MARKER } from "./shareFromApp";
+import { BRING_MARKER, shareMarker, TAKE_BACK_MARKER } from "./shareFromApp";
 
 /**
  * Settings, Community's Mine as the home answers it (docs/listing-share.md,
@@ -77,15 +77,24 @@ function standing(
   return { stands: unsure ? "signed-out" : "unshared" };
 }
 
-/** What the item's open share task was asked for, or undefined while none of the `live` ones is its. */
-export function openShareOf(
+/** The item's open share task as its row tells it, or nothing while none of the `live` ones is its. */
+function openShare(
   tasks: Pick<TaskService, "markersFinding" | "markersOf">,
   live: readonly string[],
   item: ShareItem,
-): MineItem["open"] {
+): Pick<MineItem, "open" | "bringing"> {
   const [task] = tasks.markersFinding(live, { marker: shareMarker(item) }).keys();
-  if (task === undefined) return undefined;
-  return tasks.markersOf(task).includes(TAKE_BACK_MARKER) ? "take-back" : "share";
+  if (task === undefined) return {};
+  const asked = tasks.markersOf(task);
+  return {
+    open: asked.includes(TAKE_BACK_MARKER) ? "take-back" : "share",
+    ...(asked.includes(BRING_MARKER) ? { bringing: true } : {}),
+  };
+}
+
+/** What the item's open share task was asked for, or undefined while none of the `live` ones is its. */
+export function openShareOf(...asked: Parameters<typeof openShare>): MineItem["open"] {
+  return openShare(...asked).open;
 }
 
 export async function madeItems(parts: {
@@ -103,12 +112,11 @@ export async function madeItems(parts: {
   const live = tasks.listLive().map((task) => task.id);
   return items.map(({ kind, id, name }) => {
     const item = { kind, id };
-    const open = openShareOf(tasks, live, item);
     return {
       ...item,
       name,
       ...standing(listings, item, login, links, facts),
-      ...(open ? { open } : {}),
+      ...openShare(tasks, live, item),
     };
   });
 }

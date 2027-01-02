@@ -54,7 +54,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | builder (the crewmate whose change a review reads) | 建置者 | The crewmate whose change a review reads; 建置者的供應商. |
 | built in place | 就地建置 | Taiwan writes 建置 for build, not 構建. |
 | cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | 快取標記 | |
-| Calendar, Drive, Docs, Sheets (Google's products) | 日曆、雲端硬碟、文件、試算表 | Google's own Taiwan names; Gmail stays Gmail. |
+| Calendar, Drive, Docs, Sheets (Google's products) | 日曆、雲端硬碟、文件、試算表 | Google's own Taiwan names; Gmail and Google Chat stay as they are. |
 | call (a voice call with the first mate) | 通話 | Kept apart from 呼叫, one request an integration sends. |
 | call (one request an integration action sends) | 呼叫 | 「停止了這次呼叫」. |
 | camera (a computer's own, which a card may ask for) | 攝影機 | |
@@ -135,6 +135,7 @@ Words the person meets on GitHub follow what Taiwan's developers and Microsoft's
 | Graphics chip | 圖形晶片 | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | 群組原則 | Microsoft's own Taiwan name. |
 | guest (an anonymous viewer of a shared card) | 訪客 | 「訪客 3」. |
+| guidance (a direction you have not confirmed) | 參考 | Approves nothing. |
 | guidance (words held for a crewmate) | 引導訊息 |  |
 | hand-over folder | 交接資料夾 |  |
 | harness (what the first mate and crew run in) | 執行環境 | Infinitary itself, as against the programs it runs models through. |

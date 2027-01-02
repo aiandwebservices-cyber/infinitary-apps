@@ -1331,6 +1331,8 @@ jobs:
       # it three rounds and alone, as any edited journey.
       - uses: ./.github/actions/linux-desktop
         if: ${{ (github.event_name != 'workflow_dispatch' || inputs.branch_check) && steps.paths.outputs.build == 'true' }}
+      - uses: ./.github/actions/window-recorder
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.branch_check) && steps.paths.outputs.build == 'true' }}
       - name: Critical-path journey
         id: critical-path
         if: ${{ (github.event_name != 'workflow_dispatch' || inputs.branch_check) && steps.paths.outputs.build == 'true' }}
@@ -1782,7 +1784,7 @@ jobs:
       # The run-root regression starts real Vitest Chromium too.
       - uses: ./.github/actions/browser-chromium
       - uses: ./.github/actions/linux-test-tools
-      - run: pnpm test --project integration --shard="$SHARD/$SHARDS"
+      - run: pnpm test --project integration --project integration-alone --shard="$SHARD/$SHARDS"
         shell: *own-session
         env:
           SHARD: ${{ matrix.shard }}

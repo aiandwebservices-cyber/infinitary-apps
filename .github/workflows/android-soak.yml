@@ -98,9 +98,7 @@ jobs:
       - name: Look at the build
         env:
           ANDROID_PUBLISHER_CREDENTIALS: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          DIAGNOSTICS_USER: ${{ secrets.DIAGNOSTICS_READER_USER }}
-          DIAGNOSTICS_PASSWORD: ${{ secrets.DIAGNOSTICS_READER_PASSWORD }}
-          DIAGNOSTICS_WEBSITE: ${{ vars.INFINITARY_UMAMI_WEBSITE_ID }}
+          ANDROID_COUNTS_TOKEN: ${{ secrets.ANDROID_COUNTS_TOKEN }}
           BUILD: ${{ inputs.build }}
           REPORTS: ${{ inputs.reports != 'unread' && inputs.reports || '' }}
           GITHUB_TOKEN: ${{ github.token }}

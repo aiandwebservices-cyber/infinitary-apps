@@ -375,7 +375,14 @@
   padding: 14px 18px;
 }
 
-.fm-item-own > p {
+.fm-item-own-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.fm-item-own-line > p {
   margin: 0;
   color: var(--fg-1);
   font-size: var(--text-sm);

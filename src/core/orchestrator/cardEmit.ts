@@ -31,6 +31,7 @@ import { FIRSTMATE_CARD_PREFIX } from "./cardIds";
 import { revisionLinks } from "./cardNavigation";
 import type { CardServiceHost, CardStack } from "./cardStackTypes";
 import type { CardThreads } from "./cardThreads";
+import { withDirectionMarks } from "./directionClicks";
 import { waitingCardWords } from "./idleWakes";
 import { checkPutOffUntil, putOffCheckHostOf } from "./putOffChecks";
 import type { PutOffs } from "./putOffs";
@@ -823,7 +824,7 @@ export function buildEmittedCard(
     ...(context.model ? { model: context.model } : {}),
     ...(context.modelEffort ? { modelEffort: context.modelEffort } : {}),
     ...(context.place ? { place: context.place } : {}),
-    body: input.body,
+    body: withDirectionMarks(input.body, input.actions),
     actions: declared,
     status: "ready",
     createdAt,

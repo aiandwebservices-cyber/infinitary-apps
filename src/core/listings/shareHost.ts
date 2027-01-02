@@ -17,7 +17,7 @@ export function homeShareHost(parts: {
   runbooks: Pick<Runbooks, "list">;
   forgeSignIns: Pick<HomeForges["signIns"], "isSignedIn" | "loginOf">;
   accountForge: HomeForges["accountForge"];
-  githubGateway: Pick<GithubGatewayService, "keepShare" | "shareOf" | "finishShare">;
+  githubGateway: Pick<GithubGatewayService, "keepShare" | "shareOf" | "bringOf" | "finishShare">;
   held: DraftHost["held"];
   isTaskKey: DraftHost["isTaskKey"];
   drawPreview: ShareHost["drawPreview"];
@@ -57,6 +57,7 @@ export function homeShareHost(parts: {
       keepPictureFile(file, { dir: crewmateCardPicturesDir(paths, taskId), taskId })?.src,
     keep: (taskId, share) => githubGateway.keepShare(taskId, share),
     shareOf: (taskId) => githubGateway.shareOf(taskId),
+    bringOf: (taskId) => githubGateway.bringOf(taskId),
     finish: (taskId) => githubGateway.finishShare(taskId),
   };
 }

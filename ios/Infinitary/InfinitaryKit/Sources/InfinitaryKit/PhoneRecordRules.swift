@@ -449,6 +449,13 @@ public enum PhoneRecord {
         }
     }
 
+    /// The task the record's Builds on row names (`recordBuildsOn` in src/shared/recordBuildsOn.ts), or nil when its
+    /// basis is also its parent, is no longer found, or comes from a computer on an older app.
+    public static func buildsOn(_ task: PhoneTask) -> PhoneTask.Basis.Named? {
+        guard let basis = task.basis?.task, basis.id != task.parentId else { return nil }
+        return basis
+    }
+
     /// The line under why a filing was filed, waiting or started (`filingVerdictOf` in src/renderer/src/cards/RecordHead.tsx):
     /// the first mate's verdict, or that they have not said yet while they owe it a reading; nil when they owe none.
     public static func filingVerdict(_ task: PhoneTask) -> String? {

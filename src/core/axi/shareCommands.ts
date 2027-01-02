@@ -30,6 +30,14 @@ export type ShareOpInput = {
     changed?: string[];
     settles?: { path: string; words: string }[];
   };
+  "share.bring": { folder: string; item?: string };
+  "share.bring-draft": {
+    folder: string;
+    item?: string;
+    says: string[];
+    reach: string;
+    settles: { path: string; words: string }[];
+  };
   "share.withdraw": { id: string };
   "share.status": { id?: string };
   "share.finish": Record<string, never>;
@@ -52,7 +60,11 @@ const DESCRIPTION =
 
 // i18n-exempt: the crewmate command's usage and refusals
 const DRAFT_USAGE =
-  'draft --folder <full path> [--name "<name>"] [--description "<one line>"] [--license <SPDX id>] [--note "<for people>"] [--changed "<sentence>"] [--settles "<path>=<words>"] [--repository <name>] [--public <word>] [--item <id>] [--share-kept <change>]';
+  "draft --folder <full path> [--name '<name>'] [--description '<one line>'] [--license <SPDX id>] [--note '<for people>'] [--changed '<sentence>'] [--settles '<path>=<words>'] [--repository <name>] [--public <word>] [--item <id>] [--share-kept <change>]";
+
+// i18n-exempt: the crewmate command's usage and refusals
+const BRING_USAGE =
+  "bring-draft --folder <full path> --says '<sentence>' --reach '<sentence>' [--settles '<path>=<words>'] [--item <id>]";
 
 // i18n-exempt: the share command's answers are read by a crewmate, in English
 const HELP = [
@@ -60,6 +72,8 @@ const HELP = [
   `Run \`${SHARE_COMMAND} check --folder <full path>\` for what blocks sharing it`,
   `Run \`${SHARE_COMMAND} version --folder <new folder> [--item <id>]\` for the files a new version of a shared one starts from`,
   `Run \`${SHARE_COMMAND} ${DRAFT_USAGE}\` to keep the share for the captain's click`,
+  `Run \`${SHARE_COMMAND} bring --folder <new folder> [--item <id>]\` for the captain's own copy with what changed on GitHub since the last share`,
+  `Run \`${SHARE_COMMAND} ${BRING_USAGE}\` to keep that for the captain's click, which writes it over their own copy`,
   `Run \`${SHARE_COMMAND} status [--id <id>]\` for where it stands and what the registry said`,
   `Run \`${SHARE_COMMAND} finish\` when a share stopped partway after the click`,
   `Run \`${SHARE_COMMAND} withdraw <id>\` to keep taking a listing back for the captain's click`,
@@ -105,7 +119,7 @@ function settleOf(said: string): { path: string; words: string } {
   if (at > 0 && path && words) return { path, words };
   throw new AxiError(
     // i18n-exempt: the crewmate command's usage and refusals
-    'Write --settles as "<path>=<what each side did, and what this version does>".',
+    "Write --settles as '<path>=<what each side did, and what your files do now>'.",
     "VALIDATION_ERROR",
     HELP,
   );
@@ -198,6 +212,49 @@ export function shareAxi(
               ...(item ? { item } : {}),
               ...(Array.isArray(kept) ? { sharesKept: kept } : {}),
               meantPublic: meantPublic(args),
+            }),
+          );
+        },
+      },
+      bring: {
+        usage: "bring --folder <new folder> [--item <id>]",
+        description:
+          "Write the captain's own copy, as it is now with what changed on GitHub since the last share, into a new folder of yours, and beside it every changed file as it was, as GitHub has it and as the captain has it. It answers the commit messages, what the captain has not shared yet, what they keep to themself and where both sides changed one place. The captain's own copy stays as it is.",
+        flags: { "--folder": "value", "--item": "value" },
+        run: async (args, connection) => {
+          const item = optional(args, "--item");
+          // i18n-exempt: the crewmate command's usage and refusals
+          return output(
+            "bring",
+            await connection.call("bring", "share.bring", {
+              folder: required(args, "--folder", "a new folder of your own"),
+              ...(item ? { item } : {}),
+            }),
+          );
+        },
+      },
+      "bring-draft": {
+        usage: BRING_USAGE,
+        description:
+          "Hold the folder to both sides and keep it for the captain's click, which writes it over their own copy and publishes nothing. --says is one plain sentence on what a change does, and may repeat; --reach says whether it reads or changes more than before. Both come from the files, never from a commit message alone. A file that leaves out or alters what GitHub changed or what the captain has is refused until --settles names it and says what each side did and what the file holds now. It answers what the files ask for beyond before, and the ask your card sends.",
+        flags: {
+          "--folder": "value",
+          "--item": "value",
+          "--says": "values",
+          "--reach": "value",
+          "--settles": "values",
+        },
+        run: async (args, connection) => {
+          const item = optional(args, "--item");
+          // i18n-exempt: the crewmate command's usage and refusals
+          return output(
+            "bring-draft",
+            await connection.call("bring-draft", "share.bring-draft", {
+              folder: required(args, "--folder", "the folder `bring` wrote"),
+              ...(item ? { item } : {}),
+              says: values(args, "--says"),
+              reach: given(args, "reach").reach ?? "",
+              settles: values(args, "--settles").map(settleOf),
             }),
           );
         },

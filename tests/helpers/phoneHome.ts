@@ -65,7 +65,7 @@ import { startPhoneCall } from "./phoneCall";
 import { phoneCapture } from "./phoneCapture";
 import { keepHarbourCardFiles } from "./phoneCardFiles";
 import { phoneCardReadControls } from "./phoneCardReads";
-import { carriedHeard, raiseCarriedCard, showCarriedPast } from "./phoneCarried";
+import { carriedHeard, raiseCarriedCard, raiseLateCard, showCarriedPast } from "./phoneCarried";
 import { phoneCatchUpCommands } from "./phoneCatchUp";
 import { keepChoiceEngine, phoneChoiceBody, STALL_SCRIPT } from "./phoneChoiceCard";
 import {
@@ -123,6 +123,7 @@ import {
 } from "./phoneSettings";
 import { phonePreviewDrawer, startPhoneShare } from "./phoneShareCard";
 import { phoneSshControls } from "./phoneSsh";
+import { cardClosed } from "./phoneSwipeFixture";
 import { phoneTakeOverControls } from "./phoneTakeOver";
 import { phoneTalkControls, TALK_WRITES } from "./phoneTalk";
 import { discardChart, longActivity, seedTaskList, updateTaskList } from "./phoneTaskFixtures";
@@ -1452,7 +1453,7 @@ export async function startPhoneHome(
           result = await raiseMoveCard(core, ["ar", "ja", "en"]);
           break;
         case "POST move-card-past":
-          result = await showMoveCardPast(core);
+          result = await showMoveCardPast(core, until);
           break;
         case "POST asked-card":
           result = raiseAskedCard(core);
@@ -1858,8 +1859,8 @@ export async function startPhoneHome(
               [card.id],
             );
           const said = await controlBody(request);
-          const { id } = (said ? JSON.parse(said) : {}) as { id?: string };
-          const raised = raiseCarriedCard(core, id);
+          const { id, late } = (said ? JSON.parse(said) : {}) as { id?: string; late?: boolean };
+          const raised = late ? raiseLateCard(core) : raiseCarriedCard(core, id);
           cardIDs.carried = raised.id;
           turnsBeforeRelease = firstmateTurnsEnded;
           result = raised;
@@ -2437,11 +2438,7 @@ export async function startPhoneHome(
         // INF-2202 run 41590230179: the journey reads a card, then leaves; the home's own mark of that exact update,
         // not the title on screen, proves the phone read it, so every later fresh stack opens on its first card.
         case "POST seen-wait": {
-          let title = "";
-          for await (const chunk of request) {
-            title += chunk.toString();
-            if (title.length > 1024) throw new Error("A card title is too long");
-          }
+          const title = await controlBody(request);
           const read = () =>
             core.services.supervisor.cards.snapshot().find((card) => card.title === title);
           if (!read()) throw new Error(`No card is titled ${title}`);
@@ -2449,6 +2446,9 @@ export async function startPhoneHome(
           result = { ok: true };
           break;
         }
+        case "POST closed-wait":
+          result = await cardClosed(core, until, await controlBody(request));
+          break;
         case "GET card-state": {
           const conversation = core.services.supervisor.cards.past(cardIDs.conversation);
           result = {

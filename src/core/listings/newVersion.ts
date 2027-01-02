@@ -1,17 +1,18 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { SHARE_COMMAND } from "@shared/listingShare";
+import { type BringFacts, SHARE_COMMAND, type ShareItem } from "@shared/listingShare";
 import { newestListed } from "@shared/newestListed";
 import { fencedAnswer } from "@shared/outsideData";
 import type { CopyChange } from "@shared/sharedCopies";
 import { nextVersions } from "@shared/versionNotes";
+import { BRING_AGAIN, withBrought } from "./bringBasis";
 import { type FileSides, mergeFile } from "./fileMerge";
 import { commitsTold, githubSince } from "./githubChanges";
 import { bytesIn } from "./ownCopy";
 import { insideAny } from "./panelPreview";
 import { type DraftHost, readRegistry } from "./shareDraft";
-import type { SharedCopies } from "./sharedCopies";
+import type { LinkedShare, SharedCopies } from "./sharedCopies";
 import { keptId } from "./sharedCopyStore";
 import type { ShareGitHub } from "./shareGitHub";
 import { fetchBranch, makeRepository } from "./shareTree";
@@ -25,9 +26,11 @@ import { fetchBranch, makeRepository } from "./shareTree";
 
 export type StartHost = Pick<DraftHost, "registry" | "now"> & {
   github: ShareGitHub;
-  copies: Pick<SharedCopies, "drafting" | "leveled" | "ownSince"> | undefined;
+  copies?: Pick<SharedCopies, "drafting" | "leveled" | "ownSince">;
   /** The folders the person's own panels and runbooks run from. */
   live: () => Promise<string[]>;
+  /** What this task keeps to bring into the item first, which the version then builds on. */
+  bringing?: () => BringFacts | undefined;
 };
 
 type Clash = {
@@ -66,7 +69,7 @@ const SAY = {
   never: "It was never listed, so its first version may still be the number its manifest has.",
 };
 
-type Said = { data: Record<string, unknown> } | { invalid: string } | { refused: string };
+export type Said = { data: Record<string, unknown> } | { invalid: string } | { refused: string };
 
 /** Whether a path out of someone's repository stays inside the folder it is written to. */
 export function staysInside(path: string): boolean {
@@ -80,11 +83,64 @@ export function staysInside(path: string): boolean {
   );
 }
 
-async function write(root: string, path: string, bytes: Buffer): Promise<void> {
+/** Refuses a copy on GitHub that names a file outside its own folder. */
+export function strangePath(paths: readonly string[]): { refused: string } | undefined {
+  const strange = paths.find((path) => !staysInside(path));
+  return strange === undefined ? undefined : { refused: SAY.path(strange) };
+}
+
+export async function writeInto(root: string, path: string, bytes: Buffer): Promise<void> {
   const file = join(root, ...path.split("/"));
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, bytes);
 }
+
+/** Why `folder` may not take files of the crewmate's, or undefined where it may. */
+export async function folderTaken(
+  folder: string,
+  host: Pick<StartHost, "live">,
+): Promise<{ invalid: string } | { refused: string } | undefined> {
+  if (!isAbsolute(folder)) return { invalid: SAY.folder };
+  if (await insideAny(resolve(folder), await host.live())) return { refused: SAY.live };
+  const held = await readdir(resolve(folder)).catch(() => [] as string[]);
+  return held.length > 0 ? { refused: SAY.used } : undefined;
+}
+
+export type Shared = {
+  from: NonNullable<Awaited<ReturnType<SharedCopies["drafting"]>>>;
+  linked: LinkedShare;
+  repository: NonNullable<Awaited<ReturnType<typeof repositoryOf>>>;
+};
+
+/** The captain's item a task starts from, with the copy it was shared as and that copy's repository. */
+export async function sharedItem(
+  taskId: string,
+  draft: ShareItem | undefined,
+  named: string | undefined,
+  { copies, github }: Pick<StartHost, "copies" | "github">,
+): Promise<{ invalid: string } | { refused: string } | Shared> {
+  const from = await copies?.drafting(taskId, draft, named);
+  if (!from) return { invalid: SAY.noItem(named) };
+  const linked = await copies?.leveled(from.item);
+  if (!linked) return { refused: SAY.first };
+  const repository = await repositoryOf(github, linked);
+  if (!repository) return { refused: SAY.gone(linked.repository) };
+  return { from, linked, repository };
+}
+
+/** A shared copy's repository, by GitHub's number where the link has one; undefined once it is gone. */
+const repositoryOf = (
+  github: ShareGitHub,
+  { repository, repositoryId }: Pick<LinkedShare, "repository" | "repositoryId">,
+) => (repositoryId === null ? github.repository(repository) : github.repositoryById(repositoryId));
+
+/** GitHub's commit messages as the crewmate reads them: another person's words, fenced as data. */
+export const fencedChanges = (changes: readonly CopyChange[], at: number) =>
+  fencedAnswer(changes.map(changeLine).join("\n"), {
+    label: "github",
+    value: randomBytes(FENCE_BYTES).toString("hex"),
+    at,
+  });
 
 export async function startVersion(
   root: string,
@@ -92,21 +148,16 @@ export async function startVersion(
   input: { folder: string; item?: string },
   host: StartHost,
 ): Promise<Said> {
-  if (!isAbsolute(input.folder)) return { invalid: SAY.folder };
+  const taken = await folderTaken(input.folder, host);
+  if (taken) return taken;
   const folder = resolve(input.folder);
-  if (await insideAny(folder, await host.live())) return { refused: SAY.live };
-  const held = await readdir(folder).catch(() => [] as string[]);
-  if (held.length > 0) return { refused: SAY.used };
-  const from = await host.copies?.drafting(taskId, undefined, input.item);
-  if (!from) return { invalid: SAY.noItem(input.item) };
-  const linked = await host.copies?.leveled(from.item);
-  if (!linked) return { refused: SAY.first };
   const { github } = host;
-  const repository =
-    linked.repositoryId === null
-      ? await github.repository(linked.repository)
-      : await github.repositoryById(linked.repositoryId);
-  if (!repository) return { refused: SAY.gone(linked.repository) };
+  const shared = await sharedItem(taskId, undefined, input.item, host);
+  if (!("linked" in shared)) return shared;
+  const { repository } = shared;
+  const brought = withBrought(shared, host.bringing?.());
+  if ("refused" in brought) return brought;
+  const { linked, from } = brought;
 
   const dir = join(root, randomUUID());
   try {
@@ -116,8 +167,9 @@ export async function startVersion(
     await makeRepository(bare);
     const tip = await fetchBranch(bare, repository.fullName, repository.defaultBranch);
     const theirs = await githubSince(bare, scratch, { tip, folder: linked.folder }, linked.shared);
-    const strange = theirs.all.find((path) => !staysInside(path));
-    if (strange !== undefined) return { refused: SAY.path(strange) };
+    if (brought.bring && brought.bring.shared.commit !== tip) return { refused: BRING_AGAIN };
+    const strange = strangePath(theirs.all);
+    if (strange) return strange;
 
     const own = (await host.copies?.ownSince(from.place, linked.own, from.state)) ?? null;
     const ownFiles = new Set(own?.files);
@@ -137,7 +189,7 @@ export async function startVersion(
           const beside = join(folder, CLASHES, path);
           const { base: before, ours, theirs: mine } = sides;
           for (const [name, bytes] of Object.entries({ before, github: ours, own: mine }))
-            if (bytes) await write(beside, name, bytes);
+            if (bytes) await writeInto(beside, name, bytes);
           clashes.push({
             path,
             // i18n-exempt: served to the crewmate as the share command's answer
@@ -146,10 +198,10 @@ export async function startVersion(
           });
         } else goes = merged.bytes;
       }
-      if (goes) await write(files, path, goes);
+      if (goes) await writeInto(files, path, goes);
     }
     if (linked.samples !== undefined)
-      await write(folder, SAMPLES_FILE, Buffer.from(`${linked.samples}\n`));
+      await writeInto(folder, SAMPLES_FILE, Buffer.from(`${linked.samples}\n`));
 
     const told = theirs.paths.length
       ? await commitsTold(github, repository.id, linked.shared.commit, tip, linked.folder)
@@ -183,15 +235,7 @@ export async function startVersion(
           ? {
               changedOnGitHub: {
                 files: theirs.paths,
-                ...(told.length > 0
-                  ? {
-                      changes: fencedAnswer(told.map(changeLine).join("\n"), {
-                        label: "github",
-                        value: randomBytes(FENCE_BYTES).toString("hex"),
-                        at: host.now(),
-                      }),
-                    }
-                  : {}),
+                ...(told.length > 0 ? { changes: fencedChanges(told, host.now()) } : {}),
               },
             }
           : {}),

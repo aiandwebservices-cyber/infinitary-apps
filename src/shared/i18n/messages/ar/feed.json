@@ -57,6 +57,7 @@
     "many": "{project}: الدفعة {label} معلّقة: فشل {check} أولًا، وبعده {count} أخرى. تنتظرها التغييرات الموافق عليها في الأثناء.",
     "other": "{project}: الدفعة {label} معلّقة: فشل {check} أولًا، وبعده {count} أخرى. تنتظرها التغييرات الموافق عليها في الأثناء."
   },
+  "feedBatchHeldMergedUnknown": "{project}: دُمجت الدفعة {label} بإصدار لا يعرفه Infinitary، فلا يمكنه تحديد التغييرات التي دخلت. لن يُرسل إليها شيء آخر: إعادة المحاولة تعيد تغييراتها إلى الصف لطلب سحب جديد.",
   "feedBatchHeldNoWay": "{project}: الدفعة {label} معلّقة لأن المشروع لا يسمح بأي دمج يحتفظ بإيداع واحد لكل تغيير.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -96,6 +97,7 @@
     "other": "{project}: دُمج {label} مع {count} تغيير، بإيداع واحد لكل تغيير."
   },
   "feedBatchMergedOne": "{project}: دُمج {label}.",
+  "feedBatchMergedUnknownBack": "{project}: عادت تغييرات الدفعة {label} إلى الصف مع موافقاتها، وستُرسل في طلب سحب جديد.",
   "feedBatchNoStory": "{project}: الدفعة {label} مفتوحة دون قصة {titles}، إذ تعذّرت إضافتها إلى وصفها. ستُضاف حالما يمكن ذلك.",
   "feedBatchQueued": "{project}: أدخل {place} الدفعة {label} في قائمة انتظار الدمج للفرع الرئيسي. تُدمج هناك بعد نجاح فحوصات القائمة.",
   "feedBatchQueuedHost": "{project}: أدخل مستضيف المشروع الدفعة {label} في قائمة انتظار الدمج للفرع الرئيسي. تُدمج هناك بعد نجاح فحوصات القائمة.",
@@ -316,6 +318,7 @@
   "feedProblemCrewUnsummarizedStopped": "رفض المزوّد تلخيص المحادثة، فتوقّفت - رسالة أو التنبيه تبدأ محادثة جديدة",
   "feedProblemCrewWindowTooSmall": "نافذة سياق النموذج أصغر من أن تتسع لتعليمات فرد الطاقم - يحتاج إلى نموذج بنافذة أكبر",
   "feedProblemFirstMateTold": "حدث خطأ - أُبلغ نائب القبطان",
+  "feedProblemFolderMissing": "المجلد الذي يعمل فيه مفقود - يواصل العمل عند عودة المجلد إلى {folder}",
   "feedProblemNamedFirstMateTold": "{problem} - أُبلغ نائب القبطان",
   "feedProblemRetriedOnItsOwn": "{problem} - يعيد التطبيق المحاولة تلقائيًا",
   "feedProblemRetryStopped": "{problem} - توقف التطبيق عن إعادة المحاولة، ونائب القبطان يختار ما يفعله",

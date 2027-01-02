@@ -201,12 +201,13 @@ Slack, Google's services and the Notion, Linear and Atlassian picks in Settings 
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*` covers all five of Google's services and no other Google address.
-A Google sign-in without Drive reaches only Gmail and Calendar, and its row stays usable while the list allows either of them.
+`https://*mcp.googleapis.com/*` covers all six of Google's services and no other Google address.
+A Google sign-in without Drive and Google Chat reaches only Gmail and Calendar, and its row stays usable while the list allows either of them.
 
 ### MCP servers on this computer
 

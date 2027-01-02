@@ -2,11 +2,12 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join } from "node:path";
 import type { ShareAskFacts } from "@shared/listingShare";
 import type { Listing } from "@shared/listings";
+import type { SharedCopy } from "@shared/sharedCopies";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { freshDatabase } from "../../../tests/helpers/database";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { AUTHOR, ShareGitHubStandIn } from "../../../tests/helpers/shareGitHub";
-import { commitWorkspace } from "../personal/liveWorkspace";
+import { commitWorkspace, stampOrigin } from "../personal/liveWorkspace";
 import { seedTask } from "../tasks/seedTask";
 import { TaskService } from "../tasks/taskService";
 import { git } from "../workspace/git";
@@ -27,6 +28,22 @@ import { blobOf } from "./shareTree";
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
+/** Runs after each file written or renamed, before the writer goes on. */
+const disk = vi.hoisted(() => ({ after: undefined as (() => Promise<void>) | undefined }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    writeFile: async (...args: Parameters<typeof actual.writeFile>) => {
+      await actual.writeFile(...args);
+      await disk.after?.();
+    },
+    rename: async (...args: Parameters<typeof actual.rename>) => {
+      await actual.rename(...args);
+      await disk.after?.();
+    },
+  };
+});
 vi.setConfig({ testTimeout: 60_000 });
 
 const CLOCK = { kind: "panel" as const, id: "tokyo-clock" };
@@ -140,6 +157,9 @@ beforeEach(async () => {
     held: async () => listings,
     facts: async () => ({ adds: null, of: () => ({}) }),
     tasks,
+    changeOwn: async () => {
+      throw new Error("nothing here is brought in");
+    },
     now: () => now,
   });
 });
@@ -250,6 +270,39 @@ describe("what moves the link", () => {
     };
     expect(await drafted("shared\nown, with seconds\n")).toEqual([["panel.tsx"]]);
     expect(await drafted("shared\nand a date\n")).toEqual([]);
+  });
+
+  // INF-24567: a read during a stamp took the stamp's own temporary file for a
+  // change of the person's, so Mine showed it and Keep to myself was refused.
+  it("reads the same change of the person's at every write of the app's stamp, and keeps it", async () => {
+    sharedBefore();
+    await copies.fill();
+    await open();
+    const during = async (taskId: string) => {
+      const reads: (SharedCopy | undefined)[] = [];
+      disk.after = async () => {
+        reads.push((await mine())?.copy);
+      };
+      const stamped = await stampOrigin(workspace, CLOCK.id, taskId).finally(() => {
+        disk.after = undefined;
+      });
+      expect(stamped && reads.length > 0).toBe(true);
+      return reads;
+    };
+    const untouched = await during("a");
+    panel("own, with seconds\n");
+    await turn(REPORT);
+    const changed = await during("b");
+    const seen = changed[0]?.yours?.seen ?? "";
+    expect({
+      untouched: new Set(untouched.map((copy) => copy?.stands)),
+      changed: new Set(changed.map((copy) => copy?.yours?.files.join())),
+      kept: await copies.change({ act: "keep", item: CLOCK, seen }),
+    }).toEqual({
+      untouched: new Set(["in-step"]),
+      changed: new Set(["panel.tsx"]),
+      kept: { done: true },
+    });
   });
 
   // A first share the registry turned down keeps its answered ask, which must not take the item back.

@@ -438,6 +438,12 @@ private fun GoogleNotice(google: PhoneGoogle, replaceable: Boolean, busy: Boolea
                     ) { scope.launch { google.removeClient() } }
                 }
             }
+            if (replaceable || google.clientRemovable) {
+                Text(
+                    PhoneMessages.`integrationsGoogleClientAbout`(),
+                    style = PhoneFonts.callout, color = palette.secondary, modifier = Modifier.testTag("google-client-about"),
+                )
+            }
         }
     }
 }

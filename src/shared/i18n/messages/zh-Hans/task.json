@@ -48,6 +48,10 @@
   },
   "taskChecksIncomplete": "读取不完整",
   "taskChecksMergedOutside": "已在应用之外合并",
+  "taskChecksNamedStartOnReady": {
+    "plural": "count",
+    "other": "{names} 在标记为就绪后启动"
+  },
   "taskChecksNeedsDecision": "需要决定",
   "taskChecksNeedsDecisionCount": {
     "plural": "count",
@@ -87,6 +91,11 @@
     "plural": "count",
     "other": "{count} 项已跳过"
   },
+  "taskChecksStartOnReady": "标记为就绪后启动",
+  "taskChecksStartOnReadyCount": {
+    "plural": "count",
+    "other": "{count} 项在标记为就绪后启动"
+  },
   "taskChecksTimedOut": "已超时",
   "taskChecksTimedOutCount": {
     "plural": "count",
@@ -108,6 +117,7 @@
   "taskFilesNone": "这个任务的卡片还没有文件、图片、录屏或声音片段。",
   "taskFilesOpenPicture": "打开图片：{alt}",
   "taskFilesPlayRecording": "播放录屏：{caption}",
+  "taskFolderGone": "{task} 无法继续：你的大副所在的电脑上没有它的文件夹。没有发送或启动任何内容。要重新做这项工作，请放弃任务，然后按“重新开始”。",
   "taskGroupBacklog": "待办",
   "taskGroupLanded": "完成，7 天",
   "taskGroupPutOffByYou": "你已推迟",
@@ -166,6 +176,7 @@
   "taskNoteStepPutOff": "你用“暂不”推迟了此步骤。{back}。",
   "taskNoteStepPutOffNothing": "你用“暂不”推迟了此步骤。没有设置任何内容让卡片回来；在此任务上点“显示卡片”可再次显示。",
   "taskOverrideDirectionGone": "你的指引 d:{direction} 已不再有效，它在这个任务上不再越过{holds}的暂缓。",
+  "taskOverrideDirectionPaused": "你的指引 d:{direction} 已暂停或没有经你点击确认，它在这个任务上不再越过{holds}的暂缓。",
   "taskOverrideDirectionRevised": "你的指引 d:{direction} 有了新的修订，它在这个任务上不再越过{holds}的暂缓。",
   "taskOverrideDirectionTask": "你的指引 d:{direction} 让这个任务在余下的时间里越过{holds}的暂缓，直到它被修订或停用：“{words}”",
   "taskOverrideDirectionVersion": "你的指引 d:{direction} 让这个版本越过{holds}的暂缓，直到它被修订或停用：“{words}”",

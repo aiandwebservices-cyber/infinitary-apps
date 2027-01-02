@@ -21,8 +21,9 @@ Wenn dein erster Offizier auf einem Mac lebt, steht dort in der Zeile unter der 
 Auf einem Computer, der ihn steuert, nennt die Zeile stattdessen jenen Mac, etwa „Auf Mac mini aufbewahrt, wo dein erster Offizier lebt. Deine Crew nutzt sie, sieht sie aber nie.“
 Unter Linux und Windows steht dort, dass deine Crew sie nur mit deiner Freigabe nutzt, dass aber jedes Programm, das du ausführst, sie erreichen kann, solange der Geheimnisspeicher deines Systems entsperrt ist.
 
-Unter Linux ohne Bildschirm oder nach einem Start mit gesperrtem Schlüsselbund nutzt Infinitary nach dem Entsperren nach Möglichkeit das TPM des Computers.
-Ohne Geheimnisspeicher behält ein Computer mit aktivem TPM keine Kopie im Schlüsselbund.
+Unter Linux ohne Bildschirm oder nach einem Start mit gesperrtem Schlüsselbund nutzt Infinitary nach Möglichkeit das TPM des Computers.
+Ist der Schlüsselbund gesperrt, entsperre ihn vorher einmal.
+Ohne Geheimnisspeicher oder ohne Schlüsselbund behält ein Computer mit aktivem TPM keine Kopie im Schlüsselbund.
 Das TPM öffnet die Geheimnisse beim Start.
 Ab dann können Programme, die unter deinem Konto laufen, sie lesen.
 Verschlüssle die Festplatte, um sie bei einem Diebstahl des Computers zu schützen.
@@ -343,6 +344,7 @@ Lebt dein erster Offizier auf einem Linux-Computer ohne Bildschirm, kann sich di
 Ist dieser Speicher GNOME Keyring, öffne **Einstellungen**, dann **Geheimnisse** auf dem Computer, von dem aus du deinen ersten Offizier steuerst: **Schlüsselbund einrichten** fragt zweimal nach einem neuen Schlüsselbund-Passwort, und **Entsperren** fragt nach dem Schlüsselbund-Passwort.
 Das Passwort geht einmal an den Computer ohne Bildschirm und wird nirgends aufbewahrt.
 Bei einem anderen Geheimnisspeicher sagt Geheimnisse, dass ihn nur der eigene Bildschirm dieses Computers öffnet.
+Hat dieser Computer ein funktionierendes TPM und noch keinen Schlüsselbund, nutzt Infinitary das TPM, und du musst keinen Schlüsselbund einrichten.
 
 Wenn Infinitary nicht mehr lesen kann, was es aufbewahrt hat, zeigt Geheimnisse **Wiederherstellung nötig** und erlaubt keine Nutzung.
 **Wiederherstellungsoptionen** öffnet **Sichern und Wiederherstellen**, um aus einer Sicherung wiederherzustellen.

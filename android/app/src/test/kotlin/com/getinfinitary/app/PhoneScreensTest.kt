@@ -1191,6 +1191,46 @@ class PhoneScreensTest : PhoneScreenFixture() {
     }
 
     /**
+     * Outside request #471: the plan a saved build is grounded in opens from the build's record, on its Builds on row, as
+     * the past card the captain answered, which a message sent beside it names; hiding it opens the build's record again.
+     */
+    @Test fun aBuildsRecordOpensThePlanItBuildsOnAndHidingItReturnsToTheRecord() {
+        val board = reading("several projects")["board"]!!
+        val task = board["tasks"].list.first { it["waitingCardId"].text == null && it["parentId"].text == null }
+        val basis = PhoneJson.obj(
+            "ref" to JsonPrimitive("DEMO-7"), "verified" to JsonPrimitive(true),
+            "task" to PhoneJson.obj(
+                "id" to JsonPrimitive("t-plan"), "key" to JsonPrimitive("DEMO-7"),
+                "title" to JsonPrimitive("Plan the northern entrance chart"), "cardId" to JsonPrimitive("c-chart"),
+            ),
+        )
+        val computer = StandInComputer(mapOf(
+            PhoneRequest.`board`.raw to board,
+            PhoneRequest.`detail`.raw to JsonObject(task.jsonObject + mapOf("basis" to basis)),
+            PhoneCardRequest.`past`.raw to closedChart(),
+        ))
+        inReach(computer, cards = JsonArray(StandInComputer.home.list.filter { it["id"].text != "c-chart" }))
+        fun rowShows() = until { computer.answer(); compose.onAllNodesWithTag("task-record-builds-on-open").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tab-tasks").performClick()
+        compose.onNodeWithTag("task-${task["id"].text}").performClick()
+        rowShows()
+        compose.onNodeWithTag("task-record-builds-on-open").performScrollTo().assertTextEquals("Plan the northern entrance chart")
+        picture("task-record-builds-on")
+        compose.onNodeWithTag("task-record-builds-on-open").performClick()
+        until { computer.answer(); compose.onAllNodesWithTag("card-c-chart").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("card-kind").assertTextEquals("Past")
+        picture("home-past-card-from-builds-on")
+        val before = computer.invokes.size
+        compose.onNodeWithTag("message-input").performTextInput("Why was the chart published?")
+        compose.onNodeWithTag("send-button").performClick()
+        until { computer.invokes.drop(before).any { it["channel"].text == PhoneRequest.`converse`.raw } }
+        assertEquals("c-chart", computer.invokes.drop(before).last { it["channel"].text == PhoneRequest.`converse`.raw }["args"].list[0]["pastCardId"].text)
+        compose.onNodeWithTag("card-aside").performClick()
+        rowShows()
+        compose.onNodeWithTag("task-record-builds-on-open").assertIsDisplayed()
+    }
+
+    /**
      * INF-11857: a card the captain answered stands as a round in the message area, as on the iPhone (INF-6366), drawn as
      * INF-8555's plan draws a card round: clear of the first mate's 24dp logo column, the answer at the row's end within
      * 55% of the row, 8dp after the card's name.

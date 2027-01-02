@@ -10,6 +10,7 @@ import { bundleRef, commitOf, sha256Of } from "../workspace/bundles";
 import { git } from "../workspace/git";
 import type { LandingCheck } from "../workspace/landingRehearsal";
 import { landingBranch } from "../workspace/localLand";
+import type { MovedCopyEnd } from "../workspace/ownCopy";
 import { awayCopyRefFor } from "../workspace/workspaceRefs";
 import type { PlacedCopiesOptions, PlacedCopy } from "./placedCopies";
 import { type MoveCheckInput, rehearseMoveIn } from "./placedRehearsal";
@@ -219,7 +220,8 @@ export class PlacedMoves {
    * it. One that stays, such as while a program there uses
    * it, may be written to between tries, and that computer's own save goes
    * with the copy, so what it holds is saved here onto the move's own ref
-   * (`awayCopyRefFor`) before each later try, and this answers that ref.
+   * (`awayCopyRefFor`) before each later try, and this answers that ref. It
+   * also answers when the folder there was not the task's copy, so it stands.
    * A task branch there with no folder beside it stays for the leftover
    * rule (`retireLeftover`). Throws while that computer is out of reach or
    * a step fails.
@@ -229,7 +231,7 @@ export class PlacedMoves {
    * after an answer that never arrived still hears what its close ran and
    * kept there, which no later close can tell once its stops have run.
    */
-  retireMoved(deviceId: string, taskId: string, stay: number): Promise<string | undefined> {
+  retireMoved(deviceId: string, taskId: string, stay: number): Promise<MovedCopyEnd> {
     return this.host.serial(taskId, async () => {
       if (!this.options.devices.inReach(deviceId))
         throw new Error(`${this.options.deviceName(deviceId)} is out of reach.`);
@@ -245,6 +247,7 @@ export class PlacedMoves {
       // A branch with no folder may hold work that never moved, such as a
       // leftover a move refused to replace (`takeLeftoverBranch`): the
       // leftover rule saves its unmerged work here before it goes.
+      let left = false;
       if (status.present && status.folder !== null) {
         const stamp = this.options.now();
         const { kept } = await this.host.ask(deviceId, "inf:working-copy:keep", [
@@ -265,9 +268,10 @@ export class PlacedMoves {
         };
         if (this.stayed.has(key) || (await savedHere())) await saveHere();
         try {
-          await this.host.ask(deviceId, "inf:working-copy:retire", [
+          const answer = await this.host.ask(deviceId, "inf:working-copy:retire", [
             { orderId: `move-retire:${taskId}:${stamp}`, task: taskId, kept: kept?.sha ?? null },
           ]);
+          left = "left" in answer && answer.left === true;
         } catch (caught) {
           this.stayed.add(key);
           await saveHere().catch((failed: unknown) =>
@@ -283,7 +287,7 @@ export class PlacedMoves {
         { orderId: `move-remove:${taskId}:${this.options.now()}`, task: taskId },
       ]);
       this.stayed.delete(key);
-      return (await savedHere()) ? ref : undefined;
+      return { ...(left ? { stands: true } : {}), ...((await savedHere()) ? { ref } : {}) };
     });
   }
 }

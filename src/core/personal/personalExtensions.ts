@@ -912,6 +912,29 @@ export class PersonalExtensions {
     return result;
   }
 
+  /**
+   * Runs a write of the app's own to one of the captain's items, a runbook's
+   * where `panel` names none, beside no other git write of the workspace, and
+   * reads the panels again after. Answers the task whose turn is building that
+   * panel, and then writes nothing.
+   */
+  async changeOwn(
+    panel: string | undefined,
+    write: () => Promise<void>,
+  ): Promise<{ building: string } | null> {
+    try {
+      return await this.serialWrite(async () => {
+        const building =
+          panel === undefined ? null : await this.liveBuilds.buildingTaskInQueue(panel);
+        if (building) return { building };
+        await write();
+        return null;
+      });
+    } finally {
+      await this.refresh();
+    }
+  }
+
   private async canRemoveOwn(id: string): Promise<boolean> {
     if (this.disposed || !personalIdSchema.safeParse(id).success) return false;
     if (this.enabled) return this.loaded.get(id)?.source === "yours";

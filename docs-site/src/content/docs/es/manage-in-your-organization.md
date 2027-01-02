@@ -201,12 +201,13 @@ Slack, los servicios de Google y las opciones de Notion, Linear y Atlassian en C
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*` cubre los cinco servicios de Google y ninguna otra dirección de Google.
-Un inicio de sesión de Google sin Drive llega solo a Gmail y Calendar, y su fila sigue utilizable mientras la lista permita cualquiera de los dos.
+`https://*mcp.googleapis.com/*` cubre los seis servicios de Google y ninguna otra dirección de Google.
+Un inicio de sesión de Google sin Drive ni Google Chat llega solo a Gmail y Calendar, y su fila sigue utilizable mientras la lista permita cualquiera de los dos.
 
 ### Servidores MCP en esta computadora {#mcp-servers-on-this-computer}
 

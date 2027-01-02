@@ -1,12 +1,29 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readyPanel } from "../../../tests/helpers/readyPanel";
+import {
+  CLOCK,
+  click as clickOn,
+  edit,
+  FASTER,
+  HOME,
+  KEPT,
+  numbered,
+  read,
+  SLOWER,
+  type Swap,
+  shares as sharesOf,
+  shareTheClock,
+  strip as stripOf,
+  swap,
+  under,
+  ZONE_NOTE,
+} from "../../../tests/helpers/sharedClock";
 import { AUTHOR } from "../../../tests/helpers/shareGitHub";
 import { KNOWN_KEY, type ShareWorld, shareWorld, TASK } from "../../../tests/helpers/shareTask";
 import { commitWorkspace } from "../personal/liveWorkspace";
 import { type ShareAnswer, taskPanelPreview } from "./shareCommand";
-import { shareStrip } from "./shareStrip";
 
 /**
  * A new version of a shared panel or runbook, through the real gateway, git and
@@ -22,19 +39,9 @@ vi.mock("../utilityQos", async (importOriginal) =>
 );
 vi.setConfig({ testTimeout: 60_000 });
 
-const CLOCK = { kind: "panel" as const, id: "clock" };
-const HOME = `${AUTHOR.login}/tokyo-clock`;
 const NOTE = "The clock now keeps up to the second you look at it.";
 const CHANGED = "The clock repaints every ten seconds instead of every thirty.";
 
-/** What each side does to one place of panel.tsx; the first two lines share no neighbor. */
-const FASTER = ["}, 30_000);", "}, 10_000);"] as const;
-const SLOWER = ["}, 30_000);", "}, 60_000);"] as const;
-const ZONE_NOTE = [
-  'const ZONE = "Asia/Tokyo";',
-  'const ZONE = "Asia/Tokyo"; // no daylight time',
-] as const;
-const KEPT = "// My office hours are nine to five.";
 const REPORT = "The clock repaints every ten seconds.";
 
 let world: ShareWorld;
@@ -45,51 +52,16 @@ afterEach(() => vi.unstubAllEnvs());
 
 const own = (path: string) => join(world.workspace, CLOCK.id, path);
 const turn = (message: string) => commitWorkspace(world.workspace, message);
-const read = (path: string) => readFileSync(path, "utf8");
-const swap = (text: string, [from, to]: readonly [string, string]) => {
-  // The fixture's timer is one line, so the edits name its own end.
-  expect(text).toContain(from);
-  return text.replace(from, to);
-};
-const edit = (path: string, change: readonly [string, string]) =>
-  writeFileSync(path, swap(read(path), change));
-const click = (answer: ShareAnswer) =>
-  world.gateway.sendAsk(TASK, String((answer.data as { ask?: string } | undefined)?.ask));
+const click = (answer: ShareAnswer) => clickOn(world, answer);
 const published = () => world.hub.files(HOME, "main");
-const shares = () =>
-  (world.tasks.get(TASK)?.delivery?.writeAsks ?? []).flatMap((one) =>
-    "share" in one && one.share ? [{ id: one.id, share: one.share }] : [],
-  );
-
-/** The clock shared as 1.0.0, from an own panel of another name that reads alike. */
-async function sharedClock(): Promise<void> {
-  const copy = readyPanel(join(world.root, "first"));
-  edit(join(copy, "panel.tsx"), TIMER);
-  cpSync(copy, join(world.workspace, CLOCK.id), { recursive: true });
-  await turn("A clock for Tokyo.");
-  const drafted = await world.share.draft({
-    folder: copy,
-    item: CLOCK.id,
-    name: "Tokyo clock",
-    description: "The time in Tokyo.",
-    license: "MIT",
-    meantPublic: [],
-  });
-  expect(drafted.refused, drafted.text).toBeUndefined();
-  expect((await click(drafted)).ok).toBe(true);
-  world.listed = [world.hub.accept(100)];
-}
-/** Breaks the fixture's one-line timer over two, so a change to its pace is a line of its own. */
-const TIMER = [
-  "setInterval(() => setNow(Date.now()), 30_000);",
-  "setInterval(() => {\n      setNow(Date.now());\n    }, 30_000);",
-] as const;
+const shares = () => sharesOf(world);
+const strip = (answer: ShareAnswer) => stripOf(world, answer);
+const sharedClock = () => shareTheClock(world);
 
 /** Someone else's change to the shared copy. */
 const onGitHub = (files: Record<string, string | null>, message: string) =>
   world.hub.commit(HOME, "main", files, message);
-const theirPanel = (change: readonly [string, string]) =>
-  swap(published()["panel.tsx"] as string, change);
+const theirPanel = (change: Swap) => swap(published()["panel.tsx"] as string, change);
 
 type Started = {
   folder: string;
@@ -106,11 +78,6 @@ async function start(name = "next"): Promise<Started> {
   expect(said.refused, said.text).toBeUndefined();
   return said.data as Started;
 }
-function numbered(folder: string, version: string, file = "manifest.json"): string {
-  const manifest = JSON.parse(read(join(folder, file)));
-  writeFileSync(join(folder, file), `${JSON.stringify({ ...manifest, version }, null, 2)}\n`);
-  return folder;
-}
 const draft = (folder: string, more: Partial<Parameters<ShareWorld["share"]["draft"]>[0]> = {}) =>
   world.share.draft({
     folder,
@@ -120,17 +87,6 @@ const draft = (folder: string, more: Partial<Parameters<ShareWorld["share"]["dra
     changed: [CHANGED],
     ...more,
   });
-async function strip(answer: ShareAnswer): Promise<string> {
-  expect(answer.refused, answer.text).toBeUndefined();
-  const asked = (answer.data as { ask?: string } | undefined)?.ask;
-  const share = shares().find(({ id }) => id === asked)?.share;
-  if (!share) throw new Error("nothing was kept for the click");
-  return shareStrip(share);
-}
-/** What a card's block says under one heading, up to the next. */
-const under = (html: string, heading: string) =>
-  (html.split(`>${heading}</p>`)[1] ?? "").split(/<p(?: style="[^"]*")?>(?!<span)/)[0] ?? "";
-
 describe("a new version of a shared panel", () => {
   it("starts from GitHub's copy with only the person's changes since, and goes out with everyone's", async () => {
     await sharedClock();

@@ -61,6 +61,7 @@ const TASK_LIST_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/
 const KEYBOARD_PROBE = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/KeyboardJourney.kt";
 const CARD_BODY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/CardBodyJourney.kt";
 const CARD_PAGES = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/CardPagesJourney.kt";
+const GOOGLE_SETTINGS = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/GoogleSettingsJourney.kt";
 const TALK_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/TalkJourney.kt";
 const SETTINGS_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/SettingsJourney.kt";
 /**
@@ -122,10 +123,12 @@ export const ANDROID_PARTS = [
   { name: "cards-top-bar", test: "com.getinfinitary.app.journeys.CardsTopBarJourney", iphone: "cards-top-bar" },
   { name: "cards-revised-scroll", test: "com.getinfinitary.app.journeys.CardsRevisedScrollJourney", iphone: "cards-revised-scroll" },
   { name: "cards-end", test: "com.getinfinitary.app.journeys.CardsEndJourney", iphone: "cards-end" },
-  // They go from card to card through `CardPagesJourney`, which only they read.
+  // They go from card to card, or find a card's controls, through `CardPagesJourney`, which only they and `cards-build` read.
   { name: "cards-merge", test: "com.getinfinitary.app.journeys.CardsMergeJourney", iphone: "cards-merge", owns: [CARD_PAGES] },
   { name: "cards-stack", test: "com.getinfinitary.app.journeys.CardsStackJourney", iphone: "cards-stack", owns: [CARD_PAGES] },
   { name: "cards-swipe", test: "com.getinfinitary.app.journeys.CardsSwipeJourney", iphone: "cards-swipe", owns: [CARD_BODY, SETTINGS_SCRIPT], devices: ["tablet"], why: "Swipe to decide runs on the tablet too, where the deck sits in the wide layout's narrower card column and its 120 dp decide cap and menu lay out beside the sidebar" },
+  { name: "cards-undo", test: "com.getinfinitary.app.journeys.CardsUndoJourney", iphone: "cards-undo", owns: [CARD_BODY], devices: ["tablet"], why: "in the tablet's wide layout Undo stands in the pager under a narrower card column, beside the sidebar" },
+  { name: "cards-build", test: "com.getinfinitary.app.journeys.CardsBuildJourney", iphone: "cards-build", owns: [CARD_PAGES], devices: ["tablet"], why: "the approval's menu, its line of picks and the time picker lay out in the wide layout's narrower card column" },
   { name: "cards-revise", test: "com.getinfinitary.app.journeys.CardsReviseJourney", iphone: "cards-revise" },
   { name: "cards-drafts", test: "com.getinfinitary.app.journeys.CardsDraftsJourney", iphone: "cards-drafts", devices: ["tablet"], why: "an ended card's foot holds its count of picks not sent, Send my answers and Close in the wide layout's card column" },
   { name: "cards-reader", test: "com.getinfinitary.app.journeys.CardsReaderJourney", iphone: "cards-reader" },
@@ -138,6 +141,7 @@ export const ANDROID_PARTS = [
   { name: "cards-run", test: "com.getinfinitary.app.journeys.CardsRunJourney", iphone: "cards-run" },
   // A card's live reads: it reads the shown card's body through `CardBodyJourney`.
   { name: "cards-reads", test: "com.getinfinitary.app.journeys.CardsReadsJourney", iphone: "cards-reads", owns: [CARD_BODY] },
+  { name: "cards-directions", test: "com.getinfinitary.app.journeys.CardsDirectionsJourney", iphone: "cards-directions", devices: ["tablet"], why: "the words open beside a link in the wide layout's card column, and Knowledge fills the taller stage", owns: [CARD_BODY, "android/app/src/main/kotlin/com/getinfinitary/app/CardDirection.kt"] },
   // A card shared from its menu, a vote and a note from its link, and End link: it reads the body's counts through `CardBodyJourney`.
   { name: "cards-share", test: "com.getinfinitary.app.journeys.CardsShareJourney", iphone: "cards-share", devices: ["tablet"], why: "the Share sheet and From the link open beside the sidebar in the wide layout, and Android's share sheet comes up over it", owns: [CARD_BODY] },
   // A tap on Copy puts a card's whole block of text to take out on the device's clipboard, read in the app's process.
@@ -180,10 +184,12 @@ export const ANDROID_PARTS = [
   { name: "rest", test: "com.getinfinitary.app.journeys.CharacterAndPastChoicesJourney", iphone: "rest", owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "the tablet's own photo picker, and the crew scene, its crewmates and Appearance drawn beside the wide layout's sidebar" },
   // The session and its socket on real slow links, outages and silences: minutes of waiting, so a part of its own.
   { name: "weak-link", test: "com.getinfinitary.kit.PhoneWeakLinkTest", iphone: "weak-link", kit: true },
-  // Google in Settings (docs/android.md, "Google in Settings"): the sign-in's setup, notice, caught and pasted returns,
-  // Google Cloud's return checks and Sign out, against the test home's stand-in Google; then the computer's own update
-  // under the message box, which the iPhone checks in talk-drafts.
-  { name: "google", test: "com.getinfinitary.app.journeys.GoogleJourney", iphone: "google", owns: [SETTINGS_SCRIPT] },
+  // Google in Settings (docs/android.md, "Google in Settings"), against the test home's stand-in Google: the sign-in's
+  // setup, notice, caught and pasted returns and Sign out, then the computer's own update under the message box, which
+  // the iPhone checks in talk-drafts; and, on a computer already signed in, Google Cloud's return checks and a second
+  // account. Both read the row through `GoogleSettingsJourney`, which only they do.
+  { name: "google", test: "com.getinfinitary.app.journeys.GoogleJourney", iphone: "google", owns: [GOOGLE_SETTINGS, SETTINGS_SCRIPT] },
+  { name: "google-rows", test: "com.getinfinitary.app.journeys.GoogleRowsJourney", iphone: "google-rows", owns: [GOOGLE_SETTINGS, SETTINGS_SCRIPT] },
   // The computer's own Settings pages (docs/android.md, "Settings pages in the computer's words"): Intelligence,
   // Automation, Usage, Projects and Runbooks in the words the computer's own script gives, with the changes the phone
   // may make, the script's two engines and a restart after the sandbox dies.

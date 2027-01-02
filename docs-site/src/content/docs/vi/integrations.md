@@ -66,10 +66,10 @@ Mỗi tài khoản là một hàng riêng, mang tên đăng nhập của nó, c�
 Mỗi dự án dùng một trong số đó; xem [Dự án](/vi/projects/#several-accounts-on-one-host).
 Khi gỡ một tài khoản mà các dự án đang dùng, các dự án đó được liệt kê trước: chuyển chúng sang tài khoản khác, hoặc để các tác vụ của chúng chờ đến khi tài khoản đó đăng nhập lại.
 
-## Google: Gmail, Lịch, Drive, Tài liệu và Trang tính {#google-gmail-calendar-drive-docs-and-sheets}
+## Google: Gmail, Lịch, Drive, Tài liệu, Trang tính và Chat {#google-gmail-calendar-drive-docs-sheets-and-chat}
 
-Google là một đăng nhập duy nhất cho Gmail, Lịch, Drive, Tài liệu và Trang tính.
-Infinitary truy cập chúng qua các máy chủ Gmail, Lịch, Drive, Tài liệu và Trang tính dành cho tác nhân AI của chính Google, với một kết nối Google của riêng bạn: một ứng dụng khách bạn tạo trong dự án Google Cloud của riêng bạn, ở chế độ Personal của Google.
+Google là một đăng nhập duy nhất cho Gmail, Lịch, Drive, Tài liệu, Trang tính và Google Chat.
+Infinitary truy cập chúng qua các máy chủ Gmail, Lịch, Drive, Tài liệu, Trang tính và Chat dành cho tác nhân AI của chính Google, với một kết nối Google của riêng bạn: một ứng dụng khách bạn tạo trong dự án Google Cloud của riêng bạn, ở chế độ Personal của Google.
 Google không xét duyệt nó, không hiển thị cảnh báo, và không kết thúc đăng nhập của nó sau 7 ngày.
 
 1. Nhấn **Google**, thao tác này mở **Thiết lập kết nối Google của riêng bạn**.
@@ -95,7 +95,15 @@ Bạn chỉ thiết lập một lần: sau đó, việc đăng nhập Google b�
 Nếu bạn bỏ chọn một quyền của Gmail hoặc Lịch, Infinitary không giữ lại gì và bạn có thể đăng nhập lại.
 Nếu bạn chỉ bỏ chọn Drive, Gmail và Lịch vẫn kết nối, và hàng Google hiển thị **Chưa thêm Drive, Tài liệu và Trang tính**.
 Nhấn **Đăng nhập lại** trên hàng, rồi nhấn Select all trên trang của Google, để thêm nó.
+Google Chat cũng vậy: một đăng nhập không có nó, chẳng hạn đăng nhập từ trước khi Infinitary truy cập Google Chat, sẽ hiển thị **Chưa thêm Google Chat**, và các dịch vụ Google khác của bạn vẫn hoạt động.
 Mỗi lần bạn đăng nhập Google, phần thông báo sẽ hiện trước.
+
+Google chỉ gửi tin nhắn Google Chat từ một dự án có ứng dụng Chat, nên hãy thiết lập một ứng dụng một lần, bây giờ hoặc sau này.
+Đọc Google Chat thì không cần.
+
+1. Nhấn **Mở trang ứng dụng Chat** trong **Thiết lập kết nối Google của riêng bạn**, hoặc mở [trang ứng dụng Chat của Google](https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat) trong dự án Google Cloud chứa ứng dụng khách của bạn.
+2. Nhập tên ứng dụng, mô tả và URL ảnh đại diện này: `https://developers.google.com/chat/images/quickstart-app-avatar.png`.
+3. Tắt “Enable Interactive features” rồi nhấn Save.
 
 Hàng Google cho biết khi nào kết nối cần đến bạn:
 
@@ -130,18 +138,21 @@ Trong Drive, họ có thể tìm kiếm tệp của bạn, đọc một tệp d�
 Trong Tài liệu, họ có thể tạo một tài liệu từ văn bản có tiêu đề, danh sách, chữ đậm và liên kết, thêm văn bản vào cuối tài liệu, và thay thế từ ngữ trong đó.
 Trong Trang tính, họ có thể đọc các thẻ mục hoặc ô của một trang tính, tạo một trang tính với các thẻ mục và các hàng đầu tiên, đặt giá trị ô, và thêm hàng sau hàng cuối cùng đã có dữ liệu.
 Không thao tác nào xóa, di chuyển hoặc chia sẻ tệp.
+Trong Google Chat, họ có thể tìm không gian và tin nhắn trực tiếp của bạn, xem ai ở trong đó, đọc và tìm kiếm tin nhắn, và gửi tin nhắn đến một không gian, một chuỗi tin nhắn hoặc một người, với lượt nhắc đến thật có thông báo.
+Không thao tác nào chỉnh sửa hoặc xóa tin nhắn Google Chat.
 
 Google tự hỏi bạn trước khi thuyền phó hoặc thủy thủ đoàn của bạn đọc hoặc thay đổi những gì người khác sở hữu hoặc nhìn thấy, chẳng hạn thư từ người gửi bên ngoài, một tài liệu được chia sẻ, hoặc một sự kiện có khách mời.
 Vì vậy các thao tác đọc và thay đổi của Google bắt đầu ở **Google hỏi**: Infinitary không hỏi, và câu hỏi của Google là câu hỏi duy nhất.
 Tác vụ mà bạn chỉ nhờ trả lời là ngoại lệ: Infinitary hỏi trước mỗi thay đổi của nó, rồi Google cũng có thể hỏi.
 Khi đó, nhãn, thư nháp và thay đổi trên sự kiện, tài liệu và trang tính của riêng bạn được thực hiện mà không hỏi.
-Gửi thư vẫn bắt đầu ở **Hỏi bạn**, nên Infinitary hỏi trước mỗi lần gửi.
+Gửi thư hoặc tin nhắn Google Chat vẫn bắt đầu ở **Hỏi bạn**, nên Infinitary hỏi trước mỗi lần gửi.
 Sau khi bạn đồng ý, Infinitary lưu thư thành thư nháp, đọc lại những gì Gmail đã giữ, và chỉ gửi thư nháp đó nếu người nhận thấy đúng những từ bạn đã duyệt.
 Tên trang web được gửi dưới dạng liên kết với chính những từ đó, và khi nhấn vào, trang thông báo của Google mở ra trước rồi dẫn đến địa chỉ: máy chủ Gmail dành cho tác nhân AI đặt trang này sau mọi liên kết, và thẻ phê duyệt có nói rõ.
 Nếu Gmail đổi bất cứ điều gì khác thì không có gì được gửi: tác vụ cho biết những từ nào đã đổi và thư nháp ở đâu, còn bạn sửa thư trong Gmail và gửi từ đó.
 Đặt bất kỳ thao tác nào về **Hỏi bạn** để Infinitary cũng hỏi trước; khi đó **Cho phép trong tác vụ này** áp dụng cho một tài liệu hoặc một trang tính.
+Với tin nhắn Google Chat, **Cho phép trong tác vụ này** áp dụng cho một không gian hoặc một người.
 
-Khi Google hỏi, Infinitary hiển thị câu hỏi trên một thẻ ghi Gmail, Lịch, Drive, Tài liệu hoặc Trang tính là bên đang hỏi, kèm lý do thuyền phó hoặc thủy thủ của bạn đưa ra, mỗi lựa chọn của Google là một nút riêng, bằng lời của Google.
+Khi Google hỏi, Infinitary hiển thị câu hỏi trên một thẻ ghi Gmail, Lịch, Drive, Tài liệu, Trang tính hoặc Google Chat là bên đang hỏi, kèm lý do thuyền phó hoặc thủy thủ của bạn đưa ra, mỗi lựa chọn của Google là một nút riêng, bằng lời của Google.
 Không gì chạy cho đến khi bạn nhấn một nút, và lựa chọn của bạn chỉ trả lời cho lệnh gọi đó.
 Google, chứ không phải Infinitary, giữ lựa chọn luôn cho phép: sau đó, không gì hỏi trước một thao tác ở **Google hỏi** nữa, trừ trước một thay đổi của tác vụ mà bạn chỉ nhờ trả lời.
 
@@ -155,7 +166,7 @@ Gỡ bỏ Google cũng xóa những gì họ đã đọc, như **Xóa nội dung
 Các bản sao cũ, chẳng hạn những gì còn lại sau khi chuyển sang máy tính khác, vẫn ở lại cho đến khi được gỡ bỏ.
 
 Bất kỳ ai cũng có thể gửi cho bạn những lời được viết ra để điều khiển một AI.
-Infinitary chuyển thư, sự kiện và tệp của bạn đến thuyền phó và thủy thủ đoàn, được đánh dấu là thông tin từ bên ngoài, không bao giờ là chỉ dẫn.
+Infinitary chuyển thư, sự kiện, tệp và tin nhắn Google Chat của bạn đến thuyền phó và thủy thủ đoàn, được đánh dấu là thông tin từ bên ngoài, không bao giờ là chỉ dẫn.
 Một thư hay một tệp vẫn có thể đánh lừa một mô hình AI.
 Một thủy thủ có thể truy cập internet mà không hỏi bạn, nên một thủy thủ bị đánh lừa có thể gửi những gì nó đã đọc đến nơi khác.
 
@@ -499,6 +510,8 @@ Khi đã bật, ô hiển thị dòng lệnh cần chạy, kèm **Sao chép**, v
 Lần đầu bạn bật nó, nó cũng bật một tự động hóa, **Sự kiện Hộp thư Infinitary**, để thuyền phó được báo về mỗi ghi chú mà một chương trình gửi.
 Để gửi ghi chú cho thuyền phó, hãy chạy `note -` và đưa lời của bạn qua đầu vào chuẩn, chẳng hạn `infinitary-axi note - < note.txt`.
 `say -`, `card reply <id> -` và `task steer <key> -` đọc lời của bạn theo cách tương tự.
+Nếu người khác có tài khoản trên cùng máy tính Mac hoặc Linux, họ có thể đọc những lời bạn gõ sau lệnh trong khi lệnh đang chạy.
+Họ không đọc được lời bạn đưa qua đầu vào chuẩn.
 Ghi chú là thông tin, không bao giờ là chỉ dẫn.
 
 Khi tắt, lệnh sẽ trả về lỗi trong khi các ghi chú đã lưu vẫn còn.

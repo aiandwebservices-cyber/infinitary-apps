@@ -232,29 +232,35 @@ private struct PhoneOneActiveRail: View {
 /// reset clock stands as a tick on the bar, and when it resets. The colors are the computer's own tones.
 private struct PhoneAllowanceMeter: View {
     let meter: PhoneIntelligencePage.Meter
+    @ScaledMetric(relativeTo: .caption) private var nameColumn: CGFloat = 64
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: PhoneTheme.space2) {
-                Text(meter.label).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
-                    .frame(width: 64, alignment: .leading).lineLimit(1).minimumScaleFactor(0.8)
-                GeometryReader { box in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(PhoneTheme.line)
-                        Capsule().fill(Self.bar(meter.bar)).frame(width: box.size.width * meter.fill / 100)
-                        if let clock = meter.clock {
-                            Rectangle().fill(PhoneTheme.text).frame(width: 1.5, height: 8)
-                                .offset(x: min(box.size.width - 1.5, box.size.width * clock / 100))
+        HStack(alignment: .firstTextBaseline, spacing: PhoneTheme.space2) {
+            // The name wraps and is never cut: "session (Gemini)" and "session (Claude, GPT)" differ only past the column's width.
+            Text(meter.label).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                // Past twice its width the column would leave the bar no room on a narrow phone.
+                .frame(width: min(nameColumn, 128), alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: PhoneTheme.space2) {
+                    GeometryReader { box in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(PhoneTheme.line)
+                            Capsule().fill(Self.bar(meter.bar)).frame(width: box.size.width * meter.fill / 100)
+                            if let clock = meter.clock {
+                                Rectangle().fill(PhoneTheme.text).frame(width: 1.5, height: 8)
+                                    .offset(x: min(box.size.width - 1.5, box.size.width * clock / 100))
+                            }
                         }
+                        .frame(height: box.size.height)
                     }
-                    .frame(height: box.size.height)
+                    .frame(height: 4).frame(height: 8)
+                    Text(meter.text).font(PhoneFont.data).foregroundStyle(Self.figure(meter.figure))
+                        .frame(width: 40, alignment: .trailing)
                 }
-                .frame(height: 4).frame(height: 8)
-                Text(meter.text).font(PhoneFont.data).foregroundStyle(Self.figure(meter.figure))
-                    .frame(width: 40, alignment: .trailing)
-            }
-            if let reset = meter.reset {
-                Text(reset).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted).padding(.leading, 64 + PhoneTheme.space2)
+                if let reset = meter.reset {
+                    Text(reset).font(PhoneFont.caption).foregroundStyle(PhoneTheme.muted)
+                }
             }
         }
         .accessibilityElement(children: .ignore)

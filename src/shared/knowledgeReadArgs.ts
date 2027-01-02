@@ -89,6 +89,31 @@ export const knowledgeDirectionAskSchema = z.strictObject({
 });
 export type KnowledgeDirectionAsk = z.infer<typeof knowledgeDirectionAskSchema>;
 
+const MARKED_RUN = new RegExp(
+  `<[^<>]*\\s${DIRECTION_REVISION_MARK}="(\\d{1,9})"[^<>]*>([^<]*)`,
+  "g",
+);
+
+/** Every direction a card's body names: each marked host line's at its revision, then each id as written. */
+export function directionAsksIn(html: string): KnowledgeDirectionAsk[] {
+  const asks = new Map<string, KnowledgeDirectionAsk>();
+  const add = (text: string, revision?: number) => {
+    for (const [id] of text.matchAll(new RegExp(DIRECTION_ID_IN_TEXT, "g"))) {
+      const key = directionRefKey(id, revision);
+      if (asks.size < KNOWLEDGE_REFS_MAX && !asks.has(key))
+        asks.set(key, { id, ...(revision ? { revision } : {}) });
+    }
+  };
+  for (const [, revision, words] of html.matchAll(MARKED_RUN)) add(words ?? "", Number(revision));
+  add(html);
+  return [...asks.values()];
+}
+
+/** One ask's name among a body's: the id, and `@` its revision when a host line named one. */
+export function directionRefKey(id: string, revision?: number): string {
+  return revision ? `${id}@${revision}` : id;
+}
+
 export const knowledgeRefsArgsSchema = z
   .strictObject({
     ids: z.array(entryIdSchema).max(KNOWLEDGE_REFS_MAX),

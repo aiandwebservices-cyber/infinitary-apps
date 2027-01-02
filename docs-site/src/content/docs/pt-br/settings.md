@@ -116,8 +116,9 @@ Com **Seus painéis** desativado, a lista aparece abaixo do interruptor em **Aju
 - **Rótulos da tripulação** escolhe o que o rótulo de cada tripulante mostra na animação da tripulação: **Modelo**, **Chave da tarefa**, **Título curto** (o padrão), poucas palavras que nomeiam a tarefa, ou **Desativado**.
   Os rótulos aparecem enquanto uma órbita tem 12 tripulantes ou menos, e apontar para um tripulante ainda abre o resumo dele.
 - **Agrupar a animação da tripulação** posiciona a tripulação na animação **Por computador**, o padrão, **Por projeto**, os tripulantes de cada projeto juntos seja qual for o computador que os executa, ou **Sem agrupar**, todos os tripulantes ao redor do seu imediato.
+  **Por computador** também dá à tripulação em [sandboxes na nuvem](/pt-br/projects/#cloud-sandboxes) um grupo para cada provedor, como **E2B**.
   Vale só neste computador, então seus outros computadores e celulares mantêm a própria escolha.
-  Aparece quando você tem dois projetos ou mais ou um segundo computador que executa trabalho, e a busca de comandos e o seu imediato também podem alterá-lo.
+  Aparece quando você tem dois projetos ou mais, um segundo computador que executa trabalho ou tripulantes em um sandbox na nuvem, e a busca de comandos e o seu imediato também podem alterá-lo.
 - **Véu da janela**, no Mac, define quanto da cor do tema cobre o fundo desfocado.
   40% é o padrão, o que mantém o texto legível sobre uma área de trabalho clara.
 - **Tema** é **Escuro**, **Claro** ou um de treze temas com o nome que o autor deu, como **Dracula**, **Catppuccin Mocha** ou **Rosé Pine Dawn**.
@@ -201,6 +202,8 @@ Comunidade tem quatro abas e abre na última que você usou, até você fechar a
   **Compartilhar**, **Compartilhar nova versão** e **Retirar** colocam um tripulante para trabalhar, e nada fica público nem é retirado antes de você pressionar o botão no cartão dele.
   Quando um tripulante termina uma mudança em algo que você compartilhou, o cartão que conta isso também traz **Compartilhar nova versão**; o **Entendi** funciona como antes.
   Uma nova versão parte da cópia no GitHub como ela está agora e acrescenta o que mudou na sua, então não desfaz a mudança de ninguém; o cartão dela diz em palavras o que mudou, o que ela mantém do GitHub e o que deixa de fora.
+  **Trazer mudanças** acrescenta à sua cópia o que mudou no GitHub, e **Juntar as duas** faz isso quando as duas cópias mudaram.
+  O cartão de um tripulante diz em palavras o que essas mudanças fazem e se elas leem ou alteram mais do que antes, e a sua cópia fica como está até você escolher ali trazê-las, ou trazê-las e compartilhar o resultado como nova versão.
 - **GitHub, Discord e X** reúne os lugares onde se encontra quem usa o Infinitary.
 
 Cada botão dessa última aba abre uma página no seu navegador.

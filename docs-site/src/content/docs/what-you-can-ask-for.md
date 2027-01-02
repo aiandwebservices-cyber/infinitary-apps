@@ -42,6 +42,8 @@ A card recommending for or against a change says beside its recommendation how s
 A saved plan waits in your backlog, and nothing is built from it.
 Press **Reopen the plan** on it, ask to reopen it, or say what you want changed, and the same card comes back with your earlier answers picked, except a permission you gave.
 Its crewmate checks what changed in your project since you saved it, and updates the card if something did.
+To read an approved plan again, open a task built from it and press the plan's name beside **Builds on**.
+When the plan is listed beside **Part of** instead, open it there and choose its **Cards** tab.
 
 Ask for a prototype or a mock-up, and the card holds a preview you can try and adjust before anything is built.
 To compare, ask for several prototypes side by side, and name the model for each one if you like: "Show me two takes on the sign-up page, one from Claude and one from Codex."

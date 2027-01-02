@@ -102,6 +102,18 @@ export type AccountRecord = {
   budget?: AccountBudget;
 };
 
+/** The vault's saved rows, as each owner of a part of one reads and writes them; the vault alone holds the registry. */
+export type AccountRows = {
+  /** The row itself, never a copy, so a change to it is what `save` writes; a provider this build does not run included. */
+  row(accountId: string): AccountRecord | undefined;
+  /** `row`, throwing on an unknown account. */
+  requireRow(accountId: string): AccountRecord;
+  /** A copy of a row this build runs (`AccountVault.get`). */
+  get(accountId: string): AccountRecord | undefined;
+  save(): void;
+  now(): number;
+};
+
 /** A saved allowance wait (`AccountRecord.quotaWait`). */
 export type QuotaWait = { until: number; login?: string };
 

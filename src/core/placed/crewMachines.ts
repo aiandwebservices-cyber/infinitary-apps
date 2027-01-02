@@ -16,6 +16,7 @@ import type { ServedPool } from "../routing/computerPool";
 import type { PersonalVersion } from "../session/personalSet";
 import type { ModelSession, SessionFactories } from "../session/session";
 import type { LandingCheck } from "../workspace/landingRehearsal";
+import type { MovedCopyEnd } from "../workspace/ownCopy";
 import type { ApprovedVersion } from "../workspace/stackedBase";
 import type { DependencyInstall } from "../workspace/workspaceService";
 import type { PlacedCopy } from "./placedCopies";
@@ -107,7 +108,12 @@ export class NeedsNewConversation extends Error {
 export class NothingOpenedThere extends Error {
   /** Use on left the task's project no account there (`UseOnLeftOut`). */
   readonly leftOut: boolean;
-  constructor(why: string, leftOut?: true) {
+  constructor(
+    why: string,
+    leftOut?: true,
+    /** The task's folder there, when it was not at its place. */
+    readonly folderMissing?: string,
+  ) {
     super(why);
     this.name = "NothingOpenedThere";
     this.leftOut = leftOut === true;
@@ -536,8 +542,13 @@ export type CrewMachines = {
   ): Promise<LandingCheck> | undefined;
   /** Removes the copy a move off that computer left there while it was out of reach (`PlacedCopies.removeAwayCopy`). */
   removeAwayCopy?(machine: string, taskId: string): Promise<void>;
-  /** Removes a working copy a move left there (`PlacedCopies.retireMoved`); `stay` names the move on each try. Answers the ref here that holds what a copy that had stayed held. */
-  retireMoved?(machine: string, taskId: string, stay: number): Promise<string | undefined>;
+  /**
+   * Removes a working copy a move left there (`PlacedCopies.retireMoved`);
+   * `stay` names the move on each try. Answers whether the folder in its place
+   * is not the task's and stands, and the ref here that holds what a copy that
+   * had stayed held.
+   */
+  retireMoved?(machine: string, taskId: string, stay: number): Promise<MovedCopyEnd>;
   /**
    * Refuses a move's commit while the task's conversation on the computer
    * it leaves is still held here. Nothing is set aside: the commit begins

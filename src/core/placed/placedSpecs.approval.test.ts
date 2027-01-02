@@ -8,6 +8,7 @@ import {
   ACTION_GATE,
   approvalRefusal,
   CREW_APPROVAL,
+  HOOK_ARGS,
   HOOK_PROGRAMS_IN_PLACE,
   hooksRefusal,
   ORGANIZATION_HOOKS,
@@ -94,6 +95,22 @@ describe("a computer that cannot run the person's hooks", () => {
     const spec = { hooks: { runs: () => [GUARD], context: { copies: undefined, owner: "t" } } };
     expect(hooksRefusal({}, "work-mac", () => false)).toBe(undefined);
     expect(hooksRefusal(spec, "work-mac", (change) => change === PERSONAL_HOOKS)).toBe(undefined);
+  });
+
+  // INF-23612: a hook with args "never runs its command alone", and a computer
+  // that reads none drops them off the wire.
+  it("is refused while a hook with args is on, until it lists that change", () => {
+    let on: HookRun[] = [{ ...GUARD, args: ["/opt/guards/guard.py"] }];
+    const spec = { hooks: { runs: () => on, context: { copies: undefined, owner: "t" } } };
+    const older = (change: string) => change === PERSONAL_HOOKS;
+    const refusal = hooksRefusal(spec, "work-mac", older);
+    expect(refusal?.change).toBe(HOOK_ARGS);
+    expect(refusal?.stillRequired?.()).toBe(true);
+    expect(hooksRefusal(spec, "work-mac", (change) => older(change) || change === HOOK_ARGS)).toBe(
+      undefined,
+    );
+    on = [GUARD];
+    expect(refusal?.stillRequired?.()).toBe(false);
   });
 
   // INF-23700: "a task cannot change the guard that is meant to stop it". A

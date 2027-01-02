@@ -161,6 +161,8 @@ export type TypedFailure = {
    * (`ClientStartShortage`): no model read its words, and the app tries again.
    */
   startShortage?: true;
+  /** The folder the crewmate works in, when it was not at its place (`turn_failed`'s `folderMissing`): the app tries again. */
+  folderMissing?: string;
   /** The app itself refused a custom connection's reply, by the rule it names (`turn_failed`'s `replyRefused`). */
   replyRefused?: ReplyRefused;
 };
@@ -267,6 +269,10 @@ const GIT_RULES: readonly WordedRule[] = [
   {
     test: (error) => /^The repository is on a detached HEAD/m.test(error),
     line: saidPart("settleProblemDetachedHead"),
+  },
+  {
+    test: (error) => /^The branch \S+ is not in .+\.$/m.test(error),
+    line: saidPart("settleProblemBranchGone"),
   },
   {
     test: (error) => /hit a conflict; resolve it manually/.test(error),
@@ -556,9 +562,11 @@ export function retriedProblemLine(
     : `Problem: ${what} - the app tries again on its own (${tries} failed since ${feedClock(retry.since)})`;
 }
 
-/** The feed line when the crewmate answers again after an outage, as a fact. */
-export function answeringAgainSaid(failures: number): Said {
-  return said("recordNoteCrewAnsweringAgain", { count: failures });
+/** The feed line when the crewmate answers again after an outage, as a fact; `folderBack` when its folder was what it waited for. */
+export function answeringAgainSaid(failures: number, folderBack = false): Said {
+  return said(folderBack ? "recordNoteCrewFolderBack" : "recordNoteCrewAnsweringAgain", {
+    count: failures,
+  });
 }
 
 /** The fallback when no known shape matches: plain, and still true. */
@@ -675,6 +683,11 @@ export function crewProblem(error: string | undefined, typed?: TypedFailure): st
   return typeof line === "string" ? line : englishOf(line);
 }
 
+/** Where a crewmate's missing folder belongs. */
+export function folderMissingSaid(folder: string): SaidPart {
+  return saidPart("feedProblemFolderMissing", { folder });
+}
+
 /** `crewProblem`'s line, a catalog line still a fact, for a saved fact to fill a blank with. */
 export function crewProblemSaid(
   error: string | undefined,
@@ -694,6 +707,7 @@ export function crewProblemSaid(
       ? saidPart("feedProblemCrewConversationStopped")
       : CREW_CONVERSATION_FULL_LINE;
   }
+  if (typed?.folderMissing) return folderMissingSaid(typed.folderMissing);
   if (typed?.startShortage) return saidPart("feedProblemClientStartShortage");
   if (typed?.refused && !typed.cutOff && !typed.bypassWithheld) return PROVIDER_REFUSED_LINE;
   const line = plainProblemSaid(error, typed);
@@ -872,6 +886,7 @@ export function typedFailureOf(
     // The full conversation's resume token, which `TaskTurns.conversationFull` compares.
     ...(typeof data.conversationSpent === "string" ? { conversationSpent: true as const } : {}),
     ...(data.startShortage === true ? { startShortage: true as const } : {}),
+    ...(typeof data.folderMissing === "string" ? { folderMissing: data.folderMissing } : {}),
   };
 }
 

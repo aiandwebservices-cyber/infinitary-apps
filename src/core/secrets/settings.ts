@@ -11,6 +11,7 @@ import {
   type PairedCopyAnswer,
   type PairedCopyInput,
   SAVED_DECISION_WORDS,
+  SECRET_ASK_CARD_WORDS,
   SECRET_COPY_SECONDS,
   SECRET_COPY_WORDS,
   SECRET_QUESTION_WORDS,
@@ -35,6 +36,7 @@ import {
   secretsRestartWords,
 } from "@shared/secrets";
 import type { SecretsUnlock } from "@shared/secretsUnlock";
+import { DOWNLOADS_PAGE } from "@shared/sitePages";
 import type {
   PlacedSecretAskAnswer,
   PlacedSecretAskInput,
@@ -135,6 +137,8 @@ export type SecretsSettingsOptions = {
   clipboard?: SecretClipboard;
   /** How this app was installed, which Settings names as the way out when it cannot confirm the person. */
   install?: SecretsInstall;
+  /** Where a person gets a whole copy of this app (`macAppDownload`); the downloads page unless said. */
+  appDownload?: string;
   /**
    * Whether the administrator's policy turns Always allowed off
    * (`disableSecretsWithoutAsking`, docs/managed-policy.md): no secret can be
@@ -625,6 +629,9 @@ export class SecretsSettings {
     const snapshot: SecretsView = {
       ...empty,
       message: this.message,
+      ...(this.message === SECRET_ASK_CARD_WORDS.stillLocked("app-damaged", there)
+        ? { appDownload: this.options.appDownload ?? DOWNLOADS_PAGE }
+        : {}),
       availability,
       home: authority?.home ?? null,
       recoveryAvailable: this.recovery.available(owner.protected),

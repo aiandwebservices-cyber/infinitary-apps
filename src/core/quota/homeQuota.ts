@@ -44,7 +44,7 @@ import {
   effectiveFromProvider,
   heldReadingNote,
   limitingResetOf,
-  modelGroupRooms,
+  modelGroupLimits,
 } from "./catalog";
 import { stampSnapshot } from "./creditsSwitch";
 import { createFixtureRefresh } from "./fixture";
@@ -673,7 +673,9 @@ export function allowanceLine(
 /**
  * What `allowanceLine` says as typed state, one entry per subject it names:
  * whether it has run out, is held or keeps going on credits, and an unread
- * account's limit refusal and reader offer. A percentage or a reading's age
+ * account's limit refusal and reader offer. An account whose limits each name
+ * their models also says which limits it still has a current reading of, so one
+ * that ends its cycle leaves the held line too. A percentage or a reading's age
  * is not state, so the first mate's context sends the line again only when
  * one of these moves (INF-16819).
  */
@@ -752,21 +754,24 @@ function lineParts(
         provider.accountLabel ? `${provider.provider}/${provider.accountLabel}` : provider.provider
       }${on}`;
       if (typeof effective.effectivePercentRemaining !== "number") {
-        // Every limit names its models, so each group's room stands alone.
-        const groups = modelGroupRooms(provider, now).map(({ group, percent, resetsAtMs }) => {
+        // Every limit names its models, so each stands alone under its own label.
+        const limits = modelGroupLimits(provider, now);
+        const words = limits.map(({ label, percent, resetsAtMs }) => {
           const reset =
             percent <= 0 && resetsAtMs !== undefined
               ? // i18n-exempt: the first mate's context, read by its model, never shown as is.
                 ` (resets ${formatServedLocalTime(resetsAtMs, zone)})`
               : "";
-          // i18n-exempt: the first mate's context, read by its model, never shown as is.
-          return `${group} models ${Math.round(percent)}%${reset}`;
+          return `${label} ${Math.round(percent)}%${reset}`;
         });
-        const out = modelGroupRooms(provider, now)
-          .filter(({ percent }) => percent <= 0)
-          .map(({ group }) => group);
-        return groups.length > 0
-          ? [{ text: `${subject} ${groups.join(", ")}`, state: { subject, out } }]
+        const out = limits.filter(({ percent }) => percent <= 0).map(({ id }) => id);
+        return words.length > 0
+          ? [
+              {
+                text: `${subject} ${words.join(", ")}`,
+                state: { subject, limits: limits.map(({ id }) => id), out },
+              },
+            ]
           : [];
       }
       const priority =

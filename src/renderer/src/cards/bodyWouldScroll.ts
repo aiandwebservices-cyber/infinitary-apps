@@ -92,6 +92,9 @@ function middleNeeds(middle: HTMLElement, body: HTMLElement): number {
     Number.parseFloat(style.marginTop) +
     Number.parseFloat(style.paddingTop) +
     Number.parseFloat(style.paddingBottom);
+  // A phone's body holds the whole card and stretches its last rows to its foot, where they
+  // stay while it scrolls, so their offsets say nothing: only what it scrolls does.
+  if (body.hasAttribute("data-card-whole")) return above + body.scrollHeight;
   const first = body.firstElementChild as HTMLElement | null;
   const last = body.lastElementChild as HTMLElement | null;
   if (!first || !last) return above + air;

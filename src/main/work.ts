@@ -32,6 +32,7 @@ import { hostProbes } from "./host/hostProbes";
 import { createLocalDialProcessSpawner } from "./host/localDialProcess";
 import { keepServerUnpaused } from "./host/macPauseMark";
 import { nativeStandbyLock } from "./host/nativeSecrets";
+import { sessionScreen } from "./host/sessionScreen";
 import { createSetAsideProcessSpawner } from "./host/setAsideProcess";
 import { createSilenceGuardSpawner } from "./host/silenceGuardProcess";
 import { createTaskBrowserHost } from "./host/taskBrowser";
@@ -53,6 +54,9 @@ import { workContext } from "./workContext";
  * recording (`./frames/frameScheme.ts`).
  */
 registerFrameScheme();
+
+/** Read as this module loads, before `prepareWorkMode` points DISPLAY at a display no one sees. */
+const desktopScreen = sessionScreen(process.env);
 
 /**
  * The app started as `<app> work <command> ...` (docs/helper.md): it runs
@@ -279,6 +283,7 @@ export function runWorkMode(args: readonly string[], mainDir: string): void {
     : nativeStandbyLock({
         platform: hostPlatform(),
         flavor: place.flavor,
+        screen: desktopScreen,
       });
 
   const guardHost = silenceGuardHost(

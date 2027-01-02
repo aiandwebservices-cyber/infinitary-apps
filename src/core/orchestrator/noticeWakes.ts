@@ -33,6 +33,7 @@ import type { FseventsdReading } from "@shared/resources";
 import type { AdvisedQuestion } from "@shared/reviewAdvice";
 import { type ContainerRuntime, RUNTIME_APPS } from "@shared/runsIn";
 import type { EffectiveTaskPolicies } from "@shared/taskPolicies";
+import { UNPUSHED_LIMIT } from "@shared/workCopies";
 import { appTool, seatTool } from "../axi/appToolWords";
 import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { notStartedCause } from "../batches/words";
@@ -400,6 +401,24 @@ export type NoticeFacts =
     }
   | {
       /**
+       * A batch's pull request merged at a version its record does not name, so which changes
+       * went in is not known (#2971; docs/forge.md, "A batch merged at another version").
+       * Told once per merged version.
+       */
+      kind: "batch-merged-unknown";
+      project: { id: string; name: string };
+      /** The batch's pull request, as it is named where the project lives. */
+      change: string;
+      url?: string;
+      /** The version the host names as merged; absent when it names none. */
+      merged?: string;
+      /** The version the app holds the batch at. */
+      head: string;
+      /** The changes the app holds in it, by task key, in order. */
+      members: string[];
+    }
+  | {
+      /**
        * A computer the task moved off while it was out of reach is back
        * (docs/helper.md, "Moving a task off a computer that is out of
        * reach"): its conversation there is closed, its working copy stays
@@ -415,6 +434,27 @@ export type NoticeFacts =
       kept?: { sha: string; ref: string };
       /** The task now runs on the computer whose repository holds that ref. */
       here: boolean;
+    }
+  | {
+      /**
+       * A computer that kept a copy took over as the home, and this task's
+       * folder was made again there from its pushed branch
+       * (docs/devices.md, "What the takeover brings back"). Guidance for the
+       * next turn, told once per takeover.
+       */
+      kind: "work-brought-back";
+      /** The old home, as it is named. */
+      computer: string;
+      /** The task's working copy that has what is missing, or the one here when `kept`. */
+      folder: string;
+      /** The computer `folder` is on, when an earlier takeover left the work there and not on `computer`. */
+      holder?: string;
+      /** The task goes on in its own folder, which still stood here. */
+      kept?: true;
+      /** The commit the copy here starts at. */
+      head: string;
+      /** Commits last read there that were never pushed, at most `UNPUSHED_LIMIT`. */
+      missing: number;
     }
   | {
       /**
@@ -697,8 +737,9 @@ export type NoticeFacts =
   | {
       /**
        * The standing directions saved before heard marks were kept, by `d:`
-       * id, which the captain is asked once to confirm on one card
-       * (`directionsToConfirm.ts`).
+       * id, which the first mate was asked once to put on one card.
+       * The app asks on its own card now (`directionsUpgrade.ts`), so this
+       * kind stays only so a wake saved by an earlier version still renders.
        */
       kind: "directions-to-confirm";
       directions: string[];
@@ -962,7 +1003,7 @@ function renderBatchHeld(facts: Extract<WakeFacts, { kind: "batch-held" }>): str
     : "";
   const unstarted = facts.notStarted ? ` ${notStartedCause(facts.notStarted)}` : "";
   // i18n-exempt: a wake served to the first mate, never shown to a person
-  return `${BATCH_HELD_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head} failed ${facts.checks.length ? facts.checks.join(", ") : "its checks"}.${unstarted} It carries, in order: ${members}.${earlier} Changes approved meanwhile wait in line behind it. ${facts.repair ? `${facts.repair} is recorded as this batch's repair and is still open: steer it with this pull request and version, and start no other task.` : `Start one task in that project now, with no card first and repairs_batch true in its shape, whose brief names the batch-repair skill, that pull request and that version: it accounts for every failed test against every change in the batch, then sends back the change or changes at fault, each with its reason, or fixes forward with a change it declares the batch's fix, or does both in one declaration, or runs the failed checks again when it judges a flake, which still gets an owner. While the merge decision use is on and a standing direction heard from the captain lets a held batch's fix merge on its own, spawn it with autonomy_ask true, passing direction with that direction's id and direction_item with its item; when none does, pass leave_merging_to_project true. If a task is already repairing this batch, start nothing.`} Put up no card about the hold: the Batches panel and Settings show who is repairing it, and Settings keeps Try again and Send back with a reason.`;
+  return `${BATCH_HELD_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head} failed ${facts.checks.length ? facts.checks.join(", ") : "its checks"}.${unstarted} It carries, in order: ${members}.${earlier} Changes approved meanwhile wait in line behind it. ${facts.repair ? `${facts.repair} is recorded as this batch's repair and is still open: steer it with this pull request and version, and start no other task.` : `Start one task in that project now, with no card first and repairs_batch true in its shape, whose brief names the batch-repair skill, that pull request and that version: it accounts for every failed test against every change in the batch, then sends back the change or changes at fault, each with its reason, or fixes forward with a change it declares the batch's fix, or does both in one declaration, or runs the failed checks again when it judges a flake, which still gets an owner. While the merge decision use is on and a standing direction the captain confirmed lets a held batch's fix merge on its own, spawn it with autonomy_ask true, passing direction with that direction's id and direction_item with its item; when none does, pass leave_merging_to_project true. If a task is already repairing this batch, start nothing.`} Put up no card about the hold: the Batches panel and Settings show who is repairing it, and Settings keeps Try again and Send back with a reason.`;
 }
 
 export const BATCH_STALLED_OPENING =
@@ -1018,6 +1059,16 @@ function unmergedCause(facts: Extract<WakeFacts, { kind: "batch-unmerged" }>): s
 function renderBatchUnmerged(facts: Extract<WakeFacts, { kind: "batch-unmerged" }>): string {
   // i18n-exempt: a wake served to the first mate, never shown to a person
   return `${BATCH_UNMERGED_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} at ${facts.head}, carrying ${facts.members.join(", ")}, passed its checks ${formatDurationShort(facts.waitedMs)} ago and is still open: ${unmergedCause(facts)}. The Batches panel shows it as merging. Its ways out: 1. if the host's words name an outage on its side, wait, since the app sends the merge again at each look and the batch merges once the host takes it; 2. stop the batch with ${seatTool("app_change")}'s project-batch-control stop, which closes this pull request, puts its changes back at the front of the line and pauses new batches, then start-now, which combines them on a new pull request; 3. the captain merges the pull request where the project lives, keeping each commit, and the app's next look records the batch merged. Judge which fits from the host's words and the pull request's page, and tell the captain on one card what keeps it open when the way out needs their choice. You hear this once for this version.`;
+}
+
+export const BATCH_MERGED_UNKNOWN_OPENING =
+  "[fm-op] a batch of the captain's approved changes merged at a version the app does not know in project";
+
+function renderBatchMergedUnknown(
+  facts: Extract<WakeFacts, { kind: "batch-merged-unknown" }>,
+): string {
+  // i18n-exempt: a wake served to the first mate, never shown to a person
+  return `${BATCH_MERGED_UNKNOWN_OPENING} "${facts.project.name}" (repo_id ${facts.project.id}): ${facts.change}${facts.url ? ` (${facts.url})` : ""} merged at ${facts.merged ?? "a version the host does not name"}, while the app holds the batch at ${facts.head}, carrying ${facts.members.join(", ")}. Someone or something other than the app may have pushed to the batch's branch, so which changes went in is not known: the app holds the batch, sends nothing more to that pull request and records no change as merged. The way out: read on the pull request's page what went in, then ${seatTool("app_change")}'s project-batch-answer try-again, which puts the batch's changes back in line with their approvals for a new pull request, where a change the main branch already holds is left out. Tell the captain on one card when what went in is not what they approved. You hear this once for this version.`;
 }
 
 /** The opening of a move the captain chose; the browser journeys read it. */
@@ -1101,7 +1152,7 @@ function renderDirectionsToConfirm(
   facts: Extract<WakeFacts, { kind: "directions-to-confirm" }>,
 ): string {
   // i18n-exempt: a wake served to the first mate, never shown to a person
-  return `[fm-op] These standing directions were saved before Infinitary recorded where it heard the captain's own words for each: ${facts.directions.join(", ")}. Until the captain is heard, each stays an instruction, and no check approval or visible validation effect rests on it. Raise one card now listing each with its exact wording and project as a checkbox whose value is its d: id, none ticked, asking which are the captain's own. When they answer, revise each ticked direction with its exact current text and expectedRevision, citing from that card's id; leave the rest as they are. This is asked once: if they decline or put the card away, do not ask again.`;
+  return `[fm-op] These standing directions were saved before the captain's click was needed: ${facts.directions.join(", ")}. The app asks the captain about them itself on one card, so raise none; until they click, each is guidance and no yes.`;
 }
 
 // i18n-exempt: typed operational guidance served to the first mate.
@@ -1136,9 +1187,9 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
     facts.saved
       ? `A verified direction awaits your affected-work judgment. Use ${seatTool("correction_case")} inspect and recover with inputId ${facts.inputId}, then guide only affected running task ids, or an empty list: any running task may be affected by an everywhere direction, only its project's by a project one, and none by a First mate only one. Do not offer or save it again.`
       : facts.retry
-        ? `The captain's chosen instruction is still not saved after your turn on it. Use ${seatTool("correction_case")} inspect and recover with inputId ${facts.inputId}. If it can be saved, use the existing ${seatTool("app_change")} direction writer with the offer's stable identifier, exact wording, scope as the offer's projectId (the reach of the Keep the captain pressed), until when the offer has one, expected revision, and from set to the offer's cardId so the revision is heard from the captain. If it cannot, use ${seatTool("correction_case")} ignore with a reply telling the captain why it was not kept. The app does not ask again.`
+        ? `The captain's chosen instruction is still not saved after your turn on it. Use ${seatTool("correction_case")} inspect and recover with inputId ${facts.inputId}. If it can be saved, use the existing ${seatTool("app_change")} direction writer with the offer's stable identifier, exact wording, scope as the offer's projectId (the reach of the Keep the captain pressed), until when the offer has one, expected revision, and from set to the offer's cardId so that click confirms the revision. If it cannot, use ${seatTool("correction_case")} ignore with a reply telling the captain why it was not kept. The app does not ask again.`
         : facts.selected
-          ? `The captain requested this instruction. Use ${seatTool("correction_case")} inspect and recover with inputId ${facts.inputId}. Read before retrying an uncertain write. If it is not kept, use the existing ${seatTool("app_change")} direction writer with the offer's stable identifier, exact wording, scope as the offer's projectId (the reach of the Keep the captain pressed), until when the offer has one, expected revision, and from set to the offer's cardId so the revision is heard from the captain. No second choice is needed. Do not say kept before verified readback; keep failures pending. Then declare affected work with guide.`
+          ? `The captain clicked to keep this instruction. Use ${seatTool("correction_case")} inspect and recover with inputId ${facts.inputId}. Read before retrying an uncertain write. If it is not kept, use the existing ${seatTool("app_change")} direction writer with the offer's stable identifier, exact wording, scope as the offer's projectId (the reach of the Keep the captain pressed), until when the offer has one, expected revision, and from set to the offer's cardId so that click confirms the revision. No second choice is needed. Do not say kept before verified readback; keep failures pending. Then declare affected work with guide.`
           : [
               `A decision model flagged one possible lasting correction. Source: ${facts.source.key}; input: ${facts.inputId}.`,
               "Only this flagged case needs consideration; the flag is not permission to save or start work. The original author handles the current correction normally.",
@@ -1149,8 +1200,8 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
               // i18n-exempt: wake guidance served only to the first mate's model
               "When the correction changes what a kept direction in inspect's keptDirections says, offer its whole new wording with that directionId and expectedRevision, on the same card, instead of a second rule beside it; add a separate rule only when the captain asks for one. When the captain replies on the offer card asking to change a kept direction instead, offer again with its directionId, expectedRevision, reply and answersMessage.",
               "Keep the offer separate from the original task's approval and merge. Reuse an unresolved offer. A declined offer stays declined without new evidence. A correction with no project may be offered for everywhere or First mate only; never invent a project.",
-              `After Keep, use the existing ${seatTool("app_change")} direction writer with the offered stable identifier, exact wording, scope at the reach of the Keep the captain pressed (inspect's offer.projectId once pressed), until when offered, and from set to the offer's cardId so the revision is heard from the captain. Read before retrying an uncertain write; never overwrite a newer revision. Keep failures pending, and do not say kept before verified readback.`,
-              `Explicit requests to keep a rule retain your existing authority and require no extra confirmation. Tell only running crewmates whose work the saved change affects; use ${seatTool("correction_case")} guide with their ids after saving. Saving grants no other permission.`,
+              `After Keep, use the existing ${seatTool("app_change")} direction writer with the offered stable identifier, exact wording, scope at the reach of the Keep the captain pressed (inspect's offer.projectId once pressed), until when offered, and from set to the offer's cardId so that click confirms the revision. Read before retrying an uncertain write; never overwrite a newer revision. Keep failures pending, and do not say kept before verified readback.`,
+              `Only the captain's click on the offer card keeps it, never words they write: leave the card up when they ask in words, and tell them that click keeps it. Tell only running crewmates whose work the saved change affects; use ${seatTool("correction_case")} guide with their ids after saving. Saving grants no other permission.`,
             ].join("\n"),
   // i18n-exempt: typed operational wake served to the first mate, not a person.
   "fseventsd-high-footprint": (facts) =>
@@ -1202,7 +1253,9 @@ export const NOTICE_WORDS: KindWords<NoticeFacts> = {
   "batch-no-checks": (facts) => renderBatchNoChecks(facts),
   "batch-start-failed": (facts) => renderBatchStartFailed(facts),
   "batch-unmerged": (facts) => renderBatchUnmerged(facts),
+  "batch-merged-unknown": (facts) => renderBatchMergedUnknown(facts),
   "away-copy-kept": (facts) => awayCopyKeptWords(facts),
+  "work-brought-back": (facts) => workBroughtBackWords(facts),
   "closed-copy-stays": (facts) => closedCopyStaysWords(facts),
   "computer-move-ended": (facts) => moveEndedWords(facts),
   "left-computer-leftovers": (facts) => leftComputerWords(facts),
@@ -1337,6 +1390,24 @@ function leftComputerWords(
         ]
       : []),
     "Keep working without restarting; this notice changes nothing else.",
+  ].join(" ");
+}
+
+/** What a crewmate is told once a takeover made its working copy again from what it pushed. */
+function workBroughtBackWords(facts: Extract<NoticeFacts, { kind: "work-brought-back" }>): string {
+  if (facts.kept)
+    // i18n-exempt: a notice served to a crewmate, never shown to a person
+    return `${facts.computer} stopped answering, and your first mate now runs on another computer from its copy. That computer still had your task's own folder, ${facts.folder}, which is your working copy again, at ${facts.head.slice(0, 7)}, with any edits left there uncommitted. Compare what it holds with what you had done. This notice changes nothing else.`;
+  const holder = facts.holder ?? facts.computer;
+  // i18n-exempt: a notice served to a crewmate, never shown to a person
+  const many = facts.missing >= UNPUSHED_LIMIT ? `${facts.missing} or more` : String(facts.missing);
+  // i18n-exempt: a notice served to a crewmate, never shown to a person
+  return [
+    `${facts.computer} stopped answering, and your first mate now runs on another computer from its copy. Your working copy was made again here from what your branch had pushed, at ${facts.head.slice(0, 7)}.`,
+    facts.missing > 0
+      ? `${many} ${facts.missing === 1 ? "commit" : "commits"} you never pushed ${facts.missing === 1 ? "is" : "are"} not in it: ${facts.missing === 1 ? "it is" : "they are"} on ${holder}, in ${facts.folder}. A merge of the version pushed before stays held, so do that work again here and push it.`
+      : `Anything you had not pushed, uncommitted edits included, is only on ${holder}, in ${facts.folder}.`,
+    "Compare what the branch holds with what you had done, and install the project's dependencies again where your work needs them. This notice changes nothing else.",
   ].join(" ");
 }
 

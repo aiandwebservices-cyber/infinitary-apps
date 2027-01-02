@@ -215,6 +215,7 @@ It is never drawn beside the row.
 
 **A call on another device**: the pill wears the same shell and grows by the same row with End call and "Studio is on a call" in `--text-xs --fg-2`, the device named as Settings lists it, or "Another device is on a call"; no time, voice level or Mute, which are that device's.
 In the top bar the chip holds the same words, at most 240 px wide, and End.
+End reads `Working...` in place of the device from the press until the first mate's computer answers, and why in the same place, as an alert, when it was not made.
 The row stays until the call is over, and End is off with its reason while the first mate's computer is out of reach.
 A Call refused because of it says "Studio is already on a call." in the notice below.
 

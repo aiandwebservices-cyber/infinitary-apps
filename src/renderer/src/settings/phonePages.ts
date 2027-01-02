@@ -267,7 +267,6 @@ function accountRow(
       ? spendParts(spend.find((entry) => entry.accountId === account.id)).join(FACT_GAP)
       : undefined;
   const stateText = [view.stateText, month].filter(Boolean).join(" ");
-  const stale = view.kind === "stale";
   // An address that refused is tried again there, or signed in to while that may be the way back.
   const way = view.tryAgain
     ? view.signIn
@@ -300,7 +299,7 @@ function accountRow(
         percentRemaining: meter.percent,
         pace: meter.pace,
         clockPercent: meter.clock,
-        stale,
+        stale: meter.stale,
       });
       return {
         id: meter.id,
@@ -310,7 +309,7 @@ function accountRow(
         bar: look.bar,
         figure: look.figure,
         ...(look.clock !== undefined ? { clock: look.clock } : {}),
-        stale,
+        stale: meter.stale,
         ...(meter.resetText ? { reset: meter.resetText } : {}),
       };
     }),

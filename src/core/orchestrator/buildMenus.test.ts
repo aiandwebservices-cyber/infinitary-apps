@@ -165,6 +165,45 @@ describe("the settings menu on a plan's approval", () => {
     ]);
   });
 
+  // The ask on INF-24564's card: "in Approve and build's menu, the Computer row lists each computer, and the cloud
+  // sandbox choice where offered, with how many heavy runs wait there now. When a plan's builds would run on another
+  // computer than the plan did, the line above the buttons says so, with both waits", and "An unknown wait is shown
+  // as unknown, never as none".
+  it("answers each place's wait at once from what the home holds, an unread one left out, and asks each line again", async () => {
+    const cloud = { offered: () => true } as unknown as ReturnType<
+      NonNullable<SetupExtras["cloud"]>
+    >;
+    const waits: Record<string, number | undefined> = { "this-mac": 67 };
+    const asked: string[] = [];
+    const h = await planUp([BUILD], {
+      machines,
+      cloud: () => cloud,
+      lineWait: (id) => waits[id],
+      askLine: (id) => void asked.push(id),
+    });
+    const { buildMenus } = h.supervisor.cardActions;
+    const read = () => buildMenus.waits(h.plan.id, "build", HOME);
+    const answer = (mini: object) => ({
+      ok: true,
+      computers: [
+        { id: "this-mac", name: HOME, waiting: 67 },
+        // As a sentence names it, where the menu's own row says Running as Builder.
+        { id: MINI, name: "Builder", ...mini },
+        { id: "cloud", name: "Cloud sandbox", waiting: 0 },
+      ],
+      plan: "this-mac",
+      builds: ["this-mac"],
+    });
+    expect(read()).toEqual(answer({}));
+    expect(asked).toEqual(["this-mac", MINI]);
+    waits[MINI] = 0;
+    expect(read()).toEqual(answer({ waiting: 0 }));
+    // The project's own computer is where its builds run with nothing picked; Automatic names none beforehand.
+    h.repos.setRunsOn("meter", MINI);
+    expect(read()).toMatchObject({ plan: "this-mac", builds: [MINI] });
+    expect(buildMenus.waits(h.plan.id, "defer", HOME)).toEqual({ ok: false, reason: "no-menu" });
+  });
+
   it("names no computers with only one to choose, and no merging where every part is an answer", async () => {
     const h = await planUp([ANSWER], {});
     expect(

@@ -1,7 +1,7 @@
 # Integrations
 
 An integration is a connection to something outside the person's projects, signed in as the person, that the first mate, every crewmate, Automation and every panel can reach.
-GitHub is the first kind, an MCP server the second, and Google, for Gmail, Calendar, Drive, Docs and Sheets, the third.
+GitHub is the first kind, an MCP server the second, and Google, for Gmail, Calendar, Drive, Docs, Sheets and Chat, the third.
 A panel of the captain's own that offers actions is one too, with no sign-in and not reached by other panels ("A panel's own actions").
 The captain's design is INF-775: one core primitive, a Settings tab, the same reach for the person and the first mate, and every agent reaching what is added.
 The captain's principle of 2026-11-02 extends it to every surface: the first mate, a crewmate, Automation and every panel reach a service outside your projects through an integration, with the same connections, actions, rules and answers, and no surface brings its own sign-in, key or approval (`docs/principles.md`).
@@ -437,7 +437,13 @@ A server can list hundreds of actions, so drawing a connection's actions reads e
 A crewmate's list and show of a connection read its rule files the same way,
 and signing a connection in again ends every yes on it with one write of each rule file and one pushed view (`IntegrationYeses.endAll`).
 Under each action it lists the places Always allow here keeps, each with a Remove button, and under the actions each open task's Allow for this task, by task (`inf:integrations:places`, `inf:integrations:forget-place`, `IntegrationPlaces.tsx`).
-On a forge connection with a `write` action it then lists where directions heard from the captain let a crewmate's write go when it names one: one line per project with how many, then one for Everywhere, each with a Show button opening those directions in Knowledge (`IntegrationPlacesView.directions`, `directionYeses.ts`, `DirectionYeses`); an older view leaves the lines out.
+On a forge connection with a `write` action it then lists where directions the captain confirmed let a crewmate's write go when it names one:
+one line per project with how many,
+then one for Everywhere,
+each with a Show button opening those directions in Knowledge (`IntegrationPlacesView.directions`,
+`directionYeses.ts`,
+`DirectionYeses`);
+an older view leaves the lines out.
 The rule choice and the group press are captain-only catalog actions; the first mate cannot grant itself access by changing Settings.
 An unknown outcome after a request left is never retried (`IntegrationOutcomeUnknown`); a kept ask is consumed even on refusal or failure.
 A paused integration answers nobody.
@@ -1003,7 +1009,9 @@ A 401 signs the row out at once: nothing is sent until a new token for the same 
 A 403 answers Discord's code and words and names the permissions the action needs there; a direct message's says instead that the person shares no server with the bot or turned off direct messages from that server's members, which no permission changes.
 Discord's messages do not name their server, so a message's link takes it from the link the call gave, or from its channel, read once per channel (`GET /channels/<channel>`); a message whose server Discord did not say has no link.
 The row's `about` says a link's shape, `https://discord.com/channels/<server>/<channel>/<message>` with `@me` for direct messages, that a thread's link is its own channel, and that posts show under the bot's name.
-Removing the row forgets the token in Secrets, and Settings says the token works until the person resets it or deletes the application in the Developer Portal.
+Removing the row, or giving it a new token, forgets the earlier token in Secrets,
+and the next start that finds Secrets open does when it could not be done then (`docs/saved-data/sign-in-ending.md`).
+Settings says the token works until the person resets it or deletes the application in the Developer Portal.
 The first mate's `integration-add` with kind `discord` puts up a card whose click opens the setup (`settingsItem` `discord`); it never takes a token.
 A development or end-to-end run may set `INFINITARY_DISCORD_URL`, which the binding reaches in Discord's place, its `/api/v10/` and `/attachments/`; a packaged app ignores it.
 The phone gets nothing new: both phone apps read a row's kind as a string and list only Google's rows of their own, so a Discord row is not shown there.
@@ -1114,10 +1122,13 @@ A server with a read-only tool also tells a watch on that tool's answer ("A watc
 
 ## Google
 
-Each Google account is one row that signs in once for Gmail, Calendar, Drive, Docs and Sheets, asking every permission up front (the captain's q8 on INF-775), in `src/core/integrations/providers/google/`.
+Each Google account is one row that signs in once for Gmail, Calendar, Drive, Docs, Sheets and Google Chat, asking every permission up front (the captain's q8 on INF-775),
+in `src/core/integrations/providers/google/`.
 It signs in as the person's own Google client: a new sign-in needs one kept, unless the run names a client of its own (`googleSetup`, only an unpackaged run with `INFINITARY_GOOGLE_CLIENT_ID`, for development and tests).
 Infinitary ships no client of its own: a sign-in made earlier with Infinitary's retired client has nothing to renew it, so its row reads as needing a sign-in, which asks the person to set up their own client first.
-Its permissions are Gmail's `gmail.modify`, Calendar's `calendar.events`, `calendar.calendarlist.readonly` and `calendar.events.freebusy`, and Drive's `drive`, all of Drive with its folders (the captain's answer on INF-6447), which Docs and Sheets reach too (`GOOGLE_SCOPES`, `client.ts`): an installed app cannot add a permission later, and the same sign-in reaches every service.
+Its permissions are Gmail's `gmail.modify`, Calendar's `calendar.events`, `calendar.calendarlist.readonly` and `calendar.events.freebusy`, and Drive's `drive`,
+all of Drive with its folders (the captain's answer on INF-6447), which Docs and Sheets reach too, and Chat's five below (`GOOGLE_SCOPES`, `client.ts`): an installed app cannot add a permission later,
+and the same sign-in reaches every service.
 The calendar list and availability take the narrowest scopes Google offers for them; a sign-in an earlier version made with `calendar.readonly` keeps working, since that covers both and the app rechecks a kept sign-in's permissions only for Drive's, read from the permissions Google granted at sign-in.
 Google's device flow does not reach Gmail or Calendar, so the sign-in is the installed-app flow (`signIn.ts`): the app listens on `127.0.0.1` at a port the system picks, opens Google's consent page in the person's browser with PKCE (S256), a state, offline access and consent every time, and trades the code the browser brings back for the sign-in.
 The listener turns away anything without the sign-in's state and closes once the browser answers or the sign-in is cancelled; a second sign-in ends the first.
@@ -1127,19 +1138,33 @@ A sign-in in which the person unchecked any Gmail or Calendar permission is hand
 Drive's alone may be left unticked (the captain's answer 2a on INF-6447): that sign-in is kept for Gmail and Calendar, and the row's `client.withoutDrive` says so.
 Its line, Drive, Docs and Sheets not added, says to press Select all on Google's page and offers Sign in again on the computer and the phone, quietly, since the sign-in works; a sign-in with Drive's box ticked clears it.
 Each Drive, Docs and Sheets action then carries `unavailable` words (`IntegrationActionSpec`), so the service refuses it before any card and nothing reaches Google; the binding refuses it too, for an ask kept under an earlier sign-in.
+Chat's permissions are `chat.spaces.readonly`, `chat.memberships.readonly`, `chat.messages.readonly`, `chat.messages.create` and `chat.spaces.create` (`CHAT_SCOPES`, `chat.ts`), never `chat.messages`,
+which would also allow edits and deletes.
+Each may be left unticked and holds back only the actions that need it, whose `unavailable` words name what is missing (`chatUnavailable`), so a sign-in that may not read messages still sends them.
+Finding a direct message by its person takes the members permission beside the first, as Google's reference for `search_conversations` says, so each call's input is read too:
+without it that search is refused in the same words before Google is reached, while a search by name still answers.
+A sign-in with none of the five, such as one from before Chat, says so in the row's `client.withoutChat`: its line reads Google Chat not added, with Sign in again, after Drive's.
 The lasting key is a hidden Secrets entry labelled Google sign-in ("Keys"), used only through the `google-sign-in` broker: it puts the key in the `refresh_token` field of one renewal form sent to Google's token address, and hands the answer back to the binding.
-The access key that renewal makes lives only in the app's memory, as each Gmail, Calendar, Drive, Docs or Sheets request's bearer; a start renews once.
+The access key that renewal makes lives only in the app's memory, as each Gmail, Calendar, Drive, Docs, Sheets or Chat request's bearer; a start renews once.
 
-Gmail, Calendar, Drive, Docs and Sheets are reached through Google's MCP servers for them, `gmailmcp.googleapis.com`, `calendarmcp.googleapis.com`, `drivemcp.googleapis.com`, `docsmcp.googleapis.com` and `sheetsmcp.googleapis.com` at `/mcp/v1` (`mcp.ts`), one MCP client each over streamable HTTP, connected on the first call and kept, with the access key as bearer and no redirect followed; only the profile read at sign-in, which names the account, and an attached file's bytes (`save_attachment`, below) go to Gmail's own API.
-Google asks an AI-powered agent to use a client marked "Use this client for an AI-powered agent", and its Workspace AI tools terms forbid hiding a tool's classification, so `GOOGLE_CLIENT_SETUP_PAGE` names the Gmail, Calendar, Drive, Docs and Sheets MCP services and the mark, which Google's page fills in from the link, and the setup's first step says to leave everything else on that page as it is.
+Gmail, Calendar, Drive, Docs, Sheets and Chat are reached through Google's MCP servers for them, `gmailmcp.googleapis.com`, `calendarmcp.googleapis.com`, `drivemcp.googleapis.com`,
+`docsmcp.googleapis.com`, `sheetsmcp.googleapis.com` and `chatmcp.googleapis.com` at `/mcp/v1` (`mcp.ts`), one MCP client each over streamable HTTP, connected on the first call and kept,
+with the access key as bearer and no redirect followed; only the profile read at sign-in, which names the account, and an attached file's bytes (`save_attachment`, below) go to Gmail's own API.
+Google asks an AI-powered agent to use a client marked "Use this client for an AI-powered agent", and its Workspace AI tools terms forbid hiding a tool's classification,
+so `GOOGLE_CLIENT_SETUP_PAGE` names every Workspace MCP service, those of Gmail, Calendar, Drive, Docs, Sheets and Chat included, and the mark, which Google's page fills in from the link,
+and the setup's first step says to leave everything else on that page as it is.
 A key refused again just after a real renewal records `agent`, and a 403 whose words name Google's console page that turns an MCP service on records `service` with that page, since Google's refusal of a call to a service that is off is a finished tool result holding only those words; neither touches the sign-in's health, since Google took the sign-in, and the row's `client.mcp` names it (`IntegrationClientView`).
-`client.mcp.off` names every service that is off, Drive, Docs and Sheets included, and `services` names the Gmail and Calendar ones among them, for a view from before Drive; the row's link is Google's one page that turns them all on (`googleMcpEnablePage`), naming Drive, Docs and Sheets too when the sign-in lacks Drive's permission, so one visit covers every service the person will need; it and the client's link carry the signed-in account as `authuser`, so Google opens them in that account.
+`client.mcp.off` names every service that is off, Drive, Docs, Sheets and Chat included, and `services` names the Gmail and Calendar ones among them, for a view from before Drive;
+the row's link is Google's one page that turns them all on (`googleMcpEnablePage`), naming Drive, Docs and Sheets too when the sign-in lacks Drive's permission and Chat when it lacks all of Chat's,
+so one visit covers every service the person will need; it and the client's link carry the signed-in account as `authuser`, so Google opens them in that account.
 The row then reads Mark your client for agents, whose Open Google Cloud opens the person's own client in its project, or Turn on and the services off, up to three by name and otherwise Turn on Google's services, whose Turn on in Google Cloud opens that page; its line says what works, what is switched off, the presses on Google's page (Next, then Enable) and that Infinitary checks again when the person comes back.
 Pressing either button arms a return check: the next time the window takes the focus the row checks the integration (`inf:integrations:check`), its button reading Checking… meanwhile, and while a refusal still stands in the follow-up window its line says Google has not switched them on yet; when it clears, a polite live line names what came back on (`useGoogleReturnCheck`, `GoogleClientSetup.tsx`).
 The phone's row says the same, and checks when its scene comes back active (`PhoneGoogle.returned`); Check now stays in the row's menu on the computer.
 A check that leaves a refusal standing checks the refused services again on their own after waits of 5, 15, 30, 60 and 120 seconds, each counted from the previous check, so about four minutes in all (`GOOGLE_FOLLOW_UP_WAITS_MS`, through the binding's injected `schedule`), since Google takes minutes to switch a service on; a newer check, the sign-out, removal or close stops them.
 A sign-in waits up to five seconds for its first probe (`GOOGLE_SIGN_IN_PROBE_WAIT_MS`), so the first view of a new sign-in already names a client or service Google refuses.
-A refused key is not renewed again until the key ends, a follow-up check, which renews it once more, or Check now, which renews once more and reads `list_labels`, `list_calendars` and, on a sign-in with Drive, `search_files` for one file with no words of it, and Docs' `read_doc` and Sheets' `get_spreadsheet` for an id no file has, which a service that is on answers not found, as a new sign-in does; the next answer from a service clears what it refused.
+A refused key is not renewed again until the key ends, a follow-up check, which renews it once more, or Check now, which renews once more and reads `list_labels`, `list_calendars` and,
+on a sign-in with Drive, `search_files` for one file with no words of it, and Docs' `read_doc` and Sheets' `get_spreadsheet` for an id no file has, which a service that is on answers not found,
+and Chat's `search_conversations` for one space when the sign-in may see them, as a new sign-in does; the next answer from a service clears what it refused.
 Google can stop a call it was sent to ask the person first, an MCP elicitation that comes back as an input-required result: the host never answers it.
 The binding hands the question back (`IntegrationAnswer.confirm`), and the service keeps it as a new ask for the same call, refusing the call's own ask by its new id (`confirming`), whose `write-answered` wake says nothing ran yet and not to call again, and the host's card names the service that asks and the action, such as Gmail asks before “Send a message” (the service the call went to, never Google's words), or, when Google asks about a read inside an action that changes or sends something (`IntegrationConfirm.step`), that read as a step of the action, such as Sheets asks before get_spreadsheet, a step of “Create a Google Sheet”, with a line saying the click answers only that question and the action may be asked about again before its next step, and shows Google's words, its Markdown bold and code as such and every other mark as text, then Google's question line, a line saying Gmail keeps any Always choice when Google offers one, the call, and the agent's reason under a heading naming whose words they are (`integrationConfirmCard.ts`).
 Each of Google's choices is a footer button with Google's own label, as Google's approval guide asks of a client: Don't allow declining and Allow once the default, side by side, and the Always choices as quiet buttons in Google's order, which keep a row of their own when Google's long labels leave no room; nothing is picked before a click.
@@ -1173,6 +1198,8 @@ Google's notice offers Replace client file beside its accept and Cancel,
 on the chip's notice and on that of a row that asks to sign in again:
 it opens the setup,
 and the file kept before stays until another is taken.
+Under the buttons, one line says what the client file is and that the person added it in setup (`integrationsGoogleClientAbout`), shown only while Replace client file is;
+it stays out of `GOOGLE_NOTICE`, whose words are the English Google reviewed.
 The chip's notice also offers Remove client file,
 which forgets that file and its secret (`inf:integrations:forget-client`,
 the binding's `forgetClient`) and opens the setup;
@@ -1205,6 +1232,10 @@ The access renews when it has less than one request's time left, and once more w
 When a service answers 429, that service waits before its next request, and the others go on, since Google counts each service's daily requests apart (`waits.ts`): as long as Retry-After says; with none, until the next midnight Pacific time when the body names a daily limit (Gmail's `dailyLimitExceeded`, or a Google Cloud quota error whose limit is per day), since Google resets daily limits then; otherwise one minute, doubling on each refusal in a row up to an hour, until the service answers again.
 A request during the wait fails with the wait's words before it leaves, so a rule's look fails with them and tries again at its next look; the sign-in's health stays as it was.
 Removing the row asks Google to revoke the sign-in, as far as Google can be reached, and forgets it here and in Secrets either way; with no access key in memory, one renewal makes one to revoke with.
+A renewal still running is waited for, so no key it brings stays behind.
+What Secrets could not forget, because it was locked or the app closed first, is ended by the next start that finds Secrets open:
+Google is asked again, unless a sign-in of that account with that client stands by then, and the keys go (`EndingKeys`, `docs/saved-data/sign-in-ending.md`).
+The same holds for a key a new sign-in or client replaces, and for one of a sign-in never kept.
 It also starts Delete Google content (`IntegrationsServiceOptions.deleteOutside`),
 since Google's [Workspace API user data and developer policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) asks an app to honor a person's request to delete their data,
 and Infinitary takes a removal as one;
@@ -1329,6 +1360,19 @@ Docs' actions (`docs.ts`) and Sheets' (`sheets.ts`), INF-7010, make and change f
 `update_cells` sets a range with `update_formulas`, read as typed.
 Google's Sheets setters take no input option and both read every value as typed, so `entered: exact` gives each text cell Sheets' leading `'`, which keeps it as text unshown.
 `append_rows` is `append_values` after the last filled row of a tab's or range's table, read as typed.
+Google Chat's actions (`chat.ts`) are `search_chat_conversations`, `list_chat_members`, `list_chat_messages` and `search_chat_messages`, which read, and `send_chat_message`, which sends;
+none makes a named space or a group chat, changes members, or edits or deletes a message.
+`send_chat_message` goes to `space`, by its id and exact name, or to `person`, one email address, whose direct message `create_conversation` finds or starts;
+`thread` replies in a thread of that same conversation.
+Its input refuses, before any card or call, a thread of another space, more than Google's 10 mentions, and `@all` or `users/all`, which Google lets no AI tool mention;
+a mention is Google's `<chat-user/>` tag anywhere in the text, and a plain `@Name` notifies nobody.
+The card shows the space's name as the crew gave it, so before the send the action looks that name up with `search_conversations` and sends nothing when the id is not listed under it.
+It starts at Asks you, and Allow for this task covers one space, by its id and that name, or one person (`chatScope`, `scopes.ts`).
+Someone else may have chosen the name, so the yes's words hold it on one line inside quotes it cannot close, then the id (`namedPlace`, which a Discord forum's words share).
+Google's tool for it is `send_message`, Gmail's action by name, so a question of Google's about it is kept as `send_chat_message` (`askedTool`),
+which is how the card and Settings know Google asks about the send itself.
+Google sends only from a Cloud project with a Chat app: the setup's last step opens the page that makes one (`GOOGLE_CHAT_APP_PAGE`), it can wait,
+and without it a send answers words naming that page while reads work.
 Every service shares one renewal, and each keeps its own wait: a Calendar rate limit holds Calendar alone.
 
 ### Several Google accounts
@@ -1356,13 +1400,15 @@ Google or an account's administrator may still refuse access; offering the chip 
 
 Before Google's sign-in starts, the app shows Google's notice and waits for the person's accept (INF-949).
 Google's [Workspace user data and developer policy](https://developers.google.com/workspace/workspace-api-user-data-developer-policy) asks for an in-app disclosure of the data used and where it goes, never only in a privacy policy, that immediately precedes the consent request, and for no collection before an affirmative consent.
-The notice's words are `INTEGRATION_NOTICES` in `src/shared/integrations.ts`: what Infinitary uses from Gmail, Calendar and Drive, Docs and Sheets included, and where it goes, which is the person's AI provider, another computer that runs the work, and the saved task records.
+The notice's words are `INTEGRATION_NOTICES` in `src/shared/integrations.ts`: what Infinitary uses from Gmail, Calendar, Drive (Docs and Sheets included) and Google Chat, and where it goes,
+which is the person's AI provider, another computer that runs the work, and the saved task records.
 For the saved task records it says how long what the agents read stays, 30 days, how to delete it sooner, here and on the computers that run the work, in Settings → Integrations under Data, and what stays until the task is deleted: what the agents wrote themselves.
 It says that old copies Infinitary no longer works from,
 such as what a move to another computer left behind,
 can still hold what was read and stay until they are removed ([Task retention](task-retention.md#old-copies)).
 It says a crewmate can save an attachment or Drive file into its task's folder, that the file stays until the task closes or 30 days pass, and that words read inside it are unmarked and outlast the 30 days (INF-2466).
 It says a crewmate can make Google Docs and Sheets and change their text and cells, that Infinitary asks for all of Drive, which could also move, share or delete files, and that no action of Infinitary's does any of that; and that removing Google deletes what the agents read and saved, not what they wrote.
+Its Google Chat item says a message can go to a space or a person and that Infinitary asks for no permission to edit or delete one.
 Its summary says each message Infinitary sends waits for the person's approval, and that Google asks itself before Infinitary reads or changes what others own or see, while labels, drafts and changes to the person's own events, docs and sheets go with no question unless they set that action to Asks you (INF-10361).
 People already signed in are not shown the notice again: an action added later starts at its rule, so its first card, Infinitary's or Google's, is where they meet it.
 Only the person's agreement and settings with their provider decide whether that provider trains on what it receives, while Google does not allow its data to train AI models, so the notice says both and asks the person to check their provider before connecting.
@@ -1802,6 +1848,7 @@ and `ownApp.test.ts` closes the app while a sign-in is being revoked, by Sign in
 `mcpIntegration.signInEnding.bounded.test.ts` closes the app at every step a sign-in ends or is tried through,
 before a start that finds Secrets open or locked,
 and holds a renewal as its server is removed.
+`googleEnding.bounded.test.ts` and `discordEnding.bounded.test.ts` do the same for a removed or replaced Google sign-in, Google client and Discord token.
 `src/core/secrets/programBroker.test.ts` starts nothing once the program changed after its use was prepared, still starts after its data file changed, and hides the key in a failed start's words.
 `tests/e2e/integrations-mcp.spec.ts` adds the stand-in by keyboard, reads through an Always allow card, refuses one change with Not now, runs another with Only this time, and changes the read’s state by keyboard; it also opens Edit command from the menu at the end of the row, verifies focus on Runs, and checks that Escape closes the editor and returns focus to the menu button.
 It then adds the stand-in that asks for a sign-in by keyboard, signs in through the stand-in's page, and sees the row open on its tools.

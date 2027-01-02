@@ -25,7 +25,10 @@ The migration history guard refuses a build that predates the new column before 
 
 The guard checks `saved-data-format.json` and the database migration history.
 Every recorded migration must be an integer in this build's embedded migration list.
-Unknown migrations, unreadable history, and databases with tables but no recognized history are refused.
+Unknown migrations,
+unreadable history,
+and databases with tables but no recognized history are refused;
+a check that could not run is not a refusal of the data (`docs/saved-data/temporary-folder.md`).
 Fresh state and known older/current history remain supported; forward migrations still run normally after the guard.
 
 SQLite can create WAL/SHM sidecars even on a read-only connection.
@@ -41,7 +44,14 @@ The snapshot includes committed WAL state after an unclean shutdown; checking on
 `pnpm dev` opens the person's own folder, `<appData>/infinitary`, as the installed app does (`runFlavor`, `src/main/userDataDir.ts`).
 A newer source may migrate the record past what the installed app opens, and the guard above then refuses that app.
 So before a run from source first opens the record, and again before any run whose build would change how the record is saved, it keeps a copy to go back to in `before-source-run/` inside the folder (`keepRecordBeforeSourceRun`, `src/core/storage/sourceRunCopy.ts`): the database and its write-ahead log, the knowledge collection's, and the format marker, made while the run holds the single-instance lock and before services start.
-A build changes how the record is saved when it has a database migration the record or the knowledge collection has not had, or the record has no format marker yet (`formatChangeDue`); a database it cannot read is not one, since the guard refuses it and nothing migrates it, so it never replaces a good copy; a newer copy replaces the older one, so the copy is the record as it stood just before the newest such change.
+A build changes how the record is saved when it has a database migration the record or the knowledge collection has not had,
+or the record has no format marker yet (`formatChangeDue`);
+a database that is damaged is not one,
+since the guard refuses it and nothing migrates it,
+so it never replaces a good copy,
+while one whose check could not run stops the start (`docs/saved-data/temporary-folder.md`);
+a newer copy replaces the older one,
+so the copy is the record as it stood just before the newest such change.
 A folder with no record yet keeps no copy.
 The copy is made beside its place and moved there whole, so a start that ends partway keeps the older copy and the next start copies again; while a build changes nothing in how the record is saved, no later run from source copies again.
 The run says in its terminal where the copy is and that going back means quitting Infinitary and copying those files back into the folder.
@@ -207,7 +217,7 @@ Knowledge (`docs/knowledge.md`) runs in every build and owns `knowledge/knowledg
 Its first read inspects a private snapshot; a newer or unreadable collection stays unchanged, and no new agent work runs without its standing directions.
 Knowledge schema 4 adds current directions and their future edit history, not a notes archive.
 Knowledge schema 5 adds `direction_heard`, one mark for each direction revision saved since: where the captain's words for it were heard, or null when they were not.
-A revision with no mark was saved before marks were kept, and reads as not heard until the captain confirms it once (`docs/knowledge.md`, "Heard from the captain").
+A revision with no mark was saved before marks were kept; a mark says where a rule came from and is no yes (`docs/knowledge.md`, "Where a direction was heard").
 An earlier build refuses a schema 5 collection as it refuses any newer one, so its new agent work pauses until a build that knows the schema opens it.
 Knowledge schema 6 adds `direction_until`, the task whose finish retires a direction, kept per revision; a revision with no row names none, and an earlier build refuses a schema 6 collection the same way.
 Main database schema 81 refuses earlier notes-writing builds.
@@ -1006,7 +1016,11 @@ An older build ignores `readerHolds` and serves no `web_read`.
 
 ## An override citing a direction
 
-A task's standing override (`HoldOverride`, `docs/delivery-rigor.md`, "The override") may carry `direction`, the id and revision of the heard direction its words are; it rides the existing JSON and adds no migration.
+A task's standing override (`HoldOverride`,
+`docs/delivery-rigor.md`,
+"The override") may carry `direction`,
+the id and revision of the confirmed direction its words are;
+it rides the existing JSON and adds no migration.
 An older build ignores `direction` and reads such an override as one the captain's words gave, so it never ends it when the direction is revised or retired; downgrading while one stands is unsupported.
 The next start of a build that knows the field ends it if the direction changed meanwhile.
 Its Activity lines name the holds it passes as a list fill (`docs/i18n.md`, "Saved facts"), which an older build or phone cannot word, so it shows those lines in their saved English.
@@ -1028,7 +1042,8 @@ A home without it, or with `saved` false, ties every entry of the panels loaded 
 
 An integration ask among a task's `writeAsks` may carry an optional `confirm`: a place's own question about that call, its choices and the state that answers it (`docs/integrations.md`, "Google"); it rides the existing JSON and adds no migration.
 An older build shows such an ask as an ordinary approval card, and its Only this time runs the call without the answer, so Google asks again and the call stays unrun.
-`confirm` may also carry `question`, Google's question line, and `asker`, the service that asks (Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets); a question kept before them lacks both, and its card names the place and shows no question line.
+`confirm` may also carry `question`, Google's question line, and `asker`, the service that asks (Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets, Google Chat);
+a question kept before them lacks both, and its card names the place and shows no question line.
 `confirm` may also carry `tool`, the call the place asks about, and `unasked`, set when that call ran with no card of the app's own; a question kept before them lacks both, and its card keeps Allow once the default; an older build ignores them.
 The Always choices sent to a place live in their own file, `place-keeps.json`, in the integrations folder, which an older build never reads (`docs/integrations.md`, "Google").
 A card action's `request_write` effect may carry `pick`, the one Google choice its button sends; it rides the card's existing JSON.
@@ -1363,7 +1378,7 @@ An answer recorded before the question read the radar names the earlier question
 `merge1`,
 so it is never reused;
 the current version names each question's version,
-such as `merge16+reading11+words2`,
+such as `merge17+reading11+words3`,
 the merge question's served-bytes hash beside the first,
 so a change to either asks again;
 raising the reading version from `reading5` leaves earlier kept readings unread,

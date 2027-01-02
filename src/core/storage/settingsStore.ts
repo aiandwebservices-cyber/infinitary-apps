@@ -6,6 +6,7 @@ import {
 import { ownStylesSchema } from "@shared/ambientOwn";
 import { type ApprovalMode, approvalModeSchema, DEFAULT_APPROVAL_MODE } from "@shared/approvalMode";
 import { accountBudgetSchema } from "@shared/budget";
+import { type AutomaticCloudAsks, automaticCloudAsksSchema } from "@shared/cloudSandboxes";
 import { colorThemeSchema } from "@shared/colorThemes";
 import { type CostLimit, costLimitSchema, DEFAULT_COST_LIMIT } from "@shared/costLimit";
 import {
@@ -1153,7 +1154,9 @@ export class SettingsStore {
   /**
    * The person's hooks for crew work (docs/hooks.md): off with none approved
    * until they turn Hooks on. Each entry is read on its own, so one this
-   * build cannot read is left out, and never runs.
+   * build cannot read is left out, and never runs. An approval with `args`,
+   * or turned on without them, is saved under `withArgs`, which a build that
+   * reads no `args` leaves out: it would run the command alone.
    */
   getHooks(): SavedHooks {
     const parsed = savedHooksSchema.safeParse(this.get("crew-hooks"));
@@ -1161,18 +1164,26 @@ export class SettingsStore {
     return {
       enabled: parsed.data.enabled,
       approved: parsed.data.approved.flatMap((entry) => {
-        const hook = approvedHookSchema.safeParse(entry);
+        const { withArgs } = (entry ?? {}) as { withArgs?: unknown };
+        const hook = approvedHookSchema.safeParse(withArgs ?? entry);
         return hook.success ? [hook.data] : [];
       }),
       written: parsed.data.written.flatMap((entry) => {
         const hook = writtenHookSchema.safeParse(entry);
         return hook.success ? [hook.data] : [];
       }),
+      ...(parsed.data.fieldsRead ? { fieldsRead: true } : {}),
+      ...(parsed.data.fieldsUnread ? { fieldsUnread: parsed.data.fieldsUnread } : {}),
     };
   }
 
   setHooks(hooks: SavedHooks): void {
-    this.set("crew-hooks", hooks);
+    this.set("crew-hooks", {
+      ...hooks,
+      approved: hooks.approved.map((hook) =>
+        hook.args || hook.fieldMissed ? { withArgs: hook } : hook,
+      ),
+    });
   }
 
   /**
@@ -1743,5 +1754,15 @@ export class SettingsStore {
 
   setOfferDeclines(entries: readonly OfferDecline[]): void {
     this.set("app-offer-declines", entries);
+  }
+
+  /** What Automatic asks of a project it would send to a cloud sandbox (`AutomaticCloudAsks`). An unreadable record is empty. */
+  getAutomaticCloudAsks(): AutomaticCloudAsks {
+    const parsed = automaticCloudAsksSchema.safeParse(this.get("cloud-automatic-asks"));
+    return parsed.success ? parsed.data : { asking: [], stopped: [] };
+  }
+
+  setAutomaticCloudAsks(asks: AutomaticCloudAsks): void {
+    this.set("cloud-automatic-asks", asks);
   }
 }

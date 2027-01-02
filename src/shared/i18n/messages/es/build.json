@@ -4,10 +4,17 @@
   "buildMenuAsksFirstDetail": "Aunque una regla tuya le permita fusionar",
   "buildMenuAt": "A las",
   "buildMenuAutomatic": "Automático",
+  "buildMenuBuildsElsewhere": "Sus tareas se ejecutan en {builds}: {buildsWait}. Este plan se ejecutó en {plan}: {planWait}.",
   "buildMenuChevron": "Elegir ajustes para {button}",
   "buildMenuChevronPicked": "Elegir ajustes para {button}, ahora {picks}. Suprimir los quita",
   "buildMenuComputer": "Computadora",
   "buildMenuHead": "Ajustes para {button}",
+  "buildMenuHeavyRunsWaiting": {
+    "plural": "count",
+    "one": "{count} ejecución pesada en espera",
+    "many": "{count} ejecuciones pesadas en espera",
+    "other": "{count} ejecuciones pesadas en espera"
+  },
   "buildMenuHighPriority": "Prioridad alta",
   "buildMenuLowPriority": "Prioridad baja",
   "buildMenuMergesOnItsOwnDetail": "Cuando pasen sus comprobaciones, con cualquier riesgo",
@@ -19,5 +26,7 @@
   "buildMenuStartTime": "Hora de inicio",
   "buildMenuStartsAt": "Empieza a las {time}",
   "buildMenuUnread": "No se pudieron leer los ajustes",
-  "buildMenuUsual": "Ajustes habituales"
+  "buildMenuUsual": "Ajustes habituales",
+  "buildMenuWaitUnknown": "Espera desconocida",
+  "buildMenuWaitUnknownInLine": "espera desconocida"
 }

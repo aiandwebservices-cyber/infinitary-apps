@@ -300,6 +300,9 @@ export function folderCopies(dataDir: string): WorkingCopies {
     list: () => (existsSync(join(worktreesDir, TASK)) ? [TASK] : []),
     leftovers: () => [],
     leftover: () => false,
+    holdsCopy: (task: string) => existsSync(join(worktreesDir, task)),
+    needsTaskData: async (task: string) =>
+      existsSync(join(worktreesDir, task)) ? "copy" : undefined,
   } as Partial<WorkingCopies> as WorkingCopies;
 }
 

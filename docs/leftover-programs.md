@@ -29,7 +29,7 @@ The task's other stops, such as those another task handed it, run on the compute
 ## Registering a stop
 
 `infinitary-stops-axi` is in every crewmate's shell that has a task channel (`docs/axi-commands.md`, "The stops command").
-`add --label "<what it stops>" '<command that stops it>'` registers a stop, `drop <id>` drops one the crewmate ran itself, and the bare command or `list` lists them with their ids.
+`add --label '<what it stops>' '<command that stops it>'` registers a stop, `drop <id>` drops one the crewmate ran itself, and the bare command or `list` lists them with their ids.
 A stop keeps its label, its command, and the folder the shell was in when it was registered, where it runs.
 The stops live in `stops.json` in the task's own folder on the computer that runs the task (`crewmates/<task>/` here, the task's folder under the work folder on a computer that runs work), readable only by the user, so they survive a restart (`src/core/tasks/taskStops.ts`).
 A stop deletes what the task created, such as a machine or a simulator it made, and only stops what it borrowed (the captain's answer on INF-3447).
@@ -134,7 +134,10 @@ On Windows a holder is a program whose working folder or program file is under t
 ## A job the captain asked to keep
 
 A job the captain's words ask to keep running after the task, such as a scheduled backup, is the captain's, not scaffolding (the captain's approved plan on INF-4381, direction A).
-Its crewmate sets it up with the system's own scheduler as the account its shell runs as, and records a keep instead of a stop: `keep --label "<the job>" --check '<command that checks it runs>' '<command that removes it>'` (`docs/axi-commands.md`, "The stops command").
+Its crewmate sets it up with the system's own scheduler as the account its shell runs as,
+and records a keep instead of a stop:
+`keep --label '<the job>' --check '<command that checks it runs>' '<command that removes it>'` (`docs/axi-commands.md`,
+"The stops command").
 The app never reads the job's own files; the keep carries what the crewmate declared.
 A keep is saved in the same `stops.json`, under `keeps`, with its label, its check and remove commands, the folder the shell was in, the account the shell runs as, when it was recorded, and its kept folder; keeps and stops share one count of ids (`src/core/tasks/taskStops.ts`).
 Recording one answers a kept folder for the job's files, `kept/<task>-<id>` beside the task folders (`<userData>/kept` here, `kept` in the work folder of a computer that runs work), made readable only by the user.

@@ -48,6 +48,7 @@
     "many": "{project} : {label} est retenu : {check} a échoué en premier, puis {count} autres. Les modifications approuvées entre-temps l’attendent.",
     "other": "{project} : {label} est retenu : {check} a échoué en premier, puis {count} autres. Les modifications approuvées entre-temps l’attendent."
   },
+  "feedBatchHeldMergedUnknown": "{project} : {label} a été fusionné dans une version qu’Infinitary ne connaît pas ; impossible de savoir quelles modifications y sont entrées. Rien d’autre n’y est envoyé : Réessayer remet ses modifications dans la file pour une nouvelle demande de tirage.",
   "feedBatchHeldNoWay": "{project} : {label} est retenu, car le projet n’autorise aucune fusion qui garde un commit par modification.",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -78,6 +79,7 @@
     "other": "{project} : {label} a été fusionné avec {count} modifications, un commit chacune."
   },
   "feedBatchMergedOne": "{project} : {label} a été fusionné.",
+  "feedBatchMergedUnknownBack": "{project} : les modifications de {label} sont de retour dans la file avec leurs approbations et partent dans une nouvelle demande de tirage.",
   "feedBatchNoStory": "{project} : {label} est ouvert sans le récit de {titles}, qui n’a pas pu être ajouté à sa description. Il sera ajouté dès que possible.",
   "feedBatchQueued": "{project} : {place} a placé {label} dans la file de fusion de la branche principale. Il y sera fusionné une fois les vérifications de la file réussies.",
   "feedBatchQueuedHost": "{project} : l’hébergeur du projet a placé {label} dans la file de fusion de la branche principale. Il y sera fusionné une fois les vérifications de la file réussies.",
@@ -283,6 +285,7 @@
   "feedProblemCrewUnsummarizedStopped": "le fournisseur a refusé de résumer la conversation, donc il s’est arrêté – un message ou Relancer en commence une nouvelle",
   "feedProblemCrewWindowTooSmall": "la fenêtre de contexte du modèle est trop petite pour les instructions de l’équipier – il lui faut un modèle avec une fenêtre plus grande",
   "feedProblemFirstMateTold": "un problème est survenu – votre second est prévenu",
+  "feedProblemFolderMissing": "le dossier dans lequel il travaille est introuvable – il reprendra une fois le dossier revenu à {folder}",
   "feedProblemNamedFirstMateTold": "{problem} – votre second est prévenu",
   "feedProblemRetriedOnItsOwn": "{problem} – l’app réessaie automatiquement",
   "feedProblemRetryStopped": "{problem} – l’app a cessé de réessayer, et votre second choisit quoi faire",

@@ -1,5 +1,6 @@
 import type { ReplyRefused } from "@shared/customReplyRules";
 import { englishOf, said } from "@shared/i18n/said";
+import { failureSaid } from "@shared/i18n/saidError";
 import { seatTool } from "../axi/appToolWords";
 import { capWithOverflow } from "../overflow";
 import { LOCAL_MACHINE_ID } from "../session/session";
@@ -333,7 +334,7 @@ export class CrewRenewals {
         };
       this.core.options.tasks.note(
         taskId,
-        said("recordNoteCrewNewConversationFailed", { message }),
+        said("recordNoteCrewNewConversationFailed", { message: failureSaid(caught) }),
         {
           news: true,
         },
@@ -472,7 +473,7 @@ export class CrewRenewals {
       const message = caught instanceof Error ? caught.message : String(caught);
       this.core.options.tasks.note(
         task.id,
-        said("recordNoteCrewNewConversationFailed", { message }),
+        said("recordNoteCrewNewConversationFailed", { message: failureSaid(caught) }),
         {
           news: true,
         },

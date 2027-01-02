@@ -95,7 +95,7 @@ While the reader is above the bottom, a jump down floats `--space-2` above the l
 It never animates, is a Tab stop with the focus ring, and a press goes to the first new message, or the bottom, cut under reduced motion; it leaves at the bottom.
 
 Nothing in the thread resolves the card.
-The footer's buttons stay pinned and enabled while a thread is open and while a reply is in flight; a reply is not an answer to the decision.
+The footer's buttons stay in place and enabled while a thread is open and while a reply is in flight; a reply is not an answer to the decision.
 
 **A collapsed thread** goes back into the card (the captain's FI3-1130 plan): the card returns to its lone width, and the field, with its draft, pictures, chips and focus, returns above the card's buttons under the hairline, reading "anything to add?", with Chat back at the row's right edge.
 The body is the same one, never rebuilt, and the cut is the move: no tween, as the thread opens.

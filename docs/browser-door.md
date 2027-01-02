@@ -340,8 +340,33 @@ Typefaces and other files that are neither script nor style sheet are served the
 - The door checks each file against the copy's list before it answers, so files an update replaced under a running app are never kept by a wrong name.
 - An asset asked for under another build's id, by a tab opened before an update, is served from `out/renderer` while this build has it, and is not kept.
 
-Every other answer says `no-store`: the page, pairing, challenges, frames, the worker, the manifest and its icons.
+The app's own panel modules and typefaces under `/frame/<key>/` (`browserKeepsFrameFile`, `src/shared/browserFrames.ts`) are kept the same way, under the key instead of a build's id:
+one key lasts one run of the app, which has one build, so a browser downloads them again once after the first mate's app restarts.
+The door packs a frame's text in Brotli as it sends it, for a browser that takes it; the bytes a browser unpacks are the host's own, so a module's integrity pin holds.
+
+Every other answer says `no-store`:
+the page,
+pairing,
+challenges,
+every other frame file (a card's or panel's document,
+a personal panel's modules,
+a card's pictures),
+the worker,
+the manifest and its icons.
 `browserCopy.bounded.test.ts` checks this over every kind of answer, and that one address never means two contents.
+
+### What a visit reads first
+
+One connection carries the window's answers in the order it asked, so on a phone's link whatever is asked before the cards keeps the first card waiting.
+In a browser the window (`FirstReads`, `src/renderer/src/app/firstReads.ts`):
+
+- asks for the task board only once the first card, or the stage without one, can be read (`canBeRead`);
+- starts the page of a panel out of sight only then too, while a panel in sight starts at once;
+- with a saved [project focus](project-focus.md#the-card-stack), asks for the board at once and shows the cards only after it, since the board says which of them the focus holds back;
+- asks for the board once per visit: reaching the computer the first time is no return, since what the page asked before then waited for it (`linkCameBack`, `src/renderer/src/devices/viewWords.ts`).
+
+A board the computer refuses lets the cards show; one lost with the connection is asked again once it is back, and the cards wait for that.
+`firstReads.bounded.test.ts` runs these rules over the window's own store in every order of the answers.
 
 ### The opening screen
 
@@ -445,6 +470,7 @@ The desktop app's own window never takes it, whatever its Size does to the page'
 - **Tasks and Panels are the rails' panels**, in the column under their own headers (`PanelMount`'s `column`).
   Tasks is always open and its header keeps Search alone, as the phone apps' Tasks has it.
 - **Settings is one sheet**, whose two sides are the first mate's computer and this phone.
+  Its switches and choices are drawn at the press over the same saved views as the wide window's (`usePhonePages`; `primitives/predicted-changes.md`).
   This phone holds Notifications, the browser's own ("Notifications", below), by the same reading as Settings -> Devices (`useNotificationsHere`, `src/renderer/src/settings/notificationsHere.ts`).
   Its pages read the same functions the phone apps' pages do (`src/renderer/src/settings/phonePages.ts`).
 - **The words** are the phone apps' own, from the same catalog (`docs/i18n.md`, "On the phone").
@@ -452,6 +478,26 @@ The desktop app's own window never takes it, whatever its Size does to the page'
 A window command for a part no phone page has does nothing there, and one for a card or the message box shows Home first (`phoneCommand`,
 `src/renderer/src/phone/phoneCommands.ts`; `docs/keyboard.md`, "On a phone's screen").
 No key cap is drawn beside a control.
+
+A card reads as in the iPhone app (`docs/ios.md`, "Cards on the phone"; `src/renderer/src/design/cards/phoneCard.ts`).
+Its body is the one scroller of the whole card, its top line, footer and replies included, so a finger that starts anywhere on the card moves the words.
+The footer holds the checks, the reply box and the buttons, in that order.
+It comes after the words while it and the top line take more than a quarter of the stage's room (`footerFollows`,
+the iPhone's `PhoneCardPane.pinShare`),
+and otherwise stays at the card's foot;
+the replies stand after a footer that follows,
+and before one that stays.
+Only heights that moving the footer does not change decide its place, and typing a reply or the keyboard it raises never moves it.
+One top line stays while the words are read:
+the kind,
+the task key,
+which shortens before the buttons do,
+and the corner's buttons;
+every other mark opens the words beside the title and scrolls away with it.
+On a phone held on its side, by the screen's own orientation, the top line scrolls away too while the footer follows.
+A reply being typed stays in view over the keyboard.
+What the top line and a footer that stays cover is said on the scroller itself (`coveredEdges`), and find, the reading keys, revision links and the reading place all measure from there.
+The desktop layout keeps its head and footer outside the scroller.
 
 A finger turns the cards (`src/renderer/src/phone/swipes.ts`): past 35% of the card's width, or on a quick flick, the next or previous card comes, as the pager's arrows do.
 A card's body is a frame, which keeps its touches from the page, so a document a paired browser loads carries a small script that says a sideways drag to the window (`src/shared/browserSwipes.ts`).
@@ -467,7 +513,7 @@ Swipe to decide,
 a text size of its own,
 and approvals the app keeps in the phone's own keychain.
 
-`tests/browser/phone-layout.test.tsx` drives the layout at 393 × 852 and across 960,
+`tests/browser/phone-layout.test.tsx` drives the layout at 393 × 852 and across 960, and a long card's room at three phone sizes,
 and `tests/e2e/browser-door-phone.spec.ts` a real paired tab.
 
 ## Pages it would open

@@ -122,7 +122,8 @@ afterEach(async () => {
  * The stand-in's container runtime, whose machines are folders here
  * (`apartExec`). The driver's words come through the stream and not on the
  * command line, so they are turned as they are read. A machine has a loopback
- * of its own, so the app's `port` is `inside` there.
+ * of its own, so the app's `port` is `inside` there, in an address or as a
+ * whole word alone: a commit's name can hold the same digits.
  */
 function machinesHere(port: string, inside: string): string {
   const outside = join(root, "tasks");
@@ -130,7 +131,12 @@ function machinesHere(port: string, inside: string): string {
   apartExec(exec, outside);
   const runtime = join(root, "runtime");
   // The bracket keeps apartExec from turning this name too.
-  const read = `base64 -d | sed 's#${outside.slice(0, -1)}[s]#${outside}#g; s#:${port}/#:${inside}/#g; s#'${port}'#'${inside}'#g')`;
+  const turned = [
+    `s#${outside.slice(0, -1)}[s]#${outside}#g`,
+    `s#:${port}/#:${inside}/#g`,
+    `s#${quoted(port)}#${quoted(inside)}#g`,
+  ].join("; ");
+  const read = `base64 -d | sed ${quoted(turned)})`;
   const lines = [
     "#!/bin/sh",
     '[ "$1" = exec ] || exit 0',
@@ -294,6 +300,30 @@ describe.skipIf(process.platform === "win32")("a task at a cloud provider", () =
 
     await next.close(TASK);
     expect(machineStarts()).toEqual([]);
+    expect(standIn.machines.size).toBe(0);
+  });
+
+  it("has its work made good here before it stops or goes, though its clone's folder is gone", async () => {
+    const { task, cwd, commits } = await project();
+    const app = environments();
+    const { enter } = await app.open(task);
+    await run(enter, "git commit -q --allow-empty -m inside; echo edited >page.html", cwd);
+    const edit = () => readFileSync(join(cwd, "page.html"), "utf8");
+    await syncTaskClone(cwd);
+    rmSync(cwd, { recursive: true });
+    await leaseEnds();
+    expect(edit()).toBe("edited\n");
+    expect(record()).toHaveProperty("home");
+
+    // The edit is on no commit, so with the folder gone again only the sandbox has it.
+    rmSync(cwd, { recursive: true });
+    mkdirSync(cwd);
+    await expect(app.close(TASK)).rejects.toThrow("it is not marked as a task's own working copy");
+    expect(standIn.machines.size).toBe(1);
+    rmSync(cwd, { recursive: true });
+    await app.close(TASK);
+    expect(edit()).toBe("edited\n");
+    expect(await commits()).toBe("inside");
     expect(standIn.machines.size).toBe(0);
   });
 

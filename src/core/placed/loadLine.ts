@@ -21,6 +21,7 @@ import { z } from "zod";
 import { type StepRunner, unstepped } from "../freeze/passSteps";
 import type { JobStop } from "../jobs/jobManager";
 import { hostPlatform } from "../platform";
+import { DownloadPresence, type DownloadRelay } from "./downloadPresence";
 import { appGroupsOf, type GroupOwners, NEVER_A_TASKS_WHY, neverATasks } from "./groupOwners";
 import { groupSize, type MemorySize } from "./heldMemory";
 import { DiskHold, type LineDisk } from "./lineDisk";
@@ -120,6 +121,8 @@ export type TaskLoad = {
   read: () => LoadSnapshot;
   groups: () => LoadGroup[];
   cancel: (hold: string) => Promise<LoadCancel>;
+  /** What this computer gives a paced download as it starts, which takes no place in the line. */
+  pace: () => Promise<DownloadRelay>;
   /** The peak of this task's run whose recorded caller is this live process. */
   peak: (caller: number) => Promise<LoadPeak>;
   /**
@@ -202,6 +205,7 @@ export class LoadLine {
    */
   private exited = new Map<string, number>();
   readonly journalLog: LoadJournal;
+  private readonly downloads: DownloadPresence;
   private readonly journaledExits = new Set<string>();
   /**
    * Each running hold's peak and readings (`RunPeak`). In memory only: after a restart a run counts from its first reading.
@@ -368,9 +372,9 @@ export class LoadLine {
       stopGroup?: (group: number, signal: "SIGTERM" | "SIGKILL") => void;
       /**
        * Where task programs run under the crew's memory ceiling, in groups on
-       * Linux or the crew job on Windows, that ceiling (`startCrewWatch`): the
-       * system holds every task program under it, so without a recorded
-       * override the line never reserves past it.
+       * Linux or the crew job on Windows, the most they may hold together
+       * before the system slows them or refuses them memory (`startCrewWatch`):
+       * without a recorded override the line never reserves past it.
        */
       crewCeiling?: () => number | undefined;
       /**
@@ -380,11 +384,17 @@ export class LoadLine {
       crew?: () => LoadSnapshot["crew"];
       /** The programs a Mac's app stopped for opening a device (`CaptureWatch.reading`), which its answers carry. */
       captureStops?: () => LoadSnapshot["captureStops"];
+      /** Where a paced download finds its relay, and whether nobody is here; absent, none is paced. */
+      downloads?: { relay: () => string | null; away: () => boolean };
       /** The programs macOS holds here (`QuestionWatch`). */
       privacyWaits?: () => LoadSnapshot["privacyWaits"];
     },
   ) {
     const folder = dirname(options.stateFile);
+    this.downloads = new DownloadPresence({
+      folder: join(folder, "downloads"),
+      ...(options.downloads ?? { relay: () => null, away: () => false }),
+    });
     this.journalLog = new LoadJournal(options.journalFile ?? join(folder, JOURNAL_FILE));
     try {
       this.held = z.array(heldSchema).parse(JSON.parse(readFileSync(options.stateFile, "utf8")));
@@ -568,6 +578,7 @@ export class LoadLine {
       },
       cancel: (hold) => this.runCalls.cancel(taskId, hold),
       peak: (caller) => this.runCalls.peak(taskId, caller),
+      pace: () => this.downloads.forRun(),
     };
   }
 
@@ -904,6 +915,7 @@ export class LoadLine {
   /** Stop observing only. Existing groups and their saved holds are untouched. */
   dispose(): void {
     this.stopped = true;
+    this.downloads.dispose();
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     for (const release of this.roots.values()) release();
@@ -1029,24 +1041,21 @@ export class LoadLine {
       : undefined;
   }
 
-  /**
-   * The most memory one run can ever get here: installed less the margin, from a
-   * fresh reading, and never past the crew's ceiling where there is one.
-   */
+  /** The most memory one run can ever get here (`empty`). */
   private most(): number | undefined {
-    const installed = this.empty()?.memoryBytes;
-    const ceiling = this.options.crewCeiling?.();
-    return installed === undefined || ceiling === undefined
-      ? installed
-      : Math.min(installed, ceiling);
+    return this.empty()?.memoryBytes;
   }
 
-  /** What one run gets here with nothing else running, from a fresh reading. */
+  /**
+   * What one run gets here with nothing else running, from a fresh reading: its
+   * memory is installed less the margin, never past the crew's where there is one.
+   */
   private empty(): LoadDemand | undefined {
     const observation = this.observation()?.value;
-    return observation
-      ? emptyCapacity(observation.cpu.logicalCpus, observation.memory.totalBytes)
-      : undefined;
+    if (!observation) return undefined;
+    const installed = emptyCapacity(observation.cpu.logicalCpus, observation.memory.totalBytes);
+    const crew = this.options.crewCeiling?.() ?? Number.POSITIVE_INFINITY;
+    return { ...installed, memoryBytes: Math.min(installed.memoryBytes, crew) };
   }
 
   /**

@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -19,6 +20,7 @@ import { APP_COMMAND_TOOL_NAME } from "../axi/names";
 import { containedOpen, withCloneCommits } from "../environments/containedOpen";
 import type { BoundTool } from "../session/tools";
 import { adoptTaskBranch } from "./adoptTaskBranch";
+import { noteAt } from "./copyNote";
 import { followFolder } from "./folderFollow";
 import { git } from "./git";
 import { withScratchIndex } from "./scratchIndex";
@@ -203,6 +205,55 @@ describe("a task's own clone", () => {
     );
   });
 
+  // Outside report #3591: a cleanup leaves a folder a person put in the copy's place, and what
+  // the task's clone had brought home is still the task's to save.
+  it.each(["a worktree", "a clone"])(
+    "has its commits off its branch saved at a close that finds %s of a person's in its place",
+    async (theirs) => {
+      const { workspace, repo, copy } = await cloned();
+      const { cwd } = copy;
+      await inside(cwd, "checkout", "--quiet", "-b", "side", "main");
+      const side = await commit(cwd, "side.txt", "side", "side work");
+      await syncTaskClone(cwd);
+      renameSync(cwd, join(scratchDir("infinitary-moved-clone-"), "moved"));
+      await git(
+        repo,
+        theirs === "a worktree"
+          ? ["worktree", "add", "--quiet", "-b", "theirs", cwd, "main"]
+          : ["clone", "--quiet", repo, cwd],
+      );
+      writeFileSync(join(cwd, "notes.txt"), "typed by hand\n");
+
+      await expect(syncTaskClone(cwd)).rejects.toThrow(cwd);
+      expect(await workspace.retireTaskWorktree(copy)).toMatchObject({
+        outcome: "removed",
+        left: true,
+      });
+
+      expect(readFileSync(join(cwd, "notes.txt"), "utf8")).toBe("typed by hand\n");
+      const kept = keptRefFor("aabbccdd");
+      expect(await git(repo, ["merge-base", "--is-ancestor", side, kept]).then(() => "saved")).toBe(
+        "saved",
+      );
+      expect((await refs(repo)).filter((ref) => ref.startsWith("refs/infinitary/clone/"))).toEqual(
+        [],
+      );
+      expect(taskCloneAt(cwd)).toBeNull();
+    },
+  );
+
+  it("brings its commits home once it was restored from a backup, where the app's note no longer names it", async () => {
+    const { repo, copy } = await cloned();
+    const { cwd, branch } = copy;
+    const backup = join(scratchDir("infinitary-backup-"), "copy");
+    renameSync(cwd, backup);
+    cpSync(backup, cwd, { recursive: true, verbatimSymlinks: true });
+    expect(await noteAt(cwd, "aabbccdd")).toBe("other");
+    const own = await commit(cwd, "own.txt", "own", "own work");
+    await syncTaskClone(cwd);
+    expect(await git(repo, ["rev-parse", branch])).toBe(own);
+  });
+
   // The review of INF-18976: a worktree's checkout keeps a person off the task's branch, and a
   // clone does not, so commits they made on it in the project's folder must outlive a sync.
   it("leaves a person's commits on its branch in the project alone, until its clone has them", async () => {
@@ -295,9 +346,33 @@ describe("a task's own clone", () => {
     expect(await workspace.installDependencies(copy.cwd, true)).toMatchObject({
       outcome: "offline",
     });
-    expect(readFileSync(join(copy.cwd, "installed"), "utf8")).toBe(
-      "install --frozen-lockfile --offline\n",
+    // workspaceService.test.ts owns the install's whole words, and the question asked before it.
+    const asked = readFileSync(join(copy.cwd, "installed"), "utf8").trim().split("\n");
+    expect(asked.filter((words) => words.startsWith("install "))).toEqual([
+      expect.stringMatching(/^install --frozen-lockfile .*--offline$/),
+    ]);
+  });
+
+  // The review of #2875's fix: read by the settings the app keeps for a clone, hooks its install
+  // had just set up came back as missing.
+  it.each([
+    ["the folder its settings name", ".hooks", "git config core.hooksPath .hooks"],
+    ["git's own folder", ".git/hooks", ":"],
+  ])("answers the hooks an install set up in %s of a clone", async (_where, folder, set) => {
+    const { paths, copy } = await cloned();
+    const pnpm = join(scratchDir("infinitary-pnpm-"), "pnpm");
+    const hook = `${folder}/pre-commit`;
+    writeFileSync(
+      pnpm,
+      `#!/bin/sh\n[ "$1" = install ] || exit 0\nmkdir -p ${folder}\necho '#!/bin/sh' >${hook}\nchmod +x ${hook}\n${set}\n`,
+      { mode: 0o755 },
     );
+    writeFileSync(join(copy.cwd, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
+    const workspace = new WorkspaceService(paths, { pnpm });
+    expect(await workspace.installDependencies(copy.cwd, true)).toMatchObject({
+      outcome: "offline",
+      hooks: { names: ["pre-commit"] },
+    });
   });
 
   it("saves its commits, its other branches, a stash and its edits when it closes, then leaves nothing", async () => {
@@ -463,7 +538,10 @@ describe("a task's own clone", () => {
     renameSync(join(copy.cwd, ".git"), join(elsewhere, "git"));
     writeFileSync(join(copy.cwd, ".git"), `gitdir: ${join(repo, ".git")}\n`);
     await expect(syncTaskClone(copy.cwd)).rejects.toThrow("no longer holds a git repository");
-    expect(await workspace.retireTaskWorktree(copy)).toMatchObject({ outcome: "kept" });
+    expect(await workspace.retireTaskWorktree(copy)).toMatchObject({
+      outcome: "removed",
+      left: true,
+    });
     expect(existsSync(copy.cwd)).toBe(true);
   });
 

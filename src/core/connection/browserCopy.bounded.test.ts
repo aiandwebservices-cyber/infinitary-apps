@@ -15,9 +15,10 @@ import { type BrowserDoorFiles, startBrowserDoor } from "./browserDoor";
 /**
  * What a paired browser may keep of the browser door's answers, from the
  * approved plan for a faster web page. Three rules: a browser may keep only
- * the app's own files, each under a name made from their contents; one such
- * name never means two contents; and every file arrives as its smaller copy,
- * whether the browser takes Brotli or not.
+ * the app's own files, each under a name made from their contents, or, for a
+ * panel's modules and typefaces, from the key one run of the app gave it;
+ * one such name never means two contents; and every file arrives as its
+ * smaller copy, whether the browser takes Brotli or not.
  *
  * A bounded check over a real door on loopback and copies the build's own
  * step writes: every kind of answer the door gives, every set of changes to
@@ -44,14 +45,18 @@ async function opened(files: BrowserDoorFiles) {
     allows: () => true,
     tailscale: () => null,
     facts: () => ({ protocolVersion: "1.0.0", appVersion: "0.8.24" }),
-    // As the home's frame hosts answer: a card's picture says it may be kept, a missing one is null.
+    // As the home's frame hosts answer: a card's picture says it may be kept, a module that it may
+    // not, a missing file is a 404 with no body, and another browser's key is null.
     frames: async (path) => {
       if (path.endsWith("/broken")) throw new Error("the frame host failed");
-      return path.endsWith("/berth.png")
-        ? new Response(new Uint8Array([137, 80, 78, 71]), {
+      if (path.endsWith("/missing.mjs")) return new Response(null, { status: 404 });
+      const answer = FRAMES[path.split("/").slice(3).join("/")];
+      return answer
+        ? new Response(answer.body as BodyInit, {
             headers: {
-              "content-type": "image/png",
-              "cache-control": "private, max-age=31536000, immutable",
+              "content-type": answer.type,
+              "cache-control": answer.says,
+              "content-length": String(answer.body.length),
             },
           })
         : null;
@@ -101,6 +106,55 @@ const FILES = [
   "assets/spacegrotesk-vietnamese-Zl6.woff2",
   "web/bridge.js",
 ];
+
+const MODULE = "text/javascript; charset=utf-8";
+const ONCE = "private, max-age=31536000, immutable";
+const bytesOf = (text: string) => Buffer.from(text);
+/** What the home's frame hosts serve under a browser's key, and whether it is the app's own file. */
+const FRAMES: Record<string, { type: string; says: string; body: Buffer; own?: true }> = {
+  "lib/react.mjs": {
+    type: MODULE,
+    says: "no-store",
+    body: bytesOf("export const useState = () => [];\n".repeat(400)),
+    own: true,
+  },
+  "lib/builtin/now/panel.mjs": {
+    type: MODULE,
+    says: "no-store",
+    body: bytesOf("export const Tasks = () => 'berth 9';\n".repeat(90)),
+    own: true,
+  },
+  "lib-0123456789abcdef/boot.mjs": {
+    type: MODULE,
+    says: "no-store",
+    body: bytesOf("export const boot = () => {};\n".repeat(60)),
+    own: true,
+  },
+  "fonts/spacegrotesk-latin.woff2": {
+    type: "font/woff2",
+    says: "public, max-age=31536000, immutable",
+    body: Buffer.from([119, 79, 70, 50, 0, 1]),
+    own: true,
+  },
+  "panel-7f1c/": {
+    type: "text/html; charset=utf-8",
+    says: "no-store",
+    body: bytesOf("<!doctype html><title>Tasks</title>".repeat(30)),
+  },
+  "panel-7f1c/tide.mjs": {
+    type: MODULE,
+    says: "no-store",
+    body: bytesOf("export const Tide = () => 'low at nine';\n".repeat(30)),
+  },
+  "card-7f1c/": {
+    type: "text/html; charset=utf-8",
+    says: "no-store",
+    body: bytesOf("<!doctype html><p>The east berth is free.</p>".repeat(30)),
+  },
+  "images/berth.png": { type: "image/png", says: ONCE, body: Buffer.from([137, 80, 78, 71]) },
+  "images/fonts/berth.png": { type: "image/png", says: ONCE, body: Buffer.from([137, 80]) },
+  "typefaces/harbour.woff2": { type: "font/woff2", says: ONCE, body: Buffer.from([119, 79]) },
+};
 
 const folderIn = (page: Answer) =>
   page.body.toString("utf8").match(/\/app\/([0-9a-f]{32})\/web\/bridge\.js/)?.[1] ?? "";
@@ -179,10 +233,16 @@ describe("what a browser keeps of the browser door", () => {
       },
       { label: "notification said shown", path: BROWSER_PUSH_SHOWN_PATH, asked: post("{}") },
       { label: "connection without an upgrade", path: CONNECTION_PATH },
-      { label: "card picture", path: `/frame/${key}/berth.png` },
+      ...Object.entries(FRAMES).map(([name, { own }]) => ({
+        label: `frame ${name}`,
+        path: `/frame/${key}/${name}`,
+        kept: own === true,
+      })),
+      { label: "missing module", path: `/frame/${key}/lib/missing.mjs` },
+      { label: "missing panel module", path: `/frame/${key}/panel-7f1c/missing.mjs` },
       { label: "missing frame", path: `/frame/${key}/gone` },
       { label: "failed frame", path: `/frame/${key}/broken` },
-      { label: "posted frame", path: `/frame/${key}/berth.png`, asked: post("{}") },
+      { label: "posted frame", path: `/frame/${key}/lib/react.mjs`, asked: post("{}") },
     ];
     let cases = 0;
     let kept = 0;
@@ -214,7 +274,8 @@ describe("what a browser keeps of the browser door", () => {
           if (method === "GET")
             expect(answer.headers["content-length"], label).toBe(String(answer.body.length));
         }
-    expect(kept).toBe(FILES.length * ENCODINGS.length * 2);
+    const own = Object.values(FRAMES).filter((each) => each.own).length;
+    expect(kept).toBe((FILES.length + own) * ENCODINGS.length * 2);
     expect(cases).toBeGreaterThan(kept);
   });
 
@@ -251,6 +312,23 @@ describe("what a browser keeps of the browser door", () => {
     // A view given to `memo` as the build writes one: nothing uses its name but a stack.
     expect(String(module.HarbourCard.type)).toMatch(/^function HarbourCard2\(berths\)/);
     expect(arrived["web/bridge.js"]).toBe(readFileSync(join(files.web, "bridge.js"), "utf8"));
+  });
+
+  // The panels' files took 2.2 MB of each visit, and pack to a fifth of that.
+  it("gets every frame file as the host's own bytes, its text packed where the browser takes Brotli", async () => {
+    const { ask } = await opened(await writeDoorBuild(scratchDir("browser-copy-frames-")));
+    for (const [name, { body, type }] of Object.entries(FRAMES)) {
+      const path = `/frame/${"A".repeat(32)}/${name}`;
+      const packed = await ask(path, { headers: { "accept-encoding": "br" } });
+      const plain = await ask(path);
+      expect(plain.body.equals(body), name).toBe(true);
+      expect(packed.headers["content-type"], name).toBe(type);
+      if (type.startsWith("text/")) {
+        expect(packed.headers["content-encoding"], name).toBe("br");
+        expect(packed.body.length, name).toBeLessThan(body.length / 2);
+        expect(brotliDecompressSync(packed.body).equals(body), name).toBe(true);
+      } else expect(packed.body.equals(body), name).toBe(true);
+    }
   });
 
   it("never means two contents by one name, over every set of changes to a build", async () => {

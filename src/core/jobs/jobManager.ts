@@ -18,6 +18,7 @@ import { JobStore } from "../storage/jobStore";
 import { asTaskProgram } from "../taskPrograms";
 import { isExecutable } from "../userBin";
 import { atWorkPriority } from "../workPriority";
+import { killTree } from "./killTree";
 
 /**
  * Background jobs for the event-driven bash tool (R2): a command that
@@ -857,25 +858,8 @@ export function killGroup(
     // all, whatever their parents, and the birth keeps another program that
     // took the shell's number out of it.
     if (job.led !== undefined && windowsJobs.end(pid, job.led)) return;
-    // taskkill names the tree by its root's number, which Windows may give
-    // another program once the shell has exited.
-    if (job.child.exitCode !== null || job.child.signalCode !== null) return;
-    // Windows' own taskkill ends the job and every program under it, by
-    // force, as Pi's bash does; nothing there takes a gentler signal.
-    const root = process.env.SystemRoot ?? "C:\\Windows";
-    const kill = spawn(join(root, "System32", "taskkill.exe"), ["/F", "/T", "/PID", String(pid)], {
-      env: hostEnv(),
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    kill.once("error", () => job.child.kill(signal));
-    return;
   }
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    job.child.kill(signal);
-  }
+  killTree(job, signal);
 }
 
 function renderOutput(output: { text: string; truncated: boolean; overflowFile?: string }): string {

@@ -186,9 +186,9 @@ struct PhoneTaskRecord: View {
         let attention = PhoneRecord.attention(task, now: now)
         let facts = PhoneTaskFacts(task, modelName: { model in task.modelLabel ?? PhoneCrewSummary.modelTail(model) })
         let relations = relations
-        // The board row a record opens on has no goal, Now or Progress: their labels count before the record's read
+        // The board row a record opens on has no Builds on, goal, Now or Progress: their labels count before the record's read
         // brings those rows, so it moves none of the others.
-        let labels = relations.map(\.label) + [PhoneMessages.phoneRecordGoal(), PhoneMessages.phoneRecordProject(), PhoneMessages.recordFactTags(),
+        let labels = relations.map(\.label) + [PhoneMessages.phoneRecordBuildsOn(), PhoneMessages.phoneRecordGoal(), PhoneMessages.phoneRecordProject(), PhoneMessages.recordFactTags(),
                                                PhoneMessages.phoneRecordNow(), PhoneMessages.phoneRecordProgress()]
         VStack(alignment: .leading, spacing: PhoneTheme.space4) {
             if let attention, attention.urgent { attentionBox(attention) }
@@ -207,7 +207,8 @@ struct PhoneTaskRecord: View {
             VStack(alignment: .leading, spacing: Self.rowGap) {
                 ForEach(relations, id: \.id) { relation in
                     row(relation.label, among: labels, id: relation.id) {
-                        if let words = relation.words { Text(words).foregroundStyle(PhoneTheme.text) } else { keys(relation.keys, id: relation.id) }
+                        if let words = relation.words { Text(words).foregroundStyle(PhoneTheme.text) }
+                        else if let basis = relation.basis { buildsOn(basis) } else { keys(relation.keys, id: relation.id) }
                     }
                 }
                 goal(among: labels, now: now)
@@ -247,13 +248,16 @@ struct PhoneTaskRecord: View {
                         in: RoundedRectangle(cornerRadius: PhoneTheme.controlRadius, style: .continuous))
     }
 
-    private struct Relation { let label: String, id: String; var keys: [String] = []; var words: String? }
+    private struct Relation { let label: String, id: String; var keys: [String] = []; var words: String?; var basis: PhoneTask.Basis.Named? }
 
     /// Part of, Waits on, Holds up and Parts, each only when the task has it; each key opens that task's record in this sheet.
     private var relations: [Relation] {
         var found: [Relation] = []
         if let parent = task.parentId.flatMap({ id in session.board?.tasks.first { $0.id == id } }) {
             found.append(Relation(label: PhoneMessages.phoneRecordPartOf(), id: "task-record-part-of", keys: [parent.key]))
+        }
+        if let basis = PhoneRecord.buildsOn(task) {
+            found.append(Relation(label: PhoneMessages.phoneRecordBuildsOn(), id: "task-record-builds-on", basis: basis))
         }
         if !task.blockedBy.isEmpty { found.append(Relation(label: PhoneMessages.phoneRecordWaitsOn(), id: "task-record-waits-on", keys: task.blockedBy)) }
         if let blocks = task.blocks, !blocks.isEmpty { found.append(Relation(label: PhoneMessages.phoneRecordHoldsUp(), id: "task-record-holds-up", keys: blocks)) }
@@ -262,6 +266,34 @@ struct PhoneTaskRecord: View {
                                   words: PhoneMessages.phoneRecordPartsClosed(closed: PhoneCardLinks.number(children.closed), total: PhoneCardLinks.number(children.total))))
         }
         return found
+    }
+
+    /// The plan the task builds on, by its title: the card the captain answered there, whose Hide returns to this record,
+    /// or that task's own record when it has none.
+    @ViewBuilder private func buildsOn(_ basis: PhoneTask.Basis.Named) -> some View {
+        let label = Text(basis.title).foregroundStyle(PhoneTheme.accent).multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 12).contentShape(Rectangle()).padding(.vertical, -12)
+        let listed = session.board?.tasks.first { $0.id == basis.id }
+        if basis.cardId == nil, open == nil, let listed {
+            NavigationLink { PhoneTaskRecord(session: session, initial: listed, leave: leave) } label: { label }
+                .buttonStyle(.plain).accessibilityIdentifier("task-record-builds-on-open")
+        } else {
+            Button {
+                if let card = basis.cardId {
+                    Task {
+                        try? await session.readPast(card)
+                        messageContext.showPast(card, from: task.id)
+                        leave()
+                    }
+                } else if let open, let listed {
+                    open(listed)
+                } else {
+                    // Tasks reads the closed rows the board left out before it opens the record.
+                    messageContext.pointTask = .init(id: basis.id, record: true)
+                }
+            } label: { label }.buttonStyle(.plain).accessibilityIdentifier("task-record-builds-on-open")
+        }
     }
 
     private func keys(_ list: [String], id: String) -> some View {
@@ -428,7 +460,7 @@ struct PhoneTaskRecord: View {
         }
         Task {
             try? await session.readPast(card.id)
-            messageContext.pastCard = card.id
+            messageContext.showPast(card.id)
             leave()
         }
     }

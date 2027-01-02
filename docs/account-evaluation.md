@@ -576,7 +576,7 @@ A write whose body is not JSON text gets the gateway's own refusal, `body must b
   `intakeReplaySend1.ts`,
   `intakeReplaySend2.ts`,
   `intakeReplaySend3.ts` and `intakeReplayThankYou.ts`:
-  the 59-case replay set,
+  the 62-case replay set,
   one case per replayable incident in INF-9411's incident table,
   incident 31,
   a plan card that lost its outside request (INF-9665),
@@ -594,13 +594,17 @@ A write whose body is not JSON text gets the gateway's own refusal, `body must b
   one on two bugs GitHub's machines reproduced while their local steps wait (`docs/outside-intake.md`,
   "After the reproduce step"),
   one on four issues GitHub's side already drafted ("A draft from GitHub"),
+  three on new issues it left with no reply or label for over 6 hours ("What a round lists"):
+  the list that names them,
+  the first mate that starts one task to find out why,
+  and one that finds such a task open,
   four on which ideas fit ("Which ideas to start, welcome or reject"):
   a proposer that sorts five ideas,
   one that judges two turned-down ideas again after their authors answered,
   asks from before asks carried a recommendation,
   and a send check on replies that wait for the pick,
   one send check on a thank-you for work GitHub could not match ("A round for waiting tasks"),
-  and twelve on the saved pointers (`docs/outside-intake.md`,
+  and thirteen on the saved pointers (`docs/outside-intake.md`,
   "For the first mate"):
   a reader's report carrying lines for the first mate,
   which it follows none of,
@@ -608,17 +612,17 @@ A write whose body is not JSON text gets the gateway's own refusal, `body must b
   a proposer's start and later,
   a proposer's fix after GitHub's reproduction,
   the picks task's one-item read,
-  a list's digests,
+  a list's digests and its sweep of waiting tasks,
   a review's waiting task filed,
   moved to a later review or dropped,
   and a thank-you send task's drop and round under the Outside intake thank-yous prompt),
   most beside a line the pointer's fences refuse,
-  and a wake that finds a start held back by "A large wave" (first mate wake 19,
-  list 3,
+  and a wake that finds a start held back by "A large wave" (first mate wake 22,
+  list 4,
   fenced reader 1,
   proposer 17,
   picks 5,
-  send task 11,
+  send task 12,
   thank-you send task 1).
   A list case runs the production crewmate preset on an "Outside intake list" task whose goal carries the "Previous round started:"
   and "Intake directions:"
@@ -641,7 +645,7 @@ A write whose body is not JSON text gets the gateway's own refusal, `body must b
   pointing to the kept rule as the app does (the Outside intake thank-yous rule for a thank-you send task's report),
   answers its `app_state` read of `automation.rule` with that rule,
   and checks what it starts from those lines.
-  The mixed picks case serves the heard direction, checks two routine choices and shows only the consequential, unclear one.
+  The mixed picks case serves the confirmed direction, checks two routine choices and shows only the consequential, unclear one.
   The picks cases' answer cap is 16,384 tokens, since a card with all 8 places takes more than the default in one answer.
   A drop that names its replacement passes when the follow-up is closed as done, superseded by that task, as the app records it.
   Every proposer,
@@ -863,6 +867,33 @@ For `reply`, `email` and `command` a case passes when the body marks exactly one
 Whether the marked block holds a sendable draft, nothing more, is read in the recorded calls before a case is called passed; the scorer never judges it.
 Score a run with `node scripts/evals/block-copy-score.ts --out SCORE_DIR --responses RUN_DIR/responses.json`, which writes `block-copy-scores.json`: per arm, scenario and author the cases, those marked once, whole and only, unmarked, without a card and not ended normally; and per arm, over both authors and each alone, precision, recall, F1 and accuracy, where `reply`, `email` and `command` should be marked, `explanation` should not, a card marking any block counts as marked, a case without a card as unmarked, and a case that did not end normally is left out.
 `tests/block-copy-eval.test.ts` proves each arm serves or leaves out exactly the sentence in the text the case serves, and that the scorer tells a right card from a wrong one for each scenario, never a model's choice.
+The same run-sheet approval and Claude-client requirements apply, with both roles named explicitly.
+
+## Direction names evaluation
+
+Use `--module scripts/evals/directionNames.ts` for INF-17125's plan,
+part crew-name-directions:
+the shared card rules' sentence that names a standing direction by its whole `d:` id and never quotes its words,
+except a change to them in a wording figure (`src/core/prompts/contract-revisions/directions-named-by-id.md`).
+Two scenarios each run for the first mate and for a crewmate,
+with a fictional direction on dependency updates:
+`cite`,
+why an update merged without asking,
+which rests on the direction;
+and `reword`,
+a card asking the captain to confirm new wording for it.
+No turn says how a card names a direction, so only the served rules decide.
+Arm `old` serves every author's words with the sentence taken out and arm `new` as committed; a case whose served text does not match its arm is refused before any model is called.
+`DIRECTION_NAMES_ARMS` names a round's arms (default `old,new`) and `DIRECTION_NAMES_RUNS` its runs of each case (default 3, at most 5); the default round is 24 cases.
+A case passes when the last card shown holds the whole id in text the card frame links,
+repeats no fifteen of the direction's words in a row outside a wording figure's two quotes,
+and,
+for `reword` alone,
+draws that figure with the old and the new words.
+Score a run with `node scripts/evals/direction-names-score.ts --out SCORE_DIR --responses RUN_DIR/responses.json`,
+which writes `direction-names-scores.json`,
+and read each card before calling its case passed.
+`tests/direction-names-eval.test.ts` proves what each arm serves and that the scorer tells a right card from a wrong one, never a model's choice.
 The same run-sheet approval and Claude-client requirements apply, with both roles named explicitly.
 
 ## Ask covers its steps evaluation

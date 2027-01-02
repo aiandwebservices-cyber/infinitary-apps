@@ -201,12 +201,13 @@ O Slack, os serviços do Google e as opções Notion, Linear e Atlassian dos Aju
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*` cobre os cinco serviços do Google e nenhum outro endereço do Google.
-Um login do Google sem o Drive alcança só o Gmail e o Calendar, e a linha dele continua utilizável enquanto a lista permitir um dos dois.
+`https://*mcp.googleapis.com/*` cobre os seis serviços do Google e nenhum outro endereço do Google.
+Um login do Google sem o Drive e o Google Chat alcança só o Gmail e o Calendar, e a linha dele continua utilizável enquanto a lista permitir um dos dois.
 
 ### Servidores MCP neste computador {#mcp-servers-on-this-computer}
 

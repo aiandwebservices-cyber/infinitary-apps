@@ -175,7 +175,11 @@ Windows custody therefore protects the sealed files and mediates requests throug
 
 #### Linux TPM custody
 
-`src/main/host/linuxSealedCustody.ts` selects the store without a setting on a computer without a session screen (`sessionScreen.ts`) or after a start found the store locked.
+`src/main/host/linuxSealedCustody.ts` selects the store without a setting on a computer without a person's screen or after a start found the store locked.
+A person's screen is a display the start or the user's systemd holds,
+or a graphical session logind holds for the user (`sessionScreen.ts`):
+a unit started at login can run before the desktop hands systemd its display.
+Only the display says whether a store's prompt can show.
 A desktop whose login opens the keyring keeps that store.
 A locked start leaves a request to move, not permission to open the keyring.
 Once it opens, the adapter seals and reads back every present slot under that flavor and custody name before publishing the whole directory by rename.
@@ -183,6 +187,11 @@ The private, synced credential files live in `~/.local/share/infinitary-credenti
 The keyring keeps a copy of the root, with the generation id for a recovered home but no authority head; its separate head item goes too.
 An interrupted retirement resumes on an open keyring, never by selecting that keyring again.
 Where no Secret Service exists or the libsecret client cannot load, the first write on an eligible TPM computer selects the seal alone.
+So does the first write on one without a person's screen whose store has no default keyring (`no-keyring`) and holds none of this flavor's slots;
+an earlier item elsewhere in the store moves as above,
+and a locked one stays with the store.
+A computer with a person's screen and no default keyring keeps offering to set one up.
+The run and the work mode read the session screen before they open a display of their own, which is never a person's screen.
 A missing credential reads `absent`; a present one that fails to open reads `unavailable` with cause `seal`, not a lost key to replace.
 
 `linuxCredentials.ts` checks systemd's version, rejects containers and temporary host-key storage, checks `systemd-creds has-tpm2` where available (251 onwards), and requires a random probe to seal and open without a prompt.
@@ -222,7 +231,7 @@ On a keyring-backed home, a confirmed replacement marks the former copy unusable
 It then writes the active root and generation to the open keyring, even if the former item is missing or malformed.
 If the keyring is locked or unreachable, retirement retries on later reads and drops the marker only after the copy matches the active seal.
 Until then the TPM opens the new home, but a second TPM failure cannot offer the former copy for recovery.
-A home selected without a secret store keeps the seal alone.
+A home selected without a secret store or a default keyring keeps the seal alone.
 On a healthy seal, replacing the home requires updating its copy.
 A locked write refuses the replacement with `locked`, never an unknown result, so the existing owner stays usable.
 Settings then offers Unlock without recovery; only after a separate retry does the replacement proceed.
@@ -236,6 +245,7 @@ When systemd can still seal, a request for a new lock or keeping a new sign-in m
 A first key in the Secret Service needs the store's default keyring, and on Linux two common setups have none: a store started on demand that has never made a keyring, as with automatic login or a desktop other than GNOME, and a session where nothing serves the Secret Service at all.
 Custody's optional `setup()` reads which, without a prompt (`CustodySetup`): `no-keyring` where the store answers and its `default` alias reads `/`, `no-store` where the session bus has none running and none it can start, there is no session bus, or the libsecret client cannot load.
 With libsecret loaded it works from the bus's own facts (`NameHasOwner`, `ListActivatableNames`, `ReadAlias`), never a library message, and a reading it cannot make answers nothing rather than a guess. macOS and Windows answer no reading: their stores always have somewhere to keep a key.
+Where the TPM takes a missing store's place ("Linux TPM custody"), custody answers no reading either.
 `ProtectedSecrets.setup()` asks only while the owner reads `uninitialized` or `unavailable`, so a store already holding the root is never asked, and the Secrets view carries the answer as its optional `setup`.
 
 The Linux Unlock gesture makes a missing keyring with libsecret's asynchronous `secret_collection_create` under the alias `default`, which runs the store's own prompt to choose the new keyring's password on the Linux computer itself.
@@ -336,25 +346,40 @@ with that answer's own words:
 | `no-dialog` | macOS could not show a dialog, as outside the account's logged-in session or behind a locked screen. |
 | `refused-asks` | A saved item's dialog was shown and was not answered with Always Allow. |
 | `refused-silently` | macOS refused a saved item, and no dialog is known to have shown. |
+| `app-damaged` | No dialog is known to have shown, and macOS finds that Infinitary's own copy changed since it was signed. |
 
 Only the words of `refused-asks` name a button of a Keychain dialog.
 Its proof is macOS saying the person cancelled,
 or a value handed once that a silent read is still refused;
 errSecAuthFailed (-25293) is none,
 since macOS answers it for a rejected password and for a refusal with nothing on screen alike.
+The Keychain's service checks the asking app's signature before it shows a saved item's dialog, and refuses with no dialog when that check fails.
+It answers errSecAuthFailed, or the check's own failure for an item open to every program, and custody reads both as locked, so the ask card offers Unlock either way.
+The saved items are whole then, and no Unlock or restart opens them in that copy.
+So when storage stays locked and no dialog is known to have shown,
+Unlock makes the same check of the running app (`checkOwnCopy`,
+[`../src/main/host/darwinOwnCopy.ts`](../src/main/host/darwinOwnCopy.ts)).
+Only errSecCSSignatureFailed (-67061) and errSecCSInfoPlistFailed (-67030) call the copy damaged: a copy replaced while it runs, an unsigned one and a check macOS cannot make keep the answer they had.
+The words then name the first mate's computer and say to replace the copy in Applications,
+and the ask card and Settings (`appDownload` in the Secrets view) offer a whole copy:
+the downloads page,
+or for an alpha its own version's disk image,
+since the page's stable may refuse work an alpha has moved on (`macAppDownload`,
+[`../src/core/update/appDownload.ts`](../src/core/update/appDownload.ts)).
+Infinitary replaces nothing itself and changes no saved item's access.
 After a failed unlock of a file read as locked,
 the slots are read silently only:
 a read with dialogs allowed can open the unlock dialog in the app's process too, inside securityd's own access list request,
 and answering it, or ending the asking process under it, can abort securityd,
 which leaves the login keychain locked.
-Each Unlock writes one log line with the status codes of the lock, the unlock and each slot's two reads, never a value.
+Each Unlock writes one log line with the status codes of the check of the app's own copy, the lock, the unlock and each slot's two reads, never a value.
 The login keychain's lock is kept per session, so the store is unlocked only for a run in the account's logged-in session, where the log in unlocked it.
 `start-at-boot` starts the run there, as a login agent, at boot too once the Mac logs the account in automatically ([run](run.md), "Starting at boot").
 Where an installed Mac app's window starts that same run through that agent and opens beside it ([run](run.md), "The window starts it"), Secrets, their confirmations and the Unlock dialog come from the run, in the logged-in session; where the window runs its first mate itself, as when the command cannot start or after Start it here, they come from the window's own process.
 The recovery files' pickers alone come from the window in both cases, since a run has no window to show them over ("Recovery boundary").
 A run outside that session, such as one typed over a remote connection or a system job an earlier version set up, reads Secrets as locked, never lost, even after the account logs in at the Mac.
 Unlock cannot help it: the window opened beside it asks the run's own process, which cannot show either dialog ([run](run.md), "The window opened beside it").
-On Linux it composes `linuxSealedCustody` over the Secret Service for both Secrets and Standby Secrets, with the session screen reading, polkit and the keyring’s own unlock.
+On Linux it composes `linuxSealedCustody` over the Secret Service for both Secrets and Standby Secrets, with the readings of a person's screen, polkit and the keyring’s own unlock.
 On Windows it composes the Credential Manager custody and Windows Hello with the password behind it ("Trusted approvals"),
 with no Unlock,
 the confirmation's dialog belonging to the app's focused window (`confirmationWindow`,
@@ -376,6 +401,9 @@ The protected owner serializes replacements and compares both the displayed vers
 The Settings form and a Forget offer carry that revision, so removing and re-adding the same reference cannot make an old form or offer apply to its replacement.
 The revision is derived when metadata is read, without changing existing records' authenticated encoding.
 Metadata includes an environment label, which grants no authority.
+A whole reading of the vault opens its records together,
+64 at a time (`RECORDS_AT_ONCE`),
+since on a busy computer each record read alone waits its own turn and a list then grows by that wait with every kept secret.
 A record an earlier version sealed with project/computer discovery links keeps them inside its authenticated bytes: it still opens, its revision is unchanged, and the links are never read as metadata or written again.
 Replacing such a value writes the record without them.
 Removing or replacing a value invalidates the prepared program uses of that secret (`SecretWrites`, each secret's own count of writes).
@@ -625,6 +653,7 @@ The card reads the lock when it is raised, again after a restart, and when a Sav
 Once Unlock opens storage the card comes back with its fields and Save;
 an Unlock that leaves it locked keeps the warning and says to unlock again,
 on a Mac with what the Unlock came to ("In the app").
+Where that is a damaged copy of the app, which no Unlock opens, the warning says to replace it and links the download, and Unlock stays without the filled look or the default.
 A Linux store with no keyring, or no store at all, does the same with its own step ("When the store needs setting up"): Set up keyring, or Check again with what to install, holds Save's place, read when the card is raised, after a restart and when a Save meets it, and a press that leaves it missing says so on the card; no answer for these says to try Save again.
 What was kept stays kept, and the card asks again only for the rest.
 When the ask ends, its asker hears once, through its inbox (`secrets-ask-ended`), each kept secret's name, place, reference and version, that the captain chose Don't save, or that it was withdrawn; never a value.
@@ -743,6 +772,7 @@ and the line hides exactly one whole key by the same reading that hides it,
 so there is no second rule for what a key is.
 A recovery code the page shows reads `[key hidden]` by that reading, so one alone on its line, or after its own name there, qualifies too; two in one line do not.
 A setting's line, such as `API_KEY=...`, keeps what follows the equals sign.
+A Healthchecks hosted ping address shown as two pieces of text, `hc-ping.com/` and the UUID, keeps the UUID, which is whole in its own piece; with more of an address after it, it is refused.
 A field, an editable part of the page and anything inside one never qualify, whatever they hold, because they read `(value hidden)` and may be a card number, a code or a password someone typed.
 The browser writes what a field holds into the name of whatever the field sits in or labels,
 such as a radio button beside "Use my own key",
@@ -781,6 +811,7 @@ to know that it is one whole key;
 what is kept of it is a digest keyed by a secret of this run (`HiddenKeys.digest`),
 which is never saved,
 sent or shown.
+The browser keeps such a digest of every value it hid, keyed by a secret of its own, to hide the value again in an address ([`task-browser.md`](task-browser.md), "A signed-in page").
 
 **The press** reads the place again and keeps the key only while the browser,
 page,
@@ -804,7 +835,7 @@ These are refused or never read as a hidden key, and the crewmate asks the capta
 
 - a key the page gives only through its own Copy button, or shows only in a picture;
 - a key inside a field, a read-only one included, since the browser's facts do not say who filled it;
-- a key inside an address, or run together with other characters, or split over pieces of text;
+- a key inside an address in one piece of text, or run together with other characters, or split over pieces of text;
 - a key the page masks, until its own control shows it whole;
 - a key with spaces or line breaks inside, such as a private key's block;
 - a key in a tooltip or a link's address alone, and several keys in one line;
@@ -1788,6 +1819,7 @@ A paired view reaches this through three channels, answered in `SecretsSettings`
 - `inf:secrets:approvals` reads one device's enrollment and the uses waiting now, described as their approval cards describe them; a use's challenge goes only to an enrolled device.
   It also lists each waiting bring that hands kept keys to its program (`brings`): its card, pass, prepared request, digest, expiry, program and the kept keys it gives, with its challenge only for an enrolled device; an older home sends none.
   Each requested secret comes with its name, environment label, reference and version as the use prepared them, never its value, so two secrets with the same name stay apart.
+  It reads the kept secrets' metadata only while a use waits, to tell those names apart.
 - `inf:secrets:enroll` offers a device's key.
   A Windows PC asked to approve whose Windows Hello is not set up sends `cannot: "windows-hello"` instead of a key (`secret-approver-windows-hello.md`), and its waiting row then says to set Windows Hello up on it.
   It raises a host card only while Secrets is set up and open and the key is one the home reads that it does not already hold for that device, or the key it holds offered from a paired phone it has not linked that key to.
@@ -1796,6 +1828,21 @@ A paired view reaches this through three channels, answered in `SecretsSettings`
 
 A computer that controls a first mate asks these three, `inf:secrets:bring` with the picked rows and any signed decision ("Bringing secrets from another tool"), `inf:secrets:keep`, which carries the values typed on an ask's card with its one-time pass ("Asking to keep a secret"), and Settings → Secrets' own requests ("From a window on another computer"); a use's rehearsal stays on the home (`docs/view.md`, "What the window asks").
 KWallet and KeePassXC need their own prompt; GNOME Keyring also accepts its password from another window ("From a window on another computer").
+
+### A list that comes late
+
+A phone knows a use's card from the card itself (`PhoneSecrets.asksUse`), so the approvals list may come late, fail or keep changing (#2917):
+
+- Until the list names the card's use, or while it names other rows than the card draws, the card says the phone is still reading the request from the computer.
+  Every Allow is dimmed, names no computer to go to, sends nothing and keeps nothing to send later.
+- Not now works at once: it goes as the card's own choice, which refuses every row the card lists and needs neither the list nor a signature.
+- Each Secrets change starts a read of its own, up to four at once; a change past those is read once one of them ends.
+  An answer is shown unless one asked for later already came, so changes that come faster than the computer answers cannot keep a list from landing.
+- A press on Bring into Secrets asks for a list of its own, however many reads are out, and goes on once that list lands or fails.
+- A failed read keeps the last list, whose uses the home still checks one by one as they are decided.
+  The phone reads again after 2 seconds, then 4, up to a minute, while the newest read failed or a use card in reach has no use in the list.
+- The read never counts as a computer that stopped answering (`request`'s `waits`, `docs/ios.md`), so a busy home's list may take minutes and still land.
+- A decision is answered as soon as the home answers it, before the next list comes.
 
 ### Signed removals
 

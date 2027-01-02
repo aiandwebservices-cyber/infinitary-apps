@@ -1,30 +1,13 @@
 import { FACT_GAP } from "@shared/factGap";
-import { formatNumber } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import type { KnowledgeDirectionRef } from "@shared/knowledge";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { directionFacts } from "../../cards/directionRefs";
 import "../../character/crew/summary.css";
 import "./directionSummary.css";
 
 /** Fewer whole lines than this says too little to be worth cutting to. */
 const MIN_LINES = 2;
-
-/** Who a direction is for, as Knowledge names it (`directionScopeName`, src/panels/knowledge/words.ts), in the window's own catalog, which holds no panel's words. */
-function scopeWords({ scope, scopeName }: KnowledgeDirectionRef): string {
-  if (scope === "everywhere") return m.cardDirectionEverywhere();
-  return scope === "captain" ? m.cardDirectionFirstMate() : scopeName;
-}
-
-/** A direction's facts beside its id: who it is for, what it is, its revision, and whether it stands. */
-export function directionFacts(direction: KnowledgeDirectionRef): string[] {
-  return [
-    scopeWords(direction),
-    direction.authority === "instruction" ? m.cardDirectionInstruction() : m.cardDirectionAdvice(),
-    m.cardDirectionRevision({ revision: formatNumber(direction.revision) }),
-    ...(direction.retired ? [m.cardKnowledgeRetired()] : []),
-    ...(direction.revised ? [m.cardDirectionRevised()] : []),
-  ];
-}
 
 /** The summary as assistive technology hears it, whole however much the window shows. */
 export function directionSpoken(direction: KnowledgeDirectionRef): string {

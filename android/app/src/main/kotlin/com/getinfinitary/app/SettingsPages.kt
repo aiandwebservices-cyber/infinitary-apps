@@ -266,31 +266,33 @@ private fun AllowanceMeter(meter: PhoneIntelligencePage.Meter) {
     // The label's and figure's columns grow with the text size, so 200% text still reads whole and the bars line up.
     val scale = LocalDensity.current.fontScale
     val label = 64.dp * scale
-    Column(
+    Row(
         Modifier.semantics(mergeDescendants = true) { contentDescription = listOfNotNull(meter.label, meter.text, meter.reset).joinToString(", ") }
             .testTag("intelligence-meter-${meter.id}"),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2), verticalAlignment = Alignment.CenterVertically) {
-            Text(meter.label, style = PhoneFonts.caption, color = palette.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(label))
-            Canvas(Modifier.weight(1f).height(8.dp)) {
-                val track = 4.dp.toPx()
-                val top = (size.height - track) / 2
-                val radius = CornerRadius(track / 2)
-                fun x(at: Float) = if (rtl) size.width - at else at
-                drawRoundRect(palette.line, Offset(0f, top), Size(size.width, track), radius)
-                val fill = size.width * (meter.fill / 100).toFloat().coerceIn(0f, 1f)
-                drawRoundRect(bar, Offset(if (rtl) size.width - fill else 0f, top), Size(fill, track), radius)
-                meter.clock?.let { clock ->
-                    val tick = 1.5.dp.toPx()
-                    val at = minOf(size.width - tick, size.width * (clock / 100).toFloat())
-                    drawRect(palette.text, Offset(if (rtl) x(at) - tick else at, 0f), Size(tick, size.height))
+        // The name wraps and is never cut: "session (Gemini)" and "session (Claude, GPT)" differ only past the column's width.
+        Text(meter.label, style = PhoneFonts.caption, color = palette.secondary, modifier = Modifier.width(label).alignByBaseline())
+        Column(Modifier.weight(1f).alignByBaseline(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2), verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.weight(1f).height(8.dp)) {
+                    val track = 4.dp.toPx()
+                    val top = (size.height - track) / 2
+                    val radius = CornerRadius(track / 2)
+                    fun x(at: Float) = if (rtl) size.width - at else at
+                    drawRoundRect(palette.line, Offset(0f, top), Size(size.width, track), radius)
+                    val fill = size.width * (meter.fill / 100).toFloat().coerceIn(0f, 1f)
+                    drawRoundRect(bar, Offset(if (rtl) size.width - fill else 0f, top), Size(fill, track), radius)
+                    meter.clock?.let { clock ->
+                        val tick = 1.5.dp.toPx()
+                        val at = minOf(size.width - tick, size.width * (clock / 100).toFloat())
+                        drawRect(palette.text, Offset(if (rtl) x(at) - tick else at, 0f), Size(tick, size.height))
+                    }
                 }
+                Text(meter.text, style = PhoneFonts.mono, color = figure, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(40.dp * scale))
             }
-            Text(meter.text, style = PhoneFonts.mono, color = figure, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(40.dp * scale))
+            meter.reset?.let { Text(it, style = PhoneFonts.caption, color = palette.muted) }
         }
-        meter.reset?.let { Text(it, style = PhoneFonts.caption, color = palette.muted, modifier = Modifier.padding(start = label + PhoneTheme.space2)) }
     }
 }
 

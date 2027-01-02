@@ -17,8 +17,10 @@ import { contributorDisclosureLine } from "@shared/contributorDisclosure";
 import { installSshHostName, sshAliasOf } from "@shared/forge";
 import { AUTOMATIC_COMPUTER } from "@shared/placement";
 import { BATCH_HOST_REFUSAL, BATCHES_OFF_REFUSAL, NO_CHECKS_REFUSAL } from "@shared/repos";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { hostedRepository } from "../../../tests/e2e/forgeStandIns";
 import { freshDatabase as openInMemoryDatabase } from "../../../tests/helpers/database";
+import { startGitHttpHost } from "../../../tests/helpers/gitHttpHost";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { PERSONAL_WORKSPACE_NAME } from "../paths";
 import { ProjectStore } from "../storage/projectStore";
@@ -392,6 +394,28 @@ describe("RepoRegistry's record of a project's code-host account", () => {
     expect(() => registry.configure(meterlab.id, { forgeAccount: "1000001" })).toThrow(
       "No account with that number is signed in to github.com; sign it in first.",
     );
+  });
+
+  // docs/forge.md, "Several accounts on one host": a clone's fetch is sent with the account chosen
+  // for it, though its project has no row to read one from yet.
+  it("names the account chosen for a clone to every fetch it makes", async () => {
+    const { registry } = setup();
+    const root = scratchDir("infinitary-clone-account-");
+    hostedRepository(root, "octo/meterlab");
+    const host = await startGitHttpHost(() => true);
+    onTestFinished(host.close);
+    host.setRoot(root);
+    const { hostname } = new URL(host.origin);
+    const asked = new Set<string | undefined>();
+    host.hides(() => {
+      asked.add(registry.cloningAccount(hostname, "octo/meterlab")?.account);
+      return false;
+    });
+    const origin = `${host.origin}/octo/meterlab.git`;
+    const added = await registry.setup({ kind: "clone", origin, forgeAccount: "7310442" });
+    expect(added.repo.forgeAccount).toBe("7310442");
+    expect(asked).toEqual(new Set(["7310442"]));
+    expect(registry.cloningAccount(hostname, "octo/meterlab")).toBeUndefined();
   });
 });
 
@@ -1267,6 +1291,16 @@ describe("a project of several repositories", () => {
     });
     registry.configure(solo.id, { name: "solo-renamed" });
     expect(projects.forRepo(solo.id)?.name).toBe("solo-renamed");
+  });
+
+  // docs/fleet.md: the fleet root indexes every project by its name, so no two share one.
+  it("refuses to rename a repository to a name another project has", () => {
+    const { db, registry } = harborLedger();
+    const solo = seedProject(db, { id: "r-solo", name: "solo", path: "/fleet/solo" });
+    expect(() => registry.configure(solo.id, { name: "harbor-ledger-api" })).toThrow(
+      "Choose an unused project name with letters, digits, dot, dash or underscore.",
+    );
+    expect(registry.get(solo.id)?.name).toBe("solo");
   });
 
   it("names a project of several repositories on its own, and refuses one of one", () => {

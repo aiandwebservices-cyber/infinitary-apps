@@ -12,8 +12,8 @@ import { type Duplex, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 import { promisify } from "node:util";
-import { brotliDecompress } from "node:zlib";
-import { BROWSER_FRAME_PATH } from "@shared/browserFrames";
+import { brotliCompress, brotliDecompress, constants as zlibConstants } from "node:zlib";
+import { BROWSER_FRAME_PATH, browserKeepsFrameFile } from "@shared/browserFrames";
 import {
   BROWSER_PUSH_SHOWN_PATH,
   BROWSER_PUSH_WORKER_PATH,
@@ -168,11 +168,15 @@ const TYPES: Record<string, string> = {
   ".wav": "audio/wav",
 };
 
-/** A name under `/app/` never means other bytes, so a browser keeps what it got. */
+/** What says so never means other bytes: a name under `/app/`, and the app's own files under `/frame/`. */
 // i18n-exempt: HTTP header values and status lines, which no person reads
 const KEPT = "max-age=31536000, immutable";
 
 const unpack = promisify(brotliDecompress);
+const compress = promisify(brotliCompress);
+/** Packed as it is sent, so quick rather than smallest: a panel's largest module takes about 20 ms. */
+const pack = (bytes: Buffer) =>
+  compress(bytes, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } });
 
 /** Headers on every answer: nothing sniffed, no referrer, nothing read across origins, and no framing by another page. */
 const ALWAYS = {
@@ -396,7 +400,12 @@ export function startBrowserDoor(options: BrowserDoorOptions): BrowserDoor {
     });
   };
 
-  /** A frame's document, module, picture or font, streamed as the home's frame hosts answer it. */
+  /**
+   * A frame's document, module, picture or font, as the home's frame hosts
+   * answer it: text packed for a browser that takes Brotli, the rest
+   * streamed. What a browser keeps is the door's to say, whatever the host
+   * said for the desktop's own scheme.
+   */
   const frame = (
     asked: IncomingMessage,
     response: ServerResponse,
@@ -414,15 +423,31 @@ export function startBrowserDoor(options: BrowserDoorOptions): BrowserDoor {
         answer.headers.forEach((value, name) => {
           headers[name] = value;
         });
+        headers["cache-control"] =
+          answer.status === 200 && browserKeepsFrameFile(path) ? KEPT : "no-store";
+        let packed: Buffer | undefined;
+        if (answer.status === 200 && answer.body && headers["content-type"]?.startsWith("text/")) {
+          headers.vary = "Accept-Encoding";
+          if (takesBrotli(asked.headers["accept-encoding"])) {
+            packed = await pack(Buffer.from(await answer.arrayBuffer()));
+            // i18n-exempt: HTTP header values and status lines, which no person reads
+            headers["content-encoding"] = "br";
+            headers["content-length"] = String(packed.length);
+          }
+        }
         // Every frame answer is read by the frames' opaque origin, never framed by another page.
         // Not `begin`: a paused sound or video takes nothing for minutes, and only a paired
         // browser's key gets a frame.
         response.writeHead(answer.status, {
           ...ALWAYS,
           "Cross-Origin-Resource-Policy": "cross-origin",
-          "Cache-Control": "no-store",
           ...headers,
         });
+        if (packed) {
+          if (asked.method === "HEAD" || response.destroyed) response.end();
+          else await pipeline(Readable.from(pieces(packed)), response);
+          return;
+        }
         if (asked.method === "HEAD" || !answer.body || response.destroyed) {
           response.end();
           // An unread body holds its file open until it is cancelled.

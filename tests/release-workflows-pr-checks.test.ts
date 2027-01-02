@@ -320,6 +320,7 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     expect(adherence).toBeDefined();
     const build = gate.find((step) => step.run === "pnpm build");
     const desktop = gate.find((step) => step.uses === "./.github/actions/linux-desktop");
+    const recorder = gate.find((step) => step.uses === "./.github/actions/window-recorder");
     const criticalPath = gate.find((step) => step.id === "critical-path");
     const skips = gate.find(
       (step) => step.run === "node scripts/untagged-skips.ts playwright-report/source-results.json",
@@ -329,7 +330,16 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     const windowMethods = gate.find((step) => step.id === "window-methods");
     const windowSkips = gate.find((step) => step.run?.includes("window-methods-results.json"));
     const evidence = gate.find((step) => step.uses?.startsWith("actions/upload-artifact@"));
-    for (const step of [build, desktop, criticalPath, skips, windowMethods, windowSkips, evidence])
+    for (const step of [
+      build,
+      desktop,
+      recorder,
+      criticalPath,
+      skips,
+      windowMethods,
+      windowSkips,
+      evidence,
+    ])
       expect(step).toBeDefined();
     expect(windowMethods?.run).toContain("--files tests/e2e/phase0-guardrails.spec.ts");
     const gated = [
@@ -355,6 +365,7 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
       adherence,
       build,
       desktop,
+      recorder,
     ];
     gated.push(criticalPath, skips, windowMethods, windowSkips);
     // The setup and code checks a branch built on a batch's version skips.
@@ -945,10 +956,12 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
     const at = (find: (step: Step) => boolean) => steps.findIndex(find);
     const build = at((step) => step.run === "pnpm build");
     const desktop = at((step) => step.uses === "./.github/actions/linux-desktop");
+    const recorder = at((step) => step.uses === "./.github/actions/window-recorder");
     const journey = at((step) => step.id === "critical-path");
     expect(build).toBeGreaterThan(-1);
     expect(desktop).toBeGreaterThan(build);
-    expect(journey).toBeGreaterThan(desktop);
+    expect(recorder).toBe(desktop + 1);
+    expect(journey).toBeGreaterThan(recorder);
     const step = steps[journey];
     const file = "tests/e2e/critical-path.spec.ts";
     expect(existsSync(join(root, file))).toBe(true);
@@ -974,6 +987,9 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
         steps: { paths: { outputs: { build: built } } },
       };
       expect(workflowValue(steps[desktop]?.if ?? "true", contexts), `${event} ${built}`).toBe(runs);
+      expect(workflowValue(steps[recorder]?.if ?? "true", contexts), `${event} ${built}`).toBe(
+        runs,
+      );
       expect(workflowValue(step?.if ?? "true", contexts), `${event} ${built}`).toBe(runs);
     }
     const source = loadYamlFile(".github/workflows/source-journeys.yml") as {
@@ -1079,7 +1095,14 @@ describe("local packaging identity (electron-builder.dev.yml)", () => {
       return name;
     });
     expect(projects).toEqual(
-      expect.arrayContaining(["pure", "unit", "unit-isolated", "integration", "probe"]),
+      expect.arrayContaining([
+        "pure",
+        "unit",
+        "unit-isolated",
+        "integration",
+        "integration-alone",
+        "probe",
+      ]),
     );
     return projects;
   };

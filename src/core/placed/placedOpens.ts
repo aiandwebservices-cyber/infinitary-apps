@@ -196,7 +196,8 @@ export class PlacedOpens {
       task,
       refresh ? { ...placedSpec, fresh: true } : placedSpec,
     );
-    if ("notOpened" in outcome) throw new NothingOpenedThere(outcome.notOpened, outcome.leftOut);
+    if ("notOpened" in outcome)
+      throw new NothingOpenedThere(outcome.notOpened, outcome.leftOut, outcome.folderMissing);
     if (!("state" in outcome)) throw new NeedsNewConversation(task);
     const { state } = outcome;
     placed.reopening = undefined;

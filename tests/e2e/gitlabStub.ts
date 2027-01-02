@@ -99,6 +99,8 @@ export type GitLabStubPipeline = {
   kind?: "branch" | "head" | "merge";
   status: string;
   jobs?: GitLabStubJob[];
+  /** Its trigger jobs, which GitLab lists apart from its jobs (`/bridges`). */
+  triggers?: GitLabStubJob[];
   /** The head it ran for; the merge request's current head when absent. */
   head?: string;
   /** How GitLab started it; `merge_request_event` for a merge request or merged-result one by default. */
@@ -348,6 +350,7 @@ export async function startGitLabStub(host: string) {
       status: string;
       source: string;
       jobs: GitLabStubJob[];
+      triggers?: GitLabStubJob[];
       iid?: number;
       /** A merged result's head: the second parent of its own commit. */
       merges?: string;
@@ -372,6 +375,7 @@ export async function startGitLabStub(host: string) {
           status: pipeline.status,
           source: pipeline.source ?? (kind === "branch" ? "push" : "merge_request_event"),
           jobs: pipeline.jobs ?? PASSED_JOBS,
+          ...(pipeline.triggers ? { triggers: pipeline.triggers } : {}),
           iid: request.iid,
           ...(kind === "merge" ? { merges: head } : {}),
         });
@@ -816,15 +820,25 @@ export async function startGitLabStub(host: string) {
       if (method === "GET" && rest === "/pipelines") {
         const sha = url.searchParams.get("sha");
         const source = url.searchParams.get("source");
+        const ref = url.searchParams.get("ref");
         send(
           200,
           paged(
             listedPipelines().filter(
               (pipeline) =>
-                (!sha || pipeline.sha === sha) && (!source || pipeline.source === source),
+                (!sha || pipeline.sha === sha) &&
+                (!ref || pipeline.ref === ref) &&
+                (!source || pipeline.source === source),
             ),
           ).map(pipelineJson),
         );
+        return;
+      }
+      const bridges = /^\/pipelines\/(\d+)\/bridges$/.exec(rest);
+      if (method === "GET" && bridges) {
+        const pipeline = listedPipelines().find((listed) => listed.id === Number(bridges[1]));
+        if (pipeline) send(200, paged(pipeline.triggers ?? []));
+        else send(404, { message: "404 Not found" });
         return;
       }
       const jobs = /^\/pipelines\/(\d+)\/jobs$/.exec(rest);

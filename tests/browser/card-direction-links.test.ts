@@ -111,6 +111,7 @@ test("links each direction the host told it, and rests, leaves and opens naming 
   expect(said).toEqual([
     { gesture: "rest", id: "d:d-k0ymxe", revision: 2, placed: true },
     { gesture: "leave", id: "d:d-k0ymxe", revision: 2, placed: false },
-    { gesture: "open", id: "d:d-k0ymxe", revision: undefined, placed: false },
+    // A phone shows the words beside the link, so the open says where it is.
+    { gesture: "open", id: "d:d-k0ymxe", revision: undefined, placed: true },
   ]);
 });

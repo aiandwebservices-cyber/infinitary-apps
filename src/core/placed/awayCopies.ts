@@ -1,6 +1,7 @@
 import { HERE, PLACE_SAID } from "@shared/deviceNames";
 import { type Said, said, saidLine } from "@shared/i18n/said";
 import type { AwayCopy } from "@shared/placement";
+import { notInPlace } from "../computers/copyClose";
 import { CopyInUse } from "../workspace/copyInUse";
 import { awayCopyRefFor } from "../workspace/workspaceService";
 import type { PlacedCopiesOptions } from "./placedCopies";
@@ -8,11 +9,11 @@ import type { PlacedMovesHost } from "./placedMoves";
 
 /** What `PlacedCopies` lends `AwayCopies`. Every step runs in the task's own queue there. */
 type AwayCopiesHost = Pick<PlacedMovesHost, "ask" | "take"> & {
-  /** Throws `CopyInUse` while a program there is using the copy. */
+  /** Throws `CopyInUse` while a program there is using the copy; `left`: the folder there was not the copy, and stands. */
   retireThere(
     deviceId: string,
     order: { orderId: string; task: string; kept: string | null },
-  ): Promise<unknown>;
+  ): Promise<{ left?: true }>;
   listInUse(deviceId: string, taskIds: readonly string[]): void;
 };
 
@@ -98,7 +99,7 @@ export class AwayCopies {
   private note(
     taskId: string,
     { from, at, kept }: AwayCopy,
-    line?: { text: string; said?: Said },
+    line?: { text: string; said?: Said; feed?: boolean },
   ): void {
     this.options.tasks.placement.setAwayCopies(
       taskId,
@@ -130,11 +131,12 @@ export class AwayCopies {
     let kept = known.kept;
     await this.options.copyRecordThere(deviceId, taskId);
     const status = await this.host.ask(deviceId, "inf:working-copy:status", [{ task: taskId }]);
+    let stands = false;
     if (status.present) {
       kept = { ...kept, ...(await this.save(deviceId, taskId, known)) };
       // Written before the removal: a copy that stays still names the newest save.
       if (kept.sha !== known.kept.sha) this.note(taskId, { ...left, kept });
-      await this.host
+      const answer = await this.host
         .retireThere(deviceId, {
           orderId: `left-retire:${taskId}:${left.at}`,
           task: taskId,
@@ -144,6 +146,7 @@ export class AwayCopies {
           if (caught instanceof CopyInUse) this.host.listInUse(deviceId, [taskId]);
           throw caught;
         });
+      stands = answer.left === true;
     }
     await this.host.ask(deviceId, "inf:session:remove", [
       { orderId: `left-remove:${taskId}:${left.at}`, task: taskId },
@@ -152,15 +155,17 @@ export class AwayCopies {
     this.note(
       taskId,
       { ...left, kept: { ...kept, removed: this.options.now() } },
-      saidLine(
-        kept.sha && kept.ref
-          ? said("recordNoteAwayCopyRemovedSaved", {
-              computer: name,
-              here: PLACE_SAID.here,
-              ref: kept.ref,
-            })
-          : said("recordNoteAwayCopyRemovedNothing", { computer: name }),
-      ),
+      stands
+        ? { ...saidLine(notInPlace({ name })), feed: true }
+        : saidLine(
+            kept.sha && kept.ref
+              ? said("recordNoteAwayCopyRemovedSaved", {
+                  computer: name,
+                  here: PLACE_SAID.here,
+                  ref: kept.ref,
+                })
+              : said("recordNoteAwayCopyRemovedNothing", { computer: name }),
+          ),
     );
   }
 }

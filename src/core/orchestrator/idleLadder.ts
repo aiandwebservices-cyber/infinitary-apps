@@ -11,6 +11,7 @@ import type { InboxStore } from "../storage/inboxStore";
 import type { TaskGate, TaskRecord } from "../storage/taskRecords";
 import { gateFacts, liveGate, liveGates } from "../tasks/taskHolds";
 import { TaskService } from "../tasks/taskService";
+import type { Parts } from "../turnParts";
 import { routineRepairReviewDeferred } from "./carefulRepair";
 import {
   type CarefulReviewOwed,
@@ -552,7 +553,7 @@ export class IdleLadder {
    * The idle reconciler (captain-approved 2026-09-26; docs/report-sort.md,
    * "The idle ladder"): the one supervisor of every idle crewmate, whatever
    * situation left it idle. The tick, every idle boundary and the boot
-   * sweep run it over every live idle record, with or without a runtime,
+   * sweep run its parts over every live idle record, with or without a runtime,
    * and it reads the witnesses in the whose-turn rule's order (`idleTurn`):
    * the captain wrote last and nothing will answer him, its crewmate's
    * request waits on the Firstmate, a card is up, the task is moving, the
@@ -562,13 +563,8 @@ export class IdleLadder {
    * The only trigger is the absence of a witness, never the name of a
    * situation. Nothing here closes, lands or discards anything.
    */
-  reconcileIdle(now: number): void {
-    this.pass.run(now);
-  }
-
-  /** The boot sweep's pass: the same, a page of tasks per turn of the main thread. */
-  reconcileIdleInTurns(now: () => number, nextTurn: () => Promise<void>): Promise<void> {
-    return this.pass.runInTurns(now, nextTurn);
+  reconcileIdle(now: () => number): Parts<void> {
+    return this.pass.parts(now);
   }
 
   reconcileIdleTask(taskId: string, now: number): void {
@@ -776,7 +772,11 @@ export class IdleLadder {
     this.host.notifyOp(
       stillDownWake(
         { ...record, ...(crewmate ? { crewmate } : {}) },
-        { since: outage.since, failures: outage.failures },
+        {
+          since: outage.since,
+          failures: outage.failures,
+          folderMissing: failure?.typed?.folderMissing,
+        },
         now,
       ),
       "agent",
@@ -797,14 +797,15 @@ export class IdleLadder {
     spokenFor = false,
   ): void {
     this.host.inbox.holds.endOutage(task.id);
+    const folder = this.host.tasks.turns.lastFailure(task.id)?.typed?.folderMissing;
     if (since !== null)
-      this.host.tasks.note(task.id, answeringAgainSaid(failures), {
+      this.host.tasks.note(task.id, answeringAgainSaid(failures, folder !== undefined), {
         news: false,
         feed: true,
         data: { feedLine: true, feedOnce: providerOutageFold(since) },
       });
     if (failures < 2 || spokenFor) return;
-    this.host.notifyOp(recoveredWake(task, failures), "agent", task.id);
+    this.host.notifyOp(recoveredWake(task, failures, folder), "agent", task.id);
   }
 
   /**

@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { BrowserViewer } from "@core/browser/browserViews";
 import { previewArgsFor } from "@core/connection/automationCompatibility";
 import { HOME_ADDED_ADDRESSES } from "@core/connection/cardCompatibility";
@@ -11,6 +12,7 @@ import { computerName } from "@core/devices/computerName";
 import { dialHome } from "@core/devices/dial";
 import { HomeLink, type HomeLinkOptions, type HomeLinkState } from "@core/devices/homeLink";
 import type { Joined, JoinedHome } from "@core/devices/joinedHome";
+import { KeptCopies } from "@core/files/keptCopies";
 import { answerReachAsk, pinnedReach, pinnedReachThrough } from "@core/homeMove/reach";
 import type { HostNotifications, HostSecretsRecovery } from "@core/host";
 import { hostPlatform } from "@core/platform";
@@ -29,6 +31,7 @@ import {
   APP_UPDATE_LIVE,
   appUpdateAskSchema,
 } from "@shared/appFollow";
+import type { CardFilePiece } from "@shared/cardFiles";
 import {
   type FoldedInto16,
   hasSince16,
@@ -78,6 +81,7 @@ import {
   WINDOW_ONLY_CHANNELS,
   type WindowDictationChannel,
 } from "@shared/windowAsks";
+import { placedTaskFolders } from "@shared/work";
 import {
   type DeviceWorkSetup,
   deviceWorkSetupSchema,
@@ -262,8 +266,9 @@ export type ViewBackendOptions = ViewNetworkOptions & {
   from?: ViewBackend;
   /**
    * This Mac's own work folder, where it keeps a copy of the first mate's
-   * record when the captain named it (docs/devices.md, "Taking over"); none
-   * for a Mac that runs no work.
+   * record when the captain named it (docs/devices.md, "Taking over") and
+   * the card files made here (docs/card-authoring.md, "Files for the
+   * captain"); none for a Mac that runs no work.
    */
   workDir?: string;
   /**
@@ -349,6 +354,8 @@ export class ViewBackend {
   private readonly pairedClipboard: PairedClipboard | undefined;
   private pairedCopyView: SecretsView | undefined;
   private readonly cardsHeard = new HeardCards((cards) => this.approver.shown(cards));
+  /** The card files this Mac's own work keeps; none for a Mac that runs no work. */
+  private readonly keptCopies: KeptCopies | undefined;
   private readonly joined: JoinedHome;
   private readonly record: Joined;
   /**
@@ -436,6 +443,10 @@ export class ViewBackend {
       },
       { background: () => this.background, disposed: () => this.disposed },
     );
+    const { workDir } = options;
+    this.keptCopies = workDir
+      ? new KeptCopies((task) => placedTaskFolders(join(workDir, "tasks"), task).cards)
+      : undefined;
     this.pictures = new HomePictures((channel, args) => this.link.invoke(channel, args));
     this.pages = new HomePages({
       invoke: async (channel, args) => {
@@ -925,6 +936,10 @@ export class ViewBackend {
     }
     if (!isViewInvokeChannel(channel))
       throw new Error(`${channel} is answered only on ${HOME.the}.`);
+    if (channel === "inf:cards:file") {
+      const kept = await this.keptHere(...parseInvokeRequest("inf:cards:file", rawArgs));
+      if (kept) return kept as InvokeResponse<C>;
+    }
     // An Allow on a Secrets use is this Mac's own signed answer, never a press there.
     if (
       channel === "inf:cards:act" &&
@@ -1092,6 +1107,7 @@ export class ViewBackend {
         if (copied) this.pairedCopyView = answer as SecretsView;
       }
       const named = namedHere(channel, answer, name);
+      this.cardsHeard.answered(channel, named);
       // The window's first drawing is shaped as a push's: a use card offers only this Mac's answers,
       // a setup card carries this Mac's code and Confirm here, a key bring card where to set it up.
       return (
@@ -1100,6 +1116,21 @@ export class ViewBackend {
     } catch (caught) {
       throw namedHereError(caught, name);
     }
+  }
+
+  /**
+   * A piece of a card's file from the copy this Mac's own work keeps, for a
+   * card that carries it as this window last heard: every Save and View reads
+   * through here, so none asks the home for bytes this Mac has. Undefined,
+   * and the home is asked.
+   */
+  private async keptHere(
+    cardId: string,
+    fileId: string,
+    offset: number,
+  ): Promise<CardFilePiece | undefined> {
+    const file = this.keptCopies && this.cardsHeard.file(cardId, fileId);
+    return file && this.keptCopies?.piece(file, offset);
   }
 
   /**

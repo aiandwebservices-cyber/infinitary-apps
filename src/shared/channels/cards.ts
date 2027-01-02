@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { buildMenuSchema } from "../buildMenu";
+import { buildWaitsSchema } from "../buildWaits";
 import { cardDraftChangedSchema, cardDraftChangeSchema, cardDraftsSchema } from "../cardDrafts";
 import {
   cardFilePieceSchema,
@@ -163,6 +164,15 @@ export const cardChannels = {
       z.string().min(1).max(256).nullable(),
     ]),
     response: buildMenuSchema,
+  },
+  // How many heavy runs wait where that approval's builds may run
+  // (`build-waits.md`), apart from the menu so its rows never wait for it.
+  "inf:cards:build-waits": {
+    effect: "read",
+    surface: "core",
+    reach: "views",
+    request: z.tuple([z.string().min(1).max(256), z.string().min(1).max(256)]),
+    response: buildWaitsSchema,
   },
   // Each open card's unsent draft (`card-drafts.md`; docs/card-authoring.md,
   // "Unsent picks follow you"): a window reads every one at each welcome,

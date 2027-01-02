@@ -5,7 +5,7 @@ import * as m from "./i18n/messages.generated.ts";
 import type { RequiredActionStatus } from "./requiredActions.ts";
 import { stepAsksCaptain, stepWayBackWords } from "./stepWaits.ts";
 import type { TaskView } from "./tasks";
-import { workPostureLabel } from "./workPostureWords";
+import { waitsForTime, workPostureLabel } from "./workPostureWords";
 
 export type TaskStatus =
   | "backlog"
@@ -85,6 +85,8 @@ export type TaskStatusInput = Pick<
     >
   > & {
     closedReason: string | null;
+    /** A stop this window sent and the home has not shown yet (./taskIntents.ts). */
+    stopping?: true | undefined;
   };
 
 /**
@@ -213,6 +215,7 @@ export function taskStatusOf(task: TaskStatusInput, now = Date.now()): TaskStatu
   ) {
     return reading("starting", "");
   }
+  if (task.status === "active" && task.stopping) return reading("working", m.crewmateStopping());
   // A switch to another model between its turns (docs/task-record.md,
   // "Switching a started task to another model"): working, on the switch.
   if (task.status === "active" && task.modelSwitch?.state === "switching")
@@ -286,7 +289,7 @@ export function taskStatusOf(task: TaskStatusInput, now = Date.now()): TaskStatu
             ? m.taskStatusWorkInterrupted()
             : m.taskPostureInactive();
   if (
-    task.workPosture?.state === "active" ||
+    (task.workPosture?.state === "active" && !waitsForTime(task.workPosture)) ||
     (!task.workPosture && (task.activity === "running" || task.activity === "starting"))
   ) {
     if (away) return awayReading("working", null);
@@ -297,7 +300,9 @@ export function taskStatusOf(task: TaskStatusInput, now = Date.now()): TaskStatu
       ? { ...reading("working", reason), wait }
       : reading("working", reason);
   }
-  if (task.activity === "interrupted") return reading("interrupted", reason);
+  // A task waiting for a time offers no Continue: its wait ends by itself.
+  if (task.activity === "interrupted" && !waitsForTime(task.workPosture))
+    return reading("interrupted", reason);
   if (away) return awayReading("idle", null);
   if (!dependency) return reading("idle", reason);
   const since = waits.length === 1 ? task.blockedSince?.[waits[0] ?? ""] : undefined;

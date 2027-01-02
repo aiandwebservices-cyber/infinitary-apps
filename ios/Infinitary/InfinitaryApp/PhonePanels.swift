@@ -221,6 +221,17 @@ import SwiftUI
         hosts[panel.id]?.ask(button.id)
     }
 
+    /// Whether the computer serves the Knowledge panel with the browser a direction opens in.
+    var opensDirections: Bool { knowledge != nil }
+    private var knowledge: PhonePanel? { all.first { $0.id == "knowledge" && $0.frame != nil && $0.cards?["browser"] != nil } }
+
+    /// The Knowledge browser at the front of Home on one direction, as the desktop's `openKnowledgeDirection` puts it.
+    func open(_ direction: PhoneCardDirection) {
+        guard let knowledge, let entryID = cards.emitNamed(knowledge, name: "browser", data: direction.opening) else { return }
+        syncCardPages()
+        context.showOnHome = entryID
+    }
+
     /// A page's card actions, checked by the page against the desktop's schema and the panel's card views first.
     private func cardCall(panel: String, _ payload: PhoneJSON) throws(PhoneRequestError) -> PhoneJSON {
         switch payload["op"].text {

@@ -142,5 +142,5 @@ export async function unlockStorage(
   const setup = await owner.setup();
   return setup
     ? SECRET_ASK_CARD_WORDS.setup(setup, true).title
-    : SECRET_ASK_CARD_WORDS.stillLocked(unlocked);
+    : SECRET_ASK_CARD_WORDS.stillLocked(unlocked, asked.there);
 }

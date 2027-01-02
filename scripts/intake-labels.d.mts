@@ -39,10 +39,12 @@ export function requiredStates(target: {
   repo: string;
   sha: string;
 }): Promise<(string | undefined)[]>;
-/** The hidden last line of a review's comment that passes one exact version. */
-export function passMark(sha: string): string;
+/** The hidden last line of a review's comment that passes one exact version, and names the earlier version whose place in line it keeps, if any. */
+export function passMark(sha: string, place?: string): string;
 /** The version a comment passes, or null. */
 export function readPass(body: string | null | undefined): string | null;
+/** The earlier version whose place in line a comment's pass keeps, or null. */
+export function readPlace(body: string | null | undefined): string | null;
 /** The update a comment's crew-update mark names, as a list of one or none. */
 export function readUpdates(body: string | null | undefined): { from: string; to: string }[];
 /** The versions the maintainer's crew brought up to date to `head`, nearest first, read only from comments by accounts that can write. */

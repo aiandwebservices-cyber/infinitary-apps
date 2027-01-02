@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
+import { commitWithoutParent } from "../../../tests/helpers/commitWithoutParent";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
 import { nearestAncestor } from "./ancestry";
 
@@ -23,6 +24,11 @@ vi.mock("../utilityQos", async (importOriginal) =>
  * choice of its other commits, beside the change itself, a commit that is
  * not there and a version named twice, and the answer is compared with the
  * one worked out from the parents this file chose.
+ *
+ * Every order of all its other commits is asked again beside a version whose
+ * own history has a commit missing, as a clone that lost objects holds
+ * (INF-24312): git fails a read of every version together there, and the
+ * answer must stay the same.
  */
 const BOUND = 4;
 const CHANGE = BOUND - 1;
@@ -98,6 +104,7 @@ it(`measures a change from the version taking each in turn gives, in every histo
       .map(([at, commit]) => [Number(at), commit]),
   );
   const sha = (shape: number, index: number) => commits.get(mark(shape, index)) as string;
+  const unreadable = commitWithoutParent(folder, NOT_HERE);
 
   const cases = shapes.flatMap((shape, s) =>
     orders([...Array(CHANGE).keys()]).map((versions) => ({ shape, s, versions })),
@@ -108,14 +115,20 @@ it(`measures a change from the version taking each in turn gives, in every histo
     for (let each = cases.pop(); each; each = cases.pop()) {
       const { shape, s, versions } = each;
       const named = [...versions, versions[0] as number].map((version) => sha(s, version));
-      const found = await nearestAncestor(folder, sha(s, CHANGE), [
-        sha(s, CHANGE),
-        NOT_HERE,
-        ...named,
-      ]);
       const expected = takenInTurn(shape, versions);
-      if (found !== (expected === undefined ? undefined : sha(s, expected)))
-        wrong.push(`history ${JSON.stringify(shape)}, versions ${JSON.stringify(versions)}`);
+      const besides =
+        versions.length === CHANGE ? [[NOT_HERE], [NOT_HERE, unreadable]] : [[NOT_HERE]];
+      for (const beside of besides) {
+        const found = await nearestAncestor(folder, sha(s, CHANGE), [
+          sha(s, CHANGE),
+          ...beside,
+          ...named,
+        ]);
+        if (found !== (expected === undefined ? undefined : sha(s, expected)))
+          wrong.push(
+            `history ${JSON.stringify(shape)}, versions ${JSON.stringify(versions)}, beside ${beside.length}`,
+          );
+      }
     }
   };
   await Promise.all(Array.from({ length: 8 }, lane));

@@ -58,7 +58,7 @@ Numbers reach the messages as digits from the runtime, a unit follows the number
 | browser (a web browser paired with the first mate) | متصفح | The button that pairs one is التحكم من متصفح ويب, the feature's one name. |
 | builder (the crewmate whose change a review reads) | من بنى التغيير | The crewmate whose change a review reads; "مزوّد من بنى التغيير". |
 | cache mark (what Short adds to a prompt so Claude behind a gateway caches it) | علامة الذاكرة المؤقتة | |
-| Calendar, Drive, Docs, Sheets (Google's products) | التقويم، Drive، المستندات، جداول البيانات | Google's own Arabic names, short in a list; Gmail stays Gmail. |
+| Calendar, Drive, Docs, Sheets (Google's products) | التقويم، Drive، المستندات، جداول البيانات | Google's own Arabic names, short in a list; Gmail and Google Chat stay as they are. |
 | call (a voice call with the first mate) | مكالمة | Feminine, plural "مكالمات"; kept apart from "استدعاء", one request an integration sends. |
 | call (one request an integration action sends) | استدعاء | Plural "استدعاءات"; "أوقف {place} الاستدعاء". |
 | camera (a computer's own, which a card may ask for) | كاميرا | Feminine. |
@@ -142,6 +142,7 @@ Numbers reach the messages as digits from the runtime, a unit follows the number
 | Graphics chip | شريحة الرسومات | The part of a computer that draws and runs local models, apart from its processors; the word a task's Use line shows its share by. |
 | Group Policy (Windows) | نهج المجموعة | Windows' own Arabic word; an organization's own policy stays سياسة. |
 | guest (an anonymous viewer of a shared card) | زائر | "الزائر 3"; masculine where grammar forces it. |
+| guidance (a direction you have not confirmed) | استرشاد | "للاسترشاد"; approves nothing. |
 | guidance (words held for a crewmate) | إرشادات |  |
 | hand-over folder | مجلد التسليم |  |
 | harness (the program the crew runs in, which enforces its rules) | بيئة التشغيل | "Infinitary بيئة تشغيل قائمة بذاتها". |

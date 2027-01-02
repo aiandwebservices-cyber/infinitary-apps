@@ -81,6 +81,9 @@ export async function adoptProject(page: Page, name: string): Promise<string> {
  * A Grok key, the crew's one account, in an app's data folder: its model answers at the stand-in.
  *
  * @journey-area src/core/pi/accountVault.ts
+ * @journey-area src/core/pi/accountVaultCutOffs.ts
+ * @journey-area src/core/pi/accountVaultModelPool.ts
+ * @journey-area src/core/pi/accountVaultSettings.ts
  */
 export function seedGrokKey(dir: string): void {
   seedAccountStore(dir, "xai", "acct_crew");

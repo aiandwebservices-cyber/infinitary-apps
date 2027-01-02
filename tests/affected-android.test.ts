@@ -164,6 +164,7 @@ describe("a change to the Settings words bundle", () => {
       "languages",
       "rest",
       "google",
+      "google-rows",
       "settings-pages",
       "settings-community",
       "settings-items",

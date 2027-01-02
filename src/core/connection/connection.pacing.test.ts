@@ -9,6 +9,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import type { WebSocket } from "ws";
 import { connectClient } from "../../../tests/helpers/connectionClient";
 import { home, standInCore } from "../../../tests/helpers/connectionHome";
+import { denseText } from "../../../tests/helpers/denseText";
 import { pausedDevice } from "../../../tests/helpers/pausedDevice";
 import { beatOnRunningTime } from "../../../tests/helpers/runningBeat";
 import { slowLink } from "../../../tests/helpers/slowLink";
@@ -17,16 +18,15 @@ import type { CoreDispatch } from "../dispatcher";
 import type { ConnectionOptions, ViewDeviceContact } from "./connection";
 import { FRAME_PARTS } from "./frameParts";
 
-/** A card whose body is about `bytes` long, as a long-running computer's grown record holds. */
+/** A card whose body is `bytes` long, most of it on the link too, as one that holds a picture. */
 function heavyCard(bytes: number) {
-  const line = "<p>The harbour log kept every tide, mooring and pilot boat of the season.</p>";
   return cardSchema.parse({
     id: "card-harbour-log",
     title: "The season's harbour log",
     author: "firstmate",
     priority: 15,
     meta: "First mate",
-    body: line.repeat(Math.ceil(bytes / line.length)),
+    body: denseText(bytes),
     actions: [],
     status: "ready",
     createdAt: 1000,

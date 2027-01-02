@@ -19,8 +19,9 @@ import { changesOff, changesOffWords, isView } from "../devices/viewWords";
 import { AddressLink, openPage } from "./AddressLink";
 import { Chevron } from "./Chevron";
 import { LINE } from "./CommunityLists";
-import { CopyStory, copyLine } from "./CopyStory";
-import { refusalWords } from "./communityWords";
+import { CopyStory } from "./CopyStory";
+import { bringPress, mineStandsLine, refusalWords } from "./communityWords";
+import { copyLine } from "./copyWords";
 import { crewReachWords } from "./crewReachWords";
 import {
   MORE_SHOWN,
@@ -33,6 +34,7 @@ import {
 import { ListedSide, useListedStands } from "./ListedStands";
 import { PanelPicture } from "./PanelPicture";
 import { FileButtons, useFileReader } from "./RunbookFiles";
+import { ShareSaid, useShare } from "./ShareItem";
 import { ROW_GAP, SectionLabel } from "./settingRows";
 import type { Community } from "./useCommunity";
 import "./communityLists.css";
@@ -208,25 +210,42 @@ function OwnCopy({
 }) {
   const thisMac = useShellStore((s) => s.thisMac);
   const line = useRef<HTMLParagraphElement>(null);
+  const sharing = useShare();
+  const off = isView(thisMac) && changesOff(thisMac) ? changesOffWords(thisMac) : undefined;
+  const bring = !isView(thisMac) || thisMac.bringsShared ? bringPress(item) : undefined;
+  const said = sharing.line(item);
+  /** A press that took its own button away leaves the focus on the line it changed. */
+  const again = async () => {
+    await community.readMine();
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && line.current) focusWithRing(line.current);
+    });
+  };
   return (
     <div className="fm-item-part" data-own-copy="">
       <SectionLabel>{m.communityCopyYoursSide()}</SectionLabel>
       <div className="fm-item-own" data-setting-row="">
-        <p ref={line} tabIndex={-1}>
-          {copyLine(item)}
-        </p>
-        <CopyStory
-          item={item}
-          copy={copy}
-          off={isView(thisMac) && changesOff(thisMac) ? changesOffWords(thisMac) : undefined}
-          kept={async () => {
-            await community.readMine();
-            requestAnimationFrame(() => {
-              if (document.activeElement === document.body && line.current)
-                focusWithRing(line.current);
-            });
-          }}
-        />
+        <div className="fm-item-own-line">
+          <p ref={line} tabIndex={-1}>
+            {item.open === undefined ? copyLine(item) : mineStandsLine(item)}
+          </p>
+          {bring && (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={bring.name}
+              pending={sharing.pending(item, "bring")}
+              disabled={sharing.busy}
+              off={off !== undefined}
+              note={off}
+              onClick={() => void sharing.share(item, "bring").then(again)}
+            >
+              {bring.label}
+            </Button>
+          )}
+        </div>
+        {said?.failed && <ShareSaid line={said} />}
+        <CopyStory item={item} copy={copy} off={off} kept={again} />
       </div>
     </div>
   );

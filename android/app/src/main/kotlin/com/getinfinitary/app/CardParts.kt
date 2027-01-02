@@ -53,6 +53,7 @@ import com.getinfinitary.kit.flag
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.isNull
 import com.getinfinitary.kit.list
+import com.getinfinitary.kit.PhoneCardDirection
 import com.getinfinitary.kit.numeric
 import com.getinfinitary.kit.text
 import kotlinx.serialization.json.JsonElement
@@ -68,6 +69,8 @@ internal class CardOpeners(
     /** Words a past card's part hands the message box, as From the link's Use in my reply, which a past card has no reply for. */
     val quote: ((String) -> Unit)? = null,
     val browser: (PhoneBrowserOpening) -> Unit = {},
+    /** Opens a direction in Knowledge, or null while the computer serves no Knowledge panel. */
+    val direction: () -> ((PhoneCardDirection) -> Unit)? = { null },
 )
 
 internal val LocalCardOpeners = compositionLocalOf<CardOpeners?> { null }

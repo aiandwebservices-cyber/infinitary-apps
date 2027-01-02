@@ -66,7 +66,7 @@ export type HomeIntegrations = {
   discord: DiscordBinding;
   /** One ask per panel and action at a time (docs/integrations.md, "Panels"). */
   panelAsks: PanelAsks;
-  /** Move a key an earlier version kept outside Secrets - a sign-in's file, an MCP server's line - into Secrets, once Secrets exists. */
+  /** Once Secrets exists: move in the Google and MCP keys an earlier version kept outside it, and revoke and forget what an earlier run was still ending, Discord's tokens too. */
   moveKeys: () => Promise<void>;
   /** The panels that offer actions, once they have loaded (docs/integrations.md, "A panel's own actions"). */
   offerPanels: (panels: OfferingPanels) => void;
@@ -135,7 +135,7 @@ export function startHomeIntegrations(options: {
   cloud: CloudSandboxes;
   now: () => number;
   emit: CoreEventSink;
-  /** Where heard directions can let a write go, for Settings (`directionYeses`). */
+  /** Where confirmed directions can let a write go, for Settings (`directionYeses`). */
   directionYeses?: () => NonNullable<IntegrationPlacesView["directions"]>;
   /** The computer port, read late because it starts after the integrations. */
   port: () => ComputerPort;
@@ -406,7 +406,11 @@ export function startHomeIntegrations(options: {
       rowsChanged = run;
     },
     moveKeys: async () => {
-      await Promise.all([googleBinding?.moveKeys(), mcpBinding.moveKeys()]);
+      await Promise.all([
+        googleBinding?.moveKeys(),
+        mcpBinding.moveKeys(),
+        discordBinding.moveKeys(),
+      ]);
     },
   };
 }

@@ -144,6 +144,8 @@ data class PhoneTask(
     val activity: String? = null,
     val tier: String? = null,
     val executionDeviceId: String? = null,
+    /** The cloud sandbox an active task works in (the Mac's `taskSandboxSchema`); null for every other task and from an older Mac. */
+    val sandbox: Sandbox? = null,
     val reviewOf: String? = null,
     val program: Boolean? = null,
     val workPosture: WorkPosture? = null,
@@ -250,6 +252,8 @@ data class PhoneTask(
     val filing: Filing? = null,
     val asks: List<Ask>? = null,
     val skippedPlanBecause: String? = null,
+    /** The task it builds on (`taskDetailSchema.basis`), while the computer finds it; drawn by `PhoneRecord.buildsOn`. */
+    val basis: Basis? = null,
     val browser: Browser? = null,
     val deliverable: String? = null,
     /**
@@ -509,6 +513,18 @@ data class PhoneTask(
     }
     data class RequiredAction(val state: String?, val result: String?, val wayBack: WayBack? = null)
 
+    data class Sandbox(val provider: String, val stopped: Boolean) {
+        /** The provider's own name, or null for one only a newer computer knows, whose crew sit with the first mate's. */
+        val name: String? get() = PhoneContract.cloudProviders.firstOrNull { it.first == provider }?.second
+
+        /** Said after the task's project, as the desktop's `sandboxWords`. */
+        val words: String?
+            get() = name?.let { if (stopped) PhoneMessages.`placeSandboxStopped`(it) else PhoneMessages.`placeSandbox`(it) }
+    }
+
+    /** Where it runs when not on the first mate's computer itself, as said after its project in a crew summary. */
+    val whereWords: String? get() = place?.where ?: sandbox?.words
+
     data class Place(
         /** `where` and `name` in the Mac's own English, which no screen shows while the facts word them. */
         val savedWhere: String,
@@ -549,6 +565,11 @@ data class PhoneTask(
     }
 
     data class Intent(val userWords: String)
+
+    data class Basis(val task: Named?) {
+        /** `cardId` is that task's newest card the captain answered; null when it has none. */
+        data class Named(val id: String, val key: String, val title: String, val cardId: String?)
+    }
 
     data class Plan(val items: List<Item>, val at: Double?) {
         data class Item(val label: String, val state: String, val short: String?, val since: Double?)
@@ -592,8 +613,9 @@ data class PhoneTask(
             /**
              * `manual`: a check a person must start, such as a GitLab manual job; it holds (`checkItemSchema`).
              * `failureAllowed`: a neutral check that failed where its project allows it; it holds nothing.
+             * `onReady`: a check of a draft that marking it ready starts; a skipped one is still to come.
              */
-            data class Item(val name: String, val state: String, val manual: Boolean?, val failureAllowed: Boolean?)
+            data class Item(val name: String, val state: String, val manual: Boolean?, val failureAllowed: Boolean?, val onReady: Boolean? = null)
         }
 
         data class RunChecks(val state: String, val startedAt: Double?, val finishedAt: Double?, val at: Double)
@@ -608,7 +630,7 @@ data class PhoneTask(
                         val c = PhoneFields.of(it)
                         CheckSnapshot(c.string("headSha"), c.list("items") { item ->
                             val i = PhoneFields.of(item)
-                            CheckSnapshot.Item(i.string("name"), i.string("state"), i.boolOr("manual"), i.boolOr("failureAllowed"))
+                            CheckSnapshot.Item(i.string("name"), i.string("state"), i.boolOr("manual"), i.boolOr("failureAllowed"), i.boolOr("onReady"))
                         }, c.boolOr("complete"), c.stringOr("problem"), c.boolOr("absenceDeclared"))
                     },
                     f.doubleOr("ciStartedAt"), f.doubleOr("ciFinishedAt"),
@@ -723,6 +745,7 @@ data class PhoneTask(
                 activity = f.stringOr("activity"),
                 tier = f.stringOr("tier"),
                 executionDeviceId = f.stringOr("executionDeviceId"),
+                sandbox = f.objOr("sandbox") { val s = PhoneFields.of(it); Sandbox(s.string("provider"), s.boolOr("stopped") == true) },
                 reviewOf = f.stringOr("reviewOf"),
                 program = f.boolOr("program"),
                 workPosture = f.objOr("workPosture", WorkPosture::read),
@@ -802,6 +825,12 @@ data class PhoneTask(
                 filing = f.objOr("filing") { val g = PhoneFields.of(it); Filing(g.string("why"), g.string("originKey"), g.stringOr("verdict")) },
                 asks = f.listOr("asks") { val a = PhoneFields.of(it); Ask(a.string("id"), a.double("at"), a.string("text")) },
                 skippedPlanBecause = f.stringOr("skippedPlanBecause"),
+                basis = f.objOr("basis") { given ->
+                    Basis(PhoneFields.of(given).objOr("task") {
+                        val b = PhoneFields.of(it)
+                        Basis.Named(b.string("id"), b.string("key"), b.string("title"), b.stringOr("cardId"))
+                    })
+                },
                 browser = f.objOr("browser") { val b = PhoneFields.of(it); Browser(b.string("state"), b.stringOr("control")) },
                 deliverable = f.stringOr("deliverable"),
                 parts = f.listOr("parts") { read(it, home) },

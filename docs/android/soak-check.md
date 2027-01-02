@@ -18,10 +18,26 @@ The steps it follows are in `docs/android/release-steps.md`.
 | Where the build is | Google Play's tracks and `android-release.yml`'s own runs | Which bars apply, and since when |
 | New crashes and freezes | Google's reporting service, for that version code; one the public build before it already had in the last 60 days is not new | 48 hours |
 | Shares of people with a crash or a freeze | Google's daily rates for that version code | 96 hours |
-| Phones that used it, by Android version, and phones that started after a crash or a freeze | Diagnostics, for that version (`docs/sharing.md`, "A phone's events") | 2 hours |
+| People with any crash or freeze, new or not | Google's daily count of people for that version code | Whether a rate has two people |
+| Phones that used it, by Android version, and phones that started after a crash or a freeze | Diagnostics' counts-only reader, for that version name (`docs/sharing.md`, "A phone's events") | 2 hours |
 | Testers' reports | The crew, who read them and say so | From the end of the testers' time |
 
 A phone used a build when someone joined a computer, answered a card or sent a message on it.
+
+The reader is one `GET` to `https://diagnostics.getinfinitary.com/_counts/android-soak` with a token, and it answers totals only.
+
+- It takes at most seven days, so a build with its audience longer has counts for the last seven days, less an hour so the window is still inside them when the reader gets the question.
+- Any status but 200, or an answer of another shape, is a missing reading and never zero.
+  On 503 the check waits two seconds and asks once more.
+- It counts by version name, so the counts are missing unless Google Play names exactly one version code for that name.
+  A build that Play no longer lists on any track is not seen, so give each upload that reaches people its own version.
+- A phone tells its Android version, and a crash or a freeze, only to a computer on Infinitary 0.8.24, or alpha 303, or later.
+  The others count as used and as nothing else,
+  so they are missing,
+  never phones without a crash:
+  Android 16 and 17 count only among phones that told their version,
+  and the testers' bar of 25 phones counts again among those that told how their last run ended.
+
 Google refreshes its crash list about once a night, and Diagnostics counts a crash at the app's next start.
 A reading that failed, or is older than the table says, is missing, and a build with a missing reading never passes.
 A fault counts however old its reading is.
@@ -32,8 +48,13 @@ A reading missing for three hours wakes the crew.
 The bars are in `docs/android/release-steps.md`, "Pass and stop", and `BARS` in `scripts/android-soak.ts` holds them.
 
 - Diagnostics cannot tell a new crash from one an earlier build had, so one phone there stops a build with testers and two stop a public one.
-- Two people with the same freeze in public stop nothing until Google shows the rate; the crew is woken to look.
+- Once Google shows a rate for crashes, or for freezes, that rate alone stops a public build for them, and only when at least two people are known to be affected.
+  A rate over its limit with no second person known stops nothing, and the crew is woken once to tell the captain.
+- Two people are known when Google shows two with the same fault or two on one day, or Diagnostics counts two phones.
+  Different faults on different days may be one person's, so they are never added up.
+- Two people with a new crash stop nothing by themselves once Google shows a rate for crashes, and two people with the same freeze never do; the crew is woken to look.
 - A fault the captain published or resumed over is known from then on, and only another one stops that build again.
+- A rate the captain resumed over is known only up to that rate, to a tenth of a percent rounded up: a higher one stops the build again.
 - A stop after release asks `android-release.yml` for `halted` in the same look.
   With testers, the crew asks for it.
 - The testers' time ends on the hour, whatever was read: the crew is woken for the Publish card, and nothing makes the time longer.
@@ -53,17 +74,15 @@ A record's task says who it is for:
 | `android-build-start` | An iPhone version went to App Store review and no Android build was on its way |
 | `android-build-skip` | An iPhone version went to App Store review while a build was on its way |
 
-The repository is public, so its records and logs say what is short and never how many phones there are.
+The repository is public, so its records and logs say what is short, name a rate only when it stops a build, to a tenth of a percent, and never say how many people or phones there are.
 This command writes the numbers for one build to `android-build-20.txt` in the folder it is given, and changes and records nothing:
 
 ```sh
-node scripts/android-soak-check.ts print 20 <folder> <website id>
+node scripts/android-soak-check.ts print 20 <folder>
 ```
 
-It takes `ANDROID_PUBLISHER_CREDENTIALS`,
-`DIAGNOSTICS_USER` and `DIAGNOSTICS_PASSWORD` from Secrets through `infinitary-secrets-axi inject`,
+It takes `ANDROID_PUBLISHER_CREDENTIALS` and `ANDROID_COUNTS_TOKEN` from Secrets through `infinitary-secrets-axi inject`,
 whose runs return no output, so it saves its answer.
-The website id is the repository variable `INFINITARY_UMAMI_WEBSITE_ID`.
 
 ## The one-time setup
 
@@ -71,8 +90,8 @@ The crew does this once, on the captain's sign-ins and yes:
 
 1. In the service account's Google Cloud project, turn on the Google Play Developer Reporting API.
    The account's release access already lets it read crashes there.
-2. In Diagnostics, make a user who may only view the app's website.
-3. Set that user's `DIAGNOSTICS_READER_USER` and `DIAGNOSTICS_READER_PASSWORD` in the `android-release` environment from Secrets.
+2. Turn on the counts-only reader on the Diagnostics server.
+3. Set its token as `ANDROID_COUNTS_TOKEN` in the `android-release` environment from Secrets.
 4. Save the two rules below.
 
 Until steps 1 to 3 are done a reading is missing, so no build passes and the Publish card says which one.

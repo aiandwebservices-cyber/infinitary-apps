@@ -455,8 +455,9 @@ export const deviceChannels = {
     response: ownComputerNamesSchema,
   },
   // Built-in Tailscale device (INF-9620 part 1): off by default, toggled from
-  // Settings -> Devices (for the home or any connected computer) or via the
-  // first mate's consent card.
+  // Settings -> Devices (for the home or any connected computer), by
+  // `infinitary tailscale on` in its terminal (docs/run.md, "Tailscale by
+  // command") or via the first mate's consent card.
   "inf:devices:tailscale:get": {
     effect: "read",
     surface: "core",
@@ -1141,6 +1142,14 @@ export const deviceChannels = {
   // "A Mac that runs work"): the window checks its work half and sets it up
   // again now, as it does at each welcomed connection.
   "inf:devices:set-up-work": {
+    effect: "change",
+    surface: "host",
+    request: z.tuple([]),
+    response: okSchema,
+  },
+  // Try again on the notice of a computer whose first mate moved away and left
+  // its record in place (docs/devices.md, "The computer it leaves").
+  "inf:devices:set-record-aside": {
     effect: "change",
     surface: "host",
     request: z.tuple([]),

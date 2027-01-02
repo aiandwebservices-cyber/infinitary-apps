@@ -35,6 +35,8 @@ data class PhoneIntegrations(val integrations: List<Row>, val addable: List<Adda
         val mcp: Mcp? = null,
         /** The sign-in left out Drive, Docs and Sheets; Gmail and Calendar still work. */
         val withoutDrive: Boolean? = null,
+        /** The sign-in left out Google Chat; the other services still work. */
+        val withoutChat: Boolean? = null,
     ) {
         /**
          * Google refused the sign-in's calls to its MCP servers, though the sign-in stands: the client is not marked for
@@ -61,6 +63,7 @@ data class PhoneIntegrations(val integrations: List<Row>, val addable: List<Adda
                     endsAt = value["endsAt"].numeric,
                     mcp = mcp,
                     withoutDrive = value["withoutDrive"].bool,
+                    withoutChat = value["withoutChat"].bool,
                 )
             }
         }
@@ -162,6 +165,7 @@ data class PhoneGoogleClientState(
             "calendar" -> PhoneMessages.`integrationsGoogleServiceCalendar`()
             "drive" -> PhoneMessages.`integrationsGoogleServiceDrive`()
             "docs" -> PhoneMessages.`integrationsGoogleServiceDocs`()
+            "chat" -> PhoneMessages.`integrationsGoogleServiceChat`()
             else -> PhoneMessages.`integrationsGoogleServiceSheets`()
         }
 
@@ -192,9 +196,10 @@ data class PhoneGoogleClientState(
                     val off = mcp.off ?: mcp.services ?: emptyList()
                     val names = PhoneFormats.list(off.map(::name))
                     val count = maxOf(off.size, 1)
-                    // What still works: the rest, less Drive, Docs and Sheets while the sign-in leaves them out.
-                    val works = listOf("gmail", "calendar", "drive", "docs", "sheets").filter { service ->
-                        service !in off && !(client.withoutDrive == true && service in setOf("drive", "docs", "sheets"))
+                    // What still works: the rest, less Drive, Docs, Sheets and Google Chat while the sign-in leaves them out.
+                    val works = listOf("gmail", "calendar", "drive", "docs", "sheets", "chat").filter { service ->
+                        service !in off && !(client.withoutDrive == true && service in setOf("drive", "docs", "sheets")) &&
+                            !(client.withoutChat == true && service == "chat")
                     }
                     return PhoneGoogleClientState(
                         words = if (off.size in 1..3) PhoneMessages.`integrationsGoogleTurnOn`(`services` = names)
@@ -220,6 +225,12 @@ data class PhoneGoogleClientState(
             if (client.withoutDrive == true) {
                 return PhoneGoogleClientState(
                     PhoneMessages.`integrationsGoogleWithoutDrive`(), PhoneMessages.`phoneGoogleWithoutDriveDetail`(`computer` = computer),
+                    Tone.Quiet, Next.SignInAgain,
+                )
+            }
+            if (client.withoutChat == true) {
+                return PhoneGoogleClientState(
+                    PhoneMessages.`integrationsGoogleWithoutChat`(), PhoneMessages.`phoneGoogleWithoutChatDetail`(`computer` = computer),
                     Tone.Quiet, Next.SignInAgain,
                 )
             }

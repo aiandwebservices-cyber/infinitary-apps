@@ -22,6 +22,7 @@ A cloud sandbox takes none of the computer's processors, so it has no place in t
 
 The task's `infinitary-load-axi` command uses the existing task command channel ([AXI commands](axi-commands.md)).
 A bare invocation reads only that task's declared runs, with each run's command and folder ("Cancelling a run").
+A large download is started with `run --download`, which gives way on the network and, alone, takes no place in the line ([paced-downloads.md](paced-downloads.md)).
 `infinitary-load-axi run --processors <number> --memory-mib <number> [--one-at-a-time <name>] -- <program> [arguments]` declares positive processor equivalents and memory in MiB,
 then waits for admission.
 Runs that share a name never overlap ("Runs that go one at a time").
@@ -41,12 +42,22 @@ Disposable native checks use the same compiled helper.
 The waiting wrapper prints line facts on standard error, leaving the admitted program's standard output intact.
 They include `waitedMinutes`, the whole minutes since the run joined the line; the wrapper prints the whole answer again only when the rest of it changes, and otherwise one `waitedMinutes` line at each fifth minute, so a long quiet wait still says how long it has waited.
 When a run that waited starts, the wrapper prints one `state: running` line naming the whole minutes it waited, counted to its admission, before the program starts, so a crewmate reading the last line never takes a started run for one still waiting; a run admitted at its first claim prints no start line.
-When a run's program has started and then ends, however it ends, the outer wrapper prints one last line on standard error after everything the program printed: the run's peak memory as the line measured it beside its declaration, such as `peak memory 3994 MiB measured of 2048 MiB declared (summed resident memory of the run's processes, highest of 41 readings, one every 2 seconds)`.
-On a Mac the line reads what the run's programs hold instead, and says so: `(summed memory, graphics and compressed memory included, of the run's processes, …)` ("What a program holds").
+When a run's program has started and then ends,
+however it ends,
+the outer wrapper prints one last line on standard error after everything the program printed:
+the run's peak memory as the line measured it beside its declaration,
+and what that figure leaves out,
+such as `peak memory 3994 MiB measured of 2048 MiB declared (summed resident memory of the run's own process group, highest of 41 readings, one every 2 seconds); not in this figure: programs outside that group, such as a simulator the run booted or a virtual machine or container the system started for it, and memory the system compressed or swapped out; a later declaration of the same work must cover them too`.
+On a Mac the line reads what the run's programs hold instead,
+and says so:
+`(summed memory, graphics and compressed memory included, of the run's own process group, …)` ("What a program holds"),
+and it names only the programs outside the group as left out.
 On Windows it names committed memory,
 which a declaration there means,
 and says to declare more than it:
-`peak memory 5206 MiB committed of 640 MiB declared (the most the run's processes had committed together, …)`.
+`peak memory 5206 MiB committed of 640 MiB declared (the most the run's own process group had committed together, …)`,
+and it too names only the programs outside the group as left out,
+since committed memory counts what the system compressed or swapped out.
 That figure is the larger of the line's readings and Windows' own count for the run's job, so a short run and a peak between two readings are measured too.
 The line keeps the most memory each running hold's programs held together from every reading that lists its group,
 the same figure measured Use counts except on Windows,
@@ -57,6 +68,21 @@ and its release entry and ended record say so (`countedSinceRestart`,
 "The journal");
 Windows' own count outlives the restart with the run's job,
 so there only the readings start again.
+The figure counts only the processes in the run's own process group,
+so it leaves out every program outside the group,
+and where it reads resident memory alone,
+on Linux,
+it also leaves out memory the system compressed or swapped out.
+A booted iOS or iPadOS simulator's `launchd_sim` is a child of the system's launcher and leads a group of its own,
+and the hundreds of programs it starts are its children,
+each leading a group of its own or sharing `launchd_sim`'s;
+a virtual machine or container that the system's launcher starts is outside the run's group the same way.
+The line names these after every measured figure,
+since its credit for memory outside a run's group stops at the run's declaration ("Capacity and pressure"),
+so a declaration sized from the figure alone reserves nothing for them.
+It does not add a task's tied machines (`docs/helper.md`, "A task's machines") to the figure, for two reasons.
+A tie names a task, not which of its runs started the machine, and another owner's simulator can boot during the same run.
+A simulator that a check creates in the default device set under a name of its own, as this repository's phone gate does, has no tie at all.
 A run that ended before any reading measured it, and on Windows without Windows' own count either, says `peak memory not measured`, naming its declaration, and never prints a made-up figure.
 When the system refuses the process for the peak's request,
 the line goes unsaid and the run still exits with its program's own status:
@@ -73,7 +99,8 @@ and a running run far past its ask,
 or one that fills the graphics chip,
 is told to its crewmate ("A run past its ask",
 "A run that fills the graphics chip");
-the served load words say a later declaration of the same work may use it.
+the load command's `run` help says a later declaration of the same work may start from it,
+and the end line and that help say the declaration must also cover what the figure leaves out.
 Claim requests bypass the shell's kept-answer mechanism; the waiting wrapper is itself the shell job.
 Waiting is cheap, so a long line leaves the processors it waits for (INF-8835): the app answers a claim itself, with no command process ([AXI commands](axi-commands.md), "The command process").
 A run's first claim answers at once, so the wrapper shows where it waits.
@@ -229,6 +256,8 @@ hyphens or underscores and starts with a letter or digit (`src/core/placed/loadN
 any other name,
 an empty one such as an unset variable,
 or the option given twice or without a name refuses before anything starts.
+So does a name beside `--download` with no declared needs,
+since a download alone takes no place in the line for the name to hold.
 A nested run may give the name its outer run holds; any other name refuses, naming the outer run as the place to give it, because the outer hold is what the line keeps apart.
 A command its project lists as taking its own place starts with no hold, so the wrapper prints that the name does not apply to it ("A listed command").
 The name is saved with the hold and with its line in the journal; a run asking again for the place an app restart ended gives its name again, since a kept place matches by task and declaration alone.
@@ -337,7 +366,22 @@ Missing or stale readings admit nothing.
 The shared `resourceCapacity` owner retains the existing placement margins: 80 percent of observed idle processor capacity, and available memory minus the greater of 512 MiB or 10 percent of installed memory.
 With no admitted run, the first waiting request starts when its memory declaration is at most installed memory less that same memory margin, regardless of processor load or today's available memory (INF-1685 and INF-2165, direction A).
 It still needs a fresh reading with a memory figure and normal pressure.
-Where task programs run under the crew's memory ceiling, in groups of their own on Linux or in the crew job on Windows, the most is the lower of that and the crew's memory ceiling, which every task's programs share, and the room for a run beside others is never more than the ceiling less what the running runs hold, each the larger of its declaration and its use (`crewCeiling`, `src/core/crewGroups.ts`); a recorded override still passes it.
+Where task programs run under the crew's memory ceiling,
+in groups of their own on Linux or in the crew job on Windows,
+the most is the lower of that and the most every task's programs can hold together there,
+and the room for a run beside others is never more than that less what the running runs hold,
+each the larger of its declaration and its use;
+a recorded override still passes it.
+On Linux that most is 90% of the crew's memory ceiling,
+where the kernel starts slowing every task's programs (`crewLineBytes`,
+`src/core/crewGroups.ts`);
+on Windows,
+which slows nothing,
+it is the ceiling itself.
+The line does not count what tasks' programs outside runs hold,
+such as their model clients,
+so admitted runs can still reach the slowing point beside them,
+and the app watches for signs that slowing has failed ([When slowing the crew fails](helper/when-slowing-fails.md)).
 A claim that declares more memory than that, read from a fresh reading, can never start, so the line refuses it at once with words naming the most it may declare in MiB, unless a recorded override passes its task (INF-6381).
 A waiting run that can never fit, such as one saved before this rule or claimed without a fresh reading, leaves the line at the next fresh reading, and its next claim is refused.
 Further requests need 80 percent of whole-computer observed idle processors, minus the full processor declarations of admitted starts not yet covered by a qualifying aggregate interval.
@@ -366,6 +410,7 @@ while what a run commits past its declaration without touching it counts only un
 This arithmetic keeps resident memory where the line reads what programs hold too, since resident memory is the figure the available-memory reading lacks.
 Memory a run uses outside its own processes' resident memory,
 such as a local model server running in another process group,
+a simulator it booted,
 compressed memory or memory the graphics chip filled,
 is in the reading but not in the group's measurement (INF-7518).
 So the line remembers, when it first sees each run running with a readable process table, the memory counted as used outside every held group, and credits growth in that figure back to running runs, each up to its declaration less its resident memory.
@@ -427,7 +472,11 @@ so until the first order after it starts every run there ranks as normal;
 that first order applies the same restart rule again with the ranks it names,
 picking among the saved runs even if they have started or left since,
 so a run that only became first after the restart keeps its window.
-A macOS warning or critical pressure reading suspends new admissions, passing ones included; normal pressure and fresh capacity allow the same line to advance.
+A warning or critical pressure reading,
+macOS's own or the level Linux works out ([its rule](helper/linux-memory-level.md)),
+suspends new admissions,
+passing ones included;
+normal pressure and fresh capacity allow the same line to advance.
 A disk under the floor holds a task's new runs too ("A disk filling", "The line holds new runs on a low disk").
 The resource-pressure Activity and first-mate wake carry the [file change service footprint](fseventsd.md) separately from what tasks hold when the Mac reports it.
 Each memory warning is one thing with an ID: memory, the computer, and when the warning began on the home's clock (`memory-warning:<computer or home>:<began, ms>`).
@@ -519,13 +568,17 @@ The notice stops no work and changes no automatic placement.
 A keep also holds the task against the app's own moves for a wait.
 
 The line itself never kills, pauses, slows or moves a running program on a memory pressure change.
-Only on a Mac about to run out of memory does the app stop one:
+The app acts on a task's memory by itself in two cases.
+On a Mac about to run out of memory it stops one program:
 the largest crew program that is outside the line or at twice its declared memory,
 from a process of its own ([run.md](run.md#the-hard-memory-limit),
 "The hard memory limit").
-On Linux the kernel slows task programs held at the crew's memory ceiling,
+On Linux it limits one task:
+the kernel slows task programs held at the crew's memory ceiling,
+and when the watch detects failed slowing over a 30-second window it limits the task that holds the most ([When slowing the crew fails](helper/when-slowing-fails.md)).
+The kernel there may stop a program if it cannot free enough memory;
 on Windows the system refuses them memory past it,
-and the crewmate hears either ([helper.md](helper.md),
+and the crewmate hears each ([helper.md](helper.md),
 "Task programs in groups of their own";
 [windows.md](windows.md),
 "Task programs under one memory ceiling").
@@ -992,6 +1045,8 @@ by the hard memory limit ([run.md](run.md#the-hard-memory-limit),
 "The hard memory limit"):
 the line itself never kills,
 pauses or slows running work.
+A run started with `--download` slows its own network reads while someone uses the computer,
+through a relay of its own and not the line ([paced-downloads.md](paced-downloads.md)).
 
 The same `cancel` takes one of the task's own background jobs, by the eight-character id its shell answered when the command became a job; a run's id is a whole UUID, so the two never meet (`JOB_ID`, `src/core/jobs/jobManager.ts`).
 A Pi crewmate's job receipt names the command when its shell has the load command, and a timed wait's steer about a still-running job names the job's id and the cancel; a Claude client's background work, which the job manager never runs, is named by neither.
@@ -1264,7 +1319,11 @@ They say its heavy run has not started, how long it has waited in which computer
 The join time is placed on the first mate's own clock from the owner's age and holds still while later estimates land within a minute of it, and a farther estimate replaces it; an age no date can place leaves `line_wait` out.
 A waiting run its disk holds says it waits for disk space and how many GB that disk has free, in place of its other reason ("The line holds new runs on a low disk").
 The run first in line, when it waits for room, says how many processors and how much memory are free, from the room the line last compared it with (`free` on the run); the waiting wrapper prints the same room to the crewmate.
-A waiting run whose ask is more than half of what this computer gives one run with nothing else running (80 percent of its processors, or installed memory less the margin) gets a warning in its claim answer, which the waiting wrapper prints to the crewmate (`large` on the claim answer, worded by `loadLargeWords` in `src/core/placed/loadWords.ts`, INF-10863).
+A waiting run whose ask is more than half of what this computer gives one run with nothing else running (80 percent of its processors,
+or the most memory it may declare) gets a warning in its claim answer,
+which the waiting wrapper prints to the crewmate (`large` on the claim answer,
+worded by `loadLargeWords` in `src/core/placed/loadWords.ts`,
+INF-10863).
 Such a run starts only when the line is nearly empty, and once its passing window ends nothing starts behind it, so the warning names its ask against that room and tells the crewmate it may cancel the run and ask again for less, at the end of the line.
 It is a warning, not a cap: only the crewmate knows whether its program can use fewer workers, and the line admits the run as before.
 Running shows the same declaration with its admitted state; it never calls that declaration measured use.

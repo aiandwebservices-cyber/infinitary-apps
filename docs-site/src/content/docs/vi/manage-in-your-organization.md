@@ -201,12 +201,13 @@ Slack, các dịch vụ của Google và các lựa chọn Notion, Linear và At
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*` bao gồm cả năm dịch vụ của Google và không địa chỉ Google nào khác.
-Một tài khoản đăng nhập Google không có Drive chỉ kết nối tới Gmail và Calendar, và hàng của nó vẫn dùng được khi danh sách cho phép một trong hai.
+`https://*mcp.googleapis.com/*` bao gồm cả sáu dịch vụ của Google và không địa chỉ Google nào khác.
+Một tài khoản đăng nhập Google không có Drive và Google Chat chỉ kết nối tới Gmail và Calendar, và hàng của nó vẫn dùng được khi danh sách cho phép một trong hai.
 
 ### Máy chủ MCP trên máy tính này {#mcp-servers-on-this-computer}
 

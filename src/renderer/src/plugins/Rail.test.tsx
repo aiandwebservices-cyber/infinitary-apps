@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { firstReads } from "../app/firstReads";
 import type { SidePanelContribution } from "./contributions";
 import { panelRail } from "./panelRail";
 import { createPanelSource } from "./panelSource";
@@ -150,6 +151,28 @@ describe("Rail", () => {
 
   // INF-8181's plan: a zero said on rest stays on the page for assistive
   // technology, out of sight, and the summary becomes a Tab stop whose rest reads it.
+  // The web page's first card on a phone's link: a page out of sight shares that link, so it starts after it.
+  it("starts a paired browser's panel page out of sight only after the first card, and one in sight at once", () => {
+    const draw = () =>
+      renderToStaticMarkup(
+        <Rail
+          side="left"
+          panels={[panel("board", "three open", { rail: { decides: false } })]}
+          theme="dark"
+        />,
+      );
+    try {
+      firstReads.start();
+      expect(draw()).toContain("three open");
+      railStore.toggleCollapsed("board");
+      expect(draw()).not.toContain("three open");
+      firstReads.firstCardShown();
+      expect(draw()).toContain("three open");
+    } finally {
+      firstReads.firstCardShown();
+    }
+  });
+
   it("leaves a part said on rest out of the line, on the page, with the summary a Tab stop", () => {
     railStore.toggleCollapsed("board");
     panelRail.summarize("board", [

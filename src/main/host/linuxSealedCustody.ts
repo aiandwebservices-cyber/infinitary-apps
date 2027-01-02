@@ -28,6 +28,7 @@ import { canReplaceSeal } from "@shared/secretSeal";
 import { type Credentials, probeCredentials, TPM_DEVICE, type TpmProbe } from "./linuxCredentials";
 import type { LinuxSecretCustody } from "./linuxSecretCustody";
 import { linuxTpmSetup } from "./linuxTpmSetup";
+import { desktopLogin } from "./sessionScreen";
 
 const SLOTS = [
   "root",
@@ -44,6 +45,7 @@ type Choices = {
   name: string;
   standby: boolean;
   screen: () => Promise<boolean>;
+  login?: () => Promise<boolean>;
   keyring: LinuxSecretCustody;
   probe?: () => Promise<TpmProbe>;
   home?: string;
@@ -259,15 +261,17 @@ export function linuxSealedCustody(options: Choices): SecretCustody {
     }
   }
 
-  async function migrate(service: Credentials): Promise<void> {
+  /** Answers whether the keyring was read whole and holds nothing of this store's. */
+  async function migrate(service: Credentials): Promise<boolean> {
     const slots = new Map<CustodySlot, Buffer>();
     try {
       for (const slot of SLOTS) {
         const read = await keyring.read(slot);
         if (read.kind === "value") slots.set(slot, read.bytes);
-        else if (read.kind !== "absent") return;
+        else if (read.kind !== "absent") return false;
       }
       if (slots.size) await publish(service, slots, false);
+      return slots.size === 0;
     } finally {
       for (const bytes of slots.values()) bytes.fill(0);
     }
@@ -283,18 +287,26 @@ export function linuxSealedCustody(options: Choices): SecretCustody {
       }
       return "sealed";
     }
-    screen ??= options.screen();
-    if ((await screen) && !(await present(waiting))) return "keyring";
+    // Asked here, so every start counts a desktop whose login is still going on:
+    // a move to the TPM is for good.
+    screen ??= options.screen().then((shown) => shown || (options.login ?? desktopLogin)());
+    const personsScreen = await screen;
+    if (personsScreen && !(await present(waiting))) return "keyring";
     const service = await credentials();
     if (!service) return "keyring";
-    if ((await keyring.setup?.()) === "no-store") return "new";
+    const lacks = await keyring.setup?.();
+    if (lacks === "no-store") return "new";
+    let empty = false;
     try {
-      await migrate(service);
+      empty = await migrate(service);
     } catch {
       // An interrupted move that never published leaves the keyring authoritative.
       chosen ||= await present(active);
     }
-    return chosen ? "sealed" : "keyring";
+    if (chosen) return "sealed";
+    // With no person's screen, a working TPM comes before asking anyone to make a
+    // keyring. An earlier item can still sit in another keyring of the store.
+    return empty && lacks === "no-keyring" && !personsScreen ? "new" : "keyring";
   }
 
   async function read(slot: CustodySlot): Promise<CustodyRead> {

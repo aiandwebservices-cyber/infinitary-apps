@@ -96,6 +96,20 @@ To send your answers without choosing, press ⌘Enter (Ctrl+Enter on Linux and W
 - Each question with options ends with **Something else**.
   Pick it and write your own answer in the field that opens.
 
+## Taking back a choice
+
+A choice that closes its card waits 4 seconds before it is sent.
+The card leaves at once, and **Undo** stands where the card numbers were, with the name of your choice and a ring that empties as the time passes.
+
+- Press **Undo**, or ⌘Z (Ctrl+Z on Linux and Windows), and the same card is back with your picks, your words and your files, and nothing was sent.
+  In a field you have typed in since, ⌘Z undoes your typing instead.
+- While the pointer is on **Undo**, the time stands still.
+- Your next choice, on another card, sends the waiting one at once, and so does closing the window or quitting the app.
+
+Merges, permissions, **Got it** and **Decline** wait too.
+These go at once: **Put aside**, a choice that opens something, one that first asks you to confirm, and every choice on a Secrets card.
+If the card changes, or your first mate's computer goes out of reach, while a choice waits, the choice is not sent; the card comes back and says why.
+
 ## Old and new wording
 
 When a card asks you to confirm new wording for something already in force, such as a direction, an automation's prompt, a runbook or a project's instructions file, it shows the current wording beside the proposed wording.
@@ -340,6 +354,7 @@ If Infinitary then merges the change itself, the card's buttons go away.
 When the project's host still needs a person's review, the button reads **Merge once approved**: your click is kept, the task waits on the reviewers it names, and the change merges once they approve. If GitHub lets your sign-in merge without the review, the button keeps **Merge the pull request**, the Approval line says your sign-in may merge without it, and your click merges at once.
 When a project's merges need a review, its pull request opens as a draft, and the button reads **Send for review**: your click marks it ready for the reviewers the card names, or says who may approve where the host asks no one, and the change merges once approved.
 It waits for that approval even where the project's host requires none; **Merge without an approval**, beside it, merges at once, for someone working alone.
+On GitHub, where marking the draft ready starts more checks, the merge also waits until those pass.
 See [Your first task](/your-first-task/) for what each button does while the checks run or after they fail.
 
 If the task’s pull request already exists as a draft, **Send for review only** marks it ready without approving a merge, even when checks skip drafts.
@@ -360,17 +375,18 @@ In the iPhone, iPad and Android apps, each choice is its own button.
 When a plan lists the tasks its approval will start, its main button has a small arrow beside its words that opens a menu of settings for those tasks.
 It begins on **Usual settings**: press the button without opening the menu and the tasks start as they always have.
 
-- **Computer** chooses where they run, when you have more than one computer for the project.
+- **Computer** chooses where they run, when you have more than one computer for the project. Under each computer's name you see how many heavy runs wait there now, or **Wait unknown**.
 - **Start** holds them until a time you set, the next time your clock reads it. A task that also needs other work done first starts at the later of the two.
 - **Model** chooses the model they run on.
 - **Priority** puts them ahead of or behind your other tasks.
 - **Merging** is **Merges on its own**, once a task's checks pass, or **Asks first**, even where a rule of yours would let it merge.
 
 What you pick shows in one line above the buttons and starts nothing until you press the button.
+When the tasks would run on another computer than the plan did, a line above the buttons names both computers and how many heavy runs wait on each.
 It holds on that card only, and your other windows show it too.
 What you type for one task wins for that task.
 Choose **Usual settings**, or press Delete on the arrow, to clear every pick.
-In the iPhone, iPad and Android apps, the button has no arrow and approves with the usual settings.
+In the iPhone, iPad and Android apps, tap the arrow, or hold the button, for the same menu.
 
 ## Critique a plan
 
@@ -434,6 +450,9 @@ When you put a step off until something happens, such as a release, your first m
 A step that needs an administrator, such as rebuilding a Mac's system, shows its exact command whole, with **Copy**.
 In Infinitary's window on a computer the step names, **Run in Terminal** opens the command in your own terminal there.
 Your terminal shows the command again and runs it only when you press Return; closing the window runs nothing.
+**Run here** opens a terminal in the card itself instead, in any Infinitary window on a computer that controls your first mate.
+It shows the same command and runs it on the computer the step names only when you press Return.
+Answer what the command asks, such as a password, right there; closing the window ends nothing.
 How it ended comes back to the card's thread with the end of its output, and a step that is done when its command succeeds completes on its own.
 When the step names your first mate’s Mac or Linux computer, you can also choose **Run over SSH** in a window on another computer.
 Check the computer, account and command, enter the administrator password if needed, then choose **Run command**.
@@ -449,6 +468,7 @@ When a crewmate needs such a step before anything is approved, such as a disk re
 
 A card you answered is kept.
 Open its task and choose the **Cards** tab to read it again, with what you chose.
+A task that builds on a plan you answered opens that plan's card from **Builds on**, on its **Info** tab, and hiding the card brings you back to the task.
 If the card carried files, they appear under it again with **Save** (or **Open** once saved) and **Save all** when they fold, from the card's latest version; nothing is copied until you press them.
 A PDF, a recording, a picture or a sound there has **View** as well.
 [The whole conversation](/the-first-mate/#the-whole-conversation) lists the cards you answered too, in its **Cards** view.

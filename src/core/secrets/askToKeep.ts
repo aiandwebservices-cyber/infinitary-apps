@@ -74,6 +74,7 @@ export type AskHost = {
     unlock?: () => Promise<SecretsUnlock>;
     screen?: () => Promise<boolean>;
     homeName?: () => string | undefined;
+    appDownload?: string;
     raise: (card: Omit<Card, "author" | "priority" | "status" | "createdAt">) => void;
     withdraw: (id: string, reason: string) => void;
     changed: () => void;
@@ -281,6 +282,7 @@ export class SecretAsks {
       if (offer.group === group) this.host.offers.delete(id);
     const words = SECRET_ASK_CARD_WORDS;
     const mac = hostPlatform() === "darwin";
+    const computer = this.host.options.homeName?.();
     const dont = randomUUID();
     this.host.offers.set(dont, {
       group,
@@ -325,18 +327,18 @@ export class SecretAsks {
           : {}),
       })),
     };
-    let lock: { title: string; how: string } | undefined;
+    let lock: Parameters<typeof secretAskBody>[3];
     let notice: string | undefined;
     if (setup) {
       lock = words.setup(setup, trouble?.startsWith("still-") === true);
       if (!unlock && !answered) notice = lock.title;
     } else if (locked) {
-      lock = words.lock(still, mac);
+      lock = words.lock(still, mac, computer ?? HOME.the, this.host.options.appDownload);
       // Where nothing can unlock it, the card says so and keeps Save, as before.
       if (!unlock && !answered) notice = lock.title;
     } else if (trouble && !answered)
       notice = words[trouble as "recovery" | "unavailable" | "stale"];
-    if (noScreen) notice = words.noScreen(this.host.options.homeName?.() ?? HOME.The);
+    if (noScreen) notice = words.noScreen(computer ?? HOME.The);
     const taskTitle = ask.task ? (this.host.options.taskTitle?.(ask.task) ?? null) : null;
     // Whoever asked answers a reply under the card, and its head names them:
     // a crewmate's ask heads with its task, the first mate's with the first mate.
@@ -360,8 +362,10 @@ export class SecretAsks {
               {
                 id: unlock,
                 label: setup ? words.setup(setup, false).button : words.unlock,
-                default: true,
-                variant: "primary" as const,
+                // No Unlock works in a damaged copy, so the download leads instead.
+                ...(still === "app-damaged"
+                  ? { variant: "secondary" as const }
+                  : { default: true, variant: "primary" as const }),
                 effect: { kind: "host" as const, op: "secrets-decision" as const, arg: unlock },
               },
             ]

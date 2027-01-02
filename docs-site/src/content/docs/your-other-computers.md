@@ -160,8 +160,9 @@ Your other first mates stay, and a first mate kept on the computer you are using
 At a first launch where nothing was set up yet, joining replaces the first mate of the computer you are using instead, and the question before the join says which it does.
 A computer that has its own first mate, or runs work for one, only controls the first mates it adds, and their work does not run there.
 
-With more than one, the top left of the window names the first mate shown.
-Press it, or ⌘I (Ctrl+I on Linux and Windows), to switch: the menu lists each first mate and whether it answers from here, then **Add another first mate** and **Manage first mates**.
+The top left of the window names the first mate shown.
+Press it, or ⌘I (Ctrl+I on Linux and Windows), for a menu: it lists each first mate and whether it answers from here, so you can switch, then **Connect to an existing first mate**, which opens **Join by its address**, and **Manage first mates**.
+Where joining would replace the first mate of the computer you are using, the top left stays empty.
 Every first mate you keep that is not shown sends its cards here as notifications, each named for its first mate; click one to show that first mate and its card.
 
 Each first mate's row in Settings → **Devices** offers **Leave**, whether it is shown or not.
@@ -235,7 +236,6 @@ Infinitary sends that computer the project's history, and each task's work comes
 
 When the app picks the computer for a task, your standing directions can say which one takes work, such as "run billing work on the iMac" or "not while I am using it".
 It reads them when the task starts, and the task waits while a direction keeps new work off a computer for now.
-It follows a direction about someone using a computer only while one of your own models makes the choice, not **Jev** or another decision model.
 A Linux computer cannot tell whether someone is using it.
 A task you start with **Start now** starts anyway.
 Settings → **Devices** quotes the direction on each computer's row, and the task's **Activity** says which direction it followed.
@@ -283,6 +283,7 @@ The task record then shows a run waiting its turn, and it starts by itself once 
 Turning it off while runs wait asks first and says how many start at once.
 Runs already going keep going either way.
 After the update that added it, a computer whose crew had runs waiting or running kept it on; the others start with it off.
+With it on, your crew also starts a download of a few gigabytes so that it gives way: while you use that computer, or on your first mate's computer while you are at any window or phone, everything else on its connection stays quick, and with nobody there the download runs at full speed. Uploads and some tools, such as Docker image pulls, do not give way.
 
 When another computer can take that work now, it does not wait for hours.
 After a run has waited 30 minutes, the app moves its task to a computer that takes work, has more than 30 minutes left in its hours, has no heavy run waiting and has room for it, unless you chose or kept the task's computer or your directions say otherwise.
@@ -345,10 +346,14 @@ What that computer already ran for you becomes your first mate's own: its subscr
 If your first mate moved there on an earlier version, it does the same the first time it starts after an update, and Activity says so once; if it cannot, that computer's row in Settings → **Devices** says so, its work keeps running as before, and your first mate tries again after its next update.
 When the list says a computer lacks the disk space the move needs, **Look for space to free** under that line asks your first mate to look there; its card lists what can go, and nothing is deleted unless you pick it.
 
+When the new computer stops answering while your started tasks move, the move says so and asks again for a minute before it gives up.
 While the move finishes there, Infinitary on the new computer opens only a window that says your first mate is moving in; open it again in a few minutes.
 If the move cannot finish, the new computer takes back what the move changed, and your first mate starts again where it was.
 When a program there has a file open that this needs, both computers name the file: close that program, and the new computer goes on by itself.
 Anything your first mate wrote there before that is kept, never deleted, and the computer it left names the folder.
+
+After the move, the computer your first mate left sets its old files aside, deleting nothing.
+When another program there has one open, Infinitary names the file: close that program and choose **Try again**, or restart that computer.
 
 ## Keep a copy on another computer
 

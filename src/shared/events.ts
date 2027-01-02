@@ -3,6 +3,7 @@ import { machineLoginOutcomeSchema } from "./accounts";
 import { sentLineFields } from "./attachments";
 import { CREDITS_REFUSED_STATES, CUT_OFF_CLASSES } from "./authFailure";
 import { gatewayRefusalSchema } from "./claudeAccess";
+import { taskSandboxSchema } from "./cloudSandboxes";
 import { deviceAbilitySchema } from "./deviceAbilities";
 import { deviceKindSchema, foundToolsSchema } from "./devices";
 import { emoteWords, FIRSTMATE_EMOTES } from "./emotes";
@@ -184,11 +185,13 @@ export const cutOffSchema = z.object({
 });
 
 /**
- * The progress a transport shows as a tool the model never called: context
- * compaction and a provider retry. They ride tool_start / tool_end so the
- * shell can show progress, and are never one of the model's tool calls.
+ * The work a transport shows as a tool the model never called: context
+ * compaction, a provider retry and a cache warm. They ride tool_start /
+ * tool_end so the shell can show progress, and are never one of the model's
+ * tool calls. A cache warm has only its end, which carries the warm
+ * request's usage to the ledger (docs/usage.md, "What a request was").
  */
-export const PROGRESS_TOOL_NAMES = ["compact_context", "retry"] as const;
+export const PROGRESS_TOOL_NAMES = ["compact_context", "retry", "cache_warm"] as const;
 
 export function isProgressTool(toolName: string): boolean {
   return (PROGRESS_TOOL_NAMES as readonly string[]).includes(toolName);
@@ -240,16 +243,23 @@ export const turnFailedSchema = z.object({
    */
   summaryRefused: z.literal(true).optional(),
   /**
+   * The folder the session runs in, when it was not there as the turn failed
+   * (`missing-folder.md`): the task's words go again once it is back. Set by
+   * the computer that ran the turn; absent on an older side.
+   */
+  folderMissing: z.string().optional(),
+  /**
    * The model refused the conversation (the API's `stop_reason`
    * `refusal`), with the provider's category when it named one. Absent
    * from a backend that reports prose only, and on an older side.
    */
   refused: z.object({ category: z.string().optional() }).optional(),
   /**
-   * The server's own reason for a request it refused, as a custom
-   * connection's guarded transport kept it: one cleaned line, cut, never a
-   * secret (docs/custom-api.md, "P1: guarded transport"). It rides beside
-   * `error`, never in it. Absent from every other backend, and on an older side.
+   * The server's own reason for a request it refused or failed: one cleaned
+   * line, cut, never a secret, kept by a custom connection's guarded transport
+   * (docs/custom-api.md, "P1: guarded transport"), by OpenRouter's refusals,
+   * and by Codex where its words would read as a lost sign-in (`codexFacts`).
+   * It rides beside `error`, never in it. Absent otherwise, and on an older side.
    */
   serverReason: z.string().optional(),
   /**
@@ -289,6 +299,8 @@ export const turnFailedSchema = z.object({
   crewmate: z.string().optional(),
   title: z.string().optional(),
 });
+
+export type TurnFailed = z.infer<typeof turnFailedSchema>;
 
 export const fmEventSchema = z.discriminatedUnion("type", [
   z.object({
@@ -851,6 +863,12 @@ export const fmEventSchema = z.discriminatedUnion("type", [
      * an older core, and on a non-work row.
      */
     projectId: z.string().optional(),
+    /**
+     * A work task's cloud sandbox as its row says (`TaskView.sandbox`), null
+     * for none, so the crew stage seats it before the board. Absent from an
+     * older core, and on a non-work row.
+     */
+    sandbox: taskSandboxSchema.nullable().optional(),
     closedReason: z
       .enum([
         "landed",

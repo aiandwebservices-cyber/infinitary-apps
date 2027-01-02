@@ -21,8 +21,9 @@ Quand votre second vit sur un Mac, la ligne sous la liste y indique « Conserv�
 Sur un ordinateur qui le contrôle, la ligne nomme plutôt ce Mac-là, comme « Conservés sur Mac mini, là où vit votre second. Votre équipage les utilise sans jamais les voir. »
 Sous Linux et Windows, elle indique que votre équipage ne les utilise qu’avec votre approbation, mais que tout programme que vous exécutez peut y accéder tant que le stockage de secrets de votre système est déverrouillé.
 
-Sous Linux sans écran ou après un démarrage avec le trousseau verrouillé, Infinitary utilise si possible le TPM de l’ordinateur dès que vous déverrouillez le trousseau.
-Sans stockage des secrets, un ordinateur qui utilise le TPM ne conserve aucune copie dans le trousseau.
+Sous Linux sans écran ou après un démarrage avec le trousseau verrouillé, Infinitary utilise si possible le TPM de l’ordinateur.
+Si le trousseau est verrouillé, déverrouillez-le d’abord une fois.
+Sans stockage des secrets ou sans trousseau, un ordinateur qui utilise le TPM ne conserve aucune copie dans le trousseau.
 Le TPM ouvre les secrets au démarrage.
 Les programmes lancés sous votre compte peuvent alors les lire.
 Chiffrez le disque pour les protéger en cas de vol de l’ordinateur.
@@ -343,6 +344,7 @@ Si votre second vit sur un ordinateur Linux sans écran, l'invite du stockage de
 Si ce stockage est GNOME Keyring, ouvrez **Réglages**, puis **Secrets** sur l'ordinateur depuis lequel vous contrôlez votre second : **Configurer le trousseau** demande deux fois un nouveau mot de passe de trousseau, et **Déverrouiller** demande le mot de passe du trousseau.
 Le mot de passe va une seule fois à l'ordinateur sans écran et n'est conservé nulle part.
 Avec un autre stockage des secrets, Secrets indique que seul l'écran de cet ordinateur l'ouvre.
+Si cet ordinateur a un TPM qui fonctionne et pas encore de trousseau, Infinitary utilise le TPM, et il n'y a aucun trousseau à configurer.
 
 Si Infinitary ne peut plus lire ce qu’il a gardé, Secrets affiche **Récupération nécessaire** et n’autorise aucune utilisation.
 **Options de récupération** ouvre **Sauvegarde et restauration**, pour restaurer depuis une sauvegarde.

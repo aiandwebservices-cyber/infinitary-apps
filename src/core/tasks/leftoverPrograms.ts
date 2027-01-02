@@ -124,8 +124,11 @@ export function runStop(
     };
     let child: ReturnType<typeof spawn>;
     try {
-      const shell = enter ?? bash;
-      child = spawn(shell ?? stop.command, shell ? ["-c", stop.command] : [], {
+      // Windows starts no script by its name, so its Git Bash runs the one that goes inside.
+      const shell = windows ? bash : enter;
+      if (windows && enter && !bash) throw new Error("no Git Bash to go inside with");
+      const words = [...(windows && enter ? [enter] : []), "-c", stop.command];
+      child = spawn(shell ?? stop.command, shell ? words : [], {
         shell: !shell,
         cwd: existsSync(cwd) ? cwd : undefined,
         env: hostEnv(key?.env),

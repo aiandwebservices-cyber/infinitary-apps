@@ -12,14 +12,19 @@ So on a branch the branch check measures from such a version,
 a failed step runs the batch's generators in its own checkout,
 then runs what failed once more (`scripts/stale-version.ts`).
 Nothing is committed, and a `Generated files written again` notice names the files.
-Three steps do so:
+Four steps do so:
 
 - `pnpm check` (`scripts/check.ts`) runs its failed steps again (INF-16989).
+- `Languages on main` (`scripts/languages-on-main.sh`) runs its four checks again in the checkout it reads,
+  the branch merged onto `main` ([A pushed branch](../testing.md#a-pushed-branch)),
+  and the generators write there too.
+  It needs this once `main` has moved past the version,
+  since `pnpm check` wrote the files again only in the branch's own checkout (INF-22513).
 - The tests a change reaches (`runReach` in `scripts/unit-repeats.ts`) run each failed Vitest run again, whole, since its report leaves out an error no test caught.
   Edited test files start their three rounds over when the first round failed; a later round's failure gets no second try, since the first passed on the same files.
 - The browser tests name `setsid --wait node scripts/stale-version.ts bash -e {0}` as their step's shell, as any other step can; `setsid` gives the tests [a session of their own](step-own-session.md).
 
-The rest holds for all three:
+The rest holds for all four:
 
 - What fails for another reason fails again.
 - When the generators change nothing, nothing runs again, so a failure that comes now and then is not hidden.

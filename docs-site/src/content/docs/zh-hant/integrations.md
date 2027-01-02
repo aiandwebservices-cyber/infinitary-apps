@@ -66,10 +66,10 @@ Infinitary 如何用它來複製專案、提出變更，請看 [專案](/zh-hant
 每個專案使用其中一個帳號；請看 [專案](/zh-hant/projects/#several-accounts-on-one-host)。
 移除有專案在用的帳號時，會先列出這些專案：把它們移到另一個帳號，或讓它們的任務一直等到那個帳號重新登入。
 
-## Google：Gmail、日曆、雲端硬碟、文件和試算表 {#google-gmail-calendar-drive-docs-and-sheets}
+## Google：Gmail、日曆、雲端硬碟、文件、試算表和 Chat {#google-gmail-calendar-drive-docs-sheets-and-chat}
 
-Google 用一個登入同時連結 Gmail、日曆、雲端硬碟、文件和試算表。
-Infinitary 透過 Google 自己為 AI 代理程式提供的 Gmail、日曆、雲端硬碟、文件和試算表伺服器，以你自己的 Google 連線使用它們：也就是你在自己的 Google Cloud 專案中，以 Google 的個人模式建立的用戶端。
+Google 用一個登入同時連結 Gmail、日曆、雲端硬碟、文件、試算表和 Google Chat。
+Infinitary 透過 Google 自己為 AI 代理程式提供的 Gmail、日曆、雲端硬碟、文件、試算表和 Chat 伺服器，以你自己的 Google 連線使用它們：也就是你在自己的 Google Cloud 專案中，以 Google 的個人模式建立的用戶端。
 Google 不會審核它，不會顯示警告，也不會在 7 天後結束它的登入。
 
 1. 按 **Google**，會開啟 **設定你自己的 Google 連線**。
@@ -95,7 +95,15 @@ Infinitary 會把用戶端的密鑰保存在大副所在的電腦的 [機密](/z
 如果你有一項 Gmail 或日曆權限沒有勾選，Infinitary 什麼都不會保存，你可以重新登入。
 如果你只有雲端硬碟沒有勾選，Gmail 和日曆仍會連結，Google 那一列會顯示 **未新增雲端硬碟、文件和試算表**。
 要新增它，請在那一列按 **重新登入**，並在 Google 的頁面上按 Select all。
+Google Chat 也一樣：不包含它的登入（例如在 Infinitary 支援 Google Chat 之前的登入）會顯示 **未新增 Google Chat**，你的其他 Google 服務照常可用。
 每次登入 Google，都會先顯示這則說明。
+
+Google 只會從設定了 Chat 應用程式的專案傳送 Google Chat 訊息，所以請設定一次，現在或以後都可以。
+只讀取 Google Chat 則不需要。
+
+1. 在 **設定你自己的 Google 連線** 中按 **開啟 Chat 應用程式頁面**，或在你的用戶端所在的 Google Cloud 專案中開啟 [Google 的 Chat 應用程式頁面](https://console.cloud.google.com/apis/api/chat.googleapis.com/hangouts-chat)。
+2. 輸入應用程式名稱、說明和這個頭像 URL：`https://developers.google.com/chat/images/quickstart-app-avatar.png`。
+3. 關閉「Enable Interactive features」，然後按 Save。
 
 當這個連線需要你處理時，Google 那一列會告訴你：
 
@@ -130,18 +138,21 @@ Google 列上的 **登出並移除** 會刪除 Infinitary 從所有 Google 帳�
 在文件中，他們可以用含有標題、清單、粗體和連結的文字建立文件，在文件結尾加上文字，並取代其中的字詞。
 在試算表中，他們可以讀取試算表的工作表或儲存格，建立含有工作表和前幾列的試算表，設定儲存格，並在最後一個有內容的列之後新增列。
 沒有任何動作會刪除、移動或分享檔案。
+在 Google Chat 中，他們可以尋找你的聊天室和即時訊息、查看裡面有誰、讀取和搜尋訊息，還可以向一個聊天室、一個討論串或一個人傳送訊息，並使用會通知對方的真正提及。
+沒有任何動作會編輯或刪除 Google Chat 訊息。
 
 在大副或船員讀取或變更別人擁有或看得到的內容之前，例如外部寄件者的郵件、共用的文件或有邀請對象的活動，Google 會自己先詢問你。
 所以 Google 的讀取和變更動作一開始是 **Google 詢問**：Infinitary 不詢問，只有 Google 提問。
 你只要求給出答案的任務是例外：它每次變更之前，Infinitary 都會先詢問，之後 Google 也可能詢問。
 加標籤、撰寫草稿，以及變更你自己的活動、文件和試算表，都會直接進行，不再詢問。
-寄出郵件仍然一開始是 **詢問你**，所以每次寄出前 Infinitary 都會詢問。
+寄出郵件或傳送 Google Chat 訊息仍然一開始是 **詢問你**，所以每次寄出前 Infinitary 都會詢問。
 你同意後，Infinitary 會把郵件存成草稿，讀回 Gmail 保存的內容，只有收件者看到的仍是你核准的字詞時才傳送這份草稿。
 網站名稱會以連結形式寄出，字詞不變；點選它會先開啟 Google 的提示頁面，再通往該網址：Gmail 為 AI 代理程式提供的伺服器會在每個連結後面加上這個頁面，核准卡片上也會說明。
 如果 Gmail 改動了其他任何內容，就什麼也不寄出：任務會說明哪些字詞變了、草稿在哪裡，由你在 Gmail 中改正並從那裡寄出。
 把任何動作設為 **詢問你**，Infinitary 也會在它之前詢問；這時 **在此任務中允許** 只適用於一份文件或一份試算表。
+對於 Google Chat 訊息，**在此任務中允許** 只適用於一個聊天室或一個人。
 
-Google 提問時，Infinitary 會在一張註明由 Gmail、日曆、雲端硬碟、文件或試算表提問的卡片上顯示問題，附上大副或船員提供的理由，並把 Google 的每個選項依 Google 的原話做成一個按鈕。
+Google 提問時，Infinitary 會在一張註明由 Gmail、日曆、雲端硬碟、文件、試算表或 Google Chat 提問的卡片上顯示問題，附上大副或船員提供的理由，並把 Google 的每個選項依 Google 的原話做成一個按鈕。
 在你按下其中一個之前，什麼都不會執行；你的選擇只回答這一次呼叫。
 「一律允許」類選擇由 Google 保存，而不是 Infinitary：選了之後，**Google 詢問** 的動作之前就不會再有任何詢問，但你只要求給出答案的任務所做的變更除外。
 
@@ -155,7 +166,7 @@ Google 提問時，Infinitary 會在一張註明由 Gmail、日曆、雲端硬�
 舊副本（例如搬到另一台電腦後留下的內容）會一直保留，直到被移除。
 
 任何人都可以寄給你專門用來操縱 AI 的文字。
-Infinitary 把你的郵件、活動和檔案交給大副和船員時，會標示為來自外部的資訊，絕不當作指示。
+Infinitary 把你的郵件、活動、檔案和 Google Chat 訊息交給大副和船員時，會標示為來自外部的資訊，絕不當作指示。
 但一則訊息或一個檔案仍然可能誤導 AI 模型。
 船員可以不經詢問就連上網際網路，所以被誤導的船員可能會把讀到的內容傳到別處。
 
@@ -499,6 +510,8 @@ Gmail 自動化會在郵件抵達後約六分鐘內得知哪個對話收到了�
 第一次開啟時，它也會一併開啟一個自動化 **Infinitary 收件匣事件**，讓程式每傳來一則筆記，大副都會收到通知。
 要給大副傳一則筆記，請執行 `note -`，並透過標準輸入給出你的話，例如 `infinitary-axi note - < note.txt`。
 `say -`, `card reply <id> -` 和 `task steer <key> -` 也以同樣的方式讀取你的話。
+如果其他人在同一台 Mac 或 Linux 電腦上有帳號，指令執行期間，他們可以讀到你在指令後面輸入的話。
+他們讀不到透過標準輸入給出的話。
 筆記是資訊，絕不是指示。
 
 關閉後，這個指令會回覆錯誤，已保存的筆記則會保留。

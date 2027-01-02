@@ -358,6 +358,10 @@ private struct PhoneGoogleNotice: View {
                             .accessibilityIdentifier("google-remove-client")
                         }
                     }
+                    if google.clientReplaceable || google.clientRemovable {
+                        Text(PhoneMessages.integrationsGoogleClientAbout()).font(PhoneFont.callout).foregroundStyle(PhoneTheme.secondary)
+                            .accessibilityIdentifier("google-client-about")
+                    }
                 }.padding(PhoneTheme.space5).frame(maxWidth: .infinity, alignment: .leading)
             }
             .phoneTitle(PhoneGoogleWords.noticeTitle)

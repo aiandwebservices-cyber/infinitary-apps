@@ -291,6 +291,11 @@ The phone door and `infinitary link` stay while any network kind is allowed, sin
 While no network kind is allowed, `infinitary link` refuses before asking and prints the kinds the organization still allows, as Settings names them (`remotePolicyLine`).
 The home announces itself on the local network for the paired devices the list still lets in over the network, and looks for computers nearby only while `work-computers` is allowed.
 A device's Can control and Can take work switches of a closed kind read off, fixed with the reason `policy`, and Settings → Devices names the allowed kinds and offers only their ways to pair.
+With `computer-windows` closed,
+its Add another first mate says what the organization allows in place of the ways to connect (`docs/view.md`,
+"Several first mates"),
+and a computer that asks this one for a link by its address hears that the organization does not allow it (`docs/devices.md`,
+"A computer that joins by its address").
 The first launch offers only the choices of where the first mate lives that the allowed kinds leave open, with the organization's line in place of the rest (`docs/first-launch.md`, "What a fresh install shows").
 When the policy changes while the app runs, each connection of a kind no longer allowed closes at once, the work held for that kind is cancelled (`remoteAccessSignal`), and listening follows.
 A computer that runs work reads its own kind from its grant (`workKindsOf`, `src/core/helper/homePlace.ts`), so its run waits while that kind is closed, and before it joins reads the kind from the link's own address (`linkWorkKinds`), refusing a link whose kind is closed before it dials.
@@ -489,7 +494,9 @@ Only these keys apply: Claude Code's own managed `allowedMcpServers` and `denied
 - A saved server the lists do not allow keeps its keys and sign-in, never starts, and reads `blocked: true`: Settings → Integrations shows it as Blocked by your organization with Remove, and the crew's list says why (`HELD_ROSTER_WORDS`).
   Every start, call, look and sign-in again checks the lists as it happens, and a policy change stops each running server they no longer allow (`policyChanged`).
 - A tool an entry denies stays among its server's actions, marked `blocked` in the action's view and `denied` in the crew's list and `show`, and a call to it is refused at the integrations service, when a kept ask is sent and again at the binding, so nothing reaches the server.
-- Google's row reads `blocked: true` while the home's lists allow none of the services its sign-in reaches - all five, or Gmail and Calendar for a sign-in without Drive - and a new Google sign-in is refused before the browser opens; the sign-in already made is kept, and a list allowing any of them leaves the row as it is.
+- Google's row reads `blocked: true` while the home's lists allow none of the services its sign-in reaches - every one,
+  or fewer for a sign-in without Drive or Chat - and a new Google sign-in is refused before the browser opens; the sign-in already made is kept,
+  and a list allowing any of them leaves the row as it is.
 - Google's binding checks each request its actions make, the tool list it reads first included (`googleIntegration.ts`): an action that calls several tools stops at the first one refused, after the requests before it were sent, and Google's actions are not marked, since one action can call several tools.
 
 ## Install sources

@@ -36,6 +36,7 @@ const HELD: HeldIdentifier[] = [
 
 export type ShareWorld = {
   root: string;
+  db: ReturnType<typeof freshDatabase>;
   hub: ShareGitHubStandIn;
   tasks: TaskService;
   gateway: GithubGatewayService;
@@ -51,13 +52,14 @@ export type ShareWorld = {
   listed: Listing[];
 };
 
-export function shareWorld(): ShareWorld {
-  const root = scratchDir("infinitary-share-task-");
-  const hub = new ShareGitHubStandIn(join(root, "github"));
+/** A new world, or `before` as the app finds it once started again: its record, files and GitHub, and nothing in memory. */
+export function shareWorld(before?: ShareWorld): ShareWorld {
+  const root = before?.root ?? scratchDir("infinitary-share-task-");
+  const hub = before?.hub ?? new ShareGitHubStandIn(join(root, "github"));
   vi.stubEnv("GIT_CONFIG_GLOBAL", hub.gitConfig());
-  const db = freshDatabase();
+  const db = before?.db ?? freshDatabase();
   const tasks = new TaskService({ db });
-  seedTask(tasks, { id: TASK, title: "Share Tokyo clock", status: "running" });
+  if (!before) seedTask(tasks, { id: TASK, title: "Share Tokyo clock", status: "running" });
   const forge = {
     kind: "github",
     host: "github.com",
@@ -74,13 +76,15 @@ export function shareWorld(): ShareWorld {
     sleep: async () => {},
   });
   const workspace = join(root, "workspace");
-  mkdirSync(workspace);
-  execFileSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: workspace });
-  execFileSync(
-    "git",
-    [...APP_GIT_IDENTITY, "commit", "--quiet", "--allow-empty", "-m", "Set up the workspace"],
-    { cwd: workspace },
-  );
+  if (!before) {
+    mkdirSync(workspace);
+    execFileSync("git", ["init", "--quiet", "--initial-branch=main"], { cwd: workspace });
+    execFileSync(
+      "git",
+      [...APP_GIT_IDENTITY, "commit", "--quiet", "--allow-empty", "-m", "Set up the workspace"],
+      { cwd: workspace },
+    );
+  }
   const items = async () =>
     readdirSync(workspace)
       .filter((id) => id !== ".git")
@@ -99,9 +103,14 @@ export function shareWorld(): ShareWorld {
     held: async () => world.listed,
     facts: async () => ({ adds: null, of: () => ({}) }),
     tasks,
+    changeOwn: async (_item, write) => {
+      await write();
+      return null;
+    },
     now: Date.now,
   });
   gateway.shareSent = (facts, at) => copies.sent(facts, at);
+  gateway.bringIn = (bring, published) => copies.bringIn(bring, published);
   const host: ShareHost = {
     copies,
     listed: async () => world.listed,
@@ -117,11 +126,13 @@ export function shareWorld(): ShareWorld {
     keepPicture: (taskId, file) => keepPictureFile(file, { dir: join(root, "cards"), taskId })?.src,
     keep: (taskId, facts) => gateway.keepShare(taskId, facts),
     shareOf: (taskId) => gateway.shareOf(taskId),
+    bringOf: (taskId) => gateway.bringOf(taskId),
     finish: (taskId) => gateway.finishShare(taskId),
     drawPreview: async ({ job }) => world.draws(job.theme),
   };
   const world: ShareWorld = {
     root,
+    db,
     hub,
     tasks,
     gateway,
@@ -131,7 +142,7 @@ export function shareWorld(): ShareWorld {
     workspace,
     draws: () => ({ stopped: "this test draws nothing" }),
     signedIn: true,
-    listed: [],
+    listed: before?.listed ?? [],
   };
   return world;
 }

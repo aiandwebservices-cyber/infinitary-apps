@@ -14,6 +14,7 @@ import {
   type ApprovedHook,
   type FoundHook,
   HOOK_SET_ROOT,
+  type HookField,
   type HookFileText,
   type HookRow,
   type HookRun,
@@ -33,9 +34,9 @@ import {
 import type { ResolveClaudeSettings } from "../claude/claudeAccess";
 import { hostPlatform } from "../platform";
 import { nativeHead, windowsProgram } from "../programFile";
-import { keptCopyPath, unkeptScript } from "./hookCommand";
+import { argParts, fileRunThere, keptCopyPath, shellWord, unkeptScript } from "./hookCommand";
 import { otherProgram } from "./hookRunner";
-import { type FoundHookFiles, findHooks, type HookProject } from "./hookSources";
+import { type FoundHookFiles, findHooks, type HookProject, missedField } from "./hookSources";
 import { organizationRows, organizationRuns } from "./organizationHooks";
 
 /**
@@ -66,8 +67,16 @@ export type HomeHooksOptions = {
   policy?: () => ManagedPolicy;
 };
 
+/** A hook's command as one line, with each argument that is not plain text quoted, to name it by: never run. */
+function commandLine(hook: Pick<FoundHook, "command" | "args">): string {
+  const args = (hook.args ?? []).map(({ text }) =>
+    /^[\w@%+=:,./-]+$/.test(text) ? text : shellWord(text, "linux"),
+  );
+  return [hook.command, ...args].join(" ");
+}
+
 /** How the crewmate's words and the record name a hook: where it came from, and its command. */
-function hookName(hook: Pick<FoundHook, "source" | "project" | "command">): string {
+function hookName(hook: Pick<FoundHook, "source" | "project" | "command" | "args">): string {
   // i18n-exempt: served to the crewmate model and the first mate with the gate's line.
   const from =
     hook.source === "user"
@@ -75,8 +84,14 @@ function hookName(hook: Pick<FoundHook, "source" | "project" | "command">): stri
       : hook.source === "settings"
         ? "Settings"
         : `${hook.project?.name ?? "project"} ${hook.source === "project-local" ? ".claude/settings.local.json" : ".claude/settings.json"}`;
-  const command = hook.command.length > 400 ? `${hook.command.slice(0, 399)}…` : hook.command;
-  return `${from}: ${command}`;
+  const line = commandLine(hook);
+  return `${from}: ${line.length > 400 ? `${line.slice(0, 399)}…` : line}`;
+}
+
+/** Why a hook turned on before Infinitary read this field of it stops its calls, in the words the crewmate reads. */
+function missedWords(field: HookField): string {
+  // i18n-exempt: served to the crewmate's model, never shown
+  return `the captain turned it on while Infinitary showed it without its ${field}, so it never ran as written; in Settings, General, under Hooks, the captain can turn it off, or turn it on again once the hook in its settings file is one Infinitary can run`;
 }
 
 /** Why a hook turned on with no copy of the script it names stops its calls, in the words the crewmate reads. */
@@ -90,14 +105,20 @@ function unkeptWords(script: string, source: FoundHook["source"]): string {
 
 export function hookRunOf(hook: ApprovedHook): HookRun {
   const unkept = unkeptScript(hook);
+  const refuse = hook.fieldMissed
+    ? missedWords(hook.fieldMissed)
+    : unkept !== undefined
+      ? unkeptWords(unkept, hook.source)
+      : undefined;
   return {
     id: hook.id,
     name: hookName(hook),
-    ...(unkept !== undefined ? { refuse: unkeptWords(unkept, hook.source) } : {}),
+    ...(refuse !== undefined ? { refuse } : {}),
     event: hook.event,
     matcher: hook.matcher,
     timeout: hook.timeout,
     parts: hook.parts,
+    ...(hook.args ? { args: argParts(hook.args) } : {}),
     files: hook.files.map((file) => ({
       sha256: file.sha256,
       name: basename(file.path),
@@ -125,6 +146,7 @@ export class HomeHooks {
 
   constructor(private readonly options: HomeHooksOptions) {
     this.placePrograms();
+    this.readMissedFields();
   }
 
   /**
@@ -147,6 +169,28 @@ export class HomeHooks {
       }),
     }));
     if (found) this.options.saved.set({ ...saved, approved });
+  }
+
+  /**
+   * Once for each approval saved by a build that read no `args` or `shell`:
+   * one whose settings file holds either was shown and kept as its command
+   * alone, a guard that never ran, so it is marked to stop its calls. A
+   * settings file that cannot be read now is tried again at the next start.
+   */
+  private readMissedFields(): void {
+    const saved = this.options.saved.get();
+    const unchecked = saved.fieldsRead
+      ? (saved.fieldsUnread ?? [])
+      : saved.approved.map((hook) => hook.id);
+    if (unchecked.length === 0) return;
+    const fieldsUnread: string[] = [];
+    const approved = saved.approved.map((hook) => {
+      const field = unchecked.includes(hook.id) ? missedField(hook) : undefined;
+      if (field === "unread") fieldsUnread.push(hook.id);
+      return field && field !== "unread" ? { ...hook, fieldMissed: field } : hook;
+    });
+    if (saved.fieldsRead && fieldsUnread.length === unchecked.length) return;
+    this.save({ ...saved, approved, fieldsUnread });
   }
 
   enabled(): boolean {
@@ -173,6 +217,11 @@ export class HomeHooks {
         .filter((hook) => !hook.project || hook.project.id === projectId)
         .map(hookRunOf),
     ];
+  }
+
+  /** The folder of a project's hook, while this home has the project. */
+  private projectFolder({ project }: ApprovedHook): string | undefined {
+    return project && this.options.projects().find((each) => each.id === project.id)?.path;
   }
 
   private policy(): ManagedPolicy {
@@ -234,7 +283,7 @@ export class HomeHooks {
     const rows: HookRow[] = found.map(({ data: _data, ...hook }) => {
       const kept = approved.get(hook.id);
       if (!kept) return { hook, state: "off" };
-      return kept.fingerprint === hook.fingerprint && !hook.notRun
+      return kept.fingerprint === hook.fingerprint && !hook.notRun && !kept.fieldMissed
         ? { hook, state: "on" }
         : { hook, state: "changed", approved: kept, ...stops(kept) };
     });
@@ -248,11 +297,17 @@ export class HomeHooks {
     return {
       enabled: saved.enabled,
       rows: await Promise.all(
-        rows.map(async (row) =>
-          row.approved && (await otherProgram(hookRunOf(row.approved).files)) !== undefined
-            ? { ...row, stopsCalls: true as const }
-            : row,
-        ),
+        rows.map(async (row) => {
+          if (!row.approved) return row;
+          const run = hookRunOf(row.approved);
+          const file = await fileRunThere(run, this.projectFolder(row.approved));
+          const other = await otherProgram(run.files);
+          return {
+            ...row,
+            ...(file !== undefined ? { stops: true as const } : {}),
+            ...(other !== undefined ? { stopsCalls: true as const } : {}),
+          };
+        }),
       ),
       written: saved.written,
       organization: organizationRows(policy),
@@ -326,7 +381,7 @@ export class HomeHooks {
         if (hook.fingerprint !== change.fingerprint)
           throw new HooksRefused(m.settingsHooksRefusedChanged());
         this.keep(hook);
-        const { data: _data, notRun: _notRun, ...shown } = hook;
+        const { data: _data, notRun: _notRun, notRunField: _field, mayRun: _may, ...shown } = hook;
         const approved: ApprovedHook = {
           ...shown,
           event: hook.event as ApprovedHook["event"],
@@ -335,6 +390,7 @@ export class HomeHooks {
         this.save({
           ...this.options.saved.get(),
           approved: [...saved.approved.filter((each) => each.id !== hook.id), approved],
+          fieldsUnread: saved.fieldsUnread?.filter((id) => id !== hook.id),
         });
         this.prune();
         break;
@@ -355,7 +411,13 @@ export class HomeHooks {
   }
 
   private save(hooks: SavedHooks): void {
-    this.options.saved.set(hooks);
+    const { fieldsUnread, ...kept } = hooks;
+    const unread = fieldsUnread?.filter((id) => hooks.approved.some((hook) => hook.id === id));
+    this.options.saved.set({
+      ...kept,
+      fieldsRead: true,
+      ...(unread?.length ? { fieldsUnread: unread } : {}),
+    });
     for (const listener of [...this.listeners]) listener();
   }
 

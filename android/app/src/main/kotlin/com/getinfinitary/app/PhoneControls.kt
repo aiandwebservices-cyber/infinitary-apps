@@ -119,7 +119,7 @@ internal fun described(state: String?, follows: String?): Modifier {
     return if (words.isEmpty()) Modifier else Modifier.semantics { stateDescription = words }
 }
 
-/** A choice's drawn face, which [PhoneButton] and a review button with its model menu ([ReviewModelButton]) share. */
+/** A choice's drawn face, which [PhoneButton] and a button with a menu ([MenuSplitButton]) share. */
 internal fun Modifier.choiceFace(
     palette: PhonePalette, primary: Boolean, danger: Boolean, muted: Boolean, chosen: Boolean, armed: Boolean, enabled: Boolean,
 ): Modifier {

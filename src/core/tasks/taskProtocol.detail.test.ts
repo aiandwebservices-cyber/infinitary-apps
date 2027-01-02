@@ -1148,9 +1148,12 @@ describe("the task protocol (task-system P3)", () => {
       export: planKey,
     });
     expect(shown("free")).toEqual({ detail: null, view: null, export: null });
+    // The task it names now, for the record's Builds on row (outside request #471).
+    const task = { id: "plan", key: planKey, title: "Plan the panel" };
     expect(protocol.detail("build").basis).toEqual({
       ref: planKey,
       verified: false,
+      task,
     });
 
     // The plan answers: the verdict follows with no write to the build row.
@@ -1159,7 +1162,22 @@ describe("the task protocol (task-system P3)", () => {
     expect(protocol.detail("build").basis).toEqual({
       ref: planKey,
       verified: true,
+      task,
     });
+    // A reference that finds no task names none.
+    tasks.create({
+      id: "loose",
+      title: "Built on a lost plan",
+      prompt: "l",
+      repoId: "r1",
+      shape: {
+        kind: "implement",
+        kind_source: "classifier:test",
+        basis: "NIM-404",
+        basis_verified: true,
+      },
+    });
+    expect(protocol.detail("loose").basis).toEqual({ ref: "NIM-404", verified: false });
     expect(tasks.get("build")?.updatedAt).toBe(before);
     expect(protocol.detail("free").basis).toBeNull();
   });

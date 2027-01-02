@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { win32 } from "node:path";
+import { hostPlatform } from "../platform";
 import { programFiles } from "../userBin";
 
 /**
@@ -45,12 +46,46 @@ export async function missingWindowsProgram(
   return program;
 }
 
-async function fileThere(path: string): Promise<boolean> {
+/**
+ * The program a hook with `args` starts, found on the search path alone as
+ * `searchPathOnly` has a line's: undefined when it is not there. No shell
+ * starts it, so Windows would look in the working copy first unless the
+ * app's own environment says otherwise, and would add only these two
+ * endings. A name with a folder is the file it says.
+ */
+export async function programOnSearchPath(
+  name: string,
+  look: Pick<ProgramLook, "env" | "isFile">,
+): Promise<string | undefined> {
+  if (/[\\/:]/.test(name)) return name;
+  const isFile = look.isFile ?? fileThere;
+  const endings = [...(win32.extname(name) === "" ? [] : [""]), ".com", ".exe"];
+  for (const entry of fullEntries(look.env.PATH))
+    for (const ending of endings) {
+      const path = win32.join(entryFolder(entry), `${name}${ending}`);
+      if (await isFile(path)) return path;
+    }
+  return undefined;
+}
+
+export async function fileThere(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isFile();
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether cmd.exe finds a program or file by a full path, which a variable
+ * may start. One on another computer (`\\server\share`) counts as not
+ * found, since only reading a hook must not sign in to that computer.
+ */
+export async function cmdFindsPath(path: string, env = process.env): Promise<boolean> {
+  const full = path.replace(/%([^%:]+)%/g, (name, variable: string) => env[variable] ?? name);
+  if (/^[\\/]{2}/.test(full)) return false;
+  const files = programFiles(win32.dirname(full), win32.basename(full), env, hostPlatform());
+  return (await Promise.all(files.map(fileThere))).some(Boolean);
 }
 
 /** The folder an entry of the search path names, which quotes may hold. */

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { sentFilesOf } from "@shared/attachments";
 import type { BuildSettings, PressedBuildSettings } from "@shared/buildSettings";
 import { type CardNote, cardNotesSchema } from "@shared/cardNotes";
@@ -6,7 +7,9 @@ import { type NoteWhereBody, withNoteWhere } from "@shared/cardNoteWhere";
 import {
   CARD_ANSWERS_BOUND_REFUSAL,
   CARD_ANSWERS_MAX_BYTES,
+  type CardActionSource,
   type CardAnswer,
+  type CardObservation,
   type ChoiceCarriedRecord,
   cardAnswersBytes,
   cardSubmissionSchema,
@@ -192,3 +195,42 @@ export function interactionOf(submission: unknown): { interactionId?: string } {
  * (docs/card-evidence.md, "What a click carries").
  */
 export const gestureSchema = cardSubmissionSchema.extend({ input: z.unknown().optional() });
+
+/**
+ * Whether a press was made on an opening of its card other than the one standing now. A card's
+ * id outlives its question (outside issue #2901), so a screen that has not heard since may still
+ * draw the earlier one. A revision keeps its opening, and a press that names none is let through.
+ */
+export function pressedBeforeItReopened(
+  card: { lifecycleId?: string | undefined },
+  submission: unknown,
+): boolean {
+  const pressed = gestureSchema.safeParse(submission).data?.lifecycleId;
+  return pressed !== undefined && pressed !== card.lifecycleId;
+}
+
+/** The kept record of an action pressed on a card. */
+export type CardActionObservation = Extract<CardObservation, { kind: "action" }>;
+
+/**
+ * Whether a press on a closed card is the very choice that closed it: made twice, or the same on
+ * two screens. Its answer was used, so saying it was not would be untrue. A press that carries
+ * more than its answers never counts, since what it carries was kept nowhere.
+ */
+export function repeatsChoice(
+  saved: CardActionObservation,
+  press: { actionId: string; source: CardActionSource; value: unknown; submission: unknown },
+): boolean {
+  const { actionId, answers, frameValue } = saved.payload;
+  const frame = press.source === "frame";
+  const { answers: pressed, ...more } = frame ? {} : chromeValue(press.value);
+  const frameSent = frame && press.value !== undefined ? JSON.stringify(press.value) : undefined;
+  return (
+    actionId === press.actionId &&
+    saved.source === press.source &&
+    !pressedBeforeItReopened(saved, press.submission) &&
+    Object.keys(more).length === 0 &&
+    frameValue === frameSent &&
+    isDeepStrictEqual(answers ?? [], pressed ?? [])
+  );
+}

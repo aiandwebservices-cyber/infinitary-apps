@@ -96,7 +96,11 @@ export class SecretRemoteDecisions {
     const owner = await this.host.ready().catch(() => undefined);
     const authority = owner?.protected.authority();
     const enrolled = authority?.devices.find((one) => one.device === device);
-    const saved = owner ? await savedIdentities(owner) : [];
+    // The saved secrets only tell a waiting use's names apart, so with no use waiting none is read.
+    const waits = owner?.requests
+      .receipts()
+      .some(({ request }) => owner.requests.pending(request) !== undefined);
+    const saved = owner && waits ? await savedIdentities(owner) : [];
     const nonceFor: ChallengeNonce = (request, digest, expires) =>
       (enrolled && owner?.protected.challenge(request, digest, expires)?.nonce) || null;
     const waiting = owner

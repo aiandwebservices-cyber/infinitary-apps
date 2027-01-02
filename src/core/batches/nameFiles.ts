@@ -1,7 +1,7 @@
 import type { BatchNameWait } from "@shared/batchNames";
 import { git } from "../workspace/git";
-import { fetchDefault } from "./combine";
 import type { NameFilesOn } from "./nameRules";
+import { fetchDefault } from "./stackReplay";
 
 /**
  * Which of a project's files name its batch branches (docs/forge.md, "A new name waits for the

@@ -13,11 +13,16 @@ The app says share, listing and take back to people, never registry, plugin or e
   The row goes by where the panel's files are, never by a missing maker: a panel added from a folder that names no maker has no Share either.
 - Share, Share new version and Take back in Settings → Community → Mine ("Mine"), in a window or a phone app.
 - Share new version on the card that shows a finished change ("Offered when a change is finished").
+- Bring it in and Bring together there and on the item's page, in a window ("Bringing changes in").
 - Asking the first mate, whose Share runbook guide starts the same task.
 
 The press is `inf:settings:share`, which starts one task on this computer in no project (`startShare`, `src/core/listings/shareFromApp.ts`).
 The task carries the marker `share:<kind>:<id>`, so another press while it is open, or while the first is still starting, answers with that task instead of a second.
-A press may name what it asks (`ask`): `take-back` starts the task to take the item's listing back, and marks it `share-ask:take-back` as well; without one it shares the item.
+A press may name what it asks (`ask`):
+`take-back` starts the task to take the item's listing back,
+and `bring` the one that brings GitHub's changes into the item,
+each marked `share-ask:<ask>` as well;
+without one it shares the item.
 A press on a card names that card (`card`), so the task's record says where it was pressed.
 A window onto another computer offers Share only when that computer's first mate lists the `share-listings` contract change (`ThisMac.sharesListings`).
 With the Share runbook off, the row says to turn it on and nothing starts.
@@ -33,7 +38,7 @@ Settings → Community → Mine lists what `infinitary-share-axi list` does, eac
 | It says | When | Buttons |
 | --- | --- | --- |
 | Not shared | No listing is theirs | Share |
-| Being shared, or being taken back | The item's share task is open | None |
+| Being shared, bringing in what changed on GitHub, or being taken back | The item's share task is open | None |
 | Shared as version …, with how many times it was added once the totals were read | Their listing is in the list | Share new version, Take back ("Linked copies") |
 | You took it back | They withdrew it | Share new version |
 | Its files are gone | The registry withdrew it because its files are gone | Share new version |
@@ -88,14 +93,21 @@ A change that went out in other words, such as one line proposed for a clash, is
 | --- | --- | --- |
 | Shared as version … | Neither copy changed | Share new version, Take back |
 | … Yours has changed since | Only the person's own changed | Share new version, Take back, Keep to myself |
-| … The shared copy has a change yours does not | Only the repository changed | Take back |
-| … Both copies have changed since | Both did | Share new version, Take back |
+| … The shared copy has a change yours does not | Only the repository changed | Bring it in, Take back |
+| … Both copies have changed since | Both did | Bring together, Take back |
 
-Share new version waits while only the shared copy changed, since nothing of the person's is new.
-In a window whose first mate lacks the `new-version-keeps-github` contract change it also waits while both did,
+Share new version waits while the shared copy holds a change theirs does not: with only that one, nothing of the person's is new, and with both, the card of Bring together offers the new version too.
+Where the person's own copy could not be read, neither press shows, since nothing says what the change would be added to.
+In a window whose first mate lacks the `bring-shared-changes` contract change (`ThisMac.bringsShared`), neither press shows and Share new version stays where both changed.
+In a window whose first mate lacks the `new-version-keeps-github` contract change it waits there as well,
 since a version made there could undo the shared copy's changes (`ThisMac.versionsKeepGitHub`).
 Once a copy changed, the row's add count stands beside its line.
-The same line and what changed are on the item's page.
+The same line, what changed, and Bring it in or Bring together are on the item's page.
+The phone apps' Mine shows the same lines,
+words and buttons under the same rules (`src/renderer/src/settings/copyWords.ts`),
+read through the first mate's computer;
+their item pages leave Your copy out (`docs/ios.md`,
+"Community").
 
 **What changed** opens in words, never as the lines of a file, which may be too many to read:
 
@@ -180,6 +192,64 @@ Files put into a repository that no link and no listing knows, as after a first 
 **The note** goes at the top of `CHANGES.md`, beside the files, under its version's heading (`withVersionNote`, `src/shared/versionNotes.ts`), and into the commit's message.
 A listing's file gains no field for it; `docs/personal-panels.md`, "What a version brings", says how people read it.
 
+## Bringing changes in
+
+Bring it in, and Bring together where both copies changed, add what changed on GitHub since the last share to the person's own copy, and keep everything that is theirs.
+The press starts the item's one share task, and nothing in the person's own copy changes before their yes on its card.
+
+**What it works out** (`bring --folder <new folder>`, `startBring` in `src/core/listings/bringIn.ts`):
+
+1. The person's own copy as it is now is written to a new folder of the crewmate's.
+2. Each file that changed on GitHub since the last share is merged in, with GitHub's file as it was then as the merge's base (`mergeFile`, as for a new version).
+   A file the person never had comes as it is, and one GitHub took away goes unless the person changed it.
+3. Where both sides changed one place, the person's own file stays, for the crewmate to settle.
+4. Beside the folder, under `sides`, each changed file stands as it was, as GitHub has it and as the person has it.
+   The answer names those files and tells the commit messages inside an outside-data fence, what the person has not shared yet and what they keep to themself.
+
+What others wrote on GitHub, files and commit messages alike, is data to the crewmate, which checks each message against the files.
+
+**What a draft is held to** (`bring-draft`, `draftBring`): the app works both sides out again and compares every file of the folder with the result.
+
+- A clash, and any file that differs from both sides put together, stops the draft until `--settles` names the file and says what each side did and what it holds now, which the card then shows.
+  So neither a change of GitHub's nor one of the person's is lost without words.
+- `--says`, a sentence for each thing the changes do, and `--reach`, whether the item now reads or changes more than before, are required.
+  The app compares what the files ask for before and after itself (`src/core/listings/itemReach.ts`), and the card lists what is new whatever the crewmate wrote.
+- Code that runs in the app itself is refused: only the person's own crew writes that.
+  That is a `server.ts`, every file the person's own `server.ts` imports, however far down, and a manifest's `offers`.
+  The app compiles `server.ts` in both copies and compares the files each one runs, so a file that takes another's place is refused too, and so is a change that would stop it running.
+  So are a runbook that would take another id, and files the installer would refuse.
+
+**What the click writes** (`SharedCopies.bringIn`, `src/core/listings/bringClick.ts`):
+
+- The person's own copy becomes the files the card held,
+  in one commit of the personal workspace and beside no other git write of it (`PersonalExtensions.changeOwn`).
+  A panel is never changed while a task builds it.
+  A runbook has no such check: only the comparison with the files the card was drawn from guards it.
+- The link's shared state moves to the GitHub commit that was read, and the saved state of the person's own gains the same change and nothing else.
+  So Mine stops saying the shared copy is ahead at once, and still says what is only theirs.
+  Where the card's words leave part of GitHub's change out of the person's own,
+  that part joins no saved state of theirs (`levelOf`,
+  `src/core/listings/bringIn.ts`),
+  so a later version keeps it on GitHub instead of taking it back.
+  The commit the click made is named in `own.brought`, so it is told as no change of the person's.
+- A change they keep to themself stays kept, also where GitHub changed the same place.
+- When their own copy, or the link, changed since the card, nothing is written and the crewmate starts again.
+
+**Both choices on one card.**
+Once the bringing is kept, `version` starts from the person's own copy as it will be, and the version's draft carries the bringing (`withBrought`, `src/core/listings/bringBasis.ts`).
+The card then has two sending actions, the only card that may: "Bring it in and share", which brings the changes in and then publishes, and "Bring it in only".
+The block of what goes public opens with the name of the button that publishes it, since the other publishes nothing.
+With nothing to share beside it, or no version drafted, the one action is "Bring it in".
+A card that pairs a bringing with a version of another one is refused as it is shown (`oneBringing`,
+`src/core/orchestrator/shareAsks.ts`),
+so the version is started and drafted again on the newest bringing.
+Such a version alone on its card still goes through while the person's own copy and the link are as they were, and is refused at the click once either moved.
+
+**Stopped partway**, the click is finished by running it again: a file is as it was or as it becomes, never half written, and the commit already made is found by its files.
+When the person changed their copy in between, that work stays, and the crewmate hears that some files may already hold GitHub's changes.
+The bringing comes first, so a version that could not be published after it leaves the changes in and says so.
+Bring it in only sends nothing, so its line in the task's record and its crewmate's wake speak of the person's own copy and never of a send.
+
 ## The command
 
 `infinitary-share-axi` (`src/core/axi/shareCommands.ts`, `src/core/listings/shareCommand.ts`) goes to every task on this computer with a command process.
@@ -191,6 +261,8 @@ A listing's file gains no field for it; `docs/personal-panels.md`, "What a versi
   A first share needs its name, description and license; a new version needs its note and what changed.
   It refuses a second listing for an item that already has one, naming the id to use.
   `--item` names which of the person's own items the folder was copied from, for a share no Settings press started.
+- `bring --folder <new folder> [--item <id>]` writes the person's own copy with GitHub's changes ("Bringing changes in").
+- `bring-draft --folder <path> --says <sentence> --reach <sentence> [--settles <path>=<words>] [--item <id>]` holds that folder to both sides and keeps it for the click.
 - `withdraw <id>` keeps taking a listing back for the click.
 - `status [--id <id>]` says where a share stands and quotes the registry's comment inside an outside-data fence.
 - `finish` goes on with a share that stopped partway.
@@ -294,10 +366,21 @@ A new version's card tells it in words instead, never as the lines of a file bef
 - the files nobody touched, folded under their count, and the listing, folded unless its words changed.
   The two pictures stand in the open only when they were drawn again.
 
+A card that brings changes in tells them above that, or alone when nothing is shared:
+
+- what the changes do, a sentence each, and whether the item reads or changes more than before;
+- what its files now ask for that they did not;
+- each clash, and each file left out or changed on the way in, in the crewmate's words;
+- the commits on GitHub, by whom;
+- the files that change in the person's own, each opening whole as it will be, and the files that go.
+
+What both parts would say is said once, in the upper one.
+
 It reads each file from the kept copy and refuses the card when one no longer has the hash the share names.
 The first time an account shares under a version of the Contributor License Agreement, the card carries the agreement's text and one required tick.
+The tick belongs to publishing: Bring it in only, beside it, needs none.
 A click without that tick, or on an older draft than the card now shows, is refused before the card resolves (`CardActions.act`), and Not now needs none.
-The host names the button "Share it publicly", or "Take it back".
+The host names the button "Share it publicly", "Take it back", "Bring it in", or on a card with both choices "Bring it in and share" and "Bring it in only".
 
 ## What the click does
 
@@ -350,6 +433,14 @@ Integration, with GitHub played by `tests/helpers/shareGitHub.ts`: real bare rep
   a clash,
   the note's own refusals,
   and the samples of the last pictures.
+- `src/core/listings/bringIn.integration.test.ts`: bringing changes into a panel and a runbook, from the start command to the click:
+  both sides kept,
+  a clash and an altered file told in words,
+  what it newly asks for,
+  code that would run in the app,
+  a second bringing,
+  a copy that changed since the card,
+  and one card's two choices.
 - `src/core/listings/sharedCopies.integration.test.ts`:
   where links come from,
   both copies changing,
@@ -371,19 +462,28 @@ with every state of the item's share, of the card and of its task.
 over every mix of edits each side makes to two places of a file and every mix of whole files:
 a change kept to themself never appears in a version,
 and a change made on GitHub is lost only when the draft is refused or its card names the file.
+`src/core/listings/bringRules.bounded.integration.test.ts` checks, over every mix of edits each side makes to two places of a file,
+and of whole files that the person, kept or not yet shared, or GitHub added, replaced or removed,
+with a crewmate that takes the app's result, undoes GitHub's side or undoes the person's:
+nothing of either side is lost unless the card names the file,
+the click leaves exactly what the card held and Mine then calls theirs only what they never shared,
+and a version started after that click holds nothing kept to themself and all of GitHub's but what it says the person changed.
+`src/core/listings/bringStopped.bounded.integration.test.ts` stops the click before and after each step of its write, for both choices, and finishes it after a restart.
 
 Unit:
 
 - `src/core/listings/previewPng.test.ts`: the picture's own colors, size and limits, and that it carries nothing but pixels.
-- `src/core/orchestrator/shareClick.test.ts`: the button, the tick, a press on an older draft, and a share cut by a quit.
+- `src/core/orchestrator/shareClick.test.ts`: the button, the tick, a press on an older draft, a share cut by a quit, and what bringing it in only is said to have come to.
+- `src/core/connection/mineItemsCompatibility.test.ts`: Mine's items for a window from before their newest fields.
 - `src/core/listings/shareFromApp.test.ts`: one task for an item, a take back, the card a press was on, the runbook off, an item that is not theirs.
 - `src/core/listings/madeItems.test.ts`: whose a listing is, over every mix of kind, id, author, sign-in and withdrawal, and what the open task was asked for.
 - `src/core/axi/shareCommands.test.ts`: a slow draft's answer, read by the next command.
 
-Browser: `tests/browser/shared-copies.test.tsx` draws every line, what changed, Keep to myself, a listing that asks which item it is, and the older home's answer.
+Browser: `tests/browser/shared-copies.test.tsx` draws every line, what changed, Keep to myself, Bring it in and Bring together, a listing that asks which item it is, and the older home's answer.
 
 Journeys: `tests/e2e/shared-copies.spec.ts` walks a shared panel from in step through each line and Keep to myself, here and from another computer's window.
-`tests/e2e/share-new-version.spec.ts` shares a panel, changes both its copies and shares its next version, then reads the note as someone who added the first.
+`tests/e2e/share-new-version.spec.ts` shares a panel, changes both its copies, brings them together and shares the next version with one click, then reads the note as someone who added the first.
+`tests/e2e/bring-shared-changes.spec.ts` brings a change on GitHub into a runbook from another computer's window, on the item's page, and publishes nothing.
 `tests/e2e/offer-new-version.spec.ts` has a crewmate change a shared panel, a shared runbook and an unshared panel, then presses the two offers on its note from two windows.
 The phones' `cards-new-version` part presses the offer on the test home's own shared runbook.
 `tests/e2e/share-from-app.spec.ts` walks Share on a panel's and a runbook's row to the live notice, and Mine's states, Share and Take back.

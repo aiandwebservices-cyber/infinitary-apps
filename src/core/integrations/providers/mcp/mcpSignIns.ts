@@ -11,6 +11,7 @@ import { isSlackAddress, SLACK_USER_SCOPES } from "@shared/slack";
 import { isXAddress, X_SCOPES } from "@shared/x";
 import { type HttpCredential, httpSecretBroker } from "../../../secrets/httpBroker";
 import type { IntegrationSignInHandle } from "../../binding";
+import { forgetEnded } from "../../endingKeys";
 import type { IntegrationKeys } from "../../secrets";
 import { givenSignIn, McpGivenApps } from "./givenApps";
 import { guardedSignInFetch } from "./guardedFetch";
@@ -501,20 +502,16 @@ export function mcpSignIns(
         forgetting.delete(revoke);
       }
     }
-    let gone = true;
-    // The client's key last, with no wait between reading that another sign-in
-    // names it and dropping this record: of two that share it and end at once,
-    // the later one then forgets it.
-    for (const ref of [signIn.key, signIn.clientKey])
-      if (ref && !stillNamed(ref, signIn))
-        gone = ((await keys?.forgetHidden(ref).catch(() => false)) ?? false) && gone;
-    if (!gone || !signIns.some((entry) => entry.id === signIn.id)) return;
-    try {
-      saveSignIns(signIns.filter((entry) => entry.id !== signIn.id));
-    } catch (error) {
-      // The sign-in ended all the same; the next start drops its record.
-      console.warn("[integrations] an ended MCP sign-in is still in its file:", error);
-    }
+    // The client's key last, since two sign-ins can share it (`forgetEnded`).
+    await forgetEnded(
+      keys,
+      [signIn.key, signIn.clientKey],
+      (ref) => stillNamed(ref, signIn),
+      () => {
+        if (signIns.some((entry) => entry.id === signIn.id))
+          saveSignIns(signIns.filter((entry) => entry.id !== signIn.id));
+      },
+    );
   };
 
   /** End what an earlier run of the app was still trying or ending as it closed. */

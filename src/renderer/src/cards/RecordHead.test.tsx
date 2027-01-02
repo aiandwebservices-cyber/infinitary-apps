@@ -500,6 +500,26 @@ describe("the head above the goal", () => {
     ).toBe("");
   });
 
+  // Outside request #471: a plan was hard to read again from the work built on it.
+  it("names the plan it builds on by its title after Part of, unless that is its parent or is not found", () => {
+    const plan = { id: "plan", key: "DEMO-7", title: "Plan the import", cardId: "card-plan" };
+    const row = (patch: Partial<TaskDetail>, parentKey?: string) => {
+      const html = renderToStaticMarkup(
+        <RecordRelations detail={task(patch)} parentKey={parentKey} />,
+      );
+      return { html, button: html.match(/<button[^>]*data-record-fact="builds-on"[^>]*>([^<]*)/) };
+    };
+    const basis = { ref: "DEMO-7", verified: true, task: plan };
+    const shown = row({ parentId: "other", basis, blockedBy: ["DEMO-38"] }, "DEMO-1");
+    expect(shown.button?.[1]).toBe("Plan the import");
+    const at = shown.html.indexOf('data-record-fact="builds-on"');
+    expect(at).toBeGreaterThan(shown.html.indexOf('data-record-fact="parent"'));
+    expect(at).toBeLessThan(shown.html.indexOf('data-record-fact="blocked-by"'));
+    expect(row({ parentId: "plan", basis }, "DEMO-7").button).toBeNull();
+    expect(row({ basis: { ref: "DEMO-7", verified: false } }).html).toBe("");
+    expect(row({ basis: null }).html).toBe("");
+  });
+
   // INF-6805: "there's no way to see children parts", and "the parts list
   // should be foldable".
   it("lists a parent's parts in filing order in a fold, each with its word", () => {

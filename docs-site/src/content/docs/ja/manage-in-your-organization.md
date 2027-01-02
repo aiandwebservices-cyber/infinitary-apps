@@ -206,12 +206,13 @@ Slack、Google のサービス、設定で選べる Notion、Linear、Atlassian 
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*` は Google の 5 つのサービスすべてに一致し、それ以外の Google のアドレスには一致しません。
-Drive のない Google のサインインが接続するのは Gmail と Calendar だけで、一覧がそのどちらかを許可している間は、その行は使えるままです。
+`https://*mcp.googleapis.com/*` は Google の 6 つのサービスすべてに一致し、それ以外の Google のアドレスには一致しません。
+Drive と Google Chat のない Google のサインインが接続するのは Gmail と Calendar だけで、一覧がそのどちらかを許可している間は、その行は使えるままです。
 
 ### このコンピューター上の MCP サーバー {#mcp-servers-on-this-computer}
 

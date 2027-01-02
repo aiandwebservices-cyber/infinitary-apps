@@ -161,10 +161,10 @@ export const BATCH_HOLD_WORDS = {
   refused: (since: string, detail: string) => m.settingsProjectsBatchHeldRefused({ since, detail }),
   rules: (since: string) => m.settingsProjectsBatchHeldRules({ since }),
   /**
-   * Why it holds, and since when. An unconfirmed hold carries `detail` too, so it is read
-   * first: the host never refused that merge. One failed check, or one that did not run on a
-   * newly named branch, is named here; more of them, or cancelled ones, are said by the lead line
-   * and the checks fold beside it.
+   * Why it holds, and since when. An unconfirmed hold carries `detail` too, as one merged at a
+   * version the app does not know does, so both are read first: the host refused neither. One
+   * failed check, or one that did not run on a newly named branch, is named here; more of them,
+   * or cancelled ones, are said by the lead line and the checks fold beside it.
    */
   summary: (hold: BatchHold, since: string, changes: number): string => {
     if (hold.reason === "checks") {
@@ -188,6 +188,7 @@ export const BATCH_HOLD_WORDS = {
         : BATCH_HOLD_WORDS.checks(since, hold.checks, changes);
     }
     if (hold.reason === "rules") return BATCH_HOLD_WORDS.rules(since);
+    if (hold.mergedUnknown) return m.settingsProjectsBatchHeldMergedUnknown({ since });
     if (hold.unconfirmed) return m.settingsProjectsBatchHeldUnconfirmed({ since });
     return hold.detail
       ? BATCH_HOLD_WORDS.refused(since, hold.detail)
@@ -228,9 +229,14 @@ export const BATCH_HOLD_WORDS = {
   sentBack: (changes: number) => m.settingsProjectsBatchSentBack({ count: changes }),
   /**
    * The box's title: held, and who has its next step (`batchHoldState`). A merge the host never
-   * confirmed is the captain's step as a setting is, but no setting blocked it.
+   * confirmed, or finished at a version the app does not know, is the captain's step as a setting
+   * is, but no setting blocked it.
    */
-  heldTitle: (state: BatchHoldState, unconfirmed = false) => {
+  heldTitle: (
+    state: BatchHoldState,
+    { unconfirmed, mergedUnknown }: Pick<BatchHold, "unconfirmed" | "mergedUnknown"> = {},
+  ) => {
+    if (mergedUnknown) return m.settingsProjectsBatchHeldTitleMergedUnknown();
     if (unconfirmed) return m.settingsProjectsBatchHeldTitleUnconfirmed();
     switch (state) {
       case "repairing":

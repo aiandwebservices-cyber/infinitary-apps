@@ -27,10 +27,12 @@ public struct PhoneIntegrations: Decodable, Sendable, Equatable {
         public let mcp: Mcp?
         /// The sign-in left out Drive, Docs and Sheets; Gmail and Calendar still work.
         public let withoutDrive: Bool?
+        /// The sign-in left out Google Chat; the other services still work.
+        public let withoutChat: Bool?
         public init(kept: Bool, refused: String? = nil, runClient: Bool? = nil, endsAt: Double? = nil, mcp: Mcp? = nil,
-                    withoutDrive: Bool? = nil) {
+                    withoutDrive: Bool? = nil, withoutChat: Bool? = nil) {
             self.kept = kept; self.refused = refused; self.runClient = runClient; self.endsAt = endsAt; self.mcp = mcp
-            self.withoutDrive = withoutDrive
+            self.withoutDrive = withoutDrive; self.withoutChat = withoutChat
         }
     }
     public struct Row: Decodable, Sendable, Equatable {
@@ -97,6 +99,7 @@ public struct PhoneGoogleClientState: Equatable, Sendable {
         case "calendar": PhoneMessages.integrationsGoogleServiceCalendar()
         case "drive": PhoneMessages.integrationsGoogleServiceDrive()
         case "docs": PhoneMessages.integrationsGoogleServiceDocs()
+        case "chat": PhoneMessages.integrationsGoogleServiceChat()
         default: PhoneMessages.integrationsGoogleServiceSheets()
         }
     }
@@ -118,9 +121,10 @@ public struct PhoneGoogleClientState: Equatable, Sendable {
                 let off = mcp.off ?? mcp.services ?? []
                 let names = PhoneFormats.list(off.map(name))
                 let count = max(off.count, 1)
-                // What still works: the rest, less Drive, Docs and Sheets while the sign-in leaves them out.
-                let works = ["gmail", "calendar", "drive", "docs", "sheets"].filter { service in
+                // What still works: the rest, less Drive, Docs, Sheets and Google Chat while the sign-in leaves them out.
+                let works = ["gmail", "calendar", "drive", "docs", "sheets", "chat"].filter { service in
                     !off.contains(service) && !(client.withoutDrive == true && ["drive", "docs", "sheets"].contains(service))
+                        && !(client.withoutChat == true && service == "chat")
                 }
                 return .init(
                     words: (1...3).contains(off.count) ? PhoneMessages.integrationsGoogleTurnOn(services: names)
@@ -142,6 +146,10 @@ public struct PhoneGoogleClientState: Equatable, Sendable {
         if client.withoutDrive == true {
             return .init(words: PhoneMessages.integrationsGoogleWithoutDrive(),
                          detail: PhoneMessages.phoneGoogleWithoutDriveDetail(computer: computer), tone: .quiet, next: .signInAgain)
+        }
+        if client.withoutChat == true {
+            return .init(words: PhoneMessages.integrationsGoogleWithoutChat(),
+                         detail: PhoneMessages.phoneGoogleWithoutChatDetail(computer: computer), tone: .quiet, next: .signInAgain)
         }
         return nil
     }

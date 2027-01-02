@@ -23,7 +23,7 @@ import {
   workingRestOf,
 } from "@shared/nowPanel";
 import type { QuotaProviderView, QuotaSnapshotView, QuotaWindowView } from "@shared/quota";
-import { classifyProviderWindows } from "@shared/quotaSignals";
+import { classifyProviderWindows, currentWindows } from "@shared/quotaSignals";
 import { dropReviewKeys } from "@shared/recordDrop";
 import { foldForSearch } from "@shared/searchText";
 import type { TaskLifecycleOp } from "@shared/taskLifecycleOps";
@@ -321,8 +321,11 @@ type Snapshot = Pick<QuotaSnapshotView, "providers"> | null;
  * would otherwise come first. A provider with no account-wide window reads its
  * narrower ones the same way.
  */
-function planWindowOf(provider: QuotaProviderView): QuotaWindowView | undefined {
-  const { bounding, scoped } = classifyProviderWindows(provider.provider, provider.windows);
+function planWindowOf(provider: QuotaProviderView, now: number): QuotaWindowView | undefined {
+  const { bounding, scoped } = classifyProviderWindows(
+    provider.provider,
+    currentWindows(provider, now),
+  );
   const plan = bounding.length > 0 ? bounding : [...scoped.values()].flat();
   let pick: QuotaWindowView | undefined;
   for (const window of plan) {
@@ -341,8 +344,9 @@ function planWindowOf(provider: QuotaProviderView): QuotaWindowView | undefined 
 }
 
 function allowanceRows(snapshot: Snapshot): Record<string, unknown>[] {
+  const now = Date.now();
   return (snapshot?.providers ?? []).map((provider) => {
-    const window = planWindowOf(provider);
+    const window = planWindowOf(provider, now);
     return {
       provider: provider.label,
       left:

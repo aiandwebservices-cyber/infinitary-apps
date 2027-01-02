@@ -202,12 +202,13 @@ Slack, die Dienste von Google und die Auswahl von Notion, Linear und Atlassian i
 | Google Drive | `https://drivemcp.googleapis.com/mcp/v1` |
 | Google Docs | `https://docsmcp.googleapis.com/mcp/v1` |
 | Google Sheets | `https://sheetsmcp.googleapis.com/mcp/v1` |
+| Google Chat | `https://chatmcp.googleapis.com/mcp/v1` |
 | Notion | `https://mcp.notion.com/mcp` |
 | Linear | `https://mcp.linear.app/mcp` |
 | Atlassian | `https://mcp.atlassian.com/v2/mcp` |
 
-`https://*mcp.googleapis.com/*` deckt alle fünf Dienste von Google ab und keine andere Adresse von Google.
-Eine Google-Anmeldung ohne Drive erreicht nur Gmail und Calendar, und ihre Zeile bleibt nutzbar, solange die Liste einen der beiden erlaubt.
+`https://*mcp.googleapis.com/*` deckt alle sechs Dienste von Google ab und keine andere Adresse von Google.
+Eine Google-Anmeldung ohne Drive und Google Chat erreicht nur Gmail und Calendar, und ihre Zeile bleibt nutzbar, solange die Liste einen der beiden erlaubt.
 
 ### MCP-Server auf diesem Computer {#mcp-servers-on-this-computer}
 

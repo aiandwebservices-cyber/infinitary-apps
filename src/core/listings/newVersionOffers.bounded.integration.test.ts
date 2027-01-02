@@ -133,6 +133,9 @@ async function world(history: readonly Step[]) {
       held: async () => listings,
       facts: async () => ({ adds: null, of: () => ({}) }),
       tasks,
+      changeOwn: async () => {
+        throw new Error("nothing here is brought in");
+      },
       now: () => now,
     });
   const copies = copiesOver(new SharedCopyStore(db));

@@ -22,13 +22,14 @@ afterEach(() => {
 });
 
 /** A hook as another computer's home sent it, with no kept file. */
-const sent = (command: string): HookRun => ({
+const sent = (command: string, args?: string[]): HookRun => ({
   id: "hook",
   name: "guard",
   event: "PreToolUse",
   matcher: "",
   timeout: 30,
   parts: [command],
+  ...(args ? { args } : {}),
   files: [],
 });
 
@@ -57,6 +58,8 @@ describe("a hook's line a Windows computer is sent", () => {
     ["%NO_SUCH_FOLDER%\\guard.cmd", "%NO_SUCH_FOLDER%\\guard.cmd"],
     ["~\\guard.cmd", "~\\guard.cmd"],
     ["$HOME\\guard.cmd", "$HOME\\guard.cmd"],
+    // cmd.exe reads a full path with a space as a line where no such file is.
+    ['cmd /c "C:\\none\\cmd /c scripts\\guard.cmd"', "C:\\none\\cmd /c scripts\\guard.cmd"],
   ])("stops the call when it names a project file with no kept copy: %s", async (command, word) => {
     const hook = sent(command);
     const before = await beforeCall(on(hook), "claude", "/work", "Bash", { command: "ls" });
@@ -66,6 +69,22 @@ describe("a hook's line a Windows computer is sent", () => {
     const after = await afterCall(post, "claude", "/work", "Bash", { command: "ls" }, "ok");
     expect(after.fail?.words).toContain(`${word} is a file from the project's folder`);
   });
+
+  // INF-23612: a hook with args "runs with its args exactly as written" or not at all.
+  it.each([
+    ["tools\\guard.exe", ["--check"], "tools\\guard.exe"],
+    ["C:guard.exe", [], "C:guard.exe"],
+    ["C:\\tools\\guard.exe", ["--rules", ".\\rules.json"], ".\\rules.json"],
+    ["C:\\tools\\bash.exe", ["-c", "scripts/guard.sh --check"], "scripts/guard.sh --check"],
+    ["cmd", ["/c", "C:\\none\\cmd /c scripts\\guard.cmd"], "C:\\none\\cmd /c scripts\\guard.cmd"],
+  ])(
+    "stops the call when a hook with args names a project file: %s %j",
+    async (command, args, word) => {
+      const hook = on(sent(command, args));
+      const { stop } = await beforeCall(hook, "claude", "/work", "Bash", { command: "ls" });
+      expect(stop?.words).toContain(`${word} is a file from the project's folder`);
+    },
+  );
 
   it.each([
     "C:\\tools\\guard.cmd scripts\\config",

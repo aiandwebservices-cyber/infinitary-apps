@@ -1,5 +1,6 @@
 import { OPENING_COLORS, tellOpening } from "@shared/browserOpening";
 import { currentLanguage } from "@shared/i18n/current";
+import { firstReads } from "./firstReads";
 import { centerView, shownEntry } from "./stack";
 import { type ShellState, useShellStore } from "./store";
 
@@ -46,7 +47,11 @@ function keepLook(): void {
 
 /** Called once the window has rendered for the first time. */
 export function followWebOpening(): void {
-  const say = () => afterPaint(() => tellOpening({ t: "readable" }));
+  const say = () => {
+    // Before the paint, which a tab out of sight never makes.
+    firstReads.firstCardShown();
+    afterPaint(() => tellOpening({ t: "readable" }));
+  };
   let late: ReturnType<typeof setTimeout> | undefined;
   const look = () => {
     const state = useShellStore.getState();

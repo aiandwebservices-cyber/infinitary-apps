@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
 import {
   repairForeignHomePaths,
@@ -50,6 +50,7 @@ import {
 import { migrateTaskRecordRetirement } from "./taskRecordProjection";
 import { REPETITION_TABLES } from "./taskRepetitionStore";
 import { registerTaskSearch } from "./taskSelection";
+import { pathFault, SavedDataCopyError } from "./temporaryFolder";
 import {
   createViews,
   dropViews,
@@ -140,22 +141,99 @@ const VIEWS_VERSION = MIGRATIONS.indexOf(migratePublishedViews) + 1;
  * inspecting the copy is what keeps an inspection - and a refusal - from
  * changing even those files. The copy is a clone where the disk can make
  * one (`privateCopy`), so a large database costs milliseconds, not a full
- * read and write. Whatever `read` throws, or the copy fails to open with,
- * reaches the caller; the copy is removed either way.
+ * read and write.
+ *
+ * The one place that tells a copy that could not be made from a verdict on
+ * the data. A file this account cannot read, or a folder that cannot take the
+ * copy, throws `SavedDataCopyError`; whatever else `read` throws, or the copy
+ * fails to open with, is about the data and reaches the caller. The copy goes
+ * in the temporary folder, or, where that cannot take it, in a folder beside
+ * the database; the error names the temporary folder when neither can. The
+ * copy is removed either way, and one that cannot be removed is left, since
+ * that says nothing of the data.
  */
 export function readDatabaseSnapshot<T>(path: string, read: (db: AppDatabase) => T): T {
-  const snapshot = mkdtempSync(join(tmpdir(), "fm-saved-data-check-"));
+  const files: string[] = [];
+  for (const file of [path, `${path}-wal`]) {
+    try {
+      // Opened, not asked about: Windows answers a question about access without the file's access
+      // list or another program's hold on it.
+      closeSync(openSync(file, "r"));
+      files.push(file);
+    } catch (error) {
+      // A database closed cleanly keeps no write-ahead log.
+      if (file !== path && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw new SavedDataCopyError(pathFault("file", file, error), { cause: error });
+    }
+  }
+  try {
+    return readCopyIn(tmpdir(), files, read);
+  } catch (error) {
+    if (!(error instanceof SavedDataCopyError)) throw error;
+    try {
+      return readCopyIn(dirname(path), files, read);
+    } catch (again) {
+      throw again instanceof SavedDataCopyError ? error : again;
+    }
+  }
+}
+
+function readCopyIn<T>(place: string, files: readonly string[], read: (db: AppDatabase) => T): T {
+  let snapshot: string | undefined;
   let db: AppDatabase | undefined;
   try {
-    const copy = join(snapshot, "snapshot.db");
-    privateCopy(path, copy);
-    if (existsSync(`${path}-wal`)) privateCopy(`${path}-wal`, `${copy}-wal`);
-    db = new Database(copy, { readonly: true, fileMustExist: true });
-    return read(db);
+    const copy = (suffix: string) => join(snapshot as string, `snapshot.db${suffix}`);
+    try {
+      snapshot = mkdtempSync(join(place, "fm-saved-data-check-"));
+      for (const [index, file] of files.entries()) {
+        try {
+          privateCopy(file, copy(index ? "-wal" : ""));
+        } catch (error) {
+          if (!refusedAccess(error)) throw error;
+          throw new SavedDataCopyError(pathFault("file", file, error), { cause: error });
+        }
+      }
+    } catch (error) {
+      if (error instanceof SavedDataCopyError) throw error;
+      throw new SavedDataCopyError(pathFault("folder", place, error), { cause: error });
+    }
+    try {
+      db = new Database(copy(""), { readonly: true, fileMustExist: true });
+      return read(db);
+    } catch (error) {
+      if (!cannotHoldCopy(error)) throw error;
+      throw new SavedDataCopyError(pathFault("folder", place, error), { cause: error });
+    }
   } finally {
-    db?.close();
-    rmSync(snapshot, { recursive: true, force: true });
+    // Throwing here would replace the answer, and every caller reads a plain error as a verdict.
+    try {
+      db?.close();
+      // Tried again because a scanner on Windows may still hold the copy.
+      if (snapshot) rmSync(snapshot, { recursive: true, force: true, maxRetries: 3 });
+    } catch (error) {
+      console.warn(`[storage] could not remove a private copy: ${(error as Error).message}`);
+    }
   }
+}
+
+/**
+ * A copy refused access, into a folder this account just made, was refused its source. Opening the
+ * file first does not always show it: Node opens with Windows' backup semantics, which pass over the
+ * access list for an account holding the backup privilege, as an administrator's may, and a copy does not.
+ */
+function refusedAccess(error: unknown): boolean {
+  return ["EACCES", "EPERM", "EBUSY"].includes(String((error as NodeJS.ErrnoException).code));
+}
+
+/**
+ * SQLite's codes for a folder with no room for the shared memory it makes beside a copy in WAL
+ * mode. Every other code, a short read included, may come from the data, so it stays a verdict.
+ */
+function cannotHoldCopy(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return (
+    code === "SQLITE_FULL" || code === "SQLITE_CANTOPEN" || /^SQLITE_IOERR_SHM/.test(String(code))
+  );
 }
 
 /**
@@ -181,12 +259,16 @@ export function schemaHistoryKnown(db: AppDatabase, known: number): boolean {
 export function assertSavedDataCompatible(userDataDir: string): void {
   assertPersistedFormatsSupported(userDataDir);
   const path = join(userDataDir, "firstmate.db");
-  if (!existsSync(path)) return;
   // Startup owns the app's single-instance lock; no normal service writer is running.
   let known: boolean;
   try {
     known = readDatabaseSnapshot(path, (db) => schemaHistoryKnown(db, DATABASE_VERSION));
-  } catch {
+  } catch (error) {
+    if (error instanceof SavedDataCopyError) {
+      const { path: at, code } = error.fault;
+      if (at === path && code === "ENOENT") return; // Nothing is saved yet.
+      throw error;
+    }
     // Unreadable/corrupt or unrecognized history is not permission to migrate.
     throw new UnsupportedSavedDataError("database");
   }

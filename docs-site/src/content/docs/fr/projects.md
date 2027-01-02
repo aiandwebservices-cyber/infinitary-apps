@@ -172,6 +172,9 @@ Installez vous-même l’app de conteneurs et gardez-la lancée sur chaque ordin
 Antigravity exécute ses commandes sur l’ordinateur lui-même, il ne prend donc aucune tâche dans un tel projet.
 Sur un Mac avec puce Apple, la liste propose aussi une machine virtuelle Linux ou macOS avec **Tart**, que vous installez vous-même. Celle sous macOS contient Xcode.
 La première machine virtuelle d’un ordinateur télécharge son système, souvent des dizaines de gigaoctets, et macOS autorise au plus deux machines virtuelles macOS à la fois sur un Mac.
+Sur un PC Windows, **WSL** et **Hyper-V** donnent plutôt à chaque tâche un Linux à elle, avec la copie de la tâche à l’intérieur.
+Si Windows n’a pas encore activé l’un d’eux, ou n’autorise pas encore votre compte à utiliser Hyper-V, la tâche ne démarre pas et indique la commande à exécuter dans PowerShell.
+Claude n’y prend aucune tâche non plus, car ses propres outils travaillent sur les fichiers de l’ordinateur.
 Une tâche déjà commencée reste où elle est quand vous changez ce réglage.
 
 ### Sandbox cloud {#cloud-sandboxes}
@@ -183,6 +186,10 @@ Pour y envoyer toutes les nouvelles tâches d’un projet, choisissez **Sandbox 
 Pour envoyer une seule tâche, dites-le à votre second avant qu’elle commence, par exemple « exécute la correction de la doc dans une sandbox cloud ».
 Quand vous approuvez un plan, le menu à côté du bouton la propose aussi, sous **Ordinateur**.
 
+Pour y envoyer un type de travail, donnez à votre second une consigne permanente, comme « le travail sur la documentation s’exécute dans une sandbox cloud ».
+Si **S’exécute sur** d’un projet est réglé sur **Automatique**, une telle tâche démarre dans une sandbox quand le modèle qui lit vos consignes juge qu’une sandbox peut la faire, et sur un ordinateur sinon.
+Un ordinateur occupé ne suffit jamais à y envoyer une tâche.
+
 Quand vous choisissez **Sandbox cloud** pour un projet, Infinitary nomme les fournisseurs à qui son code serait envoyé et qui facturent votre compte chez eux tant qu’une sandbox tourne.
 Il n’y envoie rien avant que vous appuyiez sur **Autoriser**, et un fournisseur connecté plus tard demande son propre accord.
 Quand une seule tâche est la première à y aller, c’est une carte qui demande.
@@ -190,11 +197,16 @@ Elle indique la limite mensuelle et le nombre approximatif de tâches qu’elle 
 **Autoriser** vaut aussi pour les tâches suivantes du projet, et **Exécuter sur un ordinateur** lance la tâche sur un ordinateur.
 Une nouvelle tâche va au premier de ces fournisseurs, dans votre ordre, dont la clé fonctionne et dont la limite mensuelle laisse de la place.
 Une tâche qu’aucun fournisseur ne peut prendre attend, par exemple quand la limite mensuelle est atteinte ou que le fournisseur est en pause, et ne s’exécute jamais sur un ordinateur à la place.
+Cela vaut pour une tâche que vous ou son projet y avez envoyée.
+Une tâche qu’une consigne permanente y envoie démarre plutôt sur un ordinateur, y compris tant que son projet attend votre **Autoriser**.
+La carte qui le demande cite la consigne, et **Exécuter sur un ordinateur** fait aussi cesser la question pour ce projet jusqu’à ce qu’une autre consigne y envoie du travail.
 Ses détails disent pourquoi elle attend, puis quel fournisseur l’exécute et ce qu’elle a coûté jusqu’ici.
+Dans l’animation de l’équipage, groupée par ordinateur, les équipiers de chaque fournisseur tournent ensemble sous son nom, et le résumé d’un équipier dit quand sa sandbox est arrêtée.
 Une tâche commencée reste chez son fournisseur jusqu’à ce que vous l’en sortiez.
 Pour cela, appuyez sur **Déplacer vers un ordinateur** dans sa fiche, ou dites-le à votre second.
 Ses fichiers et ses commits arrivent sur l’ordinateur où vit votre second, la sandbox est supprimée une fois qu’ils sont arrivés, et la même conversation continue là.
 Quand un équipier dit qu’il manque à sa sandbox quelque chose dont le travail a besoin, comme Xcode, une carte demande s’il faut déplacer la tâche.
+Une tâche qu’une consigne permanente y a envoyée est déplacée d’elle-même.
 
 La clé API reste dans [Secrets](/fr/secrets/), sur l’ordinateur où vit votre second, c’est donc cet ordinateur qui exécute ces tâches.
 Pour l’instant, ce doit être un Mac ou un ordinateur Linux.
@@ -250,6 +262,7 @@ Les détails de la tâche nomment cette branche, et chaque carte de fusion nomme
 
 - **demandes de tirage** : chaque changement est proposé en demande de tirage sur GitHub, GitLab ou Bitbucket.
 - **demandes de tirage groupées** : vos changements approuvés sont réunis en une seule demande de tirage groupée, un commit pour chaque changement, et fusionnés une fois ses vérifications réussies.
+  Sur GitHub, une demande de tirage ouverte que votre équipage a relue rejoint le lot quand vous l’approuvez, ses propres commits inchangés, si les règles du projet autorisent les commits de fusion.
 - **fusion locale** : le changement est fusionné dans le projet sur l’ordinateur où vit votre second, sans demande de tirage.
 
 Un projet qui n’existe que sur l’ordinateur où vit votre second ne propose que **fusion locale**.
@@ -273,6 +286,7 @@ Quand un lot attend deux heures sans qu’aucune vérification ne commence, votr
 Une fois les vérifications d’un lot réussies, le panneau **Lots** indique **fusion** au lieu de **vérification**.
 Si la fusion échoue là où se trouve le projet, par exemple pendant une panne de ce côté, Infinitary réessaie à chaque passage, et les détails du lot indiquent combien d’essais ont échoué et la dernière réponse reçue.
 Quand un lot dont les vérifications ont réussi n’est toujours pas fusionné une demi-heure plus tard, votre second l’apprend une fois et vous indique l’issue qui convient, comme attendre, arrêter le lot et le relancer, ou le fusionner vous-même là où se trouve le projet.
+Si la demande de tirage d’un lot est fusionnée là où se trouve le projet, à la main ou depuis une file de fusion, pendant qu’Infinitary combine une version plus récente, les modifications qu’elle portait sont enregistrées comme fusionnées et les autres reviennent dans la file avec leurs approbations ; quand Infinitary ne connaît pas la version fusionnée, le lot est retenu et **Réessayer** remet ses modifications dans la file pour une nouvelle demande de tirage.
 Pendant qu’une réparation travaille ou qu’un correctif attend votre approbation, le panneau **Lots** affiche seulement l’état (avec **Examiner le correctif** ou **Ouvrir sa carte** quand une carte vous attend), et les actions manuelles restent dans **Réglages → Projets** sous **Intervenir vous-même**.
 Le panneau dit ce qui se passe, comme **en réparation depuis 14 min** ou **vous attend depuis 14 min**, qui a la prochaine étape et la dernière ligne du compte rendu de la réparation, et n’affiche sa barre de vérifications que pendant que des vérifications tournent.
 Sous les modifications en attente, une ligne compte combien sont prêtes pour le prochain lot, en reconstruction, en attente d’une réparation, en attente d’une autre modification sur laquelle elles sont construites (nommée par sa clé) ou pas encore vérifiées, et nomme le correctif d’un lot retenu qui y attend, de sorte que les nombres font le total des modifications en attente.
@@ -291,6 +305,7 @@ Cette option est activée pour tout nouveau projet.
 Lors d’une proposition de fusion, le modèle compare la carte et la liste des fichiers modifiés à vos directives permanentes, sans lire le diff.
 Il lit aussi le dessin du risque de la carte, si bien qu’une directive peut citer ses notes, par exemple « fusionne sans demander un changement noté faible partout » ou « demande-moi d’abord pour tout changement noté élevé en Annulation » ; une note que l’équipier a omise ne compte jamais comme faible.
 Il lit d’abord ce que chaque directive dit elle-même de la fusion : une directive sur la façon de travailler, comme l’ordre de vos captures d’écran, n’autorise donc aucune fusion.
+Une directive qui laisse fusionner des changements uniquement dans une branche qu’elle nomme, comme staging, n’autorise aucune fusion dans une autre branche, ni dans cette branche, sauf s’il s’agit de main, master, trunk ou develop.
 Si une directive qui laisse fusionner des changements sans vous couvre ce changement, l’application fusionne la version proposée et indique la directive suivie.
 Si vos directives disent de vous demander, ou interdisent à l’application de fusionner ce changement, la fusion attend votre clic.
 Une directive qui interdit certaines fusions, comme « ne fusionne jamais toi-même les changements de facturation », les retient aussi dans un projet qui fusionne de lui-même, et un changement vous y attend également quand le modèle de décision ne peut pas dire si cette directive le couvre.

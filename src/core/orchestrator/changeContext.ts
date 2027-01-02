@@ -592,13 +592,14 @@ export class ChangeContext {
    * project's folder `dir` from the host's own ref of its pull request's
    * head when it is no commit there: the crew's update on the contributor's
    * branch lives in their repository and, for a task on a computer that
-   * runs work, in that computer's working copy, so neither the task's branch
+   * runs work, in that computer's working copy, and so does one on a branch
+   * of the project that is not the task's own, so neither the task's branch
    * nor `branchHome` brings it here (docs/forge.md, "A requested merge").
    * Answers that host ref when its fetch failed, else undefined.
    */
   async reviewHeadHome(record: TaskRecord, dir: string, head: string): Promise<string | undefined> {
     const review = record.delivery?.checkTarget;
-    if (!review || !isForkReview(review)) return undefined;
+    if (!review || !(review.batch || isForkReview(review))) return undefined;
     const ref = REQUEST_HEAD_REFS[review.kind]?.(review.number);
     const id = head.trim();
     if (!ref || !id) return undefined;

@@ -7,7 +7,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import type { HookEvent, SavedHooks } from "@shared/hooks";
 import { describe, expect, it } from "vitest";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
@@ -67,51 +67,78 @@ exit 0
 const LETS_THROUGH = "exit 0\n";
 
 type Setup = {
-  /** The user settings' hooks as they stand; a test edits them as the person would. */
+  /** The hooks as their settings hold them; a test edits them as the person would. */
   hooks: Record<string, unknown>;
-  home: string;
   program: string;
   script: string;
   saved: SavedHooks;
   copies: string;
 };
 
-/** A home with the shell installed for this person and a guard script it runs. */
-function setup(event: HookEvent): Setup & { open: () => HomeHooks } {
+type Written = {
+  /** The home folder, or the project's folder for its own hook, which holds the program and the script. */
+  folder?: string;
+  source?: "user" | "project";
+  /** That folder as the command names it. */
+  named?: string;
+  /** The script is one of the hook's `args`, with no shell line. */
+  args?: boolean;
+};
+
+/** A folder with the shell installed in it and a guard script it runs, both named by one hook. */
+function setup(
+  event: HookEvent,
+  { folder, source = "user", named, args = false }: Written = {},
+): Setup & { open: () => HomeHooks } {
   const root = scratchDir("inf-hook-program-");
-  const home = join(root, "home");
-  const program = join(home, "Programs", "Shell", windows ? "dash.exe" : "guard-sh");
-  const script = join(home, ".claude", "hooks", "guard.sh");
+  const holds = folder ?? join(root, "home");
+  const program = join(holds, "Programs", "Shell", windows ? "dash.exe" : "guard-sh");
+  const script = join(holds, ".claude", "hooks", "guard.sh");
   mkdirSync(dirname(program), { recursive: true });
   mkdirSync(dirname(script), { recursive: true });
   install(shell, program);
   for (const library of libraries) copyFileSync(library, join(dirname(program), basename(library)));
   writeFileSync(script, GUARD);
+  const [runs, reads] = [program, script].map((path) =>
+    join(named ?? holds, relative(holds, path)),
+  );
   const at: Setup = {
-    home,
     program,
     script,
     copies: join(root, "userData", "hooks", "files"),
     hooks: {
       [event]: [
-        { matcher: "Bash", hooks: [{ type: "command", command: `"${program}" "${script}"` }] },
+        {
+          matcher: "Bash",
+          hooks: [
+            args
+              ? { type: "command", command: runs, args: [reads] }
+              : { type: "command", command: `"${runs}" "${reads}"` },
+          ],
+        },
       ],
     },
     saved: { enabled: true, approved: [], written: [] },
   };
-  const open = () =>
-    new HomeHooks({
+  const open = () => {
+    if (source === "project")
+      writeFileSync(join(holds, ".claude", "settings.json"), JSON.stringify({ hooks: at.hooks }));
+    return new HomeHooks({
       saved: { get: () => at.saved, set: (next) => (at.saved = next) },
       copies: at.copies,
-      home,
-      projects: () => [],
+      home: source === "user" ? holds : join(root, "home"),
+      projects: () => (source === "project" ? [{ id: "shop", name: "shop", path: holds }] : []),
       now: () => 1_000,
       resolve: async () => ({
         effective: {},
         provenance: {},
-        sources: [{ source: "user" as never, settings: { hooks: at.hooks } as never }],
+        sources:
+          source === "user"
+            ? [{ source: "user" as never, settings: { hooks: at.hooks } as never }]
+            : [],
       }),
     });
+  };
   return Object.assign(at, { open });
 }
 
@@ -122,7 +149,7 @@ async function turnOn(hooks: HomeHooks): Promise<void> {
 }
 
 const crew = (hooks: HomeHooks): CrewHooks => ({
-  runs: () => hooks.runsFor(null),
+  runs: () => hooks.runsFor("shop"),
   context: { copies: hooks.copies(), owner: "task-1" },
   sessionId: () => "session-1",
 });
@@ -279,4 +306,94 @@ describe.skipIf(windows)("a hook that runs a version manager's Node", () => {
     await turnOn(hooks);
     expect(await stopped(hooks, "PreToolUse", "rm -rf build")).toContain("no bulk deletes");
   });
+});
+
+/** A name as it is, in small letters, in capitals, and with its accent as a letter of its own. */
+const spellings = (name: string) => [
+  ...new Set([name, name.toLowerCase(), name.toUpperCase(), name.normalize("NFD")]),
+];
+const ignoresCase = existsSync(work.toUpperCase());
+
+/**
+ * INF-23993: a hook "whose command names a file under the home folder or its
+ * project's folder in another letter case [...] follows the rule docs/hooks.md,
+ * Kept copies, sets for that file: a script runs from its kept copy and a
+ * native program is checked before each run, and the Hooks row lists both".
+ *
+ * Formal verification, bounded check. The rule: however a hook's command
+ * spells the home or project folder, while the disk opens that folder by it,
+ * the row lists the script and the program there, only the script's approved
+ * bytes run, and a changed program stops the call.
+ *
+ * A Mac and a Windows PC open the folder by another letter case themselves.
+ * Where the disk does not, a link has the other name, and both lead to one
+ * folder there too.
+ */
+describe("a hook whose command spells the folder another way", () => {
+  const FOLDER = ["Users", "Zoé"] as const;
+  const CASES = (["user", "project"] as const).flatMap((source) =>
+    [false, true].flatMap((args) =>
+      spellings(FOLDER[0]).flatMap((parent) =>
+        spellings(FOLDER[1]).map((name) => ({ source, args, parent, name })),
+      ),
+    ),
+  );
+
+  it("covers every pair of spellings", () => expect(CASES).toHaveLength(2 * 2 * 3 * 4));
+
+  const keeps = async (written: Written) => {
+    const at = setup("PreToolUse", written);
+    const hooks = at.open();
+    const files = (await hooks.view()).rows[0]?.hook.files ?? [];
+    expect(files.map(({ program, path }) => [basename(path), program])).toEqual([
+      [basename(at.program), true],
+      ["guard.sh", undefined],
+    ]);
+    await turnOn(hooks);
+    writeFileSync(at.script, LETS_THROUGH);
+    expect((await hooks.view()).rows[0]?.state).toBe("changed");
+    expect(await stopped(hooks, "PreToolUse", "rm -rf build")).toContain("no bulk deletes");
+    install(updated, at.program);
+    expect((await hooks.view()).rows[0]?.stopsCalls).toBe(true);
+    expect(await stopped(hooks, "PreToolUse", "ls")).toContain("it could not start");
+  };
+
+  it.each(CASES)(
+    "keeps its files' rule: $source hook, args $args, $parent/$name",
+    async ({ source, args, parent, name }) => {
+      const root = scratchDir("inf-hook-spelling-");
+      const folder = join(root, ...FOLDER);
+      mkdirSync(folder, { recursive: true });
+      for (const [link, target] of [
+        [join(root, parent), join(root, FOLDER[0])],
+        [join(root, parent, name), folder],
+      ] as const)
+        if (!existsSync(link)) symlinkSync(target, link, "junction");
+      await keeps({ folder, source, named: join(root, parent, name), args });
+    },
+  );
+
+  it.runIf(windows).each([
+    [
+      "the drive's letter in small",
+      (path: string) => path.replace(/^./, (letter) => letter.toLowerCase()),
+    ],
+    ["all in small letters", (path: string) => path.toLowerCase()],
+    ["all in capitals", (path: string) => path.toUpperCase()],
+  ])("keeps its files' rule for a whole Windows path: %s", async (_what, spell) => {
+    const folder = scratchDir("inf-hook-spelling-");
+    for (const args of [false, true])
+      await keeps({ folder, source: "user", named: spell(folder), args });
+  });
+
+  it.skipIf(ignoresCase)(
+    "leaves out another person's folder on a disk that tells case apart",
+    async () => {
+      const root = scratchDir("inf-hook-spelling-");
+      const [folder, named] = [join(root, "Zoé"), join(root, "zoé")];
+      setup("PreToolUse", { folder: named });
+      const hooks = setup("PreToolUse", { folder, named }).open();
+      expect((await hooks.view()).rows[0]?.hook.files).toEqual([]);
+    },
+  );
 });

@@ -42,6 +42,7 @@
     "plural": "count",
     "other": "{project}：{label} 已暫緩：{check} 最先失敗，之後還有 {count} 項失敗。期間核准的變更會等它。"
   },
+  "feedBatchHeldMergedUnknown": "{project}：{label} 合併的版本是 Infinitary 不認識的，因此無法判斷哪些變更已進入。不會再向它傳送任何內容：再試一次會讓它的變更重新排隊，等待新的 pull request。",
   "feedBatchHeldNoWay": "{project}：專案不允許每項變更保留一個提交的合併方式，{label} 已暫緩。",
   "feedBatchHeldNotPassed": {
     "plural": "count",
@@ -66,6 +67,7 @@
     "other": "{project}：{label} 已連同 {count} 項變更合併，每項變更一個提交。"
   },
   "feedBatchMergedOne": "{project}：{label} 已合併。",
+  "feedBatchMergedUnknownBack": "{project}：{label} 的變更已帶著批准重新排隊，會透過新的 pull request 提交。",
   "feedBatchNoStory": "{project}：{label} 已開啟，但缺少 {titles} 的變更說明，無法加入它的描述。一有可能就會加入。",
   "feedBatchQueued": "{project}：{place} 已把 {label} 排入主分支的合併佇列。佇列的檢查通過後，它就會在那裡合併。",
   "feedBatchQueuedHost": "{project}：專案的主機已把 {label} 排入主分支的合併佇列。佇列的檢查通過後，它就會在那裡合併。",
@@ -261,6 +263,7 @@
   "feedProblemCrewUnsummarizedStopped": "供應商拒絕摘要這段對話，所以它停了下來，傳一則訊息或按「催促」即可開始新對話",
   "feedProblemCrewWindowTooSmall": "模型的上下文視窗太小，放不下船員的指示，需要換一個視窗更大的模型",
   "feedProblemFirstMateTold": "出了點問題，已告知你的大副",
+  "feedProblemFolderMissing": "它工作所在的資料夾不見了，資料夾回到 {folder} 後會繼續",
   "feedProblemNamedFirstMateTold": "{problem}，已告知你的大副",
   "feedProblemRetriedOnItsOwn": "{problem}，應用程式會自動重試",
   "feedProblemRetryStopped": "{problem}，應用程式已停止重試，你的大副正在決定怎麼做",

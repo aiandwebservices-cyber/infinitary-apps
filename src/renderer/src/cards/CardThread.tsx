@@ -1208,10 +1208,11 @@ function StatusLine({ version, children }: { version: string; children: ReactNod
   useLayoutEffect(() => setHeld(0), [version]);
   // The row's layout height, never its drawn box, which its entrance moves.
   useLayoutEffect(() => {
-    const row = ref.current?.firstElementChild;
+    const row = children ? ref.current?.firstElementChild : null;
     const tall = row instanceof HTMLElement ? row.offsetHeight : 0;
-    setHeld((was) => Math.max(was, tall));
-  });
+    // `held` read here measures the row again after a hold started over.
+    if (tall > held) setHeld(tall);
+  }, [children, held]);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;

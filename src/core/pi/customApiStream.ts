@@ -4,6 +4,7 @@ import {
   type SimpleStreamOptions,
   type StreamFunction,
 } from "@earendil-works/pi-ai";
+import { customDefaultCacheRetention } from "@shared/customApi";
 import { type ReplyRefused, replyRefusedOf } from "@shared/customReplyRules";
 import { CustomApiError } from "./customApiPolicy";
 import { type CustomGeneration, generateCustomApi } from "./customApiProtocol";
@@ -34,22 +35,48 @@ export function customApiStream(
       try {
         const acquired = await acquire(model.id, options?.signal);
         release = acquired.release;
-        await generateCustomApi(
-          acquired.transport,
-          {
-            ...acquired.generation,
-            // A summary asks more than its session model's per-reply cap (`guardSummaries`);
-            // the connection's own limit still bounds what is sent.
-            maxOutput: options?.maxTokens ?? model.maxTokens,
-            context,
-            provider: model.provider,
-            cost: model.cost,
-            reasoning: options?.reasoning,
-            sessionId: options?.sessionId,
-          },
-          options?.signal,
-          (event) => stream.push(event),
-        ).catch(async (error: unknown) => {
+        const own = {
+          ...acquired.generation,
+          // A summary asks more than its session model's per-reply cap (`guardSummaries`);
+          // the connection's own limit still bounds what is sent.
+          maxOutput: options?.maxTokens ?? model.maxTokens,
+          context,
+          provider: model.provider,
+          cost: model.cost,
+          reasoning: options?.reasoning,
+          sessionId: options?.sessionId,
+        };
+        let streamed = false;
+        const send = (generation: typeof own) =>
+          generateCustomApi(acquired.transport, generation, options?.signal, (event) => {
+            streamed = true;
+            stream.push(event);
+          });
+        // Pi asks for no cache on a summary alone (`guardSummaries`): nothing
+        // later reads its prompt back, so a Long line would pay a long write
+        // for nothing. Every checked line lists none, which sends only what the
+        // server caches by itself; a server that refuses that form gets the
+        // summary once more at the line's own setting, the form its check sent.
+        const summary =
+          options?.cacheRetention === "none" &&
+          (own.cacheRetention ?? customDefaultCacheRetention(own.protocol)) !== "none";
+        const answer = async () => {
+          try {
+            await send(summary ? { ...own, cacheRetention: "none" } : own);
+          } catch (error) {
+            if (
+              !summary ||
+              streamed ||
+              options?.signal?.aborted ||
+              // OpenRouter refused the key, not the request's form, so the line's own form fares no better.
+              error instanceof OpenRouterRefusedError ||
+              !(error instanceof CustomApiError && refusedRequest(error))
+            )
+              throw error;
+            await send(own);
+          }
+        };
+        await answer().catch(async (error: unknown) => {
           // Pi's own clients name a failed request's status here too, and a 404's words below do not.
           if (error instanceof CustomApiError && error.status !== undefined)
             await options?.onResponse?.({ status: error.status, headers: {} }, model);

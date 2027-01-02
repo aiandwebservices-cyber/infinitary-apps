@@ -29,6 +29,7 @@ import { hasModelMenu } from "@shared/reviewModels";
 import { SECRET_BRING_CARD_WORDS } from "@shared/secretBring";
 import { SECRET_ASK_CARD_WORDS, SECRET_USE_CARD, secretRowsProblem } from "@shared/secrets";
 import type { TaskBrowserHandle } from "@shared/taskBrowser";
+import { TERMINAL_HERE_OP } from "@shared/terminalStep";
 import type { MarkedThrough } from "@shared/through";
 import { ACTION_VALUE_MAX_BYTES } from "../../shared/plugins/bridge";
 import { askedFromAView, askingViewLists } from "../askedFromAView";
@@ -60,7 +61,9 @@ import {
   keepCarried,
   keptPictures,
   type NotePress,
+  pressedBeforeItReopened,
   pressedSettings,
+  repeatsChoice,
   withoutCarried,
 } from "./cardSubmissionValue";
 import { CardWriteAsks } from "./cardWriteAsks";
@@ -75,6 +78,7 @@ import { type StillAsking, stillAskingOf } from "./keepsOpen";
 import { standingAuthorization } from "./mergeAuthorization";
 import { MergeCardActions } from "./mergeCardActions";
 import { filesRefusal as taskFilesRefusal } from "./messageHandover";
+import { branchGone } from "./missingFolder";
 import { PlanCritiques } from "./planCritiques";
 import type { ProjectFilter } from "./projectFilter";
 import { readerWroteCard, withReaderDataReminder } from "./readerData";
@@ -99,7 +103,9 @@ export class CardChoiceUnavailableError extends Error {
       | "merge-behind"
       | "merge-redrawn"
       | "nothing-ticked"
-      | "click-only" = "not-ready",
+      | "click-only"
+      | "closed"
+      | "opened-again" = "not-ready",
     behind?: MergeBehind,
   ) {
     super(
@@ -118,7 +124,11 @@ export class CardChoiceUnavailableError extends Error {
                   ? "This choice is not offered on this card. Choose one of its available options."
                   : reason === "task-closed"
                     ? "This choice is not available. Its task is no longer open."
-                    : "This choice is not ready. Wait for the card to return.",
+                    : reason === "closed"
+                      ? m.cardPressedClosed()
+                      : reason === "opened-again"
+                        ? m.cardPressedSinceNew()
+                        : "This choice is not ready. Wait for the card to return.",
     );
   }
 }
@@ -353,7 +363,13 @@ export class CardActions {
     // The version the captain chose from: the stage's, while a revision
     // waits on its author's close-out.
     const card = this.core.cards.shown(cardId);
-    if (!card) return {};
+    if (!card) {
+      const saved = this.core.cards.closingChoice(cardId);
+      if (saved && repeatsChoice(saved, { actionId, source: hand, value, submission })) return {};
+      throw new CardChoiceUnavailableError("closed");
+    }
+    if (pressedBeforeItReopened(card, submission))
+      throw new CardChoiceUnavailableError("opened-again");
     // A reviewer's question is the builder's to answer once its review closed.
     const asked = reviewedTaskOf(card, this.core.options.tasks) ?? card.taskId;
     const associated = asked
@@ -402,6 +418,9 @@ export class CardActions {
     // here, and the card stays up saying where to answer (docs/secrets.md).
     if (chosen.effect?.kind === "host" && chosen.effect.op === "secrets-keep")
       throw new Error(SECRET_ASK_CARD_WORDS.elsewhere);
+    // Run here opens a terminal in the window that pressed it (docs/terminals.md), never as a choice.
+    if (chosen.effect?.kind === "host" && chosen.effect.op === TERMINAL_HERE_OP)
+      throw new Error(m.cardRequiredActionHereElsewhere());
     // Bring into Secrets goes with its ticked rows on `inf:secrets:bring`, never as a choice.
     if (chosen.effect?.kind === "host" && chosen.effect.op === "secrets-bring")
       throw new Error(SECRET_BRING_CARD_WORDS.fine);
@@ -416,7 +435,7 @@ export class CardActions {
       throw new Error(m.viewFromHomeOnlyThere());
     if (chosen.effect?.kind === "host") {
       this.core.hostOps.checkFseventsdPress(card, chosen.effect, source);
-      this.core.hostOps.checkSettingPress(card, chosen.effect, source);
+      this.core.hostOps.checkSettingPress(card, chosen.effect, source, chromeValue(value)?.answers);
     }
     this.core.hostOps.checkTerminalStep(chosen, source, card.taskId);
     // A frame value belongs only to a frame reply, never a host effect; a
@@ -559,6 +578,8 @@ export class CardActions {
         this.core.cards.showOpenCard(card.id);
         throw new CardChoiceUnavailableError("merge-behind", behind);
       }
+      if (this.merges.mergeModeFor(associated.id) === "land" && branchGone(associated))
+        throw new Error(m.mergeRefusedBranchGone({ branch: associated.branch ?? "" }));
     }
     const exception =
       chosen.passes === "checks" && captains
@@ -1357,9 +1378,8 @@ export class CardActions {
    * Yes, and make it standing beside a crewmate's kept write (docs/forge.md,
    * "A yes that still stands"): the click sent the write, and the first mate
    * hears on a turn of the captain's choice the words to keep as the
-   * project's direction, heard from this card. The host keeps nothing of its
-   * own: the direction is the first mate's to save, and the captain's to
-   * retire where directions are kept.
+   * project's direction, which this click confirms. The host keeps nothing of
+   * its own: the direction is the first mate's to save.
    */
   private standingYes(
     card: Card,
