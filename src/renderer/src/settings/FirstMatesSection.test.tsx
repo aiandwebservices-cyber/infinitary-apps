@@ -98,6 +98,25 @@ describe("Settings -> Devices' kept first mates", () => {
     expect(closed).not.toContain("data-join-address-chip");
   });
 
+  it("puts Set up a new first mate first, and neither way where the organization allows none", () => {
+    const at = (view: Partial<FirstMatesView>) =>
+      renderToStaticMarkup(
+        <FirstMatesSectionView
+          view={{ ...VIEW, setsUp: true, ...view }}
+          mac={null}
+          onShow={() => {}}
+          onLeave={async () => {}}
+        />,
+      );
+    const open = at({});
+    expect(open.indexOf("data-set-up-first-mate")).toBeGreaterThan(0);
+    expect(open.indexOf("data-set-up-first-mate")).toBeLessThan(
+      open.indexOf("data-join-address-chip"),
+    );
+    expect(at({ organizationAllows: ["phones"] })).not.toContain("data-set-up-first-mate");
+    expect(render()).not.toContain("data-set-up-first-mate");
+  });
+
   // Outside request #3018: a computer added to run work only read that it took work while nothing ran there.
   it("says a first mate that refuses this window has its work here only once that work is set up", () => {
     const refused: ViewMac = {

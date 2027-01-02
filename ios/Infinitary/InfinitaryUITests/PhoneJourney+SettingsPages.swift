@@ -4,8 +4,8 @@ import XCTest
 extension PhoneJourney {
     /// INF-3563, the approved plan and the captain's choices on it: the phone's Settings shows the computer's
     /// Intelligence (the allowance only), Automation (Pause, Resume, Pause all, and a draft turned on after the
-    /// computer's review), Usage (read only), Projects and Runbooks, in the computer's own words, and signing in stays
-    /// on the computer.
+    /// computer's review), Usage (read only), Projects and Runbooks, in the computer's own words. Each account opens what
+    /// the phone may do with it, which the subscriptions-manage part drives.
     /// Community, the list's last row, is the settings-community part's to open.
     /// Data: this part's computer starts with four accounts, the allowance readings of three, two projects, a few weeks
     /// of recorded usage and four automations (tests/helpers/phoneSettings.ts), each written by the app's own writers,
@@ -82,13 +82,14 @@ extension PhoneJourney {
         XCTAssertTrue(session.label.hasPrefix("session, 74%"), session.label)
         XCTAssertTrue(settingsPart("intelligence-meter-weekly").label.hasPrefix("weekly, 62%"))
         XCTAssertTrue(settingsPart("intelligence-verdict-acct_phone_personal").exists, "The row's one verdict")
-        XCTAssertEqual(settingsPart("intelligence-sign-in-acct_phone_work").label, "Sign in on Test Mac mini.")
+        XCTAssertEqual(settingsPart("intelligence-sign-in-acct_phone_work").label, "Sign in")
         // A stale reading keeps its last figure.
         XCTAssertTrue(settingsPart("intelligence-meter-credits").label.hasPrefix("credits, 57%"))
-        // The captain's choice: the page shows the allowance only. The computer's own card asking for that sign-in
-        // waits on the home screen behind this sheet, so the rows are read, not the whole app.
-        XCTAssertEqual(app.switches.count, 0, "Nothing on Intelligence changes an account")
-        for account in accounts { XCTAssertEqual(account.buttons.count, 0, "An account's row has nothing to press") }
+        // The computer's own card asking for that sign-in waits on the home screen behind this sheet, so the rows are
+        // read, not the whole app.
+        XCTAssertEqual(app.switches.count, 0, "Nothing on Intelligence itself changes an account")
+        for account in accounts { XCTAssertEqual(account.buttons.count, 1, "An account's row opens its own steps and nothing else") }
+        XCTAssertTrue(app.buttons["intelligence-add"].exists, app.debugDescription)
         settingsShows(settingsPart("intelligence-foot"), "Sign-ins stay on Test Mac mini.")
         // INF-10022: a pay-per-use account with no allowance reader says what it spent this month, its replies with no
         // price counted.
@@ -110,7 +111,7 @@ extension PhoneJourney {
     /// computer waiting for a sign-in or out of reach reads why to VoiceOver, as its tab does on the computer.
     private func settingsIntelligenceComputers(first: XCUIElement) async throws {
         let home = app.buttons["intelligence-computer-home"], other = app.buttons["intelligence-computer-dev_phone_builder"]
-        for _ in 0..<4 where !(home.exists && home.isHittable) { app.swipeDown(velocity: .slow) }
+        settingsUp(to: home)
         XCTAssertTrue(other.waitForPresence(timeout: 10), app.debugDescription)
         XCTAssertLessThan(home.frame.minX, other.frame.minX, "The first mate's computer comes first")
         XCTAssertTrue(home.isSelected, "Intelligence opens on the first mate's computer")
@@ -125,7 +126,19 @@ extension PhoneJourney {
         XCTAssertTrue(first.waitForAbsence(timeout: 10), "One computer's accounts show at a time")
         let away = settingsPart("intelligence-away-dev_phone_builder")
         XCTAssertTrue(away.waitForPresence(timeout: 10), app.debugDescription)
-        XCTAssertEqual(other.label, "Builder Mac: \(away.label)", "VoiceOver reads the pick by the group's own away note")
+        // Builder Mac can go from connecting to out of reach at any moment, so each look finds the pick and the note in one
+        // read of the screen. The pick takes its new words only at its next layout pass, so a look can still fall between it
+        // and the note; the pair counts once two looks in a row read the same.
+        var steady = PhoneSteadyReading<[String]>(), pair: [String] = []
+        let still = NSPredicate { _, _ in
+            guard let screen = PhoneScreen(self.app),
+                  let pick = screen.first("intelligence-computer-dev_phone_builder", .button),
+                  let note = screen.first("intelligence-away-dev_phone_builder") else { return steady.read(nil) }
+            pair = [pick.label, note.label]
+            return steady.read(pair)
+        }
+        XCTAssertEqual(waitForPhonePredicate(still, object: nil, timeout: 10), .completed, "The pick and the note never held still: \(pair)")
+        XCTAssertEqual(pair.first, pair.last.map { "Builder Mac: \($0)" }, "VoiceOver reads the pick by the group's own away note")
         waitForSteadyTarget(group)
         picture("settings-intelligence-computers")
 
@@ -158,13 +171,28 @@ extension PhoneJourney {
         waitForSteadyTarget(pauseAll)
         app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: [])
         app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: [])
-        app.typeKey("\n", modifierFlags: [])
-        XCTAssertTrue(app.buttons["automation-resume-\(morning)"].waitForPresence(timeout: 20), app.debugDescription)
+        try await whileHeld("inf:automation:state", press: { app.typeKey("\n", modifierFlags: []) }, shows: {
+            XCTAssertTrue(app.buttons["automation-resume-\(morning)"].waitForPresence(timeout: 10), "Pause shows at the tap\n\(app.debugDescription)")
+        })
         try await settingsKeeps("rules.morning.state", "paused")
 
-        tapOnPhone(app.buttons["automation-resume-\(weekly)"], repeatDiscarded: false)
-        XCTAssertTrue(app.buttons["automation-pause-\(weekly)"].waitForPresence(timeout: 20), app.debugDescription)
+        // INF-20467's plan: the page shows a pressed pause or resume while the computer still holds it, and a refused one
+        // goes back to the computer's own with its words.
+        let resumeWeekly = app.buttons["automation-resume-\(weekly)"], pauseWeekly = app.buttons["automation-pause-\(weekly)"]
+        let refusal = "This automation changed on your computer."
+        try await whileHeld("inf:automation:state", refusedWith: refusal, press: { tapOnPhone(resumeWeekly, repeatDiscarded: false) }, shows: {
+            XCTAssertTrue(pauseWeekly.waitForPresence(timeout: 10), "Resume shows at the tap\n\(app.debugDescription)")
+        })
+        XCTAssertTrue(resumeWeekly.waitForPresence(timeout: 10), "A refused Resume is taken back\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts[refusal].waitForPresence(timeout: 10), app.debugDescription)
+        try await settingsKeeps("rules.weekly.state", "paused")
+        waitForSteadyTarget(resumeWeekly)
+        try await whileHeld("inf:automation:state", press: { tapOnPhone(resumeWeekly, repeatDiscarded: false) }, shows: {
+            XCTAssertTrue(pauseWeekly.waitForPresence(timeout: 10), "Resume shows at the tap\n\(app.debugDescription)")
+            picture("settings-automation-at-tap")
+        })
         try await settingsKeeps("rules.weekly.state", "enabled")
+        XCTAssertTrue(pauseWeekly.exists, "It stays resumed once the computer answered")
 
         waitForSteadyTarget(pauseAll)
         tapOnPhone(pauseAll, repeatDiscarded: false)
@@ -172,8 +200,9 @@ extension PhoneJourney {
         XCTAssertTrue(confirm.waitForPresence(timeout: 10), app.debugDescription)
         try await settingsKeeps("rules.weekly.state", "enabled")
         waitForSteadyTarget(confirm)
-        tapOnPhone(confirm, repeatDiscarded: false)
-        XCTAssertTrue(app.buttons["automation-resume-\(weekly)"].waitForPresence(timeout: 20), app.debugDescription)
+        try await whileHeld("inf:automation:pause-all", press: { tapOnPhone(confirm, repeatDiscarded: false) }, shows: {
+            XCTAssertTrue(resumeWeekly.waitForPresence(timeout: 10), "Pause all shows at the tap\n\(app.debugDescription)")
+        })
         try await settingsKeeps("rules.weekly.state", "paused")
         try await settingsKeeps("rules.morning.state", "paused")
 
@@ -314,20 +343,19 @@ extension PhoneJourney {
         XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in careful.isSelected }, object: nil, timeout: 20), .completed, app.debugDescription)
         try await settingsKeeps("projects.phone-website.rigor", "reviewed")
 
-        // Every control of a project waits while one of its changes waits for the computer's answer, and ignores a tap
-        // until then. Careful can show before that answer: the computer broadcasts the change first, and the reading
-        // the broadcast starts can come back first. So each tap after a change waits for its control to take input.
+        // INF-20467's plan: a project's change shows at the tap and its other controls take presses at once, so two
+        // presses both show while the computer still holds the first.
         let asks = app.switches["project-asks"]
         XCTAssertEqual(asks.value as? String, "1", "It asks before merging")
-        waitUntilEnabled(asks)
-        toggleOnPhone(asks, repeatDiscarded: false)
-        XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in asks.value as? String == "0" }, object: nil, timeout: 20), .completed, app.debugDescription)
-        try await settingsKeeps("projects.phone-website.autonomy", "true")
-
         let local = app.buttons["project-delivery-local-only"]
-        waitUntilEnabled(local)
-        tapOnPhone(local, repeatDiscarded: false)
-        XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in local.isSelected }, object: nil, timeout: 20), .completed, app.debugDescription)
+        try await whileHeld("inf:repos:configure", press: { toggleOnPhone(asks, repeatDiscarded: false) }, shows: {
+            XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in asks.value as? String == "0" }, object: nil, timeout: 10), .completed, app.debugDescription)
+            tapOnPhone(local, repeatDiscarded: false)
+            XCTAssertEqual(waitForPhonePredicate(NSPredicate { _, _ in local.isSelected }, object: nil, timeout: 10), .completed, app.debugDescription)
+            XCTAssertEqual(asks.value as? String, "0", "The first press stays drawn beside the second")
+            picture("settings-project-at-tap")
+        })
+        try await settingsKeeps("projects.phone-website.autonomy", "true")
         try await settingsKeeps("projects.phone-website.delivery", "local-only")
 
         // A cost limit of its own starts at the app's amount; a typed one is kept as typed.
@@ -491,10 +519,10 @@ extension PhoneJourney {
                        "\(words) is not in \(settingsEveryWord(element))\n\(app.debugDescription)", file: file, line: line)
     }
 
-    /// What the computer holds at a dotted path of `settings-state`, read once after the page showed the change.
+    /// What the computer holds at a dotted path of `settings-state`, waited for, since the page shows a press before the
+    /// computer keeps it.
     func settingsKeeps(_ path: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) async throws {
-        let kept = try await settingsHeld(path)
-        XCTAssertEqual(kept, expected, path, file: file, line: line)
+        try await settingsHolds(path, expected, file: file, line: line)
     }
 
     /// As `settingsKeeps`, for a change the computer finishes after the phone has shown its answer.

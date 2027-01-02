@@ -102,6 +102,9 @@ while [ "$turn" -lt 600 ] && running "$1"; do
 done
 `;
 
+/** Writes out what the guest still holds in memory. macOS's own `sync` answers before it is done. */
+const WRITE_OUT = "sync; sleep 1; sync";
+
 type Machine = { State: "running" | "stopped" | "suspended"; OS: keyof typeof SYSTEMS };
 type Kept = {
   os: Platform["os"];
@@ -120,6 +123,11 @@ const GUESTS_FULL = /system limit/i;
 const OUTSIDE = /space|network|timed out|offline|connect/i;
 const digits = (text: string, length: number) =>
   createHash("sha256").update(text).digest("hex").slice(0, length);
+const prefixOf = (owner: string) => `workenv-${digits(owner, 16)}-`;
+
+/** What Tart's own list calls the machine behind a name of the driver's, by its owner's label. */
+export const machineOf = (name: string, owner: string) =>
+  `${prefixOf(owner)}${name.replace(/^workenv-/, "")}`;
 
 /**
  * Tart's machines behind the same driver as containers. Tart keeps no labels,
@@ -183,6 +191,7 @@ export class Tart implements Runtime {
         egress: pauses ? ["none", "open"] : ["open"],
         lease: "none",
         methods: [
+          "environment/stop",
           "environment/start",
           ...(pauses ? ["environment/pause", "environment/resume"] : []),
         ],
@@ -217,17 +226,9 @@ export class Tart implements Runtime {
     await rename(draft, this.#file(name, file));
   }
 
-  #machineOf(name: string, owner: string): string {
-    return `${this.#prefix(owner)}${name.replace(/^workenv-/, "")}`;
-  }
-
-  #prefix(owner: string): string {
-    return `workenv-${digits(owner, 16)}-`;
-  }
-
   async create(container: NewContainer): Promise<void> {
     const { name, image, os, network, labels, env, cpus, memoryMiB } = container;
-    const machine = this.#machineOf(name, labels[this.#ownerLabel] ?? "");
+    const machine = machineOf(name, labels[this.#ownerLabel] ?? "");
     const size = { cpus, memoryMiB };
     const kept: Kept = { os, network, labels, size, pauses: await this.#pauses() };
     // Written first: a machine made just before the driver ends is still found.
@@ -276,7 +277,7 @@ export class Tart implements Runtime {
   async list(_label: string, owner: string): Promise<Found[]> {
     const args = ["list", "--source", "local", "--format", "json"];
     const all = JSON.parse(await this.#must(args, this.#questions)) as { Name: string }[];
-    const prefix = this.#prefix(owner);
+    const prefix = prefixOf(owner);
     const found = await Promise.all(
       all
         .filter(({ Name }) => Name.startsWith(prefix))
@@ -383,6 +384,14 @@ export class Tart implements Runtime {
       if (Math.abs(Number(stdout.trim() || Number.NaN) - Date.now() / 1000) < 2) return;
     }
     throw providerFailed("the guest's clock could not be set", true);
+  }
+
+  /** Tart ends a machine as a power cut would, so the guest's files are written out first. */
+  async stop(handle: string): Promise<void> {
+    const machine = await this.#machine(handle);
+    const { code, stderr } = await this.#call(["exec", machine, "/bin/sh", "-c", WRITE_OUT]);
+    if (code !== 0) throw providerFailed(`tart exec: ${lastLine(stderr)}`, true);
+    await this.#must(["stop", machine]);
   }
 
   async pause(handle: string): Promise<void> {

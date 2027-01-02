@@ -1,4 +1,5 @@
 import { HERE } from "@shared/deviceNames";
+import { FILE_BYTES } from "@shared/ownChrome/wire";
 import { TASK_BROWSER_PAGES_MAX } from "@shared/taskBrowser";
 import { cutText } from "@shared/textCut";
 import { renderAppToolMentions } from "../axi/appToolWords";
@@ -9,6 +10,8 @@ import { browserCommand } from "./commandWords";
 import type { GuardAnswer, GuardRefusal, GuardRefusalKind } from "./connectionGuard";
 import type { BlockKind, PageBlockKind } from "./destinations";
 
+/** The largest file a page in the person's own Chrome gives, as its refusal says it. */
+const OWN_CHROME_FILE_MB = FILE_BYTES / 1024 / 1024;
 /** Page errors and dialogs one answer lists before it counts the rest. */
 const NOTICES_SHOWN = 8;
 const NOTICE_MAX = 300;
@@ -26,7 +29,7 @@ const ALLOW_WORDS =
  */
 type Blocked = {
   count: number;
-  kind: BlockKind | Exclude<GuardRefusalKind, "private"> | "no-route";
+  kind: BlockKind | Exclude<GuardRefusalKind, "private"> | "no-route" | "asks-first";
 };
 
 /**
@@ -55,6 +58,14 @@ const BLOCKED_WORDS: readonly [Blocked["kind"], readonly [string, string]][] = [
     [
       `Blocked what the page asked for on ${HERE.this}'s network or another private one: `,
       `This browser reaches public websites, the pages on ${HERE.this} you open and the private sites the captain allowed, never another device; a public name that leads to a private address is refused at the connection. ${ALLOW_WORDS}`,
+    ],
+  ],
+  // i18n-exempt: served only to the crewmate's model
+  [
+    "asks-first",
+    [
+      "Kept out of the captain's own Chrome, since they want to be asked about it first: ",
+      "If the task needs one there, ask the captain on a card.",
     ],
   ],
   [
@@ -162,6 +173,15 @@ export function refusalWords(refusal: HostBrowserRefusal): string {
       return `${site}: it asked for a client certificate, which this browser never offers.`;
     case "passkey":
       return `${site}: it asked for a passkey, which this browser does not have, so it told the site at once that none is available. Look on the page for another way, such as a password or a code; a sign-in is still the captain's to make ({{tool:emit_card}} browser_handoff).`;
+    case "page-file":
+      // i18n-exempt: served only to the crewmate's model
+      return `A file the page offered was not saved: it gave none at its address, or makes it itself, which a page in the captain's own Chrome cannot save. Read what you need from the page.`;
+    case "form-window":
+      // i18n-exempt: served only to the crewmate's model
+      return `${site}: a form on the page sends what it holds to a new window, which a page in the captain's own Chrome cannot do, so nothing was sent. Look for another way on the page.`;
+    case "file-size":
+      // i18n-exempt: served only to the crewmate's model
+      return `${site}: the file is over ${OWN_CHROME_FILE_MB} MB, the most a page in the captain's own Chrome gives, so it was not saved.`;
   }
 }
 

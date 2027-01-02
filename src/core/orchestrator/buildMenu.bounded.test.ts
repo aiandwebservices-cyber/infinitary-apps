@@ -161,7 +161,7 @@ async function approve(
     started.push({ id, at: Date.now(), found: settingsOf(h, h.tasks.get(id)) });
   }) as never);
   vi.setSystemTime(PRESSED_AT);
-  h.supervisor.cardActions.act(h.plan.id, "build", "chrome", {
+  h.supervisor.cardActions.act(h.plan.id, "approve", "chrome", {
     answers: [],
     ...(picks ? { buildSettings: picks } : {}),
   });

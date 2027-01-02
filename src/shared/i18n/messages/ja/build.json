@@ -18,6 +18,7 @@
   "buildMenuMergesOnItsOwnDetail": "チェックに通りしだい、リスクにかかわらず",
   "buildMenuMerging": "マージ",
   "buildMenuNone": "このボタンには今選べる設定がありません",
+  "buildMenuOffNoCrewmate": "乗組員は開始されないため、設定するものはありません。",
   "buildMenuReading": "設定を読み込み中",
   "buildMenuSet": "設定",
   "buildMenuStart": "開始",

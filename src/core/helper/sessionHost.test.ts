@@ -48,7 +48,7 @@ import type { SecretsCommand } from "../secrets/requests";
 import { answersDir, savedAnswerText } from "../session/answerFiles";
 import { compactionNow, SESSION_COMPACTION } from "../session/compaction";
 import type { ConversationFacts } from "../session/conversationRules";
-import type { ModelSession, SessionEvent, SessionSpec } from "../session/session";
+import type { ModelSession, SessionEvent, SessionSpec, TaskShell } from "../session/session";
 import { keepWorkBelowUi, workStaysBelowUi } from "../workPriority";
 import { PlacedTasks } from "./placedTasks";
 import type { SessionHostOptions } from "./sessionHostOptions";
@@ -109,6 +109,18 @@ describe("a conversation held on a computer that runs work", () => {
       GIT_COMMITTER_NAME: "Ada Lovelace",
       GIT_COMMITTER_EMAIL: "ada@example.com",
     });
+  });
+
+  it("opens a conversation with its shell pushing into folders as its working copy here resolves", async () => {
+    const folderRemotes = async (shell: TaskShell | undefined, cwd: string) => ({
+      env: { ...shell?.env, READ_IN: cwd },
+      path: shell?.path ?? [],
+    });
+    const at = await placed({ folderRemotes });
+    await at.open();
+
+    const opened = at.opened[0];
+    expect(opened?.shell?.env).toMatchObject({ READ_IN: opened?.cwd });
   });
 
   // INF-13003's finding 2, approved: a crewmate's client keeps its own scratch in its task's

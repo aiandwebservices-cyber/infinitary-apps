@@ -125,6 +125,10 @@ Câu trả lời dưới một thẻ được hiển thị khi thuyền phó c�
 - Gõ vào ô và nhấn **TrÃ² chuyá»n** để gửi câu trả lời mà không chọn.
 - Gõ vào ô và nhấn một lựa chọn để gửi lời của bạn kèm lựa chọn đó.
 
+Hình ảnh hoặc tệp bạn đính kèm ở lại nơi bạn đã thêm cho đến khi bạn gửi.
+Cùng thẻ đó trên các máy tính khác của bạn, hoặc trong một cửa sổ khác, cho biết phía trên ô có bao nhiêu mục đang chờ và ở đâu.
+Câu trả lời gửi từ đó sẽ không kèm theo chúng.
+
 Câu trả lời được gửi tới người đã viết thẻ.
 Trên một thẻ do chính Infinitary đưa ra, câu trả lời được gửi tới thủy thủ đã yêu cầu thẻ đó, hoặc nếu không thì tới thuyền phó của bạn.
 Câu trả lời đầu tiên mở một chuỗi trao đổi bên cạnh thẻ, và người viết trả lời tại đó.
@@ -368,7 +372,8 @@ Mũi tên mở menu các lựa chọn, ngắn nhất trước, mỗi lựa chọ
 Lựa chọn của bạn đổi chữ trên nút và dòng phía trên các nút, và không chạy gì cho đến khi bạn nhấn nút.
 Lựa chọn chỉ có hiệu lực trên thẻ đó, và các cửa sổ khác của bạn cũng hiện nó.
 Nhấn Delete trên mũi tên để quay lại lựa chọn mà thẻ có lúc đến.
-Trong các ứng dụng cho iPhone, iPad và Android, mỗi lựa chọn là một nút riêng.
+Trong các ứng dụng cho iPhone, iPad và Android, hãy chạm vào mũi tên hoặc giữ nút để mở cùng menu đó.
+Lựa chọn mà điện thoại không thể đưa ra vẫn nằm trong menu nhưng bị làm mờ, kèm lời nhắc chọn trên máy tính.
 
 ## Chọn cài đặt khi duyệt một kế hoạch {#choose-settings-as-you-approve-a-plan}
 
@@ -390,7 +395,7 @@ Trong ứng dụng iPhone, iPad và Android, chạm vào mũi tên, hoặc nhấ
 
 ## Phản biện một kế hoạch {#critique-a-plan}
 
-Thẻ kế hoạch đã sẵn sàng để duyệt có nút **Phản biện** bên trái nút chính.
+Mọi thẻ kế hoạch đều có cùng bốn nút theo cùng thứ tự: **Lưu và để sau**, **Từ bỏ**, **Phản biện**, rồi đến nút chính **Duyệt và xây dựng**, hoặc **Bắt đầu bước tiếp theo** khi không việc nào trong kế hoạch thay đổi dự án.
 Nhấn nút để một người đánh giá độc lập đọc kế hoạch trước khi bạn duyệt: nó đọc thẻ, lời của bạn và báo cáo của người lập kế hoạch, không bao giờ đọc cuộc trò chuyện của người lập kế hoạch, và xem hướng đi cùng hình dạng của kế hoạch có đúng không.
 Không gì được duyệt hay đóng.
 Thẻ rời khỏi chồng thẻ của bạn ngay và thẻ tiếp theo hiện lên; luồng của thẻ và bảng tin cho biết phản biện đã bắt đầu, và dòng của người lập kế hoạch cho biết mô hình nào đang đọc kế hoạch.
@@ -398,7 +403,7 @@ Thẻ quay lại khi phản biện đã có và người lập kế hoạch đã
 Người lập kế hoạch sửa chính thẻ đó: đổi kế hoạch ở chỗ đồng ý, hỏi bạn ở chỗ chỉ lựa chọn của bạn mới quyết được, và gộp vào thẻ những gì đã làm với từng phát hiện.
 Khi đó thẻ mở đầu bằng những gì phản biện tìm thấy: bao nhiêu vấn đề nghiêm trọng và bao nhiêu vấn đề nên cân nhắc, mỗi vấn đề một câu, và kế hoạch đã được sửa từ đó hay chưa.
 Cách làm mà người phản biện đề xuất thay thế được thu gọn bên dưới, và tất cả ở lại trên mọi phiên bản sau của thẻ cho đến khi bạn nhấn Phản biện lần nữa.
-Sau khi kế hoạch thay đổi, nút đổi thành **Phản biện lại**.
+Khi một phản biện đang chạy, nút bị mờ và nói rõ điều đó; khi đã có phản biện xong, nút ghi **Phản biện lại**.
 Tự động quyết định và vuốt không bao giờ nhấn nút này.
 
 **Phản biện**, **Tư vấn** và **Rà soát kỹ** mỗi nút có một mũi tên nhỏ bên cạnh chữ để chọn mô hình làm việc rà soát.
@@ -450,10 +455,13 @@ Khi bạn hoãn một bước cho đến khi có điều gì xảy ra, như mộ
 Một bước cần quyền quản trị, chẳng hạn dựng lại hệ thống của một máy Mac, hiện nguyên vẹn lệnh chính xác của nó, kèm **Sao chép**.
 Trong cửa sổ Infinitary trên một máy tính mà bước đó nêu, **Chạy trong Terminal** mở lệnh trong terminal của chính bạn ở đó.
 Terminal hiện lại lệnh và chỉ chạy khi bạn nhấn Return; đóng cửa sổ thì không có gì chạy.
+Nếu không có terminal nào mở trong vòng 30 giây, thẻ sẽ quay lại và cho biết điều đó, còn cửa sổ mở sau đó không chạy gì cả.
 **Chạy tại đây** thì mở terminal ngay trong thẻ, trong bất kỳ cửa sổ Infinitary nào trên máy tính đang điều khiển thuyền phó của bạn.
 Terminal hiện cùng lệnh đó và chỉ chạy trên máy tính mà bước đó nêu khi bạn nhấn Return.
 Hãy trả lời ngay tại đó những gì lệnh hỏi, chẳng hạn mật khẩu; đóng cửa sổ không làm dừng gì cả.
 Kết quả quay về luồng của thẻ cùng phần cuối đầu ra, và một bước hoàn tất khi lệnh thành công sẽ tự hoàn tất.
+Cho đến khi bước hoàn tất, thẻ của bước cho thấy lần chạy gần nhất ra sao: chạy ở đâu và khi nào, mã trạng thái thoát hoặc vì sao không có gì chạy, cùng những dòng cuối đã in ra.
+Khi một bước còn việc sau lệnh, thẻ sẽ yêu cầu phần còn lại sau khi lệnh thành công, và **Chạy lại** vẫn ở bên cạnh.
 Nếu bước này chỉ định máy Mac hoặc máy tính Linux của thuyền phó, bạn cũng có thể chọn **Chạy qua SSH** trong cửa sổ trên máy tính khác.
 Kiểm tra máy tính, tài khoản và lệnh, nhập mật khẩu quản trị viên nếu cần rồi chọn **Chạy lệnh**.
 Chỉ bước đăng nhập vào máy tính đó và sudo nhận mật khẩu này, lệnh và thuyền phó đều không nhận được.

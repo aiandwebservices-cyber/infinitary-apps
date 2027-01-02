@@ -286,6 +286,7 @@ The one new read channel is `inf:observe:live`: the core now holds a session's i
 
 The `computers.resources` read serves shared live CPU,
 graphics,
+network,
 memory and disk space observations,
 with receiver-owned age and unknown reasons,
 through `inf:computers:resources` and its same-named value push (`docs/helper.md`,
@@ -445,7 +446,12 @@ A started task that only someone outside the captain and crew can move, or that 
 A tree rests only when every live row in it rests the same way (`restingLast` in `rows.ts`), and a wait on a clock keeps its place and its count.
 Dropped rows and closed question/operation rows are deliberately outside the panel: an answered question is not landed work, and every plain captain turn files one (P1).
 
-Minimal by default: a counts line, a Search tasks button in its header (a key/title search with project chips and, while one project's tags apply, tag chips, the document's own state, so the header is never rebuilt), Group tasks while it is open (By status, By tag or By priority, `docs/task-tags.md`), rows for the two open groups, the other three collapsed to a count.
+Minimal by default: a counts line, a Search tasks button and, while the panel is open, Group tasks.
+The search takes a key or title, project chips and, while one project's tags apply, tag chips.
+It is the document's own state, so the header is never rebuilt.
+Group tasks offers By status, By tag or By priority (`docs/task-tags.md`).
+By status, Waiting on you always lists its rows, Working and Queued start open and fold, and Backlog and Done start collapsed to a count.
+Working's header counts as the collapsed panel does, leaving resting tasks out (`countsAsWorking`).
 Typed text opens every group that holds a match, so a key or title the search finds is always a row in view.
 Close search beside the field, Esc once its words are empty, and Search tasks close the search, and closing lets go of its words, project and tag, so every task is listed again.
 A row is a status dot, the task key in dim mono at the start of the title, and the project name in dim mono (ellipsized so the title is not crushed), with at most one dim word (`blocked`, `held`, `checks`, `waiting`); a child indents under its parent when both are in the same group.
@@ -861,6 +867,9 @@ A panel that reads `tasks.board` gets `PanelProps.point` (`src/renderer/src/plug
 - `openTask(taskId)` opens a task as a Tasks row does: restore put-aside cards, then show its waiting decision, deferred action, newest showable card or record (`openTask` in `plugins/point/openTask.ts`).
 - `openRecord(taskId)` opens the task's record at the front even while a card waits for it, as the board's Open record does.
 - `peekTask({ taskId, box, part? } | null)` rests on a task: `part: "project"` rests on a task key's project part and opens the summary of the project the window reads for that task (#311), never one the page names; the box is in the page's own pixels, the host adds where the page's frame currently sits, and the crew summary opens beside the panel on its rail, as a Tasks row's does, or on the stack beside the box itself, as the task board's tiles' always have (`PanelPeek` in `plugins/point/taskPeek.ts`, drawn by `PeekSummary` as `[data-point-summary]`).
+  The page's runtime also tells the window when that rest is long enough to prepare the task's put-aside card (`point.restTask`,
+  `docs/renderer.md` "The card you point at");
+  a panel does nothing for it.
   A frame resizing after the page reports its row repositions the summary from those page coordinates, so a shorter row moving into Backlog keeps its hairline.
 - `showCard(cardId)` brings a task's waiting card forward, by the `waitingCardId` the read gave, and answers whether it came forward.
 - `aim(taskId | null)`, in a card view only, aims the captain's next message: while that card is the shown entry, `submit` sends its aim as the turn's task, as a shown record does (`PanelCardEntry.aim`).

@@ -241,6 +241,12 @@ export function applyCrewEvent(model: CrewOrbit, event: FmEvent, now: number): v
             ? (event.sandbox?.provider ?? null)
             : undefined,
         );
+      if (
+        model instanceof ComputerOrbits &&
+        event.status === "active" &&
+        event.crewMove !== undefined
+      )
+        model.setMove(event.taskId, event.crewMove);
       // A review is a host-shaped child of the builder. Its task's lifetime
       // owns the cue, regardless of whether its crewmate is running or idle.
       model.setReview(event.taskId, event.status === "active" ? (event.reviewOf ?? null) : null);
@@ -303,6 +309,7 @@ export function seedCrew(model: CrewOrbit, tasks: readonly TaskView[], now: numb
     if (task.kind !== "work" || task.status !== "active") continue;
     if (model instanceof ComputerOrbits && task.executionDeviceId !== undefined)
       model.setPlacement(task.id, task.executionDeviceId, task.sandbox?.provider ?? null);
+    if (model instanceof ComputerOrbits) model.setMove(task.id, task.crewMove ?? null, true);
     place(
       model,
       task.id,

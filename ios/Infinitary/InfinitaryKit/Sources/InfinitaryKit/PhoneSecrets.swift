@@ -90,6 +90,8 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
     /// allow a shared card's ticked rows, and `PhoneDecision.taskFormat` lets that signature be Allow for this task. Nil
     /// from an older computer, where this phone signs one row per press and Allow for this task stays on the computer.
     public let formats: [String]?
+    /// What a Linux computer's own secret store needs; nil where nothing is asked, and from an older computer.
+    public let store: Store?
 }
 
 /// This phone's side of Secrets approvals: its key, its enrollment on the home and its decisions. The home
@@ -442,6 +444,16 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
         do { try await offer(label: label) } catch { problem = error.localizedDescription }
     }
 
+    /// Whether the computer takes a keyring password from a phone (`PhoneContract.keyringFromPhone`).
+    var homeTakesKeyring: Bool { session.homeTakesKeyring }
+    var computerName: String { session.computerName }
+
+    private struct KeyringAnswer: Decodable, Sendable { let answer: String }
+    /// The one request that carries a keyring password, sent only by `openKeyring` after its confirmation.
+    func sendKeyring(_ password: String, create: Bool) async throws -> String {
+        try await session.request(.secretKeyring, args: [["value": password, "create": create]], as: KeyringAnswer.self).answer
+    }
+
     private func offer(label: String) async throws {
         guard let key else { return }
         asked += 1
@@ -573,6 +585,7 @@ public struct PhoneApprovals: Decodable, Sendable, Equatable {
     var computerName: String { get }
     /// The ids of the live cards that ask for uses of secrets.
     var useCards: [String] { get }
+    var homeTakesKeyring: Bool { get }
     func request<T: Decodable & Sendable>(_ channel: PhoneRequest, args: [Any], as: T.Type) async throws -> T
 }
 

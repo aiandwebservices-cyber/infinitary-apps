@@ -50,6 +50,11 @@ The panel reads the cards as the window draws them: put-aside cards and the card
 2. Else the first card on the stack that asks for a choice.
 3. Else the card the stack shows now, else the first.
 
+A picture or file that waits in the window's field for the card,
+or in the panel's,
+stays there,
+and the other says it waits in another window on this computer (`docs/card-authoring.md`,
+"Files that wait elsewhere").
 With no card at all the panel shows the first mate's message box alone, with the keys (the captain's pick: "the key opens it even when no card waits").
 A card that arrives while one is shown waits behind it as in the window; it never replaces the card being read.
 A card that closes in the panel - a choice, putting it aside, its author closing it - leaves the panel up on the next card, which the stack picks by its own rule as in the window (the captain, after using the overlay: "the card stack should stay after closing a card").

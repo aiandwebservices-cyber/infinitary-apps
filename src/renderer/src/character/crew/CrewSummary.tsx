@@ -39,13 +39,22 @@ import "./summary.css";
  * the task carries sit under its project (INF-6634), and then a crew
  * filing's verdict.
  */
-export function CrewSummary({ taskId, facts }: { taskId: string; facts: CrewFacts }) {
+export function CrewSummary({
+  taskId,
+  facts,
+  move,
+}: {
+  taskId: string;
+  facts: CrewFacts;
+  /** Where its work is moving, said beside where it runs (@shared/crewMoveWords). */
+  move?: string;
+}) {
   const shown = useCrewRecord(taskId, facts);
   const dependencies = facts.task.waits?.filter((wait) => wait.kind === "dependency");
   const blocked = dependencies
     ? dependencies.flatMap((wait) => wait.taskKeys ?? [])
     : facts.task.blockedBy;
-  const project = [useProjectName(facts.task.projectId), whereWords(facts.task)]
+  const project = [useProjectName(facts.task.projectId), whereWords(facts.task), move]
     .filter(Boolean)
     .join(FACT_GAP);
   return (

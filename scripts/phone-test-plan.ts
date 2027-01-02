@@ -86,8 +86,10 @@ export type PhoneDevice = "iphone" | "ipad" | "duo";
 /** A row of PHONE_PARTS: the part's name, the journey test or app-hosted class it runs, whether it chooses a library
  * photo, the devices beyond the iPhone it runs on with the reason each needs it, and, where the Duo is one of them,
  * the hinge the Duo starts the part with. `keys` marks a part that presses a key through its test home on any device,
- * a key XCTest's typist sends no event for, such as Escape, or one an open UIKit menu takes only from an attached keyboard. */
-export type PhonePartRow = { name: string; photos: boolean; mac?: boolean; keys?: boolean } & ({ test: string } | { suite: string }) &
+ * a key XCTest's typist sends no event for, such as Escape, or one an open UIKit menu takes only from an attached keyboard.
+ * `alone` marks a part no other part runs beside on its phone Mac: one that reads times against flat limits, or loads
+ * the Mac enough to slow its neighbour. */
+export type PhonePartRow = { name: string; photos: boolean; mac?: boolean; keys?: boolean; alone?: boolean } & ({ test: string } | { suite: string }) &
   ({ devices?: undefined } | { devices: readonly Exclude<PhoneDevice, "iphone">[]; why: string; hinge?: PhoneHinge });
 export const PHONE_PARTS = [
   { name: "join-read", test: "testJoinAndRead", photos: false, devices: ["ipad"], why: "its Settings and approvals name This iPad, and turned it shows the wide layout's sidebar beside the stage" },
@@ -152,6 +154,8 @@ export const PHONE_PARTS = [
   { name: "cards-diagram", test: "testCardDiagramCover", photos: false },
   // INF-4239 piece 4: an ask to keep a secret, typed into the phone's masked field and kept in Secrets.
   { name: "cards-secret", test: "testSecretAskKeptFromPhone", photos: false },
+  // docs/secrets.md, "From a phone": a server's keyring made and unlocked with its password typed on the phone.
+  { name: "cards-keyring", test: "testKeyringPasswordFromPhone", photos: false },
   { name: "cards-secret-bring", test: "testSecretBringFromPhone", photos: false, devices: ["ipad"], why: "an iPad with a keyboard reaches a bring card's tick rows by Tab, ticks with Space and brings with Return" },
   // INF-5445 piece 2: a card's picks and words shared with every other screen through the test home's real core.
   { name: "cards-drafts", test: "testCardDrafts", photos: false, devices: ["ipad"], why: "an ended card's foot holds its count of picks not sent, Send my answers and Close in the iPad's wide layout" },
@@ -209,6 +213,10 @@ export const PHONE_PARTS = [
   // Outside request #1382: a person signs in to a site in a task's browser from the phone and gives it back. The test
   // home drives the Google Chrome installed on its computer (tests/helpers/phoneBrowser.ts); each take asks for Face ID.
   { name: "browser", test: "testSignInFromTheTasksBrowser", photos: false, keys: true, devices: ["ipad"], why: "the page is laid out for the iPad's own room, and a keyboard's Command-L types an address" },
+  // INF-24981: the computer's first subscription connected from the phone, then, in a part of its own, more of them
+  // added, renewed and removed, against stand-in providers (tests/helpers/phoneSignIns.ts); each asks for Face ID.
+  { name: "subscriptions", test: "testSubscriptionsFromThePhone", photos: false, devices: ["ipad"], why: "the first choices stand in Home's wide layout, and the steps open as the iPad's own sheet over it" },
+  { name: "subscriptions-manage", test: "testManageSubscriptionsFromThePhone", photos: false, keys: true, devices: ["ipad"], why: "the steps open as the iPad's own sheet over Settings, and are driven by keys" },
   // Outside request #386: the phone answers a move's reach check through the test home's real core, and while out of
   // reach takes another address, kept only where the computer's own key answered (tests/helpers/phoneMoveReach.ts).
   { name: "move-reach", test: "testMoveReachFromThePhone", photos: false, keys: true, devices: ["ipad"], why: "Your computer opens as the iPad's own sheet, where Reach it at another address opens its field in the computer's row and is driven by keys" },
@@ -236,8 +244,9 @@ export const PHONE_PARTS = [
   { name: "sent-rows", test: "testSentPicturesAndFiles", photos: false },
   // INF-9620 part 2: Tailscale in this app on Settings' computer page with a stand-in Tailscale backend.
   { name: "tailscale", test: "testTailscaleInApp", photos: false, keys: true },
-  // INF-18846: every screen opened, and two rested under a working crew's updates, on a home of real size.
-  { name: "big-home", test: "testBigHome", photos: false, devices: ["ipad"], why: "the iPad's wide layout draws Tasks, a card and Panels at its own width, over more rows at once" },
+  // INF-18846: every screen opened, and two rested under a working crew's updates, on a home of real size. Beside it
+  // card-questions took 149 to 161 seconds against 102 to 104 alone (runs 53144682577, 53140532843, 53144680405, 53144684622).
+  { name: "big-home", test: "testBigHome", photos: false, alone: true, devices: ["ipad"], why: "the iPad's wide layout draws Tasks, a card and Panels at its own width, over more rows at once" },
   // The Crewmate tab's steer box takes a library photo (the plan to hand a whole set of pictures to a running task,
   // part 4), so the part that steers a task runs with the parts that choose one.
   { name: "talk-tasks", test: "testTasksAndSteer", photos: true, keys: true, devices: ["ipad"], why: "turned, Home's stage and Tasks sit beside the wide layout's sidebar, and the strip comes back from nowhere upright" },
@@ -261,6 +270,11 @@ export function partDevices(name: string): PhoneDevice[] {
   const part: PhonePartRow | undefined = PHONE_PARTS.find((each) => each.name === name);
   if (!part) throw new Error(`No phone journey part is named ${name}`);
   return ["iphone", ...(part.devices ?? [])];
+}
+
+/** Whether a part runs with no other part beside it on its phone Mac (`alone` in its row of PHONE_PARTS). */
+export function partRunsAlone(name: string): boolean {
+  return PHONE_PARTS.some((each: PhonePartRow) => each.name === name && each.alone === true);
 }
 
 /** The hinge the Duo starts a part with, from its row of PHONE_PARTS; a part the Duo runs always names one. */
@@ -612,9 +626,14 @@ export type PhoneDealtJob = { number: number; passes: PhoneJob[] };
  * device's start counted where the pass brings a job another device (INF-5546), as `phoneLanePlan` shares a device's
  * parts among its simulators, except that a pass goes to a job already holding its device, whose simulators it then
  * reuses, when that leaves no job longer than the lightest choice would. Every pass is dealt exactly once, and each
- * job keeps its passes in plan order. */
+ * job keeps its passes in plan order. The passes of parts that run alone are dealt the same way into jobs of their
+ * own, after the others. */
 export function dealPhonePasses(passes: readonly PhoneJob[], times: PhonePassTimes,
   budget: number = PHONE_JOB_BUDGET_MS): PhoneDealtJob[] {
+  const apart = passes.filter((pass) => partRunsAlone(pass.part));
+  if (apart.length && apart.length < passes.length)
+    return [passes.filter((pass) => !partRunsAlone(pass.part)), apart].flatMap((each) => dealPhonePasses(each, times, budget))
+      .map((job, at) => ({ ...job, number: at + 1 }));
   const longer = partTimes(JSON.stringify(times));
   const ms = passes.map((pass) => phonePassMs(pass, times, longer));
   const order = passes.map((_, index) => index).sort((a, b) => ms[b]! - ms[a]! || a - b);
@@ -935,7 +954,8 @@ export type PhoneLanePlan<Device extends string = PhoneDevice> = {
 
 /** INF-4241 piece 3: shares `simulators` places among the devices of a gate's jobs, then each device's jobs among
  * its lanes. Every device gets one lane, as before, and each lane takes its device's places (`PHONE_DEVICE_PLACES`).
- * A device whose lane takes every place runs alone, after the devices that share the Mac (INF-6407); among those, each
+ * A device whose lane takes every place runs alone, after the devices that share the Mac (INF-6407); in a job dealt only
+ * parts that run alone (`partRunsAlone`), each device's one lane takes every place. Among those that share, each
  * further lane goes to the device with the most recorded work per lane, never more lanes than it has jobs. With fewer
  * places than devices the devices run one after another, the device with the most work per lane first. A device
  * with one lane keeps its jobs in plan order. A device with several shares them longest first by the recorded times,
@@ -948,7 +968,8 @@ export function phoneLanePlan<Job extends { device: string; part: string; round?
   const longest = Math.max(0, ...times.values());
   const work = new Map(devices.map((device) => [device,
     indices(device).reduce((sum, index) => sum + (times.get(jobs[index]!.part) ?? longest), 0)]));
-  const places = new Map(devices.map((device) => [device, Math.min(PHONE_DEVICE_PLACES[device] ?? 1, simulators)]));
+  const apart = jobs.every(({ part }) => partRunsAlone(part));
+  const places = new Map(devices.map((device) => [device, apart ? simulators : Math.min(PHONE_DEVICE_PLACES[device] ?? 1, simulators)]));
   const sharing = devices.filter((device) => places.get(device)! < simulators);
   const counts = new Map(devices.map((device) => [device, 1]));
   for (let extra = simulators - sharing.reduce((sum, device) => sum + places.get(device)!, 0); extra > 0;) {

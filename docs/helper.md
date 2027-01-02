@@ -827,7 +827,7 @@ The published startup entry also carries `startup: true` and a name in the home�
 Viewers use the marker to translate that name locally, leaving other disk names unchanged.
 The existing mount walk identifies the startup root (including the Mac’s data volume and Windows system drive) and recognizes disk names under `/Volumes` on a Mac and per-user media folders on Linux.
 It never adds a probe: an unwatched startup disk, any other Windows drive letter or an arbitrary mount folder supplies no entry.
-A panel is handed installed memory, that figure, memory pressure, known disks and graphics use, not the raw memory counts (`docs/personal-panels.md`).
+A panel is handed installed memory, that figure, memory pressure, known disks, graphics and network use, not the raw memory counts (`docs/personal-panels.md`).
 A failed refresh retains its refusal in memory, so a cached reader sees the same unknown reason as the reader that requested it, once no last good reading stands in for it.
 An expired refusal or observation reads stale; no raw history is kept.
 
@@ -882,7 +882,7 @@ on a Mac each also carries `heldBytes`,
 what its programs hold with graphics and compressed memory included,
 which every reader takes over resident bytes ([Heavy runs](heavy-runs.md),
 "What a program holds").
-An absent field is an older computer, except [graphics use](helper/graphics-use.md); `unknown` is a failed process-table read, never zero use.
+An absent field is an older computer, except [graphics use](helper/graphics-use.md) and [network use](helper/network-use.md); `unknown` is a failed process-table read, never zero use.
 Process identifiers, arguments, paths, usernames and environments never cross the connection.
 `ProcessRoots` owns explicit process roots registered by every shell job, including a synchronous one, every coding Claude client and every Antigravity crewmate's program.
 `ProcessAttribution` walks parent links and registered groups, retaining observed ownership across reparenting only while the process birth stamp is unchanged.
@@ -991,7 +991,10 @@ infinitary.slice                          CPUWeight=20
 - **Which programs.**
   The same ones that start at score 500 above, through the same seam (`asTaskProgram`); the first mate's own shell commands go in a slice of their own.
   The app's own processes, the first mate's model client, git, installs and sign-in checks stay in the app's group.
-  `systemd-run` makes the scope, moves itself into it and execs the keeper, so the keeper and every leftover it holds are in the scope too.
+  `systemd-run` makes the scope,
+  moves itself into it and execs the keeper,
+  so the keeper and every leftover it holds are in the scope too;
+  `--expand-environment=no` has it pass the program's words on exactly as given ([helper/task-program-words.md](helper/task-program-words.md)).
 - **Processor.**
   `infinitary.slice` runs at `CPUWeight=20` against the default 100 of its siblings, the app's own service and the desktop's session, Linux's counterpart of the Mac's below-the-UI clamp.
   A weight divides processor time only among siblings, so it sits on `infinitary.slice`, whose one child is the crew slice, which carries the same weight.
@@ -1023,7 +1026,14 @@ infinitary.slice                          CPUWeight=20
   [helper/memory-guard.md](helper/memory-guard.md) names the cases where it can still reach the app.
   A program held at the ceiling is therefore stopped once its stall outlasts systemd-oomd's window, and the ceiling no longer holds it for minutes.
 - **Where it does not apply.**
-  Without a user systemd (a container, WSL without systemd, a login with no user manager), without memory delegated to it, without `systemd-run`, or when systemd refuses the crew slice or a test scope at startup, every program starts as above with only its higher score, and the app logs which step was missing (`[crew-groups] off: <why>`).
+  Without a user systemd (a container,
+  WSL without systemd,
+  a login with no user manager),
+  without memory delegated to it,
+  without `systemd-run`,
+  or when systemd refuses the crew slice or a test scope at startup or changes that scope's words,
+  every program starts as above with only its higher score,
+  and the app logs which step was missing (`[crew-groups] off: <why>`).
   A systemd before 253 (Ubuntu 22.04's 249, Debian 12's 252) refuses `OOMPolicy` on a scope, so there the scopes start without it; that systemd already leaves a scope's other programs running after the kernel stops one.
   A launch before that startup check finishes starts the same way.
   A journey's isolated resources skip the groups, so no journey touches a real systemd.
@@ -1374,7 +1384,8 @@ Its parts sit beside it in `src/core/placed/`: what the crew reads of the comput
   unless it is a declared repair (`docs/helper/repair-ends-late.md`).
   At the limit the request's signal aborts,
   and the GitHub fetches inside it that join it (`requestSignal`,
-  `requestAbort`) stop,
+  `requestAbort`) and the git reading a version of the task's change (`readChangeReading`,
+  `readFilesTree`) stop,
   while a declared repair's go on with its work for up to an hour (`docs/helper/repair-ends-late.md`);
   a `show_merge_card` whose card is not yet written writes none.
   Work that holds a mark until it settles, such as `show_merge_card`'s hold on the app's redraws of that task's merge card (`CrewmateCards.whileShowing`), lets the mark go at the limit (`untilLimit`).
@@ -1489,13 +1500,20 @@ The home's own working copies and each computer's that runs work go by the same 
   and the record follows the same way (`retireClosedCopy`,
   `src/core/computers/copyClose.ts`):
   removed with a quiet note naming what was saved first,
-  or kept with the same feed line on either computer,
-  "working copy kept - its work could not be saved first;
+  or kept with a feed line by the same rule on either computer:
+  what its side refused to delete,
+  such as a file or a repository only its container holds (`Refusal`, another computer's in that computer's words),
+  else "working copy kept - its work could not be saved first;
   discard to remove it",
   or what is mounted in it,
   said once and told to the first mate (`docs/task-record.md`,
   "After the close answers").
-  A kept copy is listed once in the feed at the next boot here, or, for one on a computer that runs work, at the first contact with that computer since this Mac started, and the person's drop of the closed task removes it on either computer.
+  A kept copy is listed once in the feed at the next boot here,
+  or,
+  for one on a computer that runs work,
+  at the first contact with that computer since this Mac started,
+  and the person's drop of the closed task removes it on either computer,
+  with the container it stayed in.
   A copy on another computer that is kept is tried again the next time that computer is back, and a save or a removal the link cut off is no refusal: nothing is said, and the next contact tries again.
   An answer task's work is saved first like any other task's, and a superseded attempt's is saved even when all of it merged, so its stronger-model retry's brief names a kept ref that exists.
 - **An empty folder** a task left, such as one a failed `worktree add` leaves, holds nothing and is removed on either computer.
@@ -2220,7 +2238,14 @@ a heavy run waits too long ([Declared heavy runs](heavy-runs.md),
   The task keeps its cards, threads, policies and limits, and no consent carries over that it did not already have.
 - **The old copy goes** (phase `retiring`).
   Once the new conversation has opened, the working copy left on the computer it moved off is removed: here with its worktree, on a computer that runs work by closing its conversation there, removing its copy and then its task folder (`PlacedCopies.retireMoved`), so a later move back starts from nothing it left; a move off a computer out of reach leaves its copy until the task moves back or closes (below, "Moving a task off a computer that is out of reach").
-  That close, one order for every try of the move, runs the task's stops there and leaves each job the captain asked to keep running, listed under Kept running until the task's own close decides it, and the crewmate hears what it ran (docs/leftover-programs.md, "A job the captain asked to keep"); a move off this computer leaves the stops in its folder here for the task's close.
+  That close,
+  one order for every try of the move,
+  runs the task's stops there and leaves each job the captain asked to keep running,
+  listed under Kept running until the task's own close decides it,
+  and the crewmate hears what it ran (docs/leftover-programs.md,
+  "A job the captain asked to keep");
+  a move off this computer leaves the stops in its folder here for the task's close,
+  and its branch in its repository here ([why](helper/branch-through-a-move.md)).
   An unreachable computer is tried again on each tick, and the record's footer says so; the leftover sweep never touches a task while a move names that computer, except one that left its copy on a computer out of reach (below).
   Once removed, the move ends with a timeline line and no card.
   The quit includes in-flight crossing, reopening and copy removal in its existing bounded settlement; tests also await the move’s recorded completion before draining pool returns and deleting their fixtures.
@@ -2309,7 +2334,7 @@ The typecheck fails on a record field about a stay that no row names, and on a f
 | The task browser's stopped page and signed-in sites | **Stays behind**: each computer keeps its own browser sign-ins, and nothing of them crosses (docs/task-browser.md) | **Stays behind**: each computer keeps its own browser sign-ins, and nothing of them crosses (docs/task-browser.md) | **Stays behind**: each computer keeps its own browser sign-ins, and nothing of them crosses (docs/task-browser.md) | **Crosses**: the task's browser was always on the first mate's computer |
 | Card pictures staged for the first mate's computer | **Made again**: the first mate's computer holds every picture a card showed; the destination stages its own | **Made again**: the first mate's computer keeps them in the task's folder; the destination stages its own | **Made again**: the first mate's computer holds every picture a card showed; the destination stages its own | **Crosses**: they are on the first mate's computer already |
 | The move's own record | **Made again**: the commit names the destination once, the step that ends the move writes its one ending, and the move's record goes when the old copy is retired | **Made again**: the commit names the destination once, the step that ends the move writes its one ending, and the move's record goes when the old copy is retired | **Made again**: the commit names the destination once, the step that ends the move writes its one ending, and the move's record goes once the new conversation opens | **Made again**: the commit says once that the task runs on the first mate's computer, the step that ends the move writes its one ending, and the move's record goes when the sandbox is deleted |
-| The commit the first mate's computer holds of the task | **Made again**: cleared at the commit; the next turn's end where it lands brings the branch home again | **Made again**: cleared at the commit; the next turn's end where it lands brings the branch home again | **Made again**: cleared at the commit; the next turn's end where it lands brings the branch home again | **Made again**: cleared at the commit; the working copy itself is on the first mate's computer |
+| The commit the first mate's computer holds of the task | **Made again**: cleared at the commit; the next turn's end where it lands brings the branch home again | **Made again**: cleared at the commit; the branch stays when the old copy goes, and that removal and each turn's end where it lands bring it home again | **Made again**: cleared at the commit; the next turn's end where it lands brings the branch home again | **Made again**: cleared at the commit; the working copy itself is on the first mate's computer |
 | Copies kept on a computer the task left while out of reach | **Stays behind**: each stays listed until the task moves back to that computer or closes | **Stays behind**: each stays listed until the task moves back to that computer or closes | **Crosses**: the commit adds the copy it leaves there | **Stays behind**: each stays listed until the task moves back to that computer or closes |
 | A switch to another model waiting for the turn's end | **Waits**: its switch to another model ends | **Waits**: its switch to another model ends | **Crosses**: nothing on a computer out of reach can be waited for; the switch waits on the task's record and goes on where the task lands | **Waits**: its switch to another model ends |
 | A change of reasoning effort waiting for the turn's end | **Crosses**: the task's own effort took the change at once; the first open where the task lands opens at it and spends the waiting change | **Crosses**: the task's own effort took the change at once; the first open where the task lands opens at it and spends the waiting change | **Crosses**: the task's own effort took the change at once; the first open where the task lands opens at it and spends the waiting change | **Crosses**: the task's own effort took the change at once; the next open spends the waiting change |
@@ -2602,7 +2627,35 @@ The client's side of the paste-a-code path works with no terminal; a real code's
 
 ## Removed
 
-Once its home removed it - at once, when it is next in reach of a home that removed it while it was out of reach (`docs/devices.md`, "Remove"), or when a new command from that home says so (above, "Finding the home again") - or once it leaves a home that is gone (above, "Leaving a home that is gone"), it lets every conversation and sign-in go, then removes what Infinitary set up here (`cleanUp`, `src/core/helper/cleanUp.ts`): its sign-ins (`accounts/`, `forges/`), the conversations (`tasks/`, `pi-agent/`, `pi-base/`) and their tasks' command keys (`task-channel/`), closed tasks' kept working files (`kept-files/`), the home's personal instructions and skills (`personal/`), its clones and working copies, the pieces in flight (`bundles/`, `artifacts/`, the pool and the trash), a moving first mate's files (`home-arriving/`), a kept copy of the record (`standby/`), the copy of Infinitary in `app/`, and last the background agent, which ends this process when it is the agent's.
+Once its home removed it - at once,
+when it is next in reach of a home that removed it while it was out of reach (`docs/devices.md`,
+"Remove"),
+or when a new command from that home says so (above,
+"Finding the home again") - or once it leaves a home that is gone (above,
+"Leaving a home that is gone"),
+it lets every conversation and sign-in go,
+ends its tasks' containers,
+then removes what Infinitary set up here (`cleanUp`,
+`src/core/helper/cleanUp.ts`):
+its sign-ins (`accounts/`,
+`forges/`),
+the conversations (`tasks/`,
+`pi-agent/`,
+`pi-base/`) and their tasks' command keys (`task-channel/`),
+closed tasks' kept working files (`kept-files/`),
+the home's personal instructions and skills (`personal/`),
+its clones and working copies,
+the pieces in flight (`bundles/`,
+`artifacts/`,
+the pool and the trash),
+a moving first mate's files (`home-arriving/`),
+a kept copy of the record (`standby/`),
+the copy of Infinitary in `app/`,
+and last the background agent,
+which ends this process when it is the agent's;
+a container whose work cannot come out stays,
+with the record that names it in `tasks/`,
+its working copy and its clone (`docs/helper/container-work-at-a-removal.md`).
 It touches nothing the person put on this Mac:
 only `installed.json`'s agent and copy,
 the data folder's own folders,
@@ -2618,7 +2671,16 @@ A removal begun outside it - `remove --from-home` over Remote Login, or a join t
 A join clears the note, so the run after it signs the logins out before it loads a sign-in or a conversation.
 Terminal says which: "Infinitary signed this user out of the Claude login it made.", "This user's own Claude login stays, since Infinitary did not make it.", or "Infinitary could not sign this user out of the Claude login it made." and "To end it, sign out in Claude Code."
 A removal that leaves it to the run says "Infinitary signs this user out of the Claude login it made the next time it runs as this user.", and so does `status` while it waits.
-A home brings a computer's unmerged work home before it removes one in reach, so nothing is left to lose; one removed while out of reach could not, so a working copy that still holds edits or commits that never merged stays, with its clone, and Terminal says where: "Unmerged work it could not bring home stays here, in …".
+A home brings a computer's unmerged work home before it removes one in reach,
+so nothing is left to lose;
+one removed while out of reach could not,
+so a working copy that still holds edits or commits that never merged,
+those its container held included,
+stays,
+with its clone,
+and Terminal says where:
+"Unmerged work it could not bring home stays here,
+in …".
 Otherwise it says "Infinitary removed what it set up here, with its sign-ins."
 A task's working copy whose history cannot be read stays with its clone,
 even when Infinitary cannot tell whether it holds unmerged work;
@@ -2630,10 +2692,13 @@ A failed connected removal leaves the computer on the list and its task's workin
 Once nothing is kept and the removal has finished, the route, the logs, Electron's own files, the display's key with any part file a start left beside it, the `launch-fact.json` protocol 9.0 kept and `left.json` go too, and `status` says this user has joined nothing.
 The route goes under its write lock (`HomeRoute.remove`), since the home's SSH connection may still be renewing or withdrawing it from its own process.
 A file or folder the person put there stays, in `worktrees/` and `tasks/` too, and Terminal names what stays in those two (`docs/helper/what-a-removal-leaves.md`).
-While unmerged work is kept, or the removal has not finished, `left.json` stays so `status` can say which home and what is left.
+While unmerged work is kept, or the removal has not finished, `left.json` stays so `status` can say which home, what is left and each container that stays.
 
 **A removal that cannot finish at once.**
-Nothing it cannot remove stops the rest: each piece goes on its own, so its sign-ins and conversations go even when a folder beside them cannot.
+Nothing it cannot remove stops the rest:
+each piece goes on its own,
+so its sign-ins and conversations go even when a folder beside them cannot;
+only a conversations' folder that cannot be listed waits for the next try.
 A folder a build left read-only, inside what Infinitary made, is made writable to its owner and removed, and one another account owns stays alone.
 A route whose lock another writer holds past the two-second wait stays for the next try.
 What still stays is noted in `left.json` (`unfinished`, `JoinedHome.setUnfinished`), which the note holds from the moment the removal begins, so a removal cut off part-way is noted too.

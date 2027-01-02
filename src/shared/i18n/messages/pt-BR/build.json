@@ -20,6 +20,7 @@
   "buildMenuMergesOnItsOwnDetail": "Quando as verificações passarem, com qualquer risco",
   "buildMenuMerging": "Mesclagem",
   "buildMenuNone": "Este botão não oferece ajustes agora",
+  "buildMenuOffNoCrewmate": "Isto não inicia nenhum tripulante, então não há nada para ajustar.",
   "buildMenuReading": "Lendo as ajustes",
   "buildMenuSet": "Definir",
   "buildMenuStart": "Início",

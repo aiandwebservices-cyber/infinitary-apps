@@ -63,7 +63,10 @@ The field draws no clearing cross of its own: Esc and Close search do that job.
 The filter keeps the reach of the focus ring's glow (18px) clear on every side, because the panel's frame cuts whatever is drawn past its edge.
 The search ignores case and reads a curly apostrophe or quote in a title as the plain one a keyboard types, so `what's new` finds `What’s new in …`.
 Chips keep the project key as the filter handle; row chrome uses the display name.
-Group headers are the design system's micro labels; a collapsed group's header carries its mono count (the two open groups are already counted on the header line).
+Group headers are the design system's micro labels; every group that folds carries its mono count, open or not.
+Waiting on you never folds, so no decision hides behind a fold, and carries no count.
+Working and Queued start open and stay folded through a restart once folded; Backlog and Done start collapsed again.
+Working's count leaves out its resting tasks, as the collapsed panel's does.
 Queued and backlog also count crew-filed rows the captain has not opened, as ` N new` beside the count, and such a row's one dim word is `found on <key>` unless it is blocked or held.
 A collapsible header ends with the host panel expand chevron: the same 14px down stroke the rail uses to collapse a panel, in `--fg-2`, turned 180° so it points up while the group is collapsed and down while it is open.
 In the app this is a Tier-2 frame template (`src/renderer/src/plugins/builtin/now/`), not this JSX; the look is the same, and with nothing to show there is no panel and no rail.

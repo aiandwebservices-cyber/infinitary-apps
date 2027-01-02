@@ -1,5 +1,5 @@
 import { allowMenu, allowReachWords } from "@shared/allowMenu";
-import { hasBuildMenu } from "@shared/buildMenu";
+import { showsBuildMenu } from "@shared/buildMenu";
 import { buildsElsewhereWords } from "@shared/buildWaits";
 import { mergeEffectOf } from "@shared/cardActionEffects";
 import { followsWords } from "@shared/cardFollows";
@@ -101,6 +101,7 @@ import { AdminStep, terminalSource } from "../../devices/AdminStep";
 import { useConnectionNoticeCovers } from "../../devices/RemoteControl";
 import { changesOff, changesOffWords, doneThereWords, isView } from "../../devices/viewWords";
 import { isCardOverlayPage } from "../../overlay/overlayPage";
+import { CardCount } from "../../phone/PhonePager";
 import { PhoneRisk } from "../../phone/PhoneRisk";
 import { usePhoneLayout } from "../../phone/phoneLayout";
 import type { CardKindContribution } from "../../plugins/contributions";
@@ -108,7 +109,7 @@ import { startFirstmateMove } from "../../settings/firstmateMove";
 import { settingsPlaceWords } from "../../settings/placeWords";
 import { updatedComputer, useOpenTerminalWords } from "../../terminals/openTerminals";
 import { StepTerminalPane, useStepTerminal } from "../../terminals/StepTerminalPane";
-import { runsInCardWords, runsStep } from "../../terminals/stepTerminals";
+import { drawnRuns, runsInCardWords, runsStep } from "../../terminals/stepTerminals";
 import { homeTakesBuildMenu, homeTakesBuildWaits } from "../buildSettings";
 import type { CardMount } from "../cardActions";
 import { endedUnsent } from "../cardDrafts";
@@ -292,15 +293,16 @@ export function StackedCard({
     () => allowMenu(card.actions, armedYes ?? pickedYes),
     [card.actions, armedYes, pickedYes],
   );
+  const actions = useMemo(() => drawnRuns(card.actions, isCardOverlayPage()), [card.actions]);
   const footerActions = useMemo<readonly CardAction[]>(
     () =>
       allow
         ? [
-            ...card.actions.filter((action) => !allow.offered.some(({ id }) => id === action.id)),
+            ...actions.filter((action) => !allow.offered.some(({ id }) => id === action.id)),
             { ...allow.drawn, default: true, variant: "primary" },
           ]
-        : card.actions,
-    [card.actions, allow],
+        : actions,
+    [actions, allow],
   );
   // ⌘1 is the default wherever it sits; the rest count leftward from the
   // right edge (docs/keyboard.md).
@@ -562,7 +564,7 @@ export function StackedCard({
   const menuOf = (action: CardAction): "review-model" | "build" | "allow" | undefined =>
     hasModelMenu(action) && homeTakesReviewModels(thisMac)
       ? "review-model"
-      : hasBuildMenu(action) && homeTakesBuildMenu(thisMac)
+      : showsBuildMenu(action) && homeTakesBuildMenu(thisMac)
         ? "build"
         : action.id === allow?.drawn.id
           ? "allow"
@@ -674,7 +676,10 @@ export function StackedCard({
             card.awaiting === "answer";
           // The command runs in the card, so nothing starts it again meanwhile.
           const runs = runsStep(action) ? runsInCard : null;
-          const actionOff = answering ? m.shellCardMateAnswering() : (offWords ?? runs);
+          const running = action.off === "critique-running";
+          const actionOff = answering
+            ? m.shellCardMateAnswering()
+            : (offWords ?? runs ?? (running ? m.cardCritiqueOffRunning() : null));
           const lit = armed === action.id;
           const words = action.confirmDiscard
             ? m.cardMergeDiscard()
@@ -778,11 +783,12 @@ export function StackedCard({
                 label={words}
                 variant={footerVariant(action)}
                 busy={Boolean(pending)}
+                off={running ? m.cardCritiqueOffRunning() : undefined}
               >
                 {button}
               </ReviewModelSplit>
             );
-          // A ready plan's approval carries the settings of the builds it files.
+          // A plan's approval carries the settings of the builds it files, its arrow off where it files none.
           if (menuOf(action) === "build")
             return (
               <BuildSplit
@@ -1180,6 +1186,7 @@ export function StackedCard({
         }
         unsafeData={card.unsafeData}
         phone={phone}
+        count={phone ? <CardCount /> : undefined}
         thread={
           threadBelow && !bodyPending && !bare ? (
             <div ref={belowRef} data-card-thread-below="">

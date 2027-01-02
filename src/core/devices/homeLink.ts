@@ -38,7 +38,7 @@ import {
 import { HOME_MOVED_LIVE, type HomeMoved, homeMovedSchema } from "@shared/homeMove";
 import { type CoreInvokeChannel, invokeContract, PROTOCOL_VERSION, VIEW_FLOOR } from "@shared/ipc";
 import type { LocalYesRefusalShape } from "@shared/localYes";
-import { LOST_ANSWER } from "@shared/lostAnswer";
+import { LOST_ANSWER, OUT_OF_REACH } from "@shared/lostAnswer";
 import {
   HOME_ROUTES_LIVE,
   homeRoutesSchema,
@@ -193,7 +193,7 @@ export class HomeOutOfReachError extends Error {
     message = `The ${COMPUTER.one} this one controls is out of reach, so nothing was sent.`,
   ) {
     super(message);
-    this.name = "HomeOutOfReachError";
+    this.name = OUT_OF_REACH;
   }
 }
 

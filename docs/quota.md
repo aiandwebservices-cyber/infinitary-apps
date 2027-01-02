@@ -151,9 +151,23 @@ The hold is not saved, since saving it would mean saving a fingerprint of the ac
 Each account keeps its own hold and wait, the home and every computer that runs work alike, and a 403 stays an ordinary failure asked again after five minutes.
 `src/core/quota/claudeHold.test.ts` replays a recorded morning of rejected and limited asks, and a recorded evening of a held account its timer renews, and `claudeHold.property.test.ts` checks these rules, the timer's included, over seeded sequences.
 
-## Allowances read while work runs and on a press
+## How the Antigravity allowance is read
 
-Antigravity's allowance has no sensor: the program's own usage report is read every five minutes for the active account alone while a turn runs on it, for every enabled signed-in Antigravity account sequentially when the person opens Settings → Intelligence (`inf:quota:opened`, which reads only such allowances) or presses Recheck allowance (`demand`) or finishes a sign-in, and once for other enabled signed-in accounts when the active account runs out (`no_headroom`) so the switch card can name one with room, never while an account is signed out (`AntigravityAllowance`, `docs/antigravity-client.md` "The allowance"), and once for a turn's account when the program ends that turn as a failed one, which holds the turn's model and its group's other models only when the report shows a limit of that model's own group spent ("A hold on one model" below, `docs/antigravity-client.md`, "A reached limit").
+Antigravity's allowance has no sensor:
+the program's own usage report is read for the active account alone on the sensor's own schedule (at start,
+every five minutes,
+on a window's focus after a minute and on a wake,
+at most once in five minutes,
+on a Mac only from `agy` 1.6.1) and every five minutes while a turn runs on it,
+for every enabled signed-in Antigravity account sequentially when the person opens Settings → Intelligence (`inf:quota:opened`,
+which reads only such allowances) or presses Recheck allowance (`demand`) or finishes a sign-in,
+and once for other enabled signed-in accounts when the active account runs out (`no_headroom`) so the switch card can name one with room,
+never while an account is signed out (`AntigravityAllowance`,
+`docs/antigravity-client.md` "The allowance"),
+and once for a turn's account when the program ends that turn as a failed one,
+which holds the turn's model and its group's other models only when the report shows a limit of that model's own group spent ("A hold on one model" below,
+`docs/antigravity-client.md`,
+"A reached limit").
 Each model group's weekly and five-hour limits are kept as pushed readings of their own,
 such as `model:gemini:7d`,
 `model:gemini:5h` and `model:claude+gpt:7d`,
@@ -233,11 +247,29 @@ The first mate offers, once per account, to have a crewmate write an account's a
 
 - **The fact.**
   The first mate's allowance line (`allowanceLine` in `src/core/quota/homeQuota.ts`) lists, on every computer, each account whose row is `not_measured` with the reason `claude_access` (Claude Code access with no reader) and each enabled custom connection that connects with a token command and has no allowance reader (`readerlessOf` in `src/core/quota/readerless.ts`), by its account id.
+  Every account a reading was tried for is in the line too,
+  with its sign-in and,
+  apart from it,
+  when its allowance was last read:
+  `claude/Work unknown (signed in, last read <time>)` for a reading that failed.
+  Settings' row,
+  the line,
+  the heartbeat's table and the `refresh-usage` and `device-sign-in` states all take the sign-in from `src/shared/signInState.ts`,
+  so a failed reading never reads as a lost sign-in.
   Beside it are the time of the last refusal for the limit on that account's computer, while that computer's run lasts (`OwnAllowance.refusedForLimit`), and the first mate's allowance reader offer for that account.
   The home reads its own accounts in process and each computer that runs work's from its last sign-ins report through the computer port (`SignInsNow.limitRefused` and `readerless`, `allowanceOfComputers` in `src/core/quota/allowanceAt.ts`); an account on a computer that runs work is named with where it is ("on Mac mini"), and its windows are listed as the home's are.
   The home's own list reads each custom connection's token command and reader from its saved settings (`AccountVault.customCredentialFacts`), building no connection view: a view builds a model catalog, whose cost grows with each Pi sign-in, and the Claude account cards' sync reads the home's sign-ins on every run of task writes (outside issue #2067).
   A computer older than `reported-limit-refusals` sends no refusal times, so its accounts are listed with none.
-  The line goes to the first mate again only when an account's state in it changes (`allowanceState`: running out, coming back, credits, a held reading, a refusal time or a reader offer), never when only a percentage moves (`docs/orchestrator-contract.md`, "What decides a change").
+  The line goes to the first mate again only when an account's state in it changes (`allowanceState`:
+  its sign-in,
+  a reading that fails or answers again,
+  running out,
+  coming back,
+  credits,
+  a held reading,
+  a refusal time or a reader offer),
+  never when only a percentage moves (`docs/orchestrator-contract.md`,
+  "What decides a change").
   Where each limit names its models, a limit leaving or joining the current ones is such a change, so a five-hour reading whose cycle ended with room left does not stay in the line.
   The same line says when to offer (`READER_OFFER_WHEN`): once, when it shows a refusal for the limit or the captain asks about limits, allowance or routing, and after that only when asked for a reader.
   It sits on the line because a refusal reaches the first mate as a bare report, in a turn that opens no `app_state`.

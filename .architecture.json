@@ -16,7 +16,7 @@
     },
     {
       "name": "Web",
-      "why": "Runs in the browser of anyone with a shared card's link"
+      "why": "Runs in a web browser: anyone's with a shared card's link, or the person's own"
     }
   ],
   "parts": [
@@ -59,7 +59,7 @@
     {
       "name": "tailscale helper",
       "path": "tailscale-helper",
-      "about": "Small Go tsnet program that joins Tailscale as this computer's own device and forwards raw streams, and on its own runs a crewmate's download through a relay that gives way",
+      "about": "Small Go tsnet program that joins Tailscale as this computer's own device and forwards raw streams, and on its own runs a crewmate's download through a relay that gives way and tells what it carried",
       "group": "Desktop app"
     },
     {
@@ -72,6 +72,12 @@
       "name": "browser page",
       "path": "src/web",
       "about": "The page the browser door serves: pairs a browser, runs the window over the connection and shows its notifications",
+      "group": "Web"
+    },
+    {
+      "name": "Chrome extension",
+      "path": "src/chromeExtension",
+      "about": "Runs in the person's own Chrome: opens tabs for a task and passes a fixed list of page commands to those tabs alone",
       "group": "Web"
     },
     {
@@ -148,6 +154,10 @@
     {
       "name": "Installed browsers",
       "about": "Google Chrome first, then Microsoft Edge, before the built-in engine"
+    },
+    {
+      "name": "computer use tool",
+      "about": "Cua Driver, which reads and works one Mac app's windows for a task"
     },
     {
       "name": "cloud sandbox providers",
@@ -364,12 +374,17 @@
     {
       "from": "ios",
       "to": "core",
-      "why": "reads a paired Mac over the connection, calls its first mate, and asks a computer that keeps a copy to take over"
+      "why": "reads a paired Mac over the connection, calls its first mate, starts and answers its subscription sign-ins, and asks a computer that keeps a copy to take over"
     },
     {
       "from": "ios",
       "to": "connected services",
       "why": "shows Google's sign-in page"
+    },
+    {
+      "from": "ios",
+      "to": "model providers",
+      "why": "opens the sign-in page of a subscription the person connects on that computer"
     },
     {
       "from": "ios",
@@ -405,6 +420,26 @@
       "from": "main",
       "to": "Installed browsers",
       "why": "opens task browsers with a private pipe and isolated profiles"
+    },
+    {
+      "from": "Chrome extension",
+      "to": "main",
+      "why": "joins the app through the relay Chrome starts, carries its page commands, and answers a held page with its code"
+    },
+    {
+      "from": "Chrome extension",
+      "to": "shared",
+      "why": "speaks the sealed channel both ends prove themselves on"
+    },
+    {
+      "from": "Chrome extension",
+      "to": "Installed browsers",
+      "why": "opens and drives the tabs it made in the Chrome the person has open"
+    },
+    {
+      "from": "main",
+      "to": "Chrome extension",
+      "why": "reads its list of page commands, so the two turn each other away when they differ"
     },
     {
       "from": "core",
@@ -492,9 +527,14 @@
       "why": "starts a driver, speaks its protocol and checks its answers"
     },
     {
+      "from": "core",
+      "to": "computer use tool",
+      "why": "places a pinned copy, tells it what one task may do in one app and stops it"
+    },
+    {
       "from": "worker environments",
       "to": "container runtimes",
-      "why": "creates, runs commands in, pauses and removes containers and virtual machines"
+      "why": "creates, runs commands in, stops, pauses and removes containers and virtual machines"
     },
     {
       "from": "worker environments",
@@ -530,7 +570,7 @@
         {
           "from": "ready",
           "to": "stopped",
-          "why": "its lease ran out, or its container or machine ended",
+          "why": "its lease ran out, its container or machine ended, or its owner stopped it",
           "by": "container runtimes"
         },
         {

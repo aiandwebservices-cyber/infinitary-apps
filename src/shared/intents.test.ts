@@ -87,7 +87,9 @@ const fixture = JSON.parse(
       name: string;
       intents: TaskIntent[];
       task: string;
+      moves?: Partial<ShownTask>["moves"];
       shows: Record<string, unknown>;
+      offers?: Record<string, boolean>;
     }[];
     evidence: {
       name: string;
@@ -195,7 +197,7 @@ describe("the tasks' half", () => {
   };
   for (const fold of folds)
     it(fold.name, () => {
-      const task = homeTask(fold.task);
+      const task = { ...homeTask(fold.task), ...(fold.moves && { moves: fold.moves }) };
       const before = structuredClone(task);
       const shown = foldTask(
         task,
@@ -203,6 +205,9 @@ describe("the tasks' half", () => {
       ) as unknown as Record<string, unknown>;
       for (const [field, value] of Object.entries(fold.shows))
         expect(shown[field] ?? null, field).toEqual(value);
+      const offered = (shown as ShownTask).moves ?? {};
+      for (const [move, ok] of Object.entries(fold.offers ?? {}))
+        expect((offered as Record<string, { ok: boolean }>)[move]?.ok, move).toBe(ok);
       expect(task).toEqual(before);
     });
   // docs/task-board.md: a done task lists under Done, never still under Waiting on you.

@@ -22,6 +22,7 @@ import { processRoots } from "../placed/processRoots";
 import { hostPlatform } from "../platform";
 import { removeUnlocking } from "../removePastRefusals";
 import type { TaskRecord } from "../storage/taskRecords";
+import { staysForItsWork } from "../workspace/taskClone";
 import { type KeptJob, type KeptJobs, keptJobsAt } from "./keptJobs";
 import { keepLeftovers, LeftBehindHere, type LeftBehindOptions } from "./leftBehind";
 import { dropStopsLeftWith, readStopsLeftWith } from "./stopsLeftWith";
@@ -48,7 +49,13 @@ export const STOP_TIME_MS = 60_000;
 const KEY_MARGIN_MS = 10_000;
 
 /** A task's container as its close finds it: `enter` runs a command inside, while it is there to run one. */
-export type ClosingEnvironment = { name: string; enter?: string; close: () => Promise<void> };
+export type ClosingEnvironment = {
+  name: string;
+  enter?: string;
+  /** A stop's command as the inside reads it, where that is not as it was saved. */
+  commandInside?: (command: string) => string;
+  close: () => Promise<void>;
+};
 
 export type LeftoverSweep = {
   /**
@@ -201,10 +208,11 @@ export async function sweepLeftovers(input: LeftoverSweep): Promise<LeftoversRep
   const timeMs = input.stopTimeMs ?? STOP_TIME_MS;
   const inside = await runInside(input.taskFolder, environment, timeMs);
   // One that could not be destroyed stays in its own record, for the next start to destroy.
+  // One that stays for its work did not fail to stop: the closed task's line says why it stays.
   if (environment)
-    await environment
-      .close()
-      .catch(() => inside.push({ label: environment.name, outcome: "failed" }));
+    await environment.close().catch((error: unknown) => {
+      if (!staysForItsWork(error)) inside.push({ label: environment.name, outcome: "failed" });
+    });
   // Its record closed before this sweep, so its key already opens nothing;
   // its stops carry the branches it created on, wherever they run next.
   if (input.taskId) stampGitBranches(input.taskFolder, input.taskId, takeGitCreated(input.taskId));
@@ -313,12 +321,15 @@ async function runInside(
   timeMs: number,
 ): Promise<StopOutcome[]> {
   const outcomes: StopOutcome[] = [];
-  for (const stop of takeStops(taskFolder, { inside: true }))
+  const { enter, commandInside = (command: string) => command } = environment ?? {};
+  for (const stop of takeStops(taskFolder, { inside: true })) {
+    const there = { ...stop, command: commandInside(stop.command) };
     outcomes.push(
-      environment?.enter
-        ? await runStop(stop, taskFolder, timeMs, environment.enter)
+      enter
+        ? await runStop(there, taskFolder, timeMs, enter)
         : { label: stop.label, outcome: "failed" },
     );
+  }
   return outcomes;
 }
 
@@ -577,6 +588,29 @@ export class LeftoverPrograms {
       this.options.stopTimeMs ?? STOP_TIME_MS,
     );
     noteLeftovers(this.options.tasks, taskId, { stops, programs: [], holders: "checked" });
+  }
+
+  /**
+   * The person discarded a closed task's copy that had stayed: with the copy
+   * gone, nothing its container holds is waited for, so the container goes now.
+   * One that cannot is told as its close tells it, and never stops the
+   * discard, since the next start tries again.
+   */
+  async discarded(taskId: string): Promise<void> {
+    let name: string | undefined;
+    try {
+      const environment = await this.options.environments?.closing(taskId);
+      name = environment?.name;
+      await environment?.close();
+    } catch (caught) {
+      this.options.log?.(
+        // i18n-exempt: a log line
+        `could not end what ${taskId} ran in: ${caught instanceof Error ? caught.message : String(caught)}`,
+      );
+      if (name === undefined) return;
+      const stops = [{ label: name, outcome: "failed" as const }];
+      noteLeftovers(this.options.tasks, taskId, { stops, programs: [], holders: "checked" });
+    }
   }
 
   settled(taskId: string): Promise<void> {

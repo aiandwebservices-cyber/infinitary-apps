@@ -1,19 +1,7 @@
+import { namedScript } from "./namedScripts";
 import { pickerGuard } from "./pageGuard";
 import { holdReady } from "./pageHold";
 import type { ProtocolPage, ProtocolState } from "./pageProtocol";
-
-/**
- * Every page draws its dropdowns' lists itself, Chromium's in-page list,
- * rather than as a Mac's own menu: that menu is a window of its own, which
- * closes at once beside a hidden page and is never in the page's pictures
- * (docs/task-browser.md, "The page itself"). The rule sits in a layer and is
- * important, so a site's own styles do not win it back.
- */
-const IN_PAGE_LISTS = `(() => {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync("@layer infinitary-lists { select, ::picker(select) { appearance: base-select !important; } }");
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-})();`;
 
 /**
  * What every document of the page gets before its own script runs: the
@@ -56,12 +44,19 @@ export async function guardDocument(
     sendTo(
       "Page.addScriptToEvaluateOnNewDocument",
       {
-        source: pickerGuard(
-          state.pickerBinding,
-          page.grants.answerName,
-          state.holding.key,
-          page.windowsReady !== undefined,
-        ),
+        source: page.sealed
+          ? namedScript(
+              "sealedGuard",
+              state.pickerBinding,
+              page.grants.answerName,
+              state.holding.key,
+            )
+          : pickerGuard(
+              state.pickerBinding,
+              page.grants.answerName,
+              state.holding.key,
+              page.windowsReady !== undefined,
+            ),
         runImmediately: true,
       },
       sessionId,
@@ -76,6 +71,15 @@ export async function guardDocument(
       },
       sessionId,
     ),
+    ...(page.sealed
+      ? [
+          sendTo(
+            "Page.addScriptToEvaluateOnNewDocument",
+            { source: namedScript("sockets", page.sealed.keepsFrom), runImmediately: true },
+            sessionId,
+          ),
+        ]
+      : []),
     holdReady(page, state, sessionId),
   ]);
 }
@@ -92,7 +96,7 @@ export async function furnishDocument(page: ProtocolPage, sessionId?: string): P
   await sendTo("Page.setInterceptFileChooserDialog", { enabled: true }, sessionId);
   await sendTo(
     "Page.addScriptToEvaluateOnNewDocument",
-    { source: IN_PAGE_LISTS, runImmediately: true },
+    { source: namedScript("lists"), runImmediately: true },
     sessionId,
   );
   // A page nobody looks at is never in front, so it would think it is in

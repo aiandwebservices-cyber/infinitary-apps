@@ -172,7 +172,7 @@ The unit test chooser (`scripts/unit-reach.ts`) selects tests by what each one r
 `scripts/read-ledger.ts` turns the reports into `tests/helpers/readLedger.json`: the project files each test file read, the folders it listed, the files a module read while it loaded, and every test file the project then had.
 A read made while a module loads is credited to it and the modules loading it, not to a helper it calls (`docs/testing/called-helpers.md`); the chooser walks such a module like a changed file.
 A read made by the chooser itself is credited to nobody, so a test that runs the chooser is not selected by every change.
-`.github/workflows/test-times.yml` rebuilds the ledger once a day from the newest passed merge batch, beside the measured test times, and keeps it as the `test-times` artifact when it drifts, which the same rule commits.
+`.github/workflows/test-times.yml` rebuilds the ledger and measured test times daily from the newest passed merge batch and keeps drift in `test-times` beside a [recurring timing report](testing/recurring-limit-use.md) that cannot detect a machine stall.
 A changed file selects every test that read it; a test file the ledger does not name, which is an added one, selects the tests that list every test file; a new file in a folder selects the tests that listed that folder.
 An owner split out of a module that is its only importer reaches what that module reaches, up to three importers up, so a split needs no row.
 The ledger can be a day old: a read a test gained since is chosen by imports and the rows above until the next rebuild.
@@ -336,7 +336,7 @@ A disconnected account, a row with no key saved, is seeded in the vault's own la
 
 `pnpm typecheck` runs the pinned tsrs checker in build mode through `scripts/typecheck.ts`, visiting the node, web and checked-JavaScript frame projects in `tsconfig.json`.
 Local, pull-request, main and release verification use this one command; there is no second project check or tsc fallback.
-The selector reads the pinned package's published platform list: native on Apple silicon and Linux x64/ARM64 (the native launcher selects GNU or musl), portable `@tsrs/wasm` elsewhere, including Intel macOS.
+The selector reads the pinned package's published platform list: native on macOS, Windows and Linux, x64 or ARM64 (the native launcher selects GNU or musl), portable `@tsrs/wasm` elsewhere.
 Selection never depends on whether a binary is installed or a check passed: a missing native binary, diagnostic or crash fails the gate without retrying another engine.
 Both engines are exact development-dependency pins; the portable checker runs single-threaded with its own 4 GiB linear-memory limit, not the old Node heap flag.
 TypeScript remains a runtime library for panel compilation, generated types and lint/test consumers, not a backup project-check command.
@@ -733,7 +733,10 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
   Only those keys change, so a seed keeps the person's other global settings; a test that sets its own `GIT_CONFIG_COUNT` replaces them for its own git, and a new setting every test's git must hold over the person's joins `RUNNER_GIT_SETTINGS`.
   `tests/runner-git-settings.test.ts` and `tests/e2e/runner-git-signing.spec.ts` commit and tag under a HOME that signs everything with a refusing stand-in signer (`tests/helpers/signingOnHome.ts`).
   Work that writes after a test returns must be awaited first (`catalogRefreshesSettled` for Pi catalog refreshes,
-  `cleanupsSettled` in `src/core/workspace/git.ts` for the git cleanup the app leaves running after a fetch, a local merge or a personal workspace turn's commit,
+  `cleanupsSettled` in `src/core/workspace/git.ts` for the git cleanup the app leaves running after a fetch,
+  a push into a folder,
+  a local merge,
+  a personal workspace turn's commit or a save of unlanded commits,
   whose warning after the file's end fails the run).
   The placed integration fixture and the Ubuntu update browser trace share `stopPlacedWorld`, which stops the world before waiting for both, even if a stop failed.
   A computer that runs work in the placed tests stops only once it has answered the orders it was still answering, as its own process would end with them (`world` in `tests/helpers/placedWorld.ts`): a keep still running there wrote its answer into the computer's folder after the file had removed it.
@@ -1824,7 +1827,14 @@ and an unreadable comparison selects the gate rather than silently skipping it.
 That job publishes the selection, keeps `phone-placement` and deals the selection's passes into jobs, creating only jobs with passes to run.
 When the chooser selects no gate, as for a change only to the generated contract's version line, no phone Mac is taken.
 A manual request that chooses its parts runs one `native-phone` job for each job the chooser dealt, each on its own phone Mac at once (INF-5387's plan, piece 2, after the captain's "how can we make them last <30m at max").
-The chooser builds the passes the request's devices run (`requestPasses` in `scripts/affected-phone.ts`), each a device, a part, a round and any named tests, and deals them into jobs of at most 20 recorded minutes (`dealPhonePasses` in `scripts/phone-test-plan.ts`, `PHONE_JOB_BUDGET_MS` in `scripts/phone-deadlines.ts`).
+The chooser builds the passes the request's devices run (`requestPasses` in `scripts/affected-phone.ts`),
+each a device,
+a part,
+a round and any named tests,
+and deals them into jobs of at most 20 recorded minutes (`dealPhonePasses` in `scripts/phone-test-plan.ts`,
+`PHONE_JOB_BUDGET_MS` in `scripts/phone-deadlines.ts`),
+the passes of parts marked `alone` in `PHONE_PARTS` counted and dealt by the rules below apart from the others,
+into jobs of their own.
 A job's minutes are its passes' recorded minutes and 3 for each device past its first (`PHONE_DEVICE_START_MS`, `phoneJobMs`), since a phone Mac with one simulator starts each device after the last one's parts end and waits for its wallpaper prewarm before its first part (INF-5546, INF-6058).
 A pass longer than 14 minutes by itself runs in a job of its own, and no other job passes 14.
 The job count is those passes and the other passes' recorded minutes over 20, rounded up, and one more while a job of more than one pass would be past 20.
@@ -2142,12 +2152,15 @@ with no pending rows (`docs/android.md`,
 
 `installed-browser-policy.yml` runs `src/main/host/chrome/installedBrowserPolicy.integration.test.ts` on GitHub's hosted `ubuntu-24.04` under a virtual screen (`docs/task-browser.md`,
 "Under the organization's policy"),
-then drives Chrome and Edge beside a stand-in desktop and clicks the rows a page makes clickable in both (`docs/testing/linux-desktop-browsers.md`).
+then drives Chrome and Edge beside a stand-in desktop and clicks the rows a page makes clickable in both (`docs/testing/linux-desktop-browsers.md`),
+with a job of its own for the person's own Chrome (`docs/testing/own-chrome.md`).
 The policy test writes a real Chrome policy file in `/etc/opt/chrome/policies/managed` with `sudo`,
 which changes the computer for every Chrome on it,
 so it acts only where `RUNNER_ENVIRONMENT` is `github-hosted` and the workflow sets `INFINITARY_INSTALLED_BROWSER_POLICY=1`,
 and the workflow never runs on `LINUX_RUNNER`.
-No pull request starts it: a task whose change edits `src/main/host/chrome/` or the workflow requests it once at its final version with `POST /repos/{owner}/{repo}/actions/workflows/installed-browser-policy.yml/dispatches` and `{"ref":"<branch>","return_run_details":true}` ("What a task branch requests").
+No pull request starts it:
+a task whose change edits `src/main/host/chrome/`,
+what `docs/testing/own-chrome.md` names or the workflow requests it once at its final version with `POST /repos/{owner}/{repo}/actions/workflows/installed-browser-policy.yml/dispatches` and `{"ref":"<branch>","return_run_details":true}` ("What a task branch requests").
 The policy test checks the forced extension's start before the first page,
 `URLBlocklist`,
 `DownloadRestrictions`,
@@ -2436,7 +2449,7 @@ So a journey the change only reaches some other way, by a word, a helper most jo
 | The Linux sweep | never, outside a named exception ("When to request full verification") | `source-journeys.yml` with `suite: full`, task and reason |
 | The phone check | its change selects the phone gate ("Native phone checks") | `phone.yml` with `affected: "true"`, or named `parts`; every part only with `task` and `reason` |
 | The Android check | its change touches `android/`, a phone generator or the Android check ("The Android check on request") | `android.yml` with `affected: "true"` |
-| The installed browser policy check | its change edits `src/main/host/chrome/` or the check's own workflow ("The installed browser policy check on request") | `installed-browser-policy.yml` on the task's branch, and for an edited Mac unit file that starts an installed browser `verify.yml` with `mac_only` and `mac_unit_files` (`docs/testing/installed-browsers.md`) |
+| The installed browser policy check | its change edits `src/main/host/chrome/`, what `docs/testing/own-chrome.md` names or the check's own workflow ("The installed browser policy check on request") | `installed-browser-policy.yml` on the task's branch, and for an edited Mac unit file that starts an installed browser `verify.yml` with `mac_only` and `mac_unit_files` (`docs/testing/installed-browsers.md`) |
 | The Claude managed tier check | its change edits `src/core/claude/claudeOrganizationHooks.ts`, the managed tier's reading in `src/core/claude/claudePermissionMode.ts`, the Claude SDK's version or the check's own workflow ("The Claude managed tier check on request") | `claude-managed-tier.yml` on the task's branch |
 | The replay gate | its change touches a replay trigger (`docs/replay-harness.md`, "The gate") | `replay.yml` |
 | The Linux package check | its change edits how the Linux packages are made or checked (`docs/testing/linux-package-status.md`) | `linux-packages.yml`, which no pull request starts (INF-2834) |

@@ -618,6 +618,10 @@ A development or end-to-end run can stand in every volume's free space with `INF
 A missing reading is unknown, not clear.
 Rate and diagnosis history follow the mounted filesystem when a different work folder supplies its reading; an undelivered warning keeps its original cleanup location.
 While filling or low and falling, the computer compares open regular files every 30 seconds and uses the same process owners as the memory reading.
+On a Mac they come from one `lsof` listing of the account's programs that leaves out mapped files,
+such as loaded libraries,
+and only each program's own record and the regular files it holds open at a numeric descriptor count toward its 16 MiB bound (`readDiskOpenFiles`);
+a listing past that bound or its 3-second limit is incomplete.
 It sends the task and root-relative file, program, size, growth and whether the writer also has it open to read.
 A file several programs hold open to write gives a row only when every writer agrees on its owner, one task’s folder or none, and the row names the writer the floor pause below would choose, one that also reads the file first.
 For an unowned writer, it sends only its program and growth.

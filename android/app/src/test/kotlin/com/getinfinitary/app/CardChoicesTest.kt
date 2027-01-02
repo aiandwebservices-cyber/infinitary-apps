@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +36,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
+import com.getinfinitary.app.pictures.allowCard
+import com.getinfinitary.app.pictures.allowMenu
+import com.getinfinitary.app.pictures.enrolledSecrets
 import com.getinfinitary.kit.PhoneBuildMenu
 import com.getinfinitary.kit.PhoneBuildPicks
 import com.getinfinitary.kit.PhoneCard
@@ -41,6 +46,7 @@ import com.getinfinitary.kit.PhoneContract
 import com.getinfinitary.kit.PhoneJson
 import com.getinfinitary.kit.PhoneReviewModels
 import com.getinfinitary.kit.PhoneReviewPick
+import com.getinfinitary.kit.PhoneSecrets
 import com.getinfinitary.kit.PhoneWords
 import com.getinfinitary.kit.get
 import com.getinfinitary.kit.text
@@ -457,6 +463,95 @@ class CardChoicesTest {
 
         compose.onNodeWithTag("card-action-approve").performClick()
         assertEquals(listOf("approve"), pressed.map { it["id"].text })
+    }
+
+    /** A card's foot as its page draws it, over the yes last picked; answers what was picked and pressed. */
+    private class AllowFoot(dark: Boolean) { var dark by mutableStateOf(dark); var picked by mutableStateOf<String?>(null); val pressed = mutableListOf<String?>() }
+    private fun allowFoot(name: String, dark: Boolean = false, listed: Boolean = true): AllowFoot {
+        val foot = AllowFoot(dark)
+        val sent = allowCard(name)
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val secrets = remember { enrolledSecrets(scope, listed) }
+            val use = secrets.named(sent.id)
+            val allow = AllowChoices(requireNotNull(allowMenu(sent, foot.picked, secrets))) { foot.picked = it }
+            PhoneLook(dark = foot.dark) {
+                Box(Modifier.fillMaxSize().background(LocalPalette.current.raised), contentAlignment = Alignment.BottomCenter) {
+                    if (PhoneSecrets.asksUse(sent)) ApprovalFoot(allow.menu.card, use, secrets, "Studio", enabled = true, onChoose = { foot.pressed += it["id"].text }, allow = allow)
+                    else Column { CardChoices(allow.menu.card, null, enabled = true, onChoose = { foot.pressed += it["id"].text }, onNoteDone = {}, allow = allow) }
+                }
+            }
+        }
+        return foot
+    }
+
+    /**
+     * The ask, "we should give the "allow" button a dropdown to select "which kind of yes"", on phones: "The button's words,
+     * the reach line ... follow the pick". A pick presses nothing; the button then names it and its press gives it.
+     */
+    @Test fun aYesPickedFromTheMenuNamesTheButtonAndIsWhatItsPressGives() {
+        val foot = allowFoot("integration")
+        compose.onNodeWithTag("card-action-once").assertTextEquals("Allow only this time")
+        compose.onAllNodesWithTag("card-action-task").assertCountEquals(0)
+        captureScreenRoboImage(File(pictures, "allow-rest.png").path)
+
+        compose.onNodeWithTag("allow-menu").performClick()
+        compose.onNodeWithTag("allow-once").assertIsSelected()
+        captureScreenRoboImage(File(pictures, "allow-menu.png").path)
+        foot.dark = true
+        compose.waitForIdle()
+        captureScreenRoboImage(File(pictures, "allow-menu-dark.png").path)
+        foot.dark = false
+        compose.onNodeWithTag("allow-task").performClick()
+
+        compose.onAllNodesWithTag("allow-menu-rows").assertCountEquals(0)
+        assertEquals("A pick presses nothing", emptyList<String?>(), foot.pressed)
+        compose.onNodeWithTag("card-action-task").assertTextEquals("Allow for this task")
+        compose.onNodeWithTag("allow-reach")
+            .assertTextEquals("Covers any add or change in octo/harbour-charts, until the task closes. Deleting anything in it still asks.")
+        captureScreenRoboImage(File(pictures, "allow-picked.png").path)
+        compose.onNodeWithTag("card-action-task").performClick()
+        assertEquals(listOf<String?>("task"), foot.pressed)
+    }
+
+    /** "whose chevron or long press opens the phone's native menu", and picking the card's own start keeps no pick. */
+    @Test fun aLongPressOpensTheAllowMenuAndTheStartKeepsNoPick() {
+        val foot = allowFoot("cost", dark = true)
+        compose.onNodeWithTag("card-action-allow-more").performTouchInput { longClick() }
+        compose.onNodeWithTag("allow-no-limit").performClick()
+        assertEquals("no-limit", foot.picked)
+        compose.onNodeWithTag("card-action-no-limit").assertTextEquals("Allow with no limit").performTouchInput { longClick() }
+        compose.onNodeWithTag("allow-more").assertIsDisplayed()
+        captureScreenRoboImage(File(pictures, "allow-cost-menu-dark.png").path)
+        compose.onNodeWithTag("allow-more").performClick()
+        assertEquals(null, foot.picked)
+        assertEquals("A long press never presses", emptyList<String?>(), foot.pressed)
+    }
+
+    /**
+     * "A yes this phone cannot sign stays listed, dim, saying to choose it on a computer; on a Secrets card a phone signs at
+     * most a yes for one task, as today."
+     */
+    @Test fun aSecretsYesThePhoneCannotSignIsListedDim() {
+        val foot = allowFoot("secrets")
+        compose.onNodeWithTag("allow-menu").performClick()
+        compose.onNodeWithTag("allow-short").assertIsNotEnabled().assertTextEquals("For 10 minutes", "Choose this on a computer")
+        compose.onNodeWithTag("allow-always").assertIsNotEnabled()
+        captureScreenRoboImage(File(pictures, "allow-secrets-menu.png").path)
+        compose.onNodeWithTag("allow-once").performClick()
+        compose.onNodeWithTag("approval-allow").assertTextEquals("Allow only this time").performClick()
+        assertEquals(listOf<String?>("allow-once:pass-allow-once"), foot.pressed)
+    }
+
+    /** Until the computer's list names the use, the Allow button and its menu take no press, and Not now answers at once. */
+    @Test fun theAllowMenuWaitsForTheListAndNotNowDoesNot() {
+        val foot = allowFoot("secrets", listed = false)
+        compose.onNodeWithTag("approval-reading").assertTextEquals("Still reading this request from Studio…")
+        compose.onNodeWithTag("allow-menu").assertIsNotEnabled()
+        compose.onNodeWithTag("card-action-allow-task:pass-allow-task").assertTextEquals("Allow for this task").assertIsNotEnabled()
+        captureScreenRoboImage(File(pictures, "allow-secrets-reading.png").path)
+        compose.onNodeWithTag("approval-deny").performClick()
+        assertEquals(listOf<String?>("deny:pass-deny"), foot.pressed)
     }
 
     /**

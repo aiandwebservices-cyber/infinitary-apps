@@ -14,11 +14,12 @@ import UIKit
 
 /// A card's button with a menu, the Mac's `MenuSplit`: one pill whose border wraps the words and a chevron, parted by a
 /// hairline. A tap on the words presses the button; the chevron, and a long press on the words, open the menu.
-/// `PhoneReviewSplit` picks a model, `PhoneBuildSplit` settings for the builds an approval files.
+/// `PhoneReviewSplit` picks a model, `PhoneBuildSplit` settings for the builds an approval files, `PhoneAllowSplit` which yes.
 struct PhoneMenuSplit: View {
     struct Chevron {
         let label: String
-        let value: String
+        /// What the menu holds now; nil where the label says it.
+        let value: String?
         let identifier: String
     }
     /// The keyboard's ⌥⌘ key that opens the menu, and the words the iPad's key list names it by.
@@ -29,6 +30,8 @@ struct PhoneMenuSplit: View {
 
     let words: Text
     let spoken: String
+    /// How far the press reaches, a screen reader's value on the words' half.
+    var reach: String?
     /// What follows the press, a screen reader's hint on the words' half.
     let follows: String?
     let identifier: String
@@ -67,7 +70,7 @@ struct PhoneMenuSplit: View {
         .accessibilityHidden(true)
         .overlay {
             HStack(spacing: 0) {
-                PhoneMenuPress(label: spoken, value: armed ? PhoneMessages.uiCallArmed() : sending ? PhoneMessages.phoneCommonSending() : nil,
+                PhoneMenuPress(label: spoken, value: armed ? PhoneMessages.uiCallArmed() : sending ? PhoneMessages.phoneCommonSending() : reach,
                                hint: follows, identifier: identifier, menu: menu, press: press) { pressed = $0 }
                 PhoneMenuPress(label: chevron.label, value: chevron.value, identifier: chevron.identifier, menu: menu, handle: opener) { _ in }
                     .frame(width: 44)

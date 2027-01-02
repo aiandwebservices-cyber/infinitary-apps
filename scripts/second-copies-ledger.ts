@@ -210,6 +210,9 @@ export const LEDGER: Ledger = {
     "src/core/orchestrator/unaskedStopNotice.ts": [
       stands("owns", "a turn on another computer went on when this one's run stopped, so the notice names only the turns that ran here", 1),
     ],
+    "src/core/orchestrator/unsavedWrites.ts": [
+      stands("link", "a turn on a computer out of reach goes on there while the home holds no crewmate for it, so only a task the home runs is ended for having none", 1),
+    ],
     "src/core/orchestrator/useOnHold.ts": [
       stands("owns", "a plain account id on a task another computer runs is that computer's own, so its Use on is read where that computer binds it", 1),
     ],
@@ -241,12 +244,18 @@ export const LEDGER: Ledger = {
     "src/panels/now/boardTiles.ts": [stands("link", OUT_OF_REACH, 1)],
     "src/panels/now/cards/board.tsx": [stands("link", OUT_OF_REACH, 1)],
     "src/panels/now/row.tsx": [stands("link", OUT_OF_REACH, 3)],
+    "src/main/setUpRun.ts": [stands("link", "a setup hears the steps of the computer it is adding, which has no device id yet, and leaves those of a computer already on the list", 1)],
     "src/main/view/adminSteps.ts": [stands("link", "the paired window needs its device id to bind a reviewed SSH step to the same connection at execution", 1)],
+    "src/renderer/src/character/crew/computers.ts": [stands("one record", "a move names its two ends by id and the home by its own, so the crew drawing finds the group of each", 1)],
     "src/renderer/src/design/core/TaskStatusMark.tsx": [stands("link", OUT_OF_REACH, 2)],
     "src/renderer/src/settings/devicesState.ts": [stands("link", DEVICES, 3)],
     "src/renderer/src/settings/DevicesTab.tsx": [stands("link", DEVICES, 1)],
     "src/renderer/src/settings/DeviceTopology.tsx": [stands("link", DEVICES, 1)],
     "src/renderer/src/settings/HomeMove.tsx": [stands("one record", "moving the home moves the one record to another computer", 1)],
+    "src/renderer/src/settings/OwnChromeSection.tsx": [stands("owns", "each computer keeps its own choice about the person's Chrome, so a press goes to the one whose row it is on, this computer's own among them", 4)],
+    "src/renderer/src/settings/phoneSignIn.ts": [
+      stands("owns", "each computer keeps its own accounts and providers, so a sign-in started on a phone reads the lists of the computer it is on", 4),
+    ],
     "src/renderer/src/settings/modelChecks.ts": [
       stands("owns", "each computer names its own accounts, so a row's model check line is kept under its account and the computer it is on", 1),
     ],
@@ -495,6 +504,7 @@ export const LEDGER: Ledger = {
   wordsOnly: {
     "src/core/forge/presentationTiers.ts": "`placed` is the function that places a story's sections, not a place",
     "src/core/orchestrator/changePublication.ts": "`elsewhere` is a change that targets another project's repository, not another computer",
+    "src/core/orchestrator/changeRequestPublication.ts": "`elsewhere` is a change that targets another project's repository, not another computer",
     "src/core/orchestrator/crewBrief.ts": "`elsewhere` is code that lives in another project, not another computer",
     "src/core/orchestrator/doneClose.ts": "`elsewhere` is whether a change merged or was carried in another task, not a computer",
     "src/core/orchestrator/holdRules.ts": "`placed` is whether a hold rule was put in place",
@@ -555,6 +565,7 @@ export const LEDGER: Ledger = {
         "src/core/quota/homeQuota.ts": [
           merges("accounts-readers", 5),
           stands("owns", "a paid request the home's own session was served is weighed against the home's own reading; another computer weighs its own (`ComputerAccounts.noteServedPaid`)", 1),
+          stands("owns", "the home's own accounts' sign-ins for the first mate's allowance line; another computer's come from what it said (`allowanceOfComputers`), by the same rule (`signInStates`)", 1),
         ],
         "src/core/quota/readerless.ts": [merges("accounts-readers", 1)],
         "src/core/quota/homeQuotaReadings.ts": [stands("owns", OWN_WIRING, 1)],
@@ -647,6 +658,9 @@ export const LEDGER: Ledger = {
         "src/core/connection/connection.ts": [stands("owns", OWN_POLICY, 1)],
         "src/core/dispatcher.ts": [stands("owns", SETTINGS_ROWS, 2), stands("owns", OWN_POLICY, 1)],
         "src/core/dispatcher/browserHandlers.ts": [stands("owns", OWN_POLICY, 1)],
+        "src/core/homeCrewReach.ts": [
+          stands("owns", "the app on this computer that owns its computer use tool stops it under this computer's own policy", 1),
+        ],
         "src/core/hooks/openHomeHooks.ts": [stands("owns", OWN_POLICY, 1)],
         "src/core/index.ts": [stands("owns", OWN_POLICY, 1)],
         "src/core/integrations/homeIntegrations.ts": [stands("owns", OWN_POLICY, 1)],

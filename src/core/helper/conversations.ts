@@ -13,6 +13,7 @@ import type { Questions } from "../../../worker-environments/drivers/container/r
 import { checkMissingLogin } from "../accounts/loginMissing";
 import { ANTIGRAVITY_CONTROL_PROFILE } from "../antigravity/session";
 import { computerSizeStandIn } from "../browser/browserLimit";
+import { ownChromeTitle } from "../browser/ownChromeHere";
 import { resolvePlacedClaudePolicyFixture } from "../claude/claudeAccess";
 import { claudeReportingDeps } from "../claude/claudeCostPolicy";
 import { claudePersonSetupDeps } from "../claude/claudePersonEnv";
@@ -41,6 +42,7 @@ import { placedLeftovers } from "../tasks/leftoverPrograms";
 import { RESTING_PASS_MS, RestingTaskFiles } from "../tasks/restingTaskFiles";
 import { VideoRequests } from "../video/videoRequests";
 import { sessionCommitName } from "../workspace/commitName";
+import { shellForFolderRemotes } from "../workspace/git";
 import { taskCloneAt } from "../workspace/taskCloneFile";
 import type { ComputerAccounts } from "./accounts";
 import { ComputerBrowsers, type ComputerBrowsersOptions } from "./browsers";
@@ -422,6 +424,11 @@ export async function startConversations(options: {
           signInsDir: join(options.dataDir, "web-sign-ins"),
           // The home's last disableBuiltInBrowserEngine and browser keys answer, kept for when it is out of reach.
           homeKeyFile: join(options.dataDir, "home-browser-engine.json"),
+          ownChrome: {
+            file: join(options.dataDir, "own-chrome.json"),
+            project: (task) => host?.placeOf(task).project ?? null,
+            title: (task) => ownChromeTitle(host?.placeOf(task)),
+          },
           ...(options.load ? { load: options.load } : {}),
           ...(environments ? { environments } : {}),
           // Its crewmate stops its own background job here with its load command's cancel.
@@ -472,6 +479,7 @@ export async function startConversations(options: {
           accountMoved: options.load.accountMoved.bind(options.load),
         }
       : {}),
+    folderRemotes: shellForFolderRemotes,
     commitName: async (cwd, taskId) =>
       sessionCommitName(
         cwd,

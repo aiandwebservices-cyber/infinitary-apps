@@ -101,9 +101,9 @@ Every reader takes the installed map ("The installed map"), never the catalog's 
 | `cards.choice-2`, Press the second choice | window, run by the shell page | ⌘2 |
 | `cards.choice-3`, Press the third choice | window, run by the shell page | ⌘3 |
 | `cards.choice-4`, Press the fourth choice | window, run by the shell page | ⌘4 |
-| `cards.review-model`, Open the menu on this card's button | window, run by the shell page | ⌥⌘2 (Ctrl+Alt+2 on Linux; critique, advise, review, level, allow and yes find it too); opens the shown card's button menu: the models of Critique, Advise or Review carefully, the ⌘2 button on a ready plan card, a Review finding card and a merge card (docs/delivery-rigor.md, "Choosing the model that reviews"), or the yeses of an approval card's Allow (primitives/cards-and-consent.md, "One Allow button with a menu"); it is refused on a card with neither |
+| `cards.review-model`, Open the menu on this card's button | window, run by the shell page | ⌥⌘2 (Ctrl+Alt+2 on Linux; critique, advise, review, level, allow and yes find it too); opens the shown card's button menu: the models of Critique, Advise or Review carefully, the ⌘2 button on a plan card, a Review finding card and a merge card (docs/delivery-rigor.md, "Choosing the model that reviews"), or the yeses of an approval card's Allow (primitives/cards-and-consent.md, "One Allow button with a menu"); it is refused on a card with neither |
 | `cards.clear-brought-over`, Clear the picks brought over | window, run by the shell page | ⌥⌘Z (Ctrl+Alt+Z on Linux and Windows); clears the picks a repeated question started with, and is refused on a card with none (docs/card-authoring.md, "A question asked again") |
-| `cards.build-settings`, Open the settings menu on this plan's button | window, run by the shell page | ⌥⌘1 (Ctrl+Alt+1 on Linux); opens the settings menu on the ⌘1 button of a ready plan card that declares parts (docs/task-graph.md, "Settings picked at approval"); it is refused on any other card |
+| `cards.build-settings`, Open the settings menu on this plan's button | window, run by the shell page | ⌥⌘1 (Ctrl+Alt+1 on Linux); opens the settings menu on the ⌘1 button of a plan card (docs/task-graph.md, "Settings picked at approval"); it is refused on a plan of steps alone, whose arrow is marked off, and on any other card |
 | `regions.next`, Go to the next part of the window | window, run by the shell page | F6 |
 | `regions.previous`, Go to the previous part of the window | window, run by the shell page | ⇧F6 |
 | `regions.left`, `regions.down`, `regions.up`, `regions.right`, Go to the part of the window on the left, below, above or on the right | window, run by the shell page | none: chosen by name or given a key |
@@ -379,7 +379,7 @@ The main process's own commands, the size keys, are never refused by the page.
   On Linux Ctrl takes ⌘'s place.
   A fifth button has no key.
   On any card, the key for a button that discards the task opens the same inline question as a click, with focus on Cancel.
-  Critique, Advise, Review carefully, an approval card's Allow and a ready plan's approval carry a chevron of their own beside their words:
+  Critique, Advise, Review carefully, an approval card's Allow and a plan's approval carry a chevron of their own beside their words:
   a Tab stop after the button,
   where ↓ opens its menu,
   Delete or Backspace clears a pick and Esc in the menu returns to the chevron (`cards.review-model` opens it from anywhere in the window, and `cards.build-settings` a plan approval's).
@@ -539,7 +539,12 @@ The main process's own commands, the size keys, are never refused by the page.
   Command search also lists Show your first mate on each kept one by its computer's name.
 - On the iPhone and iPad, ⇧⌘P opens the Filter sheet with focus on the checked row, where the arrows move, Return or Space picks and Escape closes, and Show all projects is a View menu command with no key; holding ⌘ on an iPad lists both, and ⌘I still opens Settings at Your computer (`docs/ios.md`, "The project filter").
   Android has no menu bar, so its app gives Show all projects Ctrl+Alt+Shift+P and lists it with the other commands in Android's own shortcut list (`docs/android.md`, "Keyboard").
-- On an iPad ⌥⌘2 opens the model menu of the shown card's Critique, Advise or Review carefully, where the arrows move, Return picks and Escape closes (`docs/ios.md`, "The review button's model menu").
+- On an iPad ⌥⌘2 opens the menu of the shown card's button,
+  the models of Critique,
+  Advise or Review carefully or the yeses of Allow,
+  where the arrows move,
+  Return picks and Escape closes (`docs/ios.md`,
+  "The review button's model menu" and "The Allow button's menu").
   On Android Tab goes from the button's words to its chevron, and Enter or Space opens the menu there.
 - On an iPad ⌥⌘1 opens the settings menu of the shown plan card's approval, with the same keys in it (`docs/ios.md`, "The approval's settings menu").
   On Android Tab reaches its arrow, and Enter or Space opens it.
@@ -665,7 +670,16 @@ A list is one Tab stop, and the arrows move through it, as lists do on a Mac.
 - The Tasks list (`src/panels/now/panel.tsx`, its keys in `nav.ts`): ↑ and ↓ move between the rows and the headers of the groups that open and close, Home and End to the ends; → opens a closed group and then steps into it, ← closes an open one and goes up from a row to its group's header; on a task with rows listed under it ← collapses it and → expands it first, and from a part ← goes to the row it is listed under (INF-3823); Enter opens the row's task as a click does; on a backlog row → moves to its Start, which Enter presses and ← leaves, and focus follows a task that starts to its row in its new group; → then reaches the row's pin (every row's first → where it has no Start), which Enter pins or unpins, and focus follows the row into or out of Pinned (INF-3127).
   A row's stop is its task's, whatever group lists it, and the stop focus was last on stays the list's Tab stop while it is listed (`rovingKey`), so F6 away and back finds it again; while its task sits in a closed group, that group's header holds the stop.
   A group that is always open has a label, not a stop.
-  Focus resting on a row whose task moves to another group (queued to working as its crewmate begins) stays on its row there, or goes to the header of the closed group it moved into; a row that leaves the list hands focus to the list's stop as it then stands.
+  Waiting on you never closes;
+  Working and Queued start open and close as the others do,
+  left as they were through a restart;
+  while one is open its header is not where the list's stop starts,
+  so entering the list lands on a task.
+  Focus resting on a row whose task moves to another group (queued to working as its crewmate begins) stays on its row there,
+  or goes to the header of the closed group it moved into;
+  a row that leaves the list,
+  or a group header that leaves with its last row,
+  hands focus to the list's stop as it then stands.
   In the Tasks search, ↓ goes to the first match, and Esc empties its words, then closes it; Close search, the next stop after the field, closes it too, and closed from the keyboard, focus goes to the list's stop.
   A row the keyboard rests on opens its summary beside it, as the pointer's rest does (`point.peekTask`), and Esc or leaving the row lets it go; a row's name carries its status, and the summary shows that status, the full title and the project.
   That summary goes with its row as the row moves, into another group too, and a summary Esc closed stays closed.
@@ -1073,7 +1087,12 @@ Closing something that opened over the work returns focus where it was: command 
 The main message answers each request to focus it once, so leaving Settings never answers an earlier one again, nor one made while Settings stayed open; a request that itself goes home still lands (`focusHandled`, `App.tsx`).
 A pointer click that removes its own control, such as Got it, leaves the caret in the main message.
 A card's Sign in for a model account opens Settings -> Intelligence with focus on that account's row, or on its group's Add account foot for a new account: on the sign-in step's first control once it shows, else the row's or foot's own button, else its actions menu (`AccountGroup`, `src/renderer/src/settings/accountArrival.ts`); focus the landing placed, or that fell back while the row's button turned pending, moves to the step when it shows a round trip later, while a control the person moved to keeps it; for a computer that has not reported its rows yet, focus rests on the waiting line's Cancel; the row stays marked until focus or a press leaves it.
-A card's button that opens one Settings row (an open effect's section and item from `src/shared/settingsPlaces.ts`), the first mate's `show-settings` and a panel's `openSettings` naming such a row open its section with focus on the row's first control, ringed, once that control enables; the row stays marked until focus or a press leaves it, a later visit to the section in the same Settings lands nowhere, and a row this window does not draw leaves focus where the section puts it beside one line saying so (`src/renderer/src/settings/settingsLanding.ts`).
+A card's button that opens one Settings row (an open effect's section and item from `src/shared/settingsPlaces.ts`),
+the first mate's `show-settings` and a panel's `openSettings` naming such a row open its section with focus on the row's first control, ringed, once that control enables,
+or on the control an open question there marks as its own, such as Cancel on an SSH key's question (`data-takes-focus`);
+the row stays marked until focus or a press leaves it,
+a later visit to the section in the same Settings lands nowhere,
+and a row this window does not draw leaves focus where the section puts it beside one line saying so (`src/renderer/src/settings/settingsLanding.ts`).
 A card the person points at, and a card the first mate brings forward, still take focus ("Cards and frames"); sending, starting a draft and recall still focus the main message.
 Dictation writes into the field that has focus - the main message, a card's reply, a note's comment or the crewmate's message box - and that field keeps focus; with focus anywhere else the words go to the main message, which takes focus (`docs/composer.md`, "Where the words go").
 

@@ -151,8 +151,8 @@ private fun Note(words: String, tag: String? = null) {
  * A Secrets use the computer raised: an enrolled phone allows it with its confirmation and signature, any phone may refuse
  * it, and one it cannot make here says where (docs/secrets.md, "Remote decisions"). The phone keeps every choice the
  * computer's card carries; a choice only the computer makes is a small link beside the note, so the choices made here
- * keep one row. Until the computer's list names the `use`, the note says the phone is still reading and only Not now takes
- * a press.
+ * keep one row, or a dim row of the Allow button's menu where the card draws one. Until the computer's list names the
+ * `use`, the note says the phone is still reading and only Not now takes a press.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -163,6 +163,8 @@ internal fun ApprovalFoot(
     computer: String,
     enabled: Boolean,
     onChoose: (JsonElement) -> Unit,
+    /** The menu on the Allow button `card` draws in place of its yeses. */
+    allow: AllowChoices? = null,
 ) {
     val palette = LocalPalette.current
     val names = use?.let { it.secrets.map(it::named) }.orEmpty()
@@ -197,8 +199,16 @@ internal fun ApprovalFoot(
                     .padding(vertical = PhoneTheme.space2).testTag(choice.tag(action["id"].text)),
             )
         }
+        allow?.let { AllowReach(it.menu) }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(PhoneTheme.space2, Alignment.End)) {
             for ((action, choice) in choices.filterNot { PhoneSecrets.aside(it.second, it.first["id"].text) }) {
+                if (allow != null && action["id"] == allow.menu.drawn["id"]) {
+                    AllowButton(
+                        card.label(action) ?: PhoneMessages.`phoneCardsChooseFallback`(), allow, tag = choice.tag(action["id"].text),
+                        muted = false, enabled = enabled && choice != PhoneSecrets.Choice.Reading, armed = false,
+                    ) { onChoose(action) }
+                    continue
+                }
                 PhoneButton(
                     card.label(action) ?: PhoneMessages.`phoneCardsChooseFallback`(),
                     primary = action["default"].flag, danger = action["danger"].flag,

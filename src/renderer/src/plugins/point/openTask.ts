@@ -52,6 +52,34 @@ function showableRequiredAction(detail: Pick<TaskView, "status" | "requiredActio
   return detail.status === "open" && (state === "ready" || state === "deferred");
 }
 
+type TaskCards = Pick<TaskView, "id" | "waitingCardId">;
+const cardOfTask = (task: TaskCards, card: Card): boolean =>
+  card.taskId === task.id || card.id === task.waitingCardId;
+
+/**
+ * The put-aside card `openTask` would show for a press on this task, or null
+ * when the press shows anything else: a card already on the stack, a card it
+ * has to ask for first, or the record. Read by what prepares that card ahead
+ * of the press (./pointedCard.ts).
+ */
+export function putAsideCardOf(taskId: string): string | null {
+  const { cards } = useShellStore.getState();
+  const standalone = cards.find((card) => card.minimized && minimizedRowId(card.id) === taskId);
+  if (standalone) return standalone.id;
+  const task =
+    boardOnScreen()?.tasks.find((candidate) => candidate.id === taskId) ?? searchedTask(taskId);
+  if (!task) return null;
+  const broughtBack = cards.map((card) => {
+    if (!card.minimized || !cardOfTask(task, card)) return card;
+    const { minimized: _aside, ...back } = card;
+    return back;
+  });
+  const { waitingCardId } = presentTask(task, broughtBack);
+  if (!waitingCardId && (showableRequiredAction(task) || task.awayCardId)) return null;
+  const id = waitingCardId ?? newestTaskCard(task, broughtBack)?.id;
+  return cards.find((card) => card.id === id)?.minimized ? (id ?? null) : null;
+}
+
 /**
  * Tasks rows and board tiles restore put-aside cards, then show the waiting
  * decision, a deferred required action, a card away for its critique or advice,
@@ -75,9 +103,7 @@ export async function openTask(value: OpenTaskValue, since = pressesSoFar()): Pr
     searchedTask(value.taskId) ??
     (await window.infinitary.tasks.detail(value.taskId));
   const cards = useShellStore.getState().cards;
-  const minimized = cards.filter(
-    (card) => card.minimized && (card.taskId === detail.id || card.id === detail.waitingCardId),
-  );
+  const minimized = cards.filter((card) => card.minimized && cardOfTask(detail, card));
   if (minimized.length && !(await shell.bringBackCards(minimized.map((card) => card.id)))) return;
   let { waitingCardId } = presentTask(detail, useShellStore.getState().cards);
   if (!waitingCardId && showableRequiredAction(detail)) {
@@ -103,13 +129,10 @@ export async function openTask(value: OpenTaskValue, since = pressesSoFar()): Pr
   );
 }
 
-function newestTaskCard(
-  task: Pick<TaskView, "id" | "waitingCardId">,
-  cards: readonly Card[],
-): Card | undefined {
+function newestTaskCard(task: TaskCards, cards: readonly Card[]): Card | undefined {
   return cards.reduce<Card | undefined>(
     (newest, card) =>
-      (card.taskId === task.id || card.id === task.waitingCardId) &&
+      cardOfTask(task, card) &&
       card.status === "ready" &&
       !card.ended &&
       onStage(card) &&

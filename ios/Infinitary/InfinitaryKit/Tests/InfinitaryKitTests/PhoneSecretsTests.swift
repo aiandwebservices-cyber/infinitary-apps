@@ -14,6 +14,7 @@ import Testing
     /// that key for that device, and says which key it holds for the device a phone names.
     @MainActor final class Home: SecretsHome {
         let computerName = "Studio Mac mini"
+        let homeTakesKeyring = true
         var enrolled: (device: String, key: String)?
         /// The uses waiting now, each as SecretsSettings.approvals describes it.
         var waiting: [[String: Any]] = []
@@ -75,7 +76,7 @@ import Testing
     }
 
     /// The phone's approvals over a Keychain stand-in, as a simulator keeps them.
-    static func secrets(_ home: Home, _ keychain: ApprovalStorageTests.Keychain, _ pauses: Pauses = Pauses()) -> PhoneSecrets {
+    static func secrets(_ home: any SecretsHome, _ keychain: ApprovalStorageTests.Keychain, _ pauses: Pauses = Pauses()) -> PhoneSecrets {
         PhoneSecrets(home: home, loadKey: { try ApprovalKey.load(on: .simulator, from: keychain) },
                      createKey: { try ApprovalKey.create(on: .simulator, in: keychain) },
                      replaceKey: { try ApprovalKey.replace($0, on: .simulator, in: keychain) },

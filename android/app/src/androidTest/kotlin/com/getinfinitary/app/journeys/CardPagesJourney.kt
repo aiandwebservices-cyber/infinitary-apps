@@ -163,7 +163,7 @@ abstract class CardPagesJourney : Journey() {
         const val BODY_MS = 20_000L
         const val MOST_SCROLLS = 12
         private const val MOST_LEVELS = 4
-        /** Tags that start like a card's id but name the pager and the scroller every card holds (HomeScreen.kt). */
+        /** Tags that start like a card's id but name the pager and the scroller every card holds (CardRow.kt, HomeScreen.kt). */
         private val LAYOUT_TAGS = setOf("card-row", "card-scroll")
         private const val MOST_PRESSES = 16
         private val ANY_WORDS: Pattern = Pattern.compile(".+", Pattern.DOTALL)

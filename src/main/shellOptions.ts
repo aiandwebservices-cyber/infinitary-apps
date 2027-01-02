@@ -1,6 +1,8 @@
 import type { HomeConnection } from "@core/connection/connection";
 import type { AddressSignIn } from "@core/devices/addressSignIn";
+import type { HomeSetUp } from "@core/devices/homeSetUp";
 import type { JoinedHome } from "@core/devices/joinedHome";
+import type { DeviceSetupEvent } from "@core/devices/setupSteps";
 import type { Launcher } from "@core/helper/serviceLifecycle";
 import type { InBackground } from "@core/helper/words";
 import type { WorkForUpdate } from "@core/helper/workForUpdate";
@@ -67,6 +69,8 @@ export type ShellOptions = {
   dataDir?: string;
   /** How often and how long a moved record is set aside again, unless a test stands in shorter waits. */
   recordTries?: { everyMs: number; limitMs: number };
+  /** Where the app's `worker-environments` scripts are (`shippedIn`). */
+  resourcesDir: string;
   chooseBrowserFiles?: import("@core/host").HostTaskBrowser["chooseFiles"];
   /** The desktop host also serves the local speech model when this computer runs no core. */
   speech?: {
@@ -146,6 +150,12 @@ export type ShellOptions = {
   broadcast: (channel: PushChannel, payload: unknown) => void;
   /** Join by its address with no first mate here (`shellSignIn`); absent, such a computer joins by link alone. */
   signIn?: () => AddressSignIn;
+  /**
+   * Setting a first mate up on another computer with no first mate here
+   * (`shellHomeSetUp`), made once with where its steps are said; absent,
+   * such a computer sets none up.
+   */
+  setUp?: (emit: (event: DeviceSetupEvent) => void) => Pick<HomeSetUp, "homeAt" | "cancelHomeAt">;
   /** This Mac's Notification Center: a view posts the other Mac's cards here. */
   notifications: HostNotifications;
   /** This Mac's own name, which it joins another by. */

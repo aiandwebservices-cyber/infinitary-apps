@@ -15,6 +15,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | a panel by <name> | <name> 作のパネル | 作 marks who made it. |
 | A phone (the item under Devices) | 「スマートフォン」 |  |
 | a stronger model | より強力なモデル | Replaces escalation. |
+| Abandon (a plan card's button) | 破棄 | Closes the plan and files none of it; never the word for Cancel. |
 | About (the phone's Settings row) | 情報 | Under This phone; holds the app's version and the privacy policy. |
 | account | アカウント | Standard. |
 | address (of a computer) | アドレス | A computer's SSH address, and a browser page's address. |
@@ -32,6 +33,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | Always use | 常に使う | The setting that sends all crew work to one model; quoted as 「常に使う」 in sentences. |
 | any device (who the web address's switch lets in to the page) | どのデバイスからでも | Devices outside the person's own Tailscale network too; never Funnel. |
 | Appearance | 外観 | macOS Japanese. |
+| Approve and build / Save and defer (a plan card's buttons) | 承認して実装 / 保存して後回し | |
 | Approves secret uses (switch) | シークレットの使用を承認 | The computer's Settings → Devices should show the same words. |
 | Ask first | 先に確認 | a Crew actions mode |
 | Asks first | 先に確認 | Merge setting. |
@@ -65,6 +67,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | certificate log (public, where certificates are recorded) | 証明書ログ | 「公開の証明書ログ」. |
 | Chat (card button) | チャット | Plain loanword; pages name it as the button shows. |
 | check (of a finding) | 検証 | 「検証済み」「再検証が必要」; チェック stays for a pull request's checks. |
+| Chrome profile (one of several a person keeps in Chrome) | Chrome プロファイル | As Chrome itself names it. |
 | CI's queue (where a check run waits) | CI のキュー | As the app says it: 「CI のキューで待機中」. |
 | clipboard | クリップボード | Where Copy value puts a secret's value. |
 | clone | クローン | 「クローン済み」, never コピー. |
@@ -283,6 +286,7 @@ A number placeholder sits directly against its counter with no space (「{count}
 | Settings | 設定 | macOS Japanese. |
 | sign (a commit), signing key | 署名、署名キー | 「署名済みのコミット」; never サインイン, which is signing in. |
 | sign-in / sign in | サインイン / サインインする | Apple and GitHub Japanese use サインイン; never トークン or 認証情報. |
+| Sites that ask first | 先に尋ねるサイト | |
 | spending budget (a pay-per-use account's own amount per day, week or month) | 支出予算 | 「予算」 alone on the button, the row and the task's facts; the crew paces its work to it (作業ペースを配分). |
 | spending limit (one the person set at the provider itself, such as OpenRouter) | 支出上限 | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | スカッシュ | GitHub Japanese docs' スカッシュマージ. |
@@ -352,5 +356,6 @@ A number placeholder sits directly against its counter with no space (「{count}
 | Wrapped (the Usage view) | Wrapped | The feature's name, never translated. |
 | yes (a person's yes at a computer before another device drives it) | 許可 | Same word as the 許可 button; 許可待ち for Waiting for a yes, すべての許可を終了 for End every yes. |
 | Your asks (the task board view of your messages that started work) | あなたの依頼 | |
+| Your own Chrome (the Chrome a person browses with) | 自分の Chrome | |
 | your plan's allowance | プランの利用枠 | Replaces quota and rate limit; 「残り{percent}%」 for allowance left. |
 | your project | プロジェクト | The possessive is dropped as Japanese does; あなたのプロジェクト reads as translationese. |

@@ -20,6 +20,7 @@
   "buildMenuMergesOnItsOwnDetail": "Une fois ses vérifications réussies, quel que soit le risque",
   "buildMenuMerging": "Fusion",
   "buildMenuNone": "Ce bouton ne propose pas de réglages pour l’instant",
+  "buildMenuOffNoCrewmate": "Ceci ne démarre aucun équipier, il n’y a donc rien à régler.",
   "buildMenuReading": "Lecture des réglages",
   "buildMenuSet": "Définir",
   "buildMenuStart": "Démarrage",

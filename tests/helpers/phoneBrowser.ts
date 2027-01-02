@@ -7,6 +7,7 @@ import { BROWSER_RETURNED_OPENING } from "@core/orchestrator/captainWakes";
 import { BROWSER_SIGN_IN_STEP } from "@core/pi/cardTool";
 import { forkChildProcess } from "@core/sql/forkChildProcess";
 import { seedTask } from "@core/tasks/seedTask";
+import { ALLOW_MENU } from "@shared/allowMenu";
 import {
   installedBrowser,
   installedBrowserRefusal,
@@ -366,6 +367,8 @@ const OLDER: Record<string, readonly string[]> = {
   "browser-older-home": ["paced-browser-pictures"],
   "community-older-home": ["community-item-pages", "listed-pictures"],
   "carried-older-home": BEFORE_CALLS,
+  "allow-older-home": [ALLOW_MENU],
+  "subscriptions-older-home": ["named-sign-ins"],
 };
 export const olderHome = (command = ""): readonly string[] => {
   const without = OLDER[command];

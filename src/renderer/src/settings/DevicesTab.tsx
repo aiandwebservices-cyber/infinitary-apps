@@ -849,6 +849,14 @@ function HomeDevicesTab({
     }
     setAskingAddress(true);
   }, [cancelWorkerUpdate, keepTyped]);
+  // A first mate's setup linked here instead: the form opens with what was typed there.
+  const addAsked = useShellStore((s) => s.computerAdd);
+  useEffect(() => {
+    if (!addAsked) return;
+    useShellStore.setState({ computerAdd: null });
+    openAddressForm();
+    if (addAsked.address && !useAddTry.getState().underWay) keepTyped(addAsked.address);
+  }, [addAsked, openAddressForm, keepTyped]);
 
   // Fix it: the Mac's window checks its work again, and its row says what it found.
   const fixWork = useCallback(

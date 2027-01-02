@@ -23,6 +23,9 @@ and then the app destroys it,
 which ends every program in it (`docs/worker-environments.md`,
 "Its life");
 a task that leaves a computer while still open does the same there (`LeftoverPrograms.leave`).
+A container or sandbox that stays for the work in it is no failed stop: the closed task's line says why it stays (`staysForItsWork`).
+A container that stayed with work in it goes as the closed task's copy is discarded (`LeftoverPrograms.discarded`),
+and one that cannot go then is said on the timeline as a failed stop.
 Such a stop never runs on the computer: with its container gone it counts as failed.
 The task's other stops, such as those another task handed it, run on the computer as at any close.
 

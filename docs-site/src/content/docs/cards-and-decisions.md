@@ -125,6 +125,10 @@ A reply under a card shown while your first mate is down waits until it is back,
 - Type in it and press **Chat** to send a reply without choosing.
 - Type in it and press a choice to send your words with that choice.
 
+A picture or file you attach stays where you added it until you send it.
+The same card on your other computers, or in another window, says above its field how many wait and where.
+An answer from there goes without them.
+
 A reply goes to whoever wrote the card.
 On a card Infinitary puts up itself, a reply goes to the crewmate that asked for it, or otherwise to your first mate.
 The first reply opens a thread beside the card, and the author answers there.
@@ -368,7 +372,8 @@ The arrow opens a menu of the choices, shortest first, each with what it covers 
 Your choice changes the button's words and the line above the buttons, and runs nothing until you press the button.
 It holds on that card only, and your other windows show it too.
 Press Delete on the arrow to go back to the choice the card came with.
-In the iPhone, iPad and Android apps, each choice is its own button.
+In the iPhone, iPad and Android apps, tap the arrow, or hold the button, to open the same menu.
+A choice the phone cannot give stays in the menu, dimmed, and says to choose it on a computer.
 
 ## Choose settings as you approve a plan
 
@@ -390,7 +395,7 @@ In the iPhone, iPad and Android apps, tap the arrow, or hold the button, for the
 
 ## Critique a plan
 
-A plan card that is ready to approve has a **Critique** button left of its main button.
+Every plan card has the same four buttons in the same order: **Save and defer**, **Abandon**, **Critique**, then its main button, **Approve and build**, or **Start the next step** when nothing the plan lists changes the project.
 Press it to have an independent reviewer read the plan before you approve it: it reads the card, your words and the planner's report, never the planner's conversation, and looks at whether the plan's direction and shape are right.
 Nothing is approved or closed.
 The card leaves your stack at once and the next card comes up; its thread and the feed say the critique started, and the planner's row says which model is reading the plan.
@@ -398,7 +403,7 @@ The card comes back once the critique is in and the planner has answered it, or 
 The planner revises the same card: it changes the plan where it agrees, asks you where only your choice settles it, and folds what it did about each finding into the card.
 The card then opens with what the critique found: how many problems are serious and how many worth raising, each in one sentence, and whether the plan was revised since.
 What the reviewer would do instead is folded under them, and all of it stays on every later version of the card until you press Critique again.
-After the plan changes, the button reads **Critique again**.
+While a critique runs, the button is dimmed and says so; once one has finished, it reads **Critique again**.
 Decide automatically and swiping never press it.
 
 **Critique**, **Advise** and **Review carefully** each have a small arrow beside their words that chooses the model doing the review.
@@ -450,10 +455,13 @@ When you put a step off until something happens, such as a release, your first m
 A step that needs an administrator, such as rebuilding a Mac's system, shows its exact command whole, with **Copy**.
 In Infinitary's window on a computer the step names, **Run in Terminal** opens the command in your own terminal there.
 Your terminal shows the command again and runs it only when you press Return; closing the window runs nothing.
+If no terminal opens within 30 seconds, the card comes back and says so, and a window that opens after that runs nothing.
 **Run here** opens a terminal in the card itself instead, in any Infinitary window on a computer that controls your first mate.
 It shows the same command and runs it on the computer the step names only when you press Return.
 Answer what the command asks, such as a password, right there; closing the window ends nothing.
 How it ended comes back to the card's thread with the end of its output, and a step that is done when its command succeeds completes on its own.
+Until the step is done, its card shows how the last run went: where and when it ran, its exit status or why nothing ran, and the last lines it printed.
+When a step goes on after its command, the card asks for the rest once the command succeeded, and **Run again** stays beside it.
 When the step names your first mate’s Mac or Linux computer, you can also choose **Run over SSH** in a window on another computer.
 Check the computer, account and command, enter the administrator password if needed, then choose **Run command**.
 Only that computer’s sign-in and sudo receive that password, not the command or your first mate.

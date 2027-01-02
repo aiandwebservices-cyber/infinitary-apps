@@ -457,6 +457,11 @@ While no command runs, and none the window started or restarted is still waiting
 Joining by its address works there too, as an installed app's first launch offers it (INF-1827, INF-4935): the command's first mate keeps this computer's SSH trust and Infinitary's own key, so the window asks it each step with `inf:devices:link-at`, and it signs in to the other computer and answers the link to the window's program alone, never its page (`BesideWindow.linkAt`, `PROGRAM_ONLY_CHANNELS`).
 The window then joins with the held link as a pasted one joins, stopping the command as above.
 A command from before that request does not list the `join-by-address-beside` change, and the window says it could not ask that computer for a link.
+Setting a new first mate up from beside the command signs in the same way,
+with `inf:devices:home-at` in place of the link's request,
+and stops nothing:
+the command keeps running and the window keeps showing it until a press shows the new one (`docs/first-launch.md`,
+"From a window that shows a first mate").
 Beside a boot entry the window did not set up, which would start the command again at the next boot, joining is refused, by its link or its address.
 Leave from the joined computer's first mate then starts the app again in a new process, never a first mate in the window's own browser profile, and that launch starts the command again as any launch does (`ShellHome.becomeHomeAgain`, `src/main/shellHome.ts`).
 
@@ -525,7 +530,14 @@ The first mate stores each setting once and tells the window, the window applies
 - **Drawn before the first welcome.**
   The window is made at once, drawn with the look it keeps, while the command's first mate is still starting, instead of after its welcome (`BesideWindow.start`).
   What the window asks the first mate before that welcome, a message typed meanwhile among them, waits and goes in the order it was asked once the welcome was read and the window said it is here (`held`).
-  A first mate that never welcomes it leaves the window under its notice ("When the command stops" below), and what waited is refused as out of reach, so a message waiting comes back to the message box.
+  A first mate that never welcomes it leaves the window under its notice ("When the command stops" below),
+  and what waited is refused as out of reach;
+  a message sent before the welcome keeps waiting in the message box and goes once the first mate is ready (`docs/composer.md`,
+  "At launch").
+  A window that stood under that notice starts over on the welcome,
+  except while it holds words not yet sent and no first mate has answered it yet:
+  then the page stays and reads everything again,
+  since starting over would drop a waiting send and its files (`startWindowsOver`).
 - **A browser profile of its own.**
   Two programs cannot share one browser profile, so the window keeps its own in `window-profile` inside the data folder and holds its single-instance lock there, so a second launch brings the same window forward and only one window opens beside a command (`windowProfileDir`, `src/main/runCommand.ts`).
 - **The look and the keys follow the first mate's** (look_here=follow).
@@ -628,7 +640,7 @@ While the first mate is out of reach the window reads the command's own records 
   or records that cannot be read,
   keep it waiting instead,
   so two first mates never hold one folder (`leaveBackground`,
-  `src/main/besideWindow.ts`).
+  `src/main/besideLetGo.ts`).
   Where the job would not go, the app starting again lets it go once it holds the folder (`--let-go-job`).
   Two runs in a row that did not last bring the notice up at once, and it stays while the job starts the next, until that one welcomes the window.
   The next ordinary launch asks for the background run again.
@@ -1007,6 +1019,13 @@ which the command names.
 After every end of its run, a clean stop, a refused start and a crash alike, the service lets go of this user's AppImage mounts nothing serves any more (`ExecStopPost`, `LEFT_MOUNTS`, `src/core/helper/serviceLifecycle.ts`): systemd ends what is left in the run's group as soon as the run has ended, the AppImage's own FUSE server among them, nearly always before that server took its mount down, and each mount it left would count against FUSE's limit (`mount_max`, 1000 by default) until no AppImage could start there.
 It starts the service now, unless another Infinitary holds the data folder (the window, or a run started by hand): then it says the service starts the next time instead, so it never fails beside it; a run of the service itself restarts with the new file.
 `--settings <file>` names a settings file ("A settings file" above) for the service's run, by its full path; a file it cannot use is said now with the run's own words and exit 78, and nothing is written.
+A setup from another computer adds `--for-window` (`BOOT_FOR_WINDOW`,
+`src/shared/bootOptions.ts`),
+which nobody types and the usage leaves out:
+where this computer's organization closes `computer-windows` it writes and starts nothing,
+prints the organization's line and exits 77,
+so the setup stops before a first mate that window could not show (`docs/first-launch.md`,
+"Setting it up from here").
 After pairing, Settings → Devices on a controlling computer shows the same line under the first mate's computer when its Linux service entry exists and `loginctl show-user` reports `Linger=no`.
 Copy line keeps the manual route; Run over SSH checks the entry and account again before the administrator command runs (`docs/required-actions.md`, "Running from another computer").
 An unreadable login manager is not a request for administrator access.

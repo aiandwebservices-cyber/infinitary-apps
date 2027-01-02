@@ -4,6 +4,7 @@ import { CardStore } from "../../src/core/storage/cardStore";
 import { openDatabase } from "../../src/core/storage/db";
 import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
+import { chromiumLaunchOptions } from "../helpers/browserChromiumTemp";
 import { claimedPort } from "../helpers/claimedPort";
 import { scratchDir } from "../helpers/scratchDirs";
 import { cardBody, panelBody } from "./frames";
@@ -23,8 +24,9 @@ import { shownCard, shownEntry } from "./stack";
  * the phone is taken back by Undo beside the message box (outside issue #2904's approved plan), and
  * reaches the first mate's computer once left alone. A finger that starts on any
  * part of a long card moves its words, up to its last button (INF-24186's
- * approved plan, part "footer-follows-words"). The layout itself is
- * tests/browser/phone-layout.test.tsx's.
+ * approved plan, part "footer-follows-words"), and one that reads on steps the
+ * page's bars aside until it turns back or the words end (the same plan's part
+ * "bars-step-aside"). The layout itself is tests/browser/phone-layout.test.tsx's.
  */
 
 const FIRST = "Choose the harbour for Friday";
@@ -37,17 +39,25 @@ const LONG_BODY = Array.from(
   (_, n) =>
     `<p>Rule ${n + 1}. A boat over nine metres takes the outer wall from October to March, and its owner tells the harbour office the day before it leaves.</p>`,
 ).join("");
+const STAYS = "Log the winter storms";
 /** Long enough together, in the reply box's column, that the footer comes after the words. */
 const LONG_CHOICES = ["Agree every rule", "Ask the boat owners", "Leave them for spring"];
 
-/** Drags one finger over the page, as a phone sends it. */
-async function drag(tab: Page, from: Point, dx: number, dy: number): Promise<void> {
+/** Drags one finger over the page, as a phone sends it, and reads what `held` reads before it lifts. */
+async function drag(
+  tab: Page,
+  from: Point,
+  dx: number,
+  dy: number,
+  held?: () => Promise<void>,
+): Promise<void> {
   const input = await tab.context().newCDPSession(tab);
   const send = (type: "touchStart" | "touchMove" | "touchEnd", at?: Point) =>
     input.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [at] : [] });
   await send("touchStart", from);
   for (let step = 1; step <= 8; step++)
     await send("touchMove", { x: from.x + (dx * step) / 8, y: from.y + (dy * step) / 8 });
+  await held?.();
   await send("touchEnd");
   await input.detach();
 }
@@ -69,12 +79,31 @@ const scrolled = (tab: Page) =>
 /** Whether the whole of `part` stands inside the shown card, once the words are still. */
 async function inSight(tab: Page, part: Locator): Promise<boolean> {
   await scrolled(tab);
-  const [box, card] = [
-    await part.boundingBox(),
-    await shownEntry(tab).locator("[data-card-body]").boundingBox(),
-  ];
-  return !!box && !!card && within(box, card).length === 0;
+  const [box, card] = [await part.boundingBox(), await cardEdges(tab)];
+  return !!box && within(box, card).length === 0;
 }
+
+/** The shown card as it is drawn now: its scroller reaches past it, under the page's bars. */
+const cardEdges = (tab: Page) =>
+  shownEntry(tab)
+    .locator("[data-card-plate]")
+    .evaluate((plate) => {
+      const box = plate.getBoundingClientRect();
+      const drawn = window.getComputedStyle(plate, "::before");
+      const y = box.y + plate.clientTop + Number.parseFloat(drawn.top);
+      const end = box.bottom - plate.clientTop - Number.parseFloat(drawn.bottom);
+      return { x: box.x, y, width: box.width, height: end - y };
+    });
+
+/** Where the top bar's Settings ends, the message box starts and the last words of `title` stand, once nothing moves. */
+const barsAndWords = (tab: Page, title: string) =>
+  settled(tab, async () => {
+    const top = await tab.locator("button[data-phone-settings]").boundingBox();
+    const foot = await tab.locator("[data-prompt-dock]").boundingBox();
+    const words = await cardBody(tab, title).getByText("Rule 12.").boundingBox();
+    if (!top || !foot || !words) throw new Error("The page drew no bars or words");
+    return { top: top.y + top.height, foot: foot.y, words: words.y };
+  });
 
 /** Where the words stand once one finger has dragged up or down from the middle of `part`, against where they stood. */
 async function draggedFrom(tab: Page, part: Locator, dy: number): Promise<"up" | "down" | "still"> {
@@ -116,7 +145,7 @@ test("a paired phone shows the iPhone app's screens, and a finger on a card's bo
   });
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch(chromiumLaunchOptions({}));
     const tab = await browser.newPage({
       viewport: { width: 393, height: 852 },
       hasTouch: true,
@@ -231,6 +260,17 @@ test("a finger that starts anywhere on a long card moves its words, down to its 
     createdAt: Date.now(),
     actions: [],
   });
+  cards.upsert({
+    id: "harbour-storms",
+    title: STAYS,
+    author: "firstmate",
+    meta: "firstmate",
+    priority: 30,
+    body: LONG_BODY,
+    status: "ready",
+    createdAt: Date.now(),
+    actions: [{ id: "log", label: "Log them", default: true }],
+  });
   db.close();
   const launched = await launchApp({
     userDataDir,
@@ -239,7 +279,7 @@ test("a finger that starts anywhere on a long card moves its words, down to its 
   });
   let browser: Browser | undefined;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch(chromiumLaunchOptions({}));
     const tab = await browser.newPage({
       viewport: { width: 402, height: 620 },
       hasTouch: true,
@@ -268,6 +308,37 @@ test("a finger that starts anywhere on a long card moves its words, down to its 
     await expect(shownCard(tab, LONG)).toBeVisible();
     await drag(tab, words, -180, 0);
     await expect(shownCard(tab, SECOND)).toBeVisible();
+
+    // Reading on steps both bars aside, and a finger that turns back brings them in.
+    await tab.setViewportSize({ width: 393, height: 852 });
+    await swipeBody(tab, SECOND, -180);
+    await expect(shownCard(tab, STAYS)).toBeVisible();
+    await expect(cardBody(tab, STAYS).getByText("Rule 12.")).toBeAttached();
+    const shown = await barsAndWords(tab, STAYS);
+    await drag(tab, words, 0, -120);
+    const away = await barsAndWords(tab, STAYS);
+    expect(away.top).toBeLessThanOrEqual(0);
+    expect(away.foot).toBeGreaterThanOrEqual(852);
+    await drag(tab, words, 0, 60);
+    expect(await barsAndWords(tab, STAYS)).toMatchObject({ top: shown.top, foot: shown.foot });
+
+    // Near the end the bottom bar rides in under the finger, and the top bar comes as it lifts, with the words still.
+    await drag(tab, words, 0, -120);
+    // A finger's scroll coasts on past its lift, and would carry the words on from where they are put.
+    await scrolled(tab);
+    const scroller = card.locator("[data-card-body]");
+    await scroller.evaluate((element) => {
+      element.scrollTop = element.scrollHeight - element.clientHeight - 230;
+    });
+    expect((await barsAndWords(tab, STAYS)).foot).toBeGreaterThanOrEqual(852);
+    let held = away;
+    await drag(tab, { x: 201, y: 500 }, 0, -200, async () => {
+      held = await barsAndWords(tab, STAYS);
+    });
+    expect(held.top).toBeLessThanOrEqual(0);
+    expect(held.foot).toBeGreaterThan(shown.foot);
+    expect(held.foot).toBeLessThan(852);
+    expect(await barsAndWords(tab, STAYS)).toEqual({ ...shown, words: held.words });
   } finally {
     await browser?.close();
     await launched.close();

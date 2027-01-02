@@ -157,6 +157,37 @@ describe("createEmitCardTool", () => {
     expect(result.content[0]?.text).toBe("Card shown: Stale preview (card-fm-1-abc)");
   });
 
+  // A merge that files steps is no plan, so the app words none of its other buttons.
+  it("refuses a merge card that files steps with a button missing its line", async () => {
+    const onCard = vi.fn(() => "card-t1-1");
+    const tool = piToolOf(createEmitCardTool(onCard)) as unknown as AnyTool;
+    await expect(
+      tool.execute("t1", {
+        title: "Merge the meter fix",
+        body: "<p>The meter reads the line.</p>",
+        risk: RISK,
+        required_actions: [
+          {
+            id: "read-meter",
+            target: "The meter",
+            title: "Read the meter once",
+            consequence: "Until then the old reading stands.",
+            whyOnlyYou: "Only you can reach the meter.",
+            instructions: ["Read the meter."],
+            criterion: "The meter shows the new unit.",
+            prerequisites: [],
+            completion: { kind: "manual", label: "Done" },
+          },
+        ],
+        actions: [
+          { id: "merge", label: "Merge", default: true, effect: { kind: "merge" } },
+          { id: "hold", label: "Hold" },
+        ],
+      }),
+    ).rejects.toThrow('button "Hold" (hold) has no follows');
+    expect(onCard).not.toHaveBeenCalled();
+  });
+
   it("forwards an optional id and mentions reuse in the description", async () => {
     const onCard = vi.fn(() => "card-fm-feed-scroll");
     const tool = piToolOf(createEmitCardTool(onCard)) as unknown as AnyTool;
@@ -1083,7 +1114,7 @@ it("carries a Settings row on a crewmate's and the first mate's open effect, and
         card({ kind: "open", target: "settings", section: "integrations", item: "inbox-switch" }),
       ),
     ).rejects.toThrow(
-      'item "inbox-switch" names no row in integrations: give one of inbox, delete-inbox-notes.',
+      'item "inbox-switch" names no row in integrations: give one of inbox, own-chrome, delete-inbox-notes.',
     );
     await expect(
       tool.execute("t3", card({ kind: "open", target: "settings", section: "inbox" })),

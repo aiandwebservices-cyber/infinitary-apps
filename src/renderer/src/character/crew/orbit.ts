@@ -58,6 +58,7 @@ import type { SupernovaFrame } from "../supernova";
 import { type WarpFrame, warpCrewTravel } from "../warp";
 import { type CircleBase, companionTargets, seatParts, withReviewCues } from "./companions";
 import { CONSTELLATION, type Program, programShare, runningParts } from "./constellation";
+import { isSecondSeat, seatedIn } from "./crewMoves";
 import { CrewWeb, type WebMember } from "./crewWeb";
 import { FIXED_STARS, skyPlaces, twinkleOf } from "./fixedStars";
 import { type ArmSeat, armOf, FleetLook } from "./largeFleet";
@@ -159,6 +160,7 @@ export type {
   Cue,
   DependencyLink,
   LeaveMode,
+  MoveFrame,
   OrbitFrame,
   OrbitProjection,
   PacketDirection,
@@ -430,6 +432,32 @@ export class CrewOrbit {
       this.respacePlanes();
     }
     this.bump();
+  }
+
+  /**
+   * A crewmate's body goes on under another id, in its own seat: the seat a
+   * move holds in the group its crewmate is not recorded in, and back
+   * (./computers.ts).
+   */
+  rename(id: string, as: string): void {
+    const c = this.crew.get(id);
+    if (!c || id === as) return;
+    this.removeCrew(id);
+    c.id = as;
+    this.crew.set(as, c);
+    if (this.offMain.delete(id)) this.offMain.add(as);
+    this.bump();
+  }
+
+  /** How a crewmate's solid is turned, and how fast it turns. */
+  turnOf(id: string): { spin: number; spinVel: number } | undefined {
+    const c = this.crew.get(id);
+    return c && { spin: c.spin, spinVel: c.spinVel };
+  }
+
+  setTurn(id: string, turn: { spin: number; spinVel: number }): void {
+    const c = this.crew.get(id);
+    if (c) Object.assign(c, turn);
   }
 
   /**
@@ -1000,8 +1028,8 @@ export class CrewOrbit {
 
   /**
    * Advance the crew web on the adaptive formation's crew not leaving and
-   * its program marks: a crewmate circling another, a program's part or a
-   * fixed star takes no links of its own. The ring formation never takes it.
+   * its program marks: a crewmate circling another, a program's part, a
+   * fixed star or a moving one's second seat takes no links of its own. The ring formation never takes it.
    */
   private advanceWeb(
     roster: readonly Crewmate[],
@@ -1020,11 +1048,12 @@ export class CrewOrbit {
         for (const part of program.parts) parts.add(part.id);
       for (const c of roster) {
         if (c.phase !== "spawning") landed += 1;
-        if (!newest || c.spawnAt > newest.spawnAt) newest = c;
+        const second = isSecondSeat(c.id);
+        if (!second && (!newest || c.spawnAt > newest.spawnAt)) newest = c;
         members.push({
           key: c.id,
-          project: this.projects.get(c.id) ?? "",
-          linked: !this.offMain.has(c.id) && !this.stars.has(c.id) && !parts.has(c.id),
+          project: this.projects.get(seatedIn(c.id)) ?? "",
+          linked: !second && !this.offMain.has(c.id) && !this.stars.has(c.id) && !parts.has(c.id),
           working: c.status === "working" && c.wait === null,
         });
       }

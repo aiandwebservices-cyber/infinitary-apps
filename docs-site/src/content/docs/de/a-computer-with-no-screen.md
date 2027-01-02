@@ -145,6 +145,7 @@ Von einem Windows-PC aus muss dieser Computer deinen SSH-Schlüssel hereinlassen
 Das Fenster sagt dann „Verbinde eins für deinen ersten Offizier auf“ und den Namen dieses Computers, und „Die Anmeldung läuft von hier aus.“
 Wähl deinen Anbieter und melde dich so an, wie er es verlangt, auf dem Computer, an dem du sitzt.
 Sobald ein Abo antworten kann, öffnet sich das Nachrichtenfeld und dein erster Offizier ist bereit.
+Du kannst es auch von einem iPhone, iPad oder Android-Telefon aus verbinden, das diesen ersten Offizier steuert; siehe [Einstellungen auf dem Telefon](/de/iphone-and-ipad/#settings-on-the-phone).
 Siehe [Der erste Start](/de/first-launch/#connect-a-subscription).
 
 ## Nur mit einem Telefon einrichten {#set-it-up-with-only-a-phone}
@@ -235,6 +236,7 @@ Die gespeicherte Arbeit deines ersten Offiziers bleibt auf diesem Computer.
 Sind die Geheimnisse beim Start deines ersten Offiziers unter Linux noch gesperrt, erscheint in jedem Fenster eine Karte.
 Bis du sie entsperrst, kann die Crew gespeicherte Geheimnisse, Anmeldungen aus Integrationen sowie Google- und MCP-Schlüssel nicht nutzen.
 Bei GNOME Keyring gibst du das Schlüsselbund-Passwort auf der Karte ein, auch von einem anderen Computer aus.
+Auf einem Telefon oder Tablet drückst du **Entsperren** im Hinweis unter dem Nachrichtenfeld und gibst das Passwort dort ein.
 Bei KWallet oder KeePassXC entsperrst du den Speicher auf dem Linux-Computer selbst.
 Sobald sich die Geheimnisse öffnen, verschwindet die Karte aus allen Fenstern.
 

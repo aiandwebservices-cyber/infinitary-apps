@@ -748,7 +748,11 @@ Persistence:
   `task_execution.session_file` is the backend's resume token, not always a path (`src/core/observe/transcriptSource.ts`).
 - `userData/settings.json` (a file the person writes and the app only reads,
   for the first mate's effort;
-  `docs/orchestrator-contract.md`) · `userData/auth/` (0600) · `userData/accounts/` (one 0700 store per account) · `userData/models/` (voice model manifest) · `userData/web-sign-ins/` (the sites signed in to in task browsers' kept profile and the rule for each,
+  `docs/orchestrator-contract.md`) · `userData/auth/` (0600) · `userData/accounts/` (one 0700 store per account) · `userData/models/` (voice model manifest) · `userData/own-chrome.json` (0600,
+  what the person chose about their own Chrome on this computer,
+  and each task's stops and yeses there;
+  `userData/own-chrome/` holds the relay's launcher and socket,
+  and the app's key to its extension is in the computer's secret store) · `userData/web-sign-ins/` (the sites signed in to in task browsers' kept profile and the rule for each,
   with the names of the sites it showed,
   0700 with one 0600 file per site and one for those names;
   `docs/task-browser.md`,
@@ -1169,6 +1173,8 @@ The Contribution switch (redacted `decided` records, the corpus export's shapes)
 | rev-16 | `/feedback` while the first mate cannot answer (2026-12, the captain's Approve and build on INF-11615's plan, part feedback-when-stuck; amends rev-4's "the first mate decides answer/ask/steer/spawn" for this one message): when the first mate's latest turn failed, or its newest message ended unanswered after its one retry, the app starts the Feedback runbook's task itself from a `/feedback` message, on this computer, in no project, with the words verbatim and where they were typed, and never serves the message to the first mate. Both conditions are typed facts the app holds; what the words mean stays the crewmate's judgment, and nothing is published before the person's click (`docs/feedback.md`, "When the first mate cannot answer"). |
 | rev-17 | One action gate for every model (2026-12, the captain's approval of the enterprise controls plan, with their answer that the reviewer is a decision model use measured by evals and steps aside where a model's own program is forced to review): every crewmate tool call on Claude's client, Pi and Antigravity passes one gate in the home, in one order - reads, inside edits and the app's own tools run; an administrator's typed rule refuses; then the crew's approval mode decides, Full access running, Automatic review asking the reviewer, Ask first running only on the captain's yes for that exact call, once. A call the gate cannot decide does not run. Routing no longer keeps the crew on Claude outside Full access (`docs/action-gate.md`). |
 | rev-18 | Crew git reaches code hosts only through the app (2026-12, the captain's Approve and build on a plan of its own, part git-through-app, with the answer that a task fetches any repository the sign-in can read; amends rev-5's social isolation for the code-host sign-in only): each core serves a git smart-HTTP endpoint on loopback, every child's git reaches a host the app signs in to through it holding only its own key, and the endpoint adds the sign-in in the app's process, passes git's and Git LFS's own requests byte for byte, refuses every other path on the host, and lets a crewmate's push move only branches its task owns. The app's own git goes through it with a key for one operation. SSH origins and hosts without an app sign-in stay the person's (`docs/forge.md`, "Crew git through the app"). |
+| rev-19 | A task's pages in the person's own Chrome (2026-12, the captain's Approve and build on a plan of its own, with the answers extension and all pages; amends rev-10's "personal browser profiles stay out" for this one way in): where the person turns it on, every web page a task opens goes to the Google Chrome they have open, through the app's extension, a relay Chrome starts and the same browser commands and owner. A task reaches only tabs it opened, and a site on the person's ask-first list only after their yes for that task; cookies and storage never leave Chrome; a project's page and a private or local address stay in Infinitary's own browser, and so does every page while their Chrome cannot be used, saying why. The rule has one owner in the core and none in the extension (`docs/task-browser.md`, "The person's own Chrome"). |
+| rev-20 | The switch and the stops for the person's own Chrome (2027-01, the captain's Approve and build on a plan of its own, with the answers extension and all pages; amends rev-10's "personal browser profiles stay out" and "control moves only by an explicit take and return" for a task's tab there): each computer keeps its own choice, off until the person turns it on in Settings, Integrations after a dialog that says what a task reaches and what Infinitary cannot hold, and it is no integration a crewmate can list. Taking control of such a tab lets go of it, so the app hears nothing of it until it is returned. Five things end a task's use at once - Chrome's Cancel, a closed tab or group, Stop browser, the switch, a removed extension - and only the person's yes on that task's card brings it back, through a restart too. Infinitary never starts Chrome unasked. An organization turns it off with `disableOwnChrome` (`docs/task-browser.md`, "The person's own Chrome"). |
 
 ## 16. The account broker (captain-approved expansion, 2026-08-17)
 
@@ -1491,7 +1497,15 @@ Every class reaches the seat through the one admission ladder, the same for a Pi
   A seat turn's typed cut-off is recorded on its account first (S7's `noteCutOff`), so the next read already sees it; nothing reads the client's words.
 - **The ladder at an idle boundary** (`FirstmateSeat.admitTurn`): rung 1 rebinds to a sibling of the same provider that can serve (a feed line, the system working); otherwise the seat pauses.
   A seat that serves on credits takes rung 1 too when a sibling still has included allowance, since credits come after every included allowance.
-  Rung 2 is one card, `card-fm-flagship-move`, asking to move to another provider with measured headroom; rung 3 is one card saying it waits - `card-fm-refused` ("<provider> is not answering your first mate right now", with "Try <provider> again" and "Open settings") for a refusal, `card-fm-no-headroom` titled per class for the rest.
+  Rung 2 is one card,
+  `card-fm-flagship-move`,
+  asking to move to another provider with measured headroom,
+  or after a lost sign-in,
+  which spent nothing,
+  one with no reading yet;
+  rung 3 is one card saying it waits - `card-fm-refused` ("<provider> is not answering your first mate right now",
+  with "Try <provider> again" and "Open settings") for a refusal,
+  `card-fm-no-headroom` titled per class for the rest.
   A card carries its class's way back beside the move: "Sign in" (`restore-account`, a click only - the seat never runs a sign-in) for a lost sign-in, "Try again" (`try-again`) for a refusal.
   A spent allowance's card leads with "Keep going on credits" (`keep-going-on-credits`) when its provider says credits are available and the account's switch is off, and otherwise with "Recheck allowance" (`try-again` on that account, its default), with the move or "Open settings" beside it; while the recheck runs the card says so and offers no second one, and a seat still paused gets its card back saying when the allowance was read and who is signed in (INF-1079, `docs/quota.md` "A changed login").
   That card also offers one attempt, "Try <provider> again" (`try-again` with `spentAttemptArg`), beside its recheck: the reading did not change, but the client may answer on a login the store does not name.
@@ -1774,6 +1788,53 @@ The per-phase documents are the authority on their parts: `docs/task-capture.md`
 - **Scale, polish, retention** (P5): `inf:tasks:delta` after the first push, at any size (`PROTOCOL_VERSION` 1.3.0), ordinary timeline history compacted past a 500-event target, provenance retained verbatim, the JSONL export and its reload, the session-footprint measurement and the scrubbing proposal, Observe opening a closed task's kept session at a bounded list cost, and the character's emotes keyed on `task_changed` transitions.
 
 Standing rules that must not regress: a task is a record, never a handle; one writer, one transaction, one event; derive (blocked, held, ready, needs-you) rather than store; the panel and the card are display; setup and unregister stay conversational while Settings → Projects may set delivery, autonomy, and rigor (captain 2026-09-19); the D-13 purge is the only thing that removes a session.
+
+### A refused write of a crewmate's record
+
+A full or failing disk can refuse any one commit of a crewmate's start, of its turn's end or of its close.
+`src/core/orchestrator/unsavedWrites.ts` owns what was refused, so no task goes on saying it runs or starts with no crewmate behind it:
+
+- **The record comes first.**
+  A turn's end is one commit, and what announces it or acts on it runs once that commit is in.
+  A cancel or a failure closes the record before its crewmate is let go.
+  Every other close, a fresh attempt that replaces a task and a move to another repository first save a finished turn that still waits,
+  and are refused, with the crewmate kept, while the disk refuses it.
+  They then stop the crewmate and write their own record; when the disk refuses that one, whoever asked is told, and the pass ends what is left.
+  The captain's own drop is tried again on each pass instead, until the task is closed.
+  A close the disk refused gives back the task's stay on a later pass when that write is refused too, so it holds no later close or message.
+- **A refused write waits whole.**
+  The turn is put back as it stood, report and rows included, and each pass of the watch tries the waiting writes again in their order, as does a message, a stop or a cancel for that task.
+  Trying again never runs the prompt again, and a finished turn never closes its task as failed because its end could not be saved.
+  What a client says when it goes on by itself meanwhile waits behind that end, in order, so each turn keeps its own report, failure and rows.
+  A refused write never reaches the client as an error: it would end the client's stream, and the turn with it.
+- **A transcript with no space is a refusal too.**
+  A turn cut short because a line of its conversation's file found no space ends as interrupted, and its task stays open.
+  Its words go again and spend an attempt each time, since the record may take writes while that file does not,
+  so after the last attempt they are set aside as any undelivered message is.
+  A stop asked before that end is saved holds: words the conversation had read do not go again.
+  The refused line leaves the file as it was,
+  and a new file goes away again (`_persist` in `patches/@earendil-works__pi-coding-agent@1.10.0.patch`):
+  half a line would swallow the next one and cut off the history before it.
+  Pi and another computer pass on only the words of such a refusal, so its code is read back from them (`src/core/session/noSpace.ts`).
+- **A cancel during a start stands.**
+  Whatever fails that start, the disk included, the task closes as cancelled.
+- **The pass ends what is left.**
+  A record that reads running or starting on two passes in a row,
+  with no crewmate,
+  start, open conversation or close under way behind it on this computer,
+  ends as interrupted with its rows back on the lane;
+  a start that had begun nothing goes back in line instead.
+  An interrupt, the Crewmate tab's Stop included, or a cancel does the same at once.
+  A message sent meanwhile waits on the lane and goes once the pass has ended it.
+- **A long command still answers.**
+  A shell command that moves to the background saves a row only the next start of the app reads (`src/core/jobs/jobManager.ts`);
+  when the disk refuses it, the command answers its turn and is ended with it all the same.
+- **The first mate is told once.**
+  The `record-refused` wake says what happened, once the write that ends the task is saved, and the idle ladder counts the task as stalled.
+
+What waits is held in memory, and a quit tries it one last time: when the disk still refuses, the restart reads the turn as cut and runs it again.
+A failure that is no refusal of the disk is never tried again as it stands: the turn ends without it, and a stop or a cancel that met it tells whoever asked.
+`src/core/orchestrator/refusedWrites.bounded.test.ts` refuses each commit of a start, of a turn's end and of each stop, cancel, message and close, with every number of those after it.
 
 ## Notes moved from AGENTS.md
 

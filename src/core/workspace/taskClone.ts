@@ -27,6 +27,7 @@ import {
   mayBeInside,
   startMirrorOver,
   tookFromInside,
+  uncarriedInside,
 } from "./insideCopy";
 import { lacking, localFetch } from "./localFetch";
 import { stashesOf } from "./stashes";
@@ -172,12 +173,14 @@ export type BranchApart = { branch: string; tip: string };
  * `copy` is the task's copy inside for a caller that is about to destroy it;
  * any other leaves it to be found. `whole` is for one after which this clone
  * or the copy inside can go: it refuses, by name, while the inside holds a
- * file git there cannot read, since that file is nowhere else. Every caller
- * is refused while another folder stands in the clone's place.
+ * file git there cannot read, or a repository's work that comes with no
+ * reading, since either is nowhere else. `files` leaves the repositories to a
+ * caller that asks about them itself (`uncarriedInside`). Every caller is
+ * refused while another folder stands in the clone's place.
  */
 export function syncTaskClone(
   cwd: string,
-  { copy, whole = false }: { copy?: InsideCopy; whole?: boolean } = {},
+  { copy, whole = false }: { copy?: InsideCopy; whole?: boolean | "files" } = {},
 ): Promise<BranchApart | undefined> {
   if (!keptCloneAt(cwd)) return Promise.resolve(undefined);
   return turns.run(resolve(cwd), async () => {
@@ -195,8 +198,13 @@ export function syncTaskClone(
     }
     await noteBoth(cwd, now);
     const apart = await bringHome(cwd, now, inside);
-    const left = whole && inside ? leftInside(inside.id) : [];
-    if (left.length) throw new CopyHoldsUnreadFiles(left);
+    const left = whole && inside ? (inside.unread ?? leftInside(inside.id)) : [];
+    const repositories =
+      whole === true && inside
+        ? (inside.repositories ?? (await uncarriedInside(inside)).repositories)
+        : [];
+    if (left.length) throw new CopyHoldsUnreadFiles(left, inside?.forgottenBy, repositories);
+    if (repositories.length) throw new CopyHoldsRepositories(repositories, inside?.forgottenBy);
     return apart;
   });
 }
@@ -236,19 +244,50 @@ async function anotherInPlace(cwd: string, taskId: string): Promise<boolean> {
   return !(await git(cwd, ["for-each-ref", copyMarkFor(taskId)]));
 }
 
-const NAMED_UNREAD = 10;
+const NAMED = 10;
+/** Paths as a refusal names them: the first ten. */
+export const named = (paths: readonly string[]) => {
+  const names = paths.slice(0, NAMED).join(", ");
+  return paths.length > NAMED ? `${names}, …` : names;
+};
 
 /** The copy inside holds files git there cannot read, so neither it nor its clone may go. */
 export class CopyHoldsUnreadFiles extends SaidError {
-  constructor(left: readonly string[]) {
-    const names = left.slice(0, NAMED_UNREAD).join(", ");
+  constructor(
+    readonly left: readonly string[],
+    provider?: string,
+    /** Those it holds beside them whose work comes with no reading either. */
+    readonly repositories: readonly string[] = [],
+  ) {
+    const names = named(left);
     super(
-      saidPart("crewmateContainerUnread", {
-        names: left.length > NAMED_UNREAD ? `${names}, …` : names,
-      }),
+      provider
+        ? saidPart("crewmateSandboxUnread", { names, provider })
+        : saidPart("crewmateContainerUnread", { names }),
     );
   }
 }
+
+/** The copy inside holds repositories whose work comes with no reading, so neither it nor its clone may go. */
+export class CopyHoldsRepositories extends SaidError {
+  constructor(
+    readonly repositories: readonly string[],
+    provider?: string,
+  ) {
+    const names = named(repositories);
+    super(
+      provider
+        ? saidPart("crewmateSandboxRepositories", { names, provider })
+        : saidPart("crewmateContainerRepositories", { names }),
+    );
+  }
+}
+
+/** Whether a copy inside, and so the container or sandbox it is in, stays on purpose, for what it holds. */
+export const staysForItsWork = (
+  caught: unknown,
+): caught is CopyHoldsUnreadFiles | CopyHoldsRepositories =>
+  caught instanceof CopyHoldsUnreadFiles || caught instanceof CopyHoldsRepositories;
 
 /**
  * `syncTaskClone` for a caller that goes on to read the task's work from its

@@ -11,7 +11,7 @@ import {
   PANEL_SERVER_ACTION,
   type PanelBodySaid,
 } from "@shared/plugins/frameDocument";
-import { PANEL_KEY_CLICK_ACTION } from "@shared/plugins/panelActionIds";
+import { PANEL_KEY_CLICK_ACTION, PANEL_REST_ACTION } from "@shared/plugins/panelActionIds";
 import { z } from "zod";
 import { remindOfPanelClick } from "../app/keyReminderState";
 import { sendChange } from "../app/predictedCards";
@@ -27,6 +27,7 @@ import {
   PANEL_OPEN_SETTINGS_ACTION,
   PANEL_POINT_ACTIONS,
   panelPoint,
+  restOnTask,
 } from "./panelPoint";
 import { frameRailAction, PANEL_RAIL_ACTIONS } from "./panelRail";
 import { frameSettingsAction, PANEL_SETTINGS_ACTION } from "./panelSettingChange";
@@ -187,6 +188,11 @@ export function framePanelActions(page: FramePanelPage): {
       }
       if (id === PANEL_BODY_ACTION && onBody) {
         onBody(panelBodySaidSchema.parse(value));
+        return undefined;
+      }
+      if (id === PANEL_REST_ACTION) {
+        // A draft is out of the captain's sight, so nobody points at its rows.
+        if (!draft) restOnTask(value, { reads: page.reads, frame });
         return undefined;
       }
       if (id.startsWith("point.")) {

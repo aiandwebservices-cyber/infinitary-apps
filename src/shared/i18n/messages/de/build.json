@@ -19,6 +19,7 @@
   "buildMenuMergesOnItsOwnDetail": "Sobald die Prüfungen bestanden sind, bei jedem Risiko",
   "buildMenuMerging": "Zusammenführen",
   "buildMenuNone": "Diese Schaltfläche bietet jetzt keine Einstellungen",
+  "buildMenuOffNoCrewmate": "Das startet kein Crewmitglied, also gibt es nichts einzustellen.",
   "buildMenuReading": "Einstellungen werden gelesen",
   "buildMenuSet": "Festlegen",
   "buildMenuStart": "Start",

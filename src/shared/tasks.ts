@@ -3,6 +3,7 @@ import { linkKey } from "./boardDelta.ts";
 import { checkSnapshotSchema } from "./checkSnapshot";
 import { taskSandboxSchema } from "./cloudSandboxes";
 import { taskCostViewSchema } from "./costLimit";
+import { crewMoveSchema } from "./crewMove";
 import { CREW_STOP_OWNERS } from "./crewStopOwners";
 import { decisionCardsSchema } from "./decisionCards";
 import { recordDeliveryFactSchema } from "./deliveryFacts";
@@ -534,6 +535,8 @@ const taskViewShape = {
    */
   movable: z.literal(true).optional(),
   computerMove: computerMoveViewSchema.optional(),
+  /** That move's ends by id, for the crew animation. Absent with no move under way, and on an older home. */
+  crewMove: crewMoveSchema.optional(),
   /**
    * A switch of started work to another model that waits for its
    * crewmate's turn to end or runs now (docs/task-record.md, "Switching a
@@ -740,6 +743,15 @@ const taskViewShape = {
        */
       startNow: roomStartSchema.optional(),
     })
+    .optional(),
+  /**
+   * What the first mate asked of it that the app is carrying out now, worded
+   * with when it was asked, such as its close
+   * (docs/firstmate-runaway-hardening.md, "A command that saves first").
+   * Absent otherwise, and on an older home.
+   */
+  savedAsk: z
+    .object({ line: z.string(), since: z.number(), said: saidPartSchema.optional() })
     .optional(),
   /**
    * Started work that went back to the backlog (INF-2062): when it went.

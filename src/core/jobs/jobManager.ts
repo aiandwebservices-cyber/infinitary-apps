@@ -270,6 +270,20 @@ export class JobManager {
   }
 
   /**
+   * Writes a job's row, which only the next boot reads. A row the disk refuses
+   * must not hold up what goes with it: the answer its caller's turn waits
+   * for, or a kill, without which no stop ends that turn (outside issue #2718).
+   */
+  private save(write: (rows: JobRowStore) => void): void {
+    if (!this.rows) return;
+    try {
+      write(this.rows);
+    } catch (caught) {
+      console.warn("[jobs] a job's row was not saved:", caught);
+    }
+  }
+
+  /**
    * A task command in the shell with this id reached the app, which answers
    * it within the shell's limit (docs/axi-commands.md, "A shell's limit").
    * That answer still comes back through the shell, which a loaded Mac can
@@ -460,7 +474,9 @@ export class JobManager {
         this.jobs.set(id, job);
         this.options.onChange?.();
         if (job.stoppedBy !== "owner")
-          this.rows?.keep({ id, ownerId: input.ownerId, command: input.command, startedAt });
+          this.save((rows) =>
+            rows.keep({ id, ownerId: input.ownerId, command: input.command, startedAt }),
+          );
         resolve({ kind: "job", jobId: id, tail: renderOutput(job.output) });
       };
 
@@ -481,17 +497,19 @@ export class JobManager {
         // owner heard it; a job that finished on its own before the quit's
         // kill landed leaves its real exit in the mark's place.
         if (becameJob && job.stoppedBy === "quit" && signal === null)
-          this.rows?.keep({
-            id,
-            ownerId: input.ownerId,
-            command: input.command,
-            startedAt,
-            exit: {
-              exitCode: code,
-              durationMs: this.now() - startedAt,
-              tail: renderOutput(job.output),
-            },
-          });
+          this.save((rows) =>
+            rows.keep({
+              id,
+              ownerId: input.ownerId,
+              command: input.command,
+              startedAt,
+              exit: {
+                exitCode: code,
+                durationMs: this.now() - startedAt,
+                tail: renderOutput(job.output),
+              },
+            }),
+          );
         if (!becameJob) {
           resolve({
             kind: "done",
@@ -763,7 +781,7 @@ export class JobManager {
     for (const job of this.jobs.values()) {
       if (job.ownerId !== ownerId) continue;
       job.stoppedBy = "owner";
-      this.rows?.forget(job.id, job.ownerId);
+      this.save((rows) => rows.forget(job.id, job.ownerId));
       killGroup(job, "SIGTERM");
     }
   }
@@ -806,11 +824,13 @@ export class JobManager {
       job.stoppedBy = "quit";
       killGroup(job, "SIGKILL");
       const at = this.now();
-      this.rows?.markStopped(job.id, job.ownerId, at, {
-        exitCode: null,
-        durationMs: at - job.startedAt,
-        tail: renderOutput(job.output),
-      });
+      this.save((rows) =>
+        rows.markStopped(job.id, job.ownerId, at, {
+          exitCode: null,
+          durationMs: at - job.startedAt,
+          tail: renderOutput(job.output),
+        }),
+      );
     }
   }
 }

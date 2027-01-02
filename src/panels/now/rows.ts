@@ -72,13 +72,34 @@ export const PANEL_GROUP_LABELS: Readonly<Record<PanelGroup, string>> = {
   },
 };
 
-export const OPEN_BY_DEFAULT: ReadonlySet<PanelGroup> = new Set([
-  "pinned",
-  "waiting",
-  "working",
-  "queued",
-  "earlier",
-]);
+/** The groups with a label and no control: they are open whenever they are listed. */
+export const ALWAYS_OPEN: ReadonlySet<PanelGroup> = new Set(["pinned", "waiting", "earlier"]);
+
+/** The groups that start open and collapse on a press; Backlog and Done start collapsed. */
+export const STARTS_OPEN: ReadonlySet<PanelGroup> = new Set(["working", "queued"]);
+
+/** The panel store's key for the groups of `STARTS_OPEN` left collapsed, so a restart finds them so. */
+export const CLOSED_GROUPS_KEY = "closedGroups";
+
+export function closedGroupsOf(value: unknown): PanelGroup[] {
+  return Array.isArray(value)
+    ? value.filter((group): group is PanelGroup => STARTS_OPEN.has(group as PanelGroup))
+    : [];
+}
+
+/**
+ * Whether a status group shows its rows, outside a search: `closed` holds the
+ * groups of `STARTS_OPEN` left collapsed, `expanded` the others opened by hand.
+ */
+export function groupOpen(
+  group: PanelGroup,
+  closed: ReadonlySet<PanelGroup>,
+  expanded: ReadonlySet<PanelGroup>,
+): boolean {
+  return (
+    ALWAYS_OPEN.has(group) || (STARTS_OPEN.has(group) ? !closed.has(group) : expanded.has(group))
+  );
+}
 
 /** How deep a child row indents at most. */
 export const MAX_DEPTH = 3;
@@ -120,7 +141,8 @@ export function startFailed(task: PanelTaskRow): boolean {
 }
 
 /**
- * The dated wait line under a row: under a Queued row, a pinned one that would
+ * The dated line under a row: what the app is doing to an open task on the
+ * first mate's ask, wherever it lists; else its wait, under a Queued row, a pinned one that would
  * list there, and any row whose start failed, so a Backlog row says why too.
  * The phones' fixture reads it, so both phone apps draw the same rows.
  */
@@ -129,6 +151,8 @@ export function rowWaitLine(
   group: PanelGroup,
   home: NowGroup | null | undefined,
 ): string | undefined {
+  if (task.savedAsk && (task.status === "open" || task.status === "active"))
+    return task.savedAsk.line;
   if (task.status !== "open" || !task.queueWait) return undefined;
   return group === "queued" || home === "queued" || startFailed(task)
     ? task.queueWait.line

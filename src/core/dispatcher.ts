@@ -82,6 +82,7 @@ import {
   TERMINAL_CHANNELS,
   terminalRefusals,
 } from "./dispatcher/terminalHandlers";
+import { hearWindow, isWindowSaid, WINDOW_SAID_REFUSED } from "./dispatcher/windowSaid";
 import type { CoreEventSink } from "./events";
 import { homeMoveHandlers } from "./homeMove/handlers";
 import type { OutgoingHomeMove } from "./homeMove/outgoing";
@@ -184,6 +185,8 @@ export const VIEWER_CHANNELS: ReadonlySet<CoreInvokeChannel> = new Set<CoreInvok
   // and whether someone is at its computer.
   "inf:window:front",
   "inf:window:someone-here",
+  // What waits in its cards' reply fields, kept for its device (docs/card-authoring.md).
+  "inf:cards:waiting",
   // A call is the window's that started it: its voice and state go back there alone.
   ...CALL_CHANNELS,
   ...TERMINAL_CHANNELS,
@@ -198,9 +201,6 @@ export const VIEWER_CHANNELS: ReadonlySet<CoreInvokeChannel> = new Set<CoreInvok
 /** A request that names the window asking it, asked by something that is not a window. */
 const OWN_WINDOW_ONLY = "Only this computer's own window asks this of its first mate.";
 
-/** Whether a window is in front or someone is at its computer, said by something that is not a window. */
-// i18n-exempt: an error for a caller that is not a window, never shown
-const WINDOW_ONLY = "Only a window says whether it is in front or someone is at its computer.";
 // i18n-exempt: a refusal only a hand-made call meets; a window's own connection names it
 const CALL_WINDOW_ONLY = "Only a window holds a call: it plays the voice and hears the microphone.";
 
@@ -675,8 +675,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
     "inf:own-window:unsent-words": refuse(OWN_WINDOW_ONLY),
     "inf:update:hold": refuse(OWN_WINDOW_ONLY),
     "inf:own-window:secret-copy": refuse(OWN_WINDOW_ONLY),
-    "inf:window:front": refuse(WINDOW_ONLY),
-    "inf:window:someone-here": refuse(WINDOW_ONLY),
+    ...WINDOW_SAID_REFUSED,
     "inf:call:start": refuse(CALL_WINDOW_ONLY),
     "inf:call:audio": refuse(CALL_WINDOW_ONLY),
     "inf:call:card": refuse(CALL_WINDOW_ONLY),
@@ -1074,11 +1073,7 @@ export function createCoreDispatcher(options: CoreDispatcherOptions): CoreDispat
       return updateHold(viewer, step);
     }
     if (isCallChannel(channel)) return answerCall(services, channel, rawArgs, viewer);
-    if (channel === "inf:window:front" || channel === "inf:window:someone-here") {
-      const [said] = parseInvokeRequest(channel, rawArgs);
-      services.someoneHere[channel === "inf:window:front" ? "front" : "here"](viewer, said);
-      return { ok: true };
-    }
+    if (isWindowSaid(channel)) return hearWindow(services, viewer, channel, rawArgs);
     if (isTerminalChannel(channel)) return answerTerminal(services, channel, rawArgs);
     const [taskId, size] = parseInvokeRequest("inf:browser:size", rawArgs);
     browserViews.size(viewer, taskId, size);

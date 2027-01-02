@@ -145,6 +145,7 @@ Depuis un PC Windows, cet ordinateur doit laisser entrer votre clé SSH, car un 
 La fenêtre indique ensuite « Connectez-en un pour votre second sur » suivi du nom de cet ordinateur, et « La connexion se fait depuis ici. »
 Choisissez votre fournisseur et connectez-vous de la façon qu’il demande, sur l’ordinateur devant lequel vous êtes.
 Quand un abonnement peut répondre, la zone de message s’ouvre et votre second est prêt.
+Vous pouvez aussi le connecter depuis un iPhone, un iPad ou un téléphone Android qui contrôle ce second ; voir [Les réglages sur le téléphone](/fr/iphone-and-ipad/#settings-on-the-phone).
 Voir [Premier lancement](/fr/first-launch/#connect-a-subscription).
 
 ## Configurer avec un téléphone seulement {#set-it-up-with-only-a-phone}
@@ -235,6 +236,7 @@ Le travail enregistré de votre second reste sur cet ordinateur.
 Si Secrets reste verrouillé au démarrage de votre second sous Linux, une carte apparaît dans chaque fenêtre.
 Tant que vous ne les déverrouillez pas, l’équipage ne peut pas utiliser les secrets enregistrés, les connexions des Intégrations ni les clés Google et MCP.
 Avec GNOME Keyring, saisissez le mot de passe du trousseau sur la carte, même depuis un autre ordinateur.
+Sur un téléphone ou une tablette, appuyez sur **Déverrouiller** dans l'avis sous la zone de message et saisissez-y le mot de passe.
 Avec KWallet ou KeePassXC, déverrouillez le stockage sur l’ordinateur Linux lui-même.
 La carte disparaît de toutes les fenêtres dès que Secrets s’ouvre.
 

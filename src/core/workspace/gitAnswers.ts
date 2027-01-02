@@ -71,14 +71,14 @@ export async function readWhole<T>(read: () => Promise<T>): Promise<{ answer: T;
 export function asAsked(
   repoDir: string,
   args: readonly string[],
-  options: { trim?: boolean },
+  options: { trim?: boolean; env?: NodeJS.ProcessEnv },
   ask: () => Promise<string>,
 ): Promise<string> {
   const reader = sharing.getStore();
   const answer =
     reader && isShared(args, options)
       ? reader.shared.answerTo(
-          JSON.stringify([repoDir, options.trim !== false, ...args]),
+          JSON.stringify([repoDir, options.trim !== false, options.env ?? {}, ...args]),
           reader.since,
           ask,
         )
@@ -91,7 +91,11 @@ export function asAsked(
   return answer;
 }
 
-/** `symbolic-ref` also writes, which the quiet form never does here. */
-const isShared = (args: readonly string[], options: object) =>
+/**
+ * `symbolic-ref` also writes, which the quiet form never does here. Of an environment, a shared
+ * question may hold only the setting that keeps a lookup on disk (`NO_LAZY_FETCH`).
+ */
+const isShared = (args: readonly string[], options: { env?: NodeJS.ProcessEnv }) =>
   (SHARED.has(args[0] ?? "") || (args[0] === "symbolic-ref" && args[1] === "--quiet")) &&
-  Object.keys(options).every((name) => name === "trim");
+  Object.keys(options).every((name) => name === "trim" || name === "env") &&
+  Object.keys(options.env ?? {}).every((name) => name === "GIT_NO_LAZY_FETCH");

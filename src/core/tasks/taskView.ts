@@ -1,6 +1,7 @@
 import { isReadyDecision, mergeHeldOn } from "@shared/cardStanding";
 import type { Card } from "@shared/cards";
 import type { TaskSandbox } from "@shared/cloudSandboxes";
+import type { CrewMoveFact } from "@shared/crewMove";
 import type { Slot } from "@shared/modelSlots";
 import { savedPlanTasks } from "@shared/putOff";
 import { captainActionResult } from "@shared/requiredActions";
@@ -31,6 +32,7 @@ import { GraphIndex, type Lookup } from "./graphIndex";
 import { holdingWaits, waitsSince } from "./holdingWaits";
 import { crewFilingStateOf, queueWaitOf } from "./queueWait";
 import { savedStartNotice } from "./roomRetry";
+import { type SavedAskFact, savedAskLine } from "./savedAskLine";
 import { openTerminalOf, stepWayBack } from "./stepWaits";
 import { askingDecision, liveGate, liveGates, taskHolds } from "./taskHolds";
 import type { TaskProtocolOptions } from "./taskProtocolOptions";
@@ -53,6 +55,7 @@ export type LiveFacts = {
   posture: WorkPosture | undefined;
   place: TaskPlace | undefined;
   sandbox?: TaskSandbox | undefined;
+  crewMove?: CrewMoveFact | undefined;
   computerMove:
     | Pick<
         TaskView,
@@ -86,6 +89,8 @@ export type Graph = {
   awayCards: Map<string, string>;
   /** The tasks whose plan the captain saved, by the put-off that keeps each one's card (`savesToBacklog`). */
   savedPlans: ReadonlySet<string>;
+  /** What the first mate asked of a task that is still being carried out. */
+  savedAsks: ReadonlyMap<string, SavedAskFact>;
   durableDecisions: Set<string>;
   /** What carries each dropped or superseded row's work on (`TaskService.graph.replacementsOf`). */
   replacedBy: ReadonlyMap<string, string>;
@@ -104,6 +109,7 @@ export function factsKey(facts: LiveFacts): string {
     facts.waits,
     facts.place,
     facts.sandbox,
+    facts.crewMove,
     facts.computerMove,
     facts.startAttempt,
   ]);
@@ -140,7 +146,7 @@ export function rowsWithCards(graph: Graph, index: GraphIndex): Set<string> {
  * work), or the rows' own standing waits (`detail`) or none (closed rows).
  */
 export function graphFor(
-  options: Pick<TaskProtocolOptions, "tasks" | "cards" | "now">,
+  options: Pick<TaskProtocolOptions, "tasks" | "cards" | "now" | "savedAsks">,
   rows: readonly TaskRecord[],
   cards: readonly Card[] = options.cards.snapshot(),
 ): Graph {
@@ -170,7 +176,7 @@ export function graphFor(
  * index next changes.
  */
 export function graphOf(
-  options: Pick<TaskProtocolOptions, "tasks" | "cards" | "now">,
+  options: Pick<TaskProtocolOptions, "tasks" | "cards" | "now" | "savedAsks">,
   index: GraphIndex,
   replacedBy: ReadonlyMap<string, string>,
   children: ReadonlyMap<string, PartCounts>,
@@ -236,6 +242,7 @@ export function graphOf(
     awayCardIds,
     awayCards,
     savedPlans: savedPlanTasks(options.cards.listPutOff?.() ?? []),
+    savedAsks: options.savedAsks?.() ?? new Map(),
     replacedBy,
   };
 }
@@ -269,7 +276,10 @@ export function viewOf(
       : undefined;
   const waiting = [...(start?.blockers ?? []), ...untagged];
   const liveBlockers = blockers.filter(TaskService.blockerHoldsClose);
-  const { repo, posture, place, sandbox, startAttempt, computerMove } = facts;
+  const { repo, posture, place, sandbox, crewMove, startAttempt, computerMove } = facts;
+  const savedAsk = TaskService.isClosed(record)
+    ? undefined
+    : savedAskLine(graph.savedAsks.get(record.id));
   const baseline = TaskService.isClosed(record)
     ? []
     : standingDependencyWaits(graph.byId, record.delivery, options.tasks);
@@ -370,6 +380,7 @@ export function viewOf(
       : {}),
     ...(place ? { place } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(crewMove ? { crewMove } : {}),
     ...computerMove,
     kind: record.kind,
     title: record.title,
@@ -407,6 +418,7 @@ export function viewOf(
           untagged,
           filing,
         ),
+    ...(savedAsk ? { savedAsk } : {}),
     flags: {
       blocked,
       held,

@@ -8,7 +8,23 @@ extension PhoneCardPane {
     /// INF-944 item 5 with the captain's INF-945 pick: the Mac's row, pinned under a hairline while the body runs on beneath.
     /// The Mac's footer order (footerGroups.ts): quiet actions such as the app's Decline first, then the other choices,
     /// and the default last, at the trailing edge.
-    var footerOrder: [PhoneJSON] { PhoneSwipeDecision.footerOrder(of: card) }
+    var footerOrder: [PhoneJSON] { PhoneSwipeDecision.footerOrder(of: drawnCard) }
+
+    /// The menu on this card's Allow button, on a computer that shares its pick; nil where its own buttons stand.
+    var allowMenu: PhoneAllowMenu? {
+        guard card.actions.contains(where: { $0["yes"] != .null }) else { return nil }
+        let approvals = PhoneSecrets.asksUse(card) ? secrets : nil
+        let use = approvals?.named(card: card.id, answers: host.reading["answers"].list)
+        let armed = session.call.armed.flatMap { $0.card == card.id ? $0.action : nil }
+        return PhoneAllowMenu.of(card, picked: session.cardDrafts.allows[card.id], armed: armed, homeTakes: session.cardDrafts.takesAllow) { action in
+            // While the list does not name the use, a yes phones usually sign counts, so the button keeps its words as it lands.
+            if let approvals { return !PhoneSecrets.aside(approvals.choice(action["id"].text, for: use), pass: action["id"].text) }
+            return !onMac(action)
+        }
+    }
+
+    /// The card as its footer draws it, which a tap and a throw read too: its yeses as the one button the Allow menu names.
+    var drawnCard: PhoneCard { allowMenu?.card ?? card }
 
     /// The Mac's footerVariant: the action's own variant, else primary for the default. The default waits muted while a
     /// required question has no answer.
@@ -21,6 +37,11 @@ extension PhoneCardPane {
         default: return action["danger"].flag ? .danger : action["default"].flag ? .primary : .secondary
         }
     }
+
+    /// The computer's keyring comes before this ask: its password's form stands where the secret's fields would.
+    var keyringFirst: Bool { secrets?.keyringFirst(card) ?? false }
+    /// A face that holds a masked field, so its reply is on the thread's back.
+    var asksSecret: Bool { keyringFirst || PhoneSecretAsk.of(card) != nil }
 
     /// Save secret stays with its masked fields on the face, and Bring into Secrets with its tick rows: on the back they
     /// would sit under the thread's plain field.
@@ -70,7 +91,7 @@ extension PhoneCardPane {
             }
             // On an ask to keep a secret no plain field sits beside the masked ones: the reply is on the thread's back,
             // as on the Mac, where Chat opens the thread beside the card.
-            if takesReply && pick == nil && PhoneSecretAsk.of(card) == nil {
+            if faceTakesReply {
                 PhoneCardReplyField(pane: self, side: .face).modifier(PhoneFaceOnly(angle: turnAngle))
                     // INF-3468: the field and the margin under it, the place a typing field in a scrolling card rests.
                     .background(alignment: .top) {
@@ -85,7 +106,9 @@ extension PhoneCardPane {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in replyHeight = height; followCaret() }
             }
             if card.isPast { PhonePastCarried(words: sentWords, carried: card.value["carried"]) }
-            if pick == nil, !card.isPast, let ask = PhoneSecretAsk.of(card) {
+            if pick == nil, let secrets, keyringFirst {
+                PhoneKeyringForm(secrets: secrets, session: session, onCard: true).modifier(PhoneFaceOnly(angle: turnAngle))
+            } else if pick == nil, !card.isPast, let ask = PhoneSecretAsk.of(card) {
                 secretFields(ask).modifier(PhoneFaceOnly(angle: turnAngle))
             }
             if pick == nil, !card.isPast {
@@ -166,7 +189,7 @@ extension PhoneCardPane {
                 }
             }
             if let secrets, PhoneSecrets.asksUse(card) {
-                approvalFoot(secrets.named(card: card.id, answers: host.reading["answers"].list), secrets)
+                approvalFoot(secrets.named(card: card.id, answers: host.reading["answers"].list), secrets, back: back)
             } else if !card.actions.isEmpty {
                 if broughtOver > 0 { broughtOverLine }
                 if let picks = footerOrder.lazy.compactMap(buildPicks).first {
@@ -177,9 +200,11 @@ extension PhoneCardPane {
                         DispatchQueue.main.async { questionMoves += 1 }
                     }
                 }
+                let allow = allowMenu
+                if let allow { allowReach(allow, back: back) }
                 PhoneChoiceRow {
                     // The Mac's Chat on a card with a masked field: the reply is typed on the thread's back, never beside it.
-                    if takesReply && !showsBack && PhoneSecretAsk.of(card) != nil {
+                    if takesReply && !showsBack && asksSecret {
                         Button { chatOnBack() } label: { Text(PhoneCardWords.chat) }
                             .buttonStyle(PhoneChoiceStyle(.secondary))
                             .disabled(!session.canChange)
@@ -189,12 +214,17 @@ extension PhoneCardPane {
                     if asking, let count = host.reading["of"].numeric {
                         answersCount(Int(count)).layoutValue(key: PhoneChoiceRow.Leading.self, value: true)
                     }
-                    ForEach(Array(footerOrder.filter { !savesFromBack($0) }.enumerated()), id: \.offset) { _, action in
+                    ForEach(Array(footerOrder.filter { !savesFromBack($0) && secrets?.replaces($0, on: card) != true }.enumerated()), id: \.offset) { _, action in
                         let lit = armed(action)
                         if !card.isPast, session.cardDrafts.takesReviewModels, PhoneReviewModels.offers(action) {
                             reviewChoice(action, armed: lit, keys: shown && back == showsBack)
                         } else if !card.isPast, session.cardDrafts.takesBuildSettings, PhoneBuildMenu.offers(action) {
                             buildChoice(action, armed: lit, keys: shown && back == showsBack)
+                        } else if let allow, action["id"] == allow.drawn["id"] {
+                            allowChoice(allow, identifier: "card-action-\(action["id"].text ?? "")", kind: replyTyping ? .muted : footerKind(action), armed: lit, keys: shown && back == showsBack) {
+                                if !endsTypingInstead() { choose(action) }
+                            }
+                            .disabled(host.changing || !session.canChange || !host.cardReady || carry.holds)
                         } else {
                             Button { if !endsTypingInstead() { choose(action) } } label: {
                                 HStack(spacing: 6) {
@@ -273,6 +303,33 @@ extension PhoneCardPane {
             },
             press: { if !endsTypingInstead() { choose(action) } })
             .disabled(host.changing || !session.canChange || !host.cardReady || carry.holds)
+    }
+
+    /// A host card's yeses as one button, whose menu says which (docs/ios.md, "The Allow button's menu").
+    func allowChoice(_ allow: PhoneAllowMenu, identifier: String, kind: PhoneChoiceStyle.Kind, armed: Bool, keys: Bool, press: @escaping @MainActor () -> Void) -> some View {
+        let id = allow.drawn["id"].text
+        return PhoneAllowSplit(
+            cardID: card.id, menu: allow, label: card.label(of: allow.drawn) ?? PhoneMessages.phoneCardsChooseFallback(), identifier: identifier,
+            kind: kind, armed: armed, sending: pending != nil && pending == id, keys: keys,
+            choose: { kind in
+                allowPicked = true
+                session.cardDrafts.pick(card.id, allow: kind)
+                if !showsBack { questionMoves += 1 }
+            }, press: press)
+    }
+
+    /// What the picked yes covers and when it ends, right over the buttons. A pick keeps those in view, once more when its line stands taller.
+    @ViewBuilder func allowReach(_ allow: PhoneAllowMenu, back: Bool) -> some View {
+        if let reach = allow.reach {
+            Text(reach).font(PhoneFont.caption).foregroundStyle(PhoneTheme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("allow-reach")
+                .modifier(PhoneLaidOut {
+                    guard allowPicked, !back else { return }
+                    allowPicked = false
+                    questionMoves += 1
+                })
+        }
     }
 
     /// The Mac's count of the picks, as a stepper through the frame's reachable questions (docs/keyboard.md, "Moving between a
@@ -419,9 +476,11 @@ extension PhoneCardPane {
     /// it (`named`, INF-1690's plan). A title already naming one or two ("the X secret", "the X and Y secrets") keeps the
     /// names, rather than the foot saying them twice beside a three-line title; otherwise the foot names every secret. A home
     /// that draws the Allow menu names the title's secrets on its actions instead (`yes.named`).
-    /// A choice only the computer makes is a small link beside the note, so the choices made here keep one row.
+    /// A choice only the computer makes is a small link beside the note, so the choices made here keep one row; with the
+    /// Allow menu it is a dim row there instead.
     /// Until the computer's list names the use, the note says the phone is still reading and only Not now takes a press.
-    func approvalFoot(_ use: PhoneApprovals.Use?, _ secrets: PhoneSecrets) -> some View {
+    func approvalFoot(_ use: PhoneApprovals.Use?, _ secrets: PhoneSecrets, back: Bool) -> some View {
+        let allow = allowMenu
         let names = use.map { $0.secrets.map($0.named) } ?? []
         let phrases = names.count == 1 ? ["the \(names[0]) secret to "] // i18n-exempt: matched in the computer's own title, not shown
             : names.count == 2 ? ["the \(names[0]) and \(names[1]) secrets to ", "the \(names[1]) and \(names[0]) secrets to "] // i18n-exempt: matched in the computer's own title, not shown
@@ -449,10 +508,18 @@ extension PhoneCardPane {
                         .foregroundStyle(PhoneTheme.accent).buttonStyle(.plain).accessibilityIdentifier(pair.1.identifier(pair.0["id"].text))
                 }
             }.disabled(host.changing || !session.canChange || !host.cardReady)
+            if let allow { allowReach(allow, back: back) }
             PhoneChoiceRow {
                 ForEach(Array(choices.enumerated()).filter { !aside($0.element) }, id: \.offset) { _, pair in
-                    Button(card.label(of: pair.0) ?? PhoneMessages.phoneCardsChooseFallback()) { pressUse(pair.0, secrets) }
-                        .buttonStyle(PhoneChoiceStyle(footerKind(pair.0))).disabled(pair.1 == .reading).accessibilityIdentifier(pair.1.identifier(pair.0["id"].text))
+                    if let allow, pair.0["id"] == allow.drawn["id"] {
+                        allowChoice(allow, identifier: pair.1.identifier(pair.0["id"].text), kind: footerKind(pair.0), armed: armed(pair.0), keys: shown && back == showsBack) {
+                            pressUse(pair.0, secrets)
+                        }
+                        .disabled(pair.1 == .reading)
+                    } else {
+                        Button(card.label(of: pair.0) ?? PhoneMessages.phoneCardsChooseFallback()) { pressUse(pair.0, secrets) }
+                            .buttonStyle(PhoneChoiceStyle(footerKind(pair.0))).disabled(pair.1 == .reading).accessibilityIdentifier(pair.1.identifier(pair.0["id"].text))
+                    }
                 }
             // As on every card (INF-1083, INF-1574), a press waits for the revealed body, so it cannot land beside a moving choice.
             }.disabled(host.changing || !session.canChange || !host.cardReady)

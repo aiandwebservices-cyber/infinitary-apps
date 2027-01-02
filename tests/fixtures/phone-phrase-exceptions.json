@@ -62,12 +62,7 @@
     },
     {
       "reason": "Tracked shared behavior (INF-14143): card actions, pending sends and pager navigation.",
-      "phrases": [
-        "phoneCardWebChoiceInProgress",
-        "phoneCardWebNoAnswer",
-        "phoneCardsPagerPast",
-        "phoneCommonSending"
-      ]
+      "phrases": ["phoneCardWebChoiceInProgress", "phoneCardWebNoAnswer", "phoneCardsPagerPast"]
     },
     {
       "reason": "Tracked shared behavior (INF-14143): joining, identity recovery, reaching and removing a computer.",

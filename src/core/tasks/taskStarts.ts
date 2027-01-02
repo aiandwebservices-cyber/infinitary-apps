@@ -687,7 +687,13 @@ export class TaskStarts {
       else this.writer.touch(id);
       return true;
     });
-    return run();
+    try {
+      return run();
+    } catch (caught) {
+      // Its write went back, so nothing was accepted to show as Starting.
+      this.startAttempts.delete(id);
+      throw caught;
+    }
   }
 
   /**
@@ -1141,8 +1147,18 @@ export class TaskStarts {
    */
   private releaseUnstartedDispatches(): void {
     for (const record of this.writer.store.listByStatus("active"))
-      if (record.kind === "work" && beganNothing(record))
-        this.returnStart(record.id, { kind: "retry", text: UNFINISHED_START_RETURNED, feed: true });
+      if (this.beganNothing(record.id)) this.returnUnbegun(record.id);
+  }
+
+  /** Whether a task was claimed for a start that began nothing (`beganNothing` below). */
+  beganNothing(id: string): boolean {
+    const record = this.writer.store.get(id);
+    return record?.kind === "work" && beganNothing(record);
+  }
+
+  /** Puts a claimed start that began nothing back in line, as the next launch does for one a quit cut. */
+  returnUnbegun(id: string): void {
+    this.returnStart(id, { kind: "retry", text: UNFINISHED_START_RETURNED, feed: true });
   }
 }
 

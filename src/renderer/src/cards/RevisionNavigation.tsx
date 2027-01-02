@@ -12,7 +12,7 @@ import {
   useState,
 } from "react";
 import { useShellStore } from "../app/store";
-import { coveredEdges } from "../design/cards/phoneCard";
+import { coveredEdges, moveWords } from "../design/cards/phoneCard";
 import { focusWithRing } from "../design/focus";
 import { bringIntoView } from "./cardFind";
 
@@ -46,7 +46,7 @@ function scrollRevision(
   const from = scroller.scrollTop;
   const to = Math.max(0, Math.min(top, scroller.scrollHeight - scroller.clientHeight));
   if (!duration) {
-    scroller.scrollTop = to;
+    moveWords(scroller, to);
     settled();
     return;
   }
@@ -66,7 +66,7 @@ function scrollRevision(
       return;
     }
     const t = Math.min(1, (now - began) / duration);
-    scroller.scrollTop = from + (to - from) * (1 - (1 - t) ** 3);
+    moveWords(scroller, from + (to - from) * (1 - (1 - t) ** 3));
     if (t < 1) frame = requestAnimationFrame(move);
     else stop();
   };
@@ -171,7 +171,7 @@ export function RevisionNavigation({
               );
             } else if (current.region === "title") {
               const body = place.closest<HTMLElement>("[data-card-body]");
-              if (body) body.scrollTop = 0;
+              if (body) moveWords(body, 0);
             } else {
               const { top, bottom } = place.getBoundingClientRect();
               bringIntoView(place, top, bottom);

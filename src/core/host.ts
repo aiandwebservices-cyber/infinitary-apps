@@ -370,7 +370,9 @@ export type HostBrowserRefusal =
   | { kind: "certificate"; url: string; code: string }
   | { kind: "sign-in-box"; url: string }
   | { kind: "client-certificate"; url: string }
-  | { kind: "passkey"; url: string };
+  | { kind: "passkey"; url: string }
+  /** What the person's own Chrome keeps from a page: a file its `download` link gives, a form sent to a new window, and a file past the engine's size. */
+  | { kind: "page-file" | "form-window" | "file-size"; url: string };
 
 /**
  * Where a task browser's session sends every connection that is not to
@@ -527,6 +529,8 @@ export type HostDownloadOutcome = {
  * data.
  */
 export type HostBrowserPage = {
+  /** Its browser's tabs in the person's own Chrome; absent anywhere else. */
+  own?: HostOwnTab;
   url: () => string;
   title: () => string;
   load: (url: string) => Promise<HostLoadOutcome>;
@@ -783,9 +787,116 @@ export type HostBrowserInputAnswer = { copied?: string; menu?: true };
 /** One picture of a watched page: a JPEG as base64, at the page's own size. */
 export type HostBrowserFrame = { data: string; width: number; height: number };
 
+/**
+ * Why no tab can open in the person's own Chrome now (docs/task-browser.md,
+ * "The person's own Chrome"): it is `closed`, or open with `no-extension` of
+ * Infinitary's reaching this app; the extension is another version
+ * (`other-version`) or answers as one this app was never joined to
+ * (`not-trusted`); or Chrome has `no-window` to put a tab in, or gave
+ * `no-tab` that could be driven, or none in time.
+ */
+export type HostOwnChromeGap =
+  | "closed"
+  | "no-extension"
+  | "other-version"
+  | "not-trusted"
+  | "no-window"
+  | "no-tab"
+  | "no-key";
+
+/** The person's own Chrome would not open a tab, for a named reason. */
+export class HostOwnChromeRefused extends Error {
+  constructor(readonly gap: HostOwnChromeGap) {
+    // i18n-exempt: a log line; the reader gets the words for its reason
+    super(`The person's own Chrome could not open a tab (${gap})`);
+    this.name = "HostOwnChromeRefused";
+  }
+}
+
+/** What the core asks of a browser it opens in the person's own Chrome, beside what it asks of any. */
+export type HostOwnChromeOpen = HostBrowserOpen & {
+  /** The tab group its tabs go in: whose they are, its title, and whether it is in a window of the task's own, behind the person's. */
+  group: { task: string; title: string; window?: true };
+  /** A page's tab the person gave back (`HostOwnTab.takeBack`), driven on in place of a new one; the page is over. */
+  from?: HostBrowserPage;
+  /** Names, each with every name under it, that its pages open no socket to: `allow` hears every request but a socket's. */
+  keepsFrom: readonly string[];
+  /** The person ended it in Chrome: from Chrome's own bar, or by closing its first tab. Told before its page is gone. */
+  onStopped: () => void;
+  /** The person pressed the extension's button on one of its tabs: to take control, or to return it. */
+  onPressed: () => void;
+};
+
+/** A browser's tabs in the person's own Chrome, as they pass between its task and the person. */
+export type HostOwnTab = {
+  /**
+   * Every tab is the person's for now: nothing of it is heard and no command
+   * reaches it. With `show`, this page's own comes to the front.
+   */
+  letGo: (show: boolean) => Promise<void>;
+  /** This page's own tab is the task's again, for `open` to drive on; answers the address the person left it on. */
+  takeBack: () => Promise<string>;
+  /** Every tab stays open, the person's for good, and the browser is over. */
+  leave: () => void;
+};
+
+/** How this computer's way to the person's own Chrome is made and ended, by the owner of their choice alone. */
+export type HostOwnChromeWay = {
+  /** Why it cannot be made here: no Google Chrome, or a build whose extension has no store page yet. */
+  cannot: () => "no-chrome" | "not-listed" | undefined;
+  /** The person's other programs can read the app's key to the extension on this computer. */
+  keyOpen?: boolean;
+  /** Lets the extension find this app; again while it does is nothing. Throws `HostOwnChromeRefused` for a key the secret store holds back. */
+  start: (asked: {
+    /** No extension joined yet, so even a key the store holds back may be made again. */
+    fresh: boolean;
+    /** Whether an extension that proved itself is one the person joined. */
+    trusts: (key: string) => boolean;
+    /** Whether it is in the Chrome profile tasks use: of several that joined, tabs open in that one alone. */
+    uses: (key: string) => boolean;
+    /** It joined or went, or another was turned away. */
+    onChange: () => void;
+    /** It went from a Chrome that still runs, and did not come back: the tasks it took out of their tabs. */
+    onRemoved: (tasks: string[]) => void;
+  }) => Promise<void>;
+  /**
+   * Nothing finds this app from then on. With `remove`, a joined extension takes itself out of Chrome first;
+   * answers whether one was there to.
+   */
+  stop: (how: { remove: boolean }) => Promise<boolean>;
+  /** One joined extension takes itself out of its Chrome profile, where that is open. */
+  remove: (key: string) => Promise<void>;
+  /** The extension's store page, in the person's Chrome, which starts if it does not run. */
+  showStore: () => Promise<void>;
+  /** Starts the person's Chrome, on their click alone. */
+  openChrome: () => Promise<void>;
+};
+
+/**
+ * The person's own Chrome, through Infinitary's extension in it: tabs it
+ * opens in the background and no others. It never starts Chrome, and its
+ * pages refuse every read of a cookie or of a page's storage.
+ */
+export type HostOwnChrome = {
+  /** Whether a tab can open now. */
+  ready: () => boolean;
+  /** Why none can open now, or nothing when one can. */
+  gap: () => Promise<HostOwnChromeGap | undefined>;
+  /** Throws `HostOwnChromeRefused` when none could open. */
+  open: (input: HostOwnChromeOpen) => Promise<HostBrowserPage>;
+  /** The key of each extension joined now. */
+  joined?: () => readonly string[];
+  /** The joined Chrome's version, while it is there. */
+  version?: () => string | undefined;
+  /** Absent on a stand-in that is always there. */
+  way?: HostOwnChromeWay;
+};
+
 /** The host's task browser: absent on a host with no browser engine. */
 export type HostTaskBrowser = {
   open: (input: HostBrowserOpen) => Promise<HostBrowserPage>;
+  /** The person's own Chrome; absent where no one turned it on for this computer. */
+  own?: HostOwnChrome;
   /**
    * The captain's own pick of files for a page they hold, in the app's own
    * picker over the app's window: the files' paths, or none when they
@@ -940,6 +1051,8 @@ export type HostCapabilities = {
      * password typed in a window on another computer; only Linux composes it.
      */
     keyringPassword?: import("./secrets/custody").KeyringPassword;
+    /** What a phone says to install where a Linux computer has no secret store at all. */
+    storeInstall?: () => Promise<{ install?: string; installRestarts?: boolean }>;
     /**
      * Whether the store's prompt has a screen to show on now, asked at each
      * Unlock and ask card: on Linux, whether this user's desktop session has
@@ -1064,6 +1177,8 @@ export type HostCapabilities = {
    * process that makes them. Absent, no reading carries graphics figures.
    */
   readonly graphicsProcess?: HostChildSpawner;
+  /** This system's own way to read its network's use (docs/helper/network-use.md). Absent, no reading carries it. */
+  readonly networkReader?: () => import("./placed/networkPass").NetworkReader;
   /**
    * This computer's own way to stay awake while its crew works (docs/helper.md,
    * "Staying awake while it works"); absent where nothing holds, as in a test.

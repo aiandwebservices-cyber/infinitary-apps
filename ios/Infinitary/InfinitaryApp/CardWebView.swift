@@ -23,6 +23,8 @@ import SwiftUI
     var direction: PhoneCardDirection?
     /// A field in the body holds the keyboard.
     var typing = false
+    /// A text box in the body has the caret, with a hardware keyboard too; words only selected there do not count.
+    var typesInBox = false
     private(set) var card: PhoneCard
     private let session: ReadOnlySession
     private var view: WKWebView?
@@ -201,6 +203,7 @@ import SwiftUI
         view.revealsTyping = true
         view.onLayout = { [weak self] in self?.revealIfShown() }
         view.onTyping = { [weak self] typing in self?.typing = typing }
+        view.onBoxTyping = { [weak self] typing in self?.typesInBox = typing }
         view.onQuestionKey = { [weak self] key, shift in self?.questionKey(key, shift: shift) }
         view.annotates = annotates
         view.onAnnotateSelection = { [weak self] in self?.annotateSelection() }
@@ -563,7 +566,7 @@ import SwiftUI
         }
         // A cover answers nothing (it carries no actions), but its map's own buttons, Fit among them, stay pressable: a
         // read-only body locks every button in it.
-        var input: PhoneJSON = .object(["body": .string(card.body), "theme": .string(theme), "colorTheme": colorTheme?.frameValue ?? .null, "textScale": .number(textScale), "language": .string(PhoneWords.language), "readOnly": .bool(part == .facts || (part == .body && card.isPast)),
+        var input: PhoneJSON = .object(["body": .string(PhoneAllowMenu.body(card, homeTakes: session.cardDrafts.takesAllow)), "theme": .string(theme), "colorTheme": colorTheme?.frameValue ?? .null, "textScale": .number(textScale), "language": .string(PhoneWords.language), "readOnly": .bool(part == .facts || (part == .body && card.isPast)),
             "fill": fill, "actions": .array(part != .body ? [] : actions), "width": card.value["width"] == .null ? .string("wide") : card.value["width"],
             "keys": .array(keys.map(PhoneJSON.string)), "privateSites": .array(session.privateSites.map(PhoneJSON.string))])
         sentSites = session.privateSites
@@ -683,6 +686,10 @@ import SwiftUI
                   !card.actions.contains(where: { $0["id"].text == id && $0["effect"] != .null }) else {
                 replyHandler(nil, PhoneMessages.phoneCardWebFooterOnly()); return
             }
+            // The version typed in stands while a newer one waits, and its body's own choices answer it too.
+            guard session.takesPress(on: card) else {
+                replyHandler(nil, PhoneMessages.phoneCardsSwipeNotSentChanged()); return
+            }
             guard beginChange() else {
                 let words = session.changeRefusal ?? PhoneMessages.phoneCardWebChoiceInProgress()
                 notice = words; replyHandler(nil, words); return
@@ -712,7 +719,7 @@ import SwiftUI
             if channel == PhoneCardDirection.ask, !followsDirections { followsDirections = true; hearReads() }
             let args = payload["args"].list
             Task {
-                do { replyHandler(try await session.panelAsk(channel, args).foundation, nil) }
+                do { replyHandler(["json": try await session.panelAskText(channel, args)], nil) }
                 catch { replyHandler(nil, error.localizedDescription) }
             }
         case "data":

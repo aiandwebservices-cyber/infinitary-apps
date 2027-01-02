@@ -5,6 +5,7 @@ import SwiftUI
 struct MessageComposer: View {
     let session: ReadOnlySession
     @Environment(PhoneMessageContext.self) private var messageContext
+    @Environment(PhoneSubscriptions.self) private var subscriptions: PhoneSubscriptions?
     @State private var text = ""
     @State private var photos: [Photo] = []
     @State private var selection: [NSItemProvider] = []
@@ -48,13 +49,16 @@ struct MessageComposer: View {
     }
 
     private var canSend: Bool {
-        session.canMessage && !loading && !(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty)
+        session.canMessage && connectFirst == nil && !loading && !(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty)
             && (session.canChange || photos.isEmpty)
     }
 
+    /// With no subscription to answer with, the box takes nothing and says what comes first, as the computer's does.
+    private var connectFirst: String? { subscriptions.flatMap { $0.leadsHome ? $0.home?.box : nil } }
+
     /// Call stands where Send does while there is nothing to send.
     private var callInSendsPlace: Bool {
-        session.offersCall && !session.call.onAnywhere && !loading && photos.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        session.offersCall && connectFirst == nil && !session.call.onAnywhere && !loading && photos.isEmpty && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// At rest beside the pill with nothing to send, Send would only take the short placeholder's room.
@@ -70,6 +74,7 @@ struct MessageComposer: View {
 
     /// The empty box's hint; beside Interrupt, which takes the field's end, shorter words where those would not fit whole.
     private var hints: [String] {
+        if let connectFirst { return [connectFirst] }
         let hint = session.call.on ? PhoneMessages.phoneCallPlaceholder()
             : besideRest ? PhoneMessages.phoneComposerAskPlaceholder() : PhoneMessages.phoneComposerPlaceholder()
         return interruptible == nil ? [hint] : [hint, PhoneMessages.shellPromptMessageShortest()]
@@ -85,7 +90,7 @@ struct MessageComposer: View {
     }
 
     private var turnReading: TurnReading {
-        TurnReading(mark: PhoneTurnMark(session.lastTurn), reply: session.lastTurn?.reply?.text,
+        TurnReading(mark: session.lastTurn.map { PhoneTurnMark(you: $0.you, previous: $0.previous?.you) }, reply: session.lastTurn?.reply?.text,
                     words: session.lastTurn?.reply?.words, rounds: session.strip.map(\.id))
     }
 
@@ -151,10 +156,10 @@ struct MessageComposer: View {
                             // inside the button, so its frame starts where the box does, on the reading column.
                             Label(PhoneMessages.phoneComposerPhotos(), systemImage: "photo").labelStyle(.iconOnly).frame(width: 44, height: 48)
                                 .padding(.leading, 5).contentShape(Rectangle())
-                        }.disabled(loading || !PhonePictureBudget.hasRoom(held: photoSizes, sets: session.homeTakesPictureSets) || session.messagesWhileReading)
+                        }.disabled(loading || !PhonePictureBudget.hasRoom(held: photoSizes, sets: session.homeTakesPictureSets) || session.messagesWhileReading || connectFirst != nil)
                             // The box's text color overrides the system's disabled look, so between versions the
                             // photo glyph dims itself: only words can go until Infinitary is updated.
-                            .opacity(session.messagesWhileReading ? 0.35 : 1)
+                            .opacity(session.messagesWhileReading || connectFirst != nil ? 0.35 : 1)
                             .accessibilityIdentifier("add-photos")
                     }
                     TextField(hint.flatMap { hints.contains($0) ? $0 : nil } ?? hints[0], text: $text, axis: .vertical)
@@ -171,6 +176,7 @@ struct MessageComposer: View {
                         .pastesPhotos(when: !session.messagesWhileReading) { pictures in Task { await pastePhotos(pictures) } }
                         .tabReachesPhotos(photos, $look) { focused = false }
                         .interruptsFirstmate(session)
+                        .disabled(connectFirst != nil)
                     if let interruptible { PhoneInterruptButton(session: session, stopping: interruptible.isStopping) }
                     if callInSendsPlace {
                         PhoneCallButton(press: dial).hidesKeyboardBefore(focused && messageContext.keyboardUp, diameter: 32, height: 48)
@@ -217,6 +223,8 @@ struct MessageComposer: View {
             }
             // INF-4012's direction 1: between versions, or while it moves, the computer's own update, with Update.
             PhoneHomeUpdateControls(session: session)
+            // While the computer waits locked since its start, what waits and Unlock.
+            PhoneKeyringNotice(session: session)
             // INF-2553: on its side there is no notice pill, so a message taken back says why here, as a refusal did before.
             if let problem = problem ?? (compact ? session.takenBack[PhoneIntent.messagePlace] : nil) {
                 Text(problem).foregroundStyle(PhoneTheme.warning).accessibilityIdentifier("message-problem")
@@ -623,7 +631,7 @@ struct MessageComposer: View {
         session.call.dismissProblem()
         text = ""; photos = []
         // The computer keeps the words trimmed, and its turn for them follows the last turn shown now.
-        let intent = PhoneIntent.Kind.send(text: words.trimmingCharacters(in: .whitespacesAndNewlines), before: PhoneTurnMark(session.lastTurn))
+        let intent = PhoneIntent.Kind.send(text: words.trimmingCharacters(in: .whitespacesAndNewlines), before: session.turnMark)
         Task {
             do {
                 let box = $text, shelf = $photos, sets = session.homeTakesPictureSets

@@ -19,6 +19,7 @@
   "buildMenuMergesOnItsOwnDetail": "Once its checks pass, at any risk",
   "buildMenuMerging": "Merging",
   "buildMenuNone": "This button offers no settings now",
+  "buildMenuOffNoCrewmate": "This starts no crewmate, so there is nothing to set.",
   "buildMenuReading": "Reading the settings",
   "buildMenuSet": "Set",
   "buildMenuStart": "Start",

@@ -125,6 +125,10 @@ Una respuesta bajo una tarjeta que aparece mientras tu primer oficial está dete
 - Escribe en él y presiona **Conversar** para enviar una respuesta sin elegir.
 - Escribe en él y presiona una opción para enviar tus palabras con esa opción.
 
+Una imagen o un archivo que adjuntas se queda donde lo agregaste hasta que lo envías.
+La misma tarjeta en tus otras computadoras, o en otra ventana, dice encima de su campo cuántos esperan y dónde.
+Una respuesta desde ahí se envía sin esos adjuntos.
+
 Una respuesta le llega a quien escribió la tarjeta.
 En una tarjeta que muestra el propio Infinitary, la respuesta le llega al tripulante que la pidió, o si no, a tu primer oficial.
 La primera respuesta abre un hilo junto a la tarjeta, y el autor responde ahí.
@@ -368,7 +372,8 @@ La flecha abre un menú con las opciones, la más corta primero, cada una con lo
 Lo que elijas cambia las palabras del botón y la línea encima de los botones, y no ejecuta nada hasta que pulses el botón.
 Vale solo en esa tarjeta, y tus otras ventanas también lo muestran.
 Pulsa Suprimir en la flecha para volver a la opción con la que llegó la tarjeta.
-En las apps para iPhone, iPad y Android, cada opción es su propio botón.
+En las apps para iPhone, iPad y Android, toca la flecha o mantén pulsado el botón para abrir el mismo menú.
+Una opción que el teléfono no puede dar se queda atenuada en el menú y dice que la elijas en una computadora.
 
 ## Elegir ajustes al aprobar un plan {#choose-settings-as-you-approve-a-plan}
 
@@ -390,7 +395,7 @@ En las apps de iPhone, iPad y Android, toca la flecha, o mantén presionado el b
 
 ## Criticar un plan {#critique-a-plan}
 
-Una tarjeta de plan lista para aprobar tiene un botón **Criticar** a la izquierda de su botón principal.
+Todas las tarjetas de plan tienen los mismos cuatro botones en el mismo orden: **Guardar y posponer**, **Abandonar**, **Criticar** y luego su botón principal, **Aprobar y construir**, o **Iniciar el siguiente paso** cuando nada de lo que enumera el plan cambia el proyecto.
 Púlsalo para que un revisor independiente lea el plan antes de aprobarlo: lee la tarjeta, tus palabras y el informe del planificador, nunca su conversación, y mira si la dirección y la forma del plan son correctas.
 No se aprueba ni se cierra nada.
 La tarjeta sale de tu pila al instante y sube la siguiente; su hilo y el feed dicen que la crítica empezó, y la fila del planificador dice qué modelo está leyendo el plan.
@@ -398,7 +403,7 @@ La tarjeta vuelve cuando la crítica llega y el planificador la ha respondido, o
 El planificador revisa la misma tarjeta: cambia el plan donde está de acuerdo, te pregunta donde solo tu elección lo decide y pliega en la tarjeta lo que hizo con cada hallazgo.
 La tarjeta empieza entonces con lo que encontró la crítica: cuántos problemas son graves y cuántos son para considerar, cada uno en una frase, y si el plan se revisó desde entonces.
 Lo que haría el revisor en su lugar queda plegado debajo, y todo sigue en cada versión posterior de la tarjeta hasta que vuelvas a pulsar Criticar.
-Después de que el plan cambie, el botón dice **Criticar de nuevo**.
+Mientras hay una crítica en curso, el botón está atenuado y lo dice; cuando ha terminado alguna, dice **Criticar de nuevo**.
 Decidir automáticamente y deslizar nunca lo pulsan.
 
 **Criticar**, **Aconsejar** y **Revisar con cuidado** tienen cada uno una pequeña flecha junto a sus palabras que elige el modelo que hace la revisión.
@@ -450,10 +455,13 @@ Cuando pospones un paso hasta que pase algo, como una versión, tu primer oficia
 Un paso que necesita permisos de administrador, como reconstruir el sistema de un Mac, muestra su comando exacto completo, con **Copiar**.
 En la ventana de Infinitary en un ordenador que nombra el paso, **Ejecutar en Terminal** abre el comando en tu propia terminal allí.
 Tu terminal vuelve a mostrar el comando y solo lo ejecuta cuando pulsas Return; cerrar la ventana no ejecuta nada.
+Si no se abre ninguna terminal en 30 segundos, la tarjeta vuelve y lo dice, y una ventana que se abra después no ejecuta nada.
 **Ejecutar aquí** abre en cambio una terminal en la propia tarjeta, en cualquier ventana de Infinitary de un ordenador que controle a tu primer oficial.
 Muestra el mismo comando y solo lo ejecuta en el ordenador que nombra el paso cuando pulsas Return.
 Responde ahí mismo a lo que pida el comando, como una contraseña; cerrar la ventana no detiene nada.
 Cómo terminó vuelve al hilo de la tarjeta con el final de su salida, y un paso que se completa cuando su comando tiene éxito se completa solo.
+Hasta que el paso termina, su tarjeta muestra cómo fue la última ejecución: dónde y cuándo se ejecutó, su estado de salida o por qué no se ejecutó nada, y las últimas líneas que mostró.
+Si un paso continúa después de su comando, la tarjeta pide lo que falta cuando el comando ha tenido éxito, y **Ejecutar de nuevo** queda al lado.
 Si el paso indica el Mac o el ordenador Linux de tu primer oficial, también puedes elegir **Ejecutar por SSH** en una ventana de otro ordenador.
 Comprueba el ordenador, la cuenta y el comando, escribe la contraseña de administrador si hace falta y elige **Ejecutar comando**.
 Solo el inicio de sesión de ese ordenador y sudo reciben esa contraseña, no el comando ni tu primer oficial.

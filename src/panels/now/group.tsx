@@ -1,5 +1,10 @@
 import type { PanelTaskBoard, PanelTaskRow } from "@infinitary/contracts";
-import { PanelExpandChevron, TaskPriorityGlyph, useInPlaceReveal } from "@infinitary/ui";
+import {
+  countsAsWorking,
+  PanelExpandChevron,
+  TaskPriorityGlyph,
+  useInPlaceReveal,
+} from "@infinitary/ui";
 import { useMemo } from "react";
 import { groupNavKey, rowNavKey } from "./nav";
 import { barSegments, barWords, PartsBar, useBarRest } from "./partsBar";
@@ -7,6 +12,7 @@ import { RestSubline, restStartsOf } from "./restSubline";
 import { Row } from "./row";
 import { type RowPresses, rowPressOf } from "./rowPresses";
 import {
+  ALWAYS_OPEN,
   type FoldedRows,
   failedStartCount,
   foldedRowsOf,
@@ -15,7 +21,6 @@ import {
   isTagGroup,
   type ListGroup,
   type NowRow,
-  OPEN_BY_DEFAULT,
   PANEL_GROUP_LABELS,
   type PanelGroup,
   partsBarOf,
@@ -110,7 +115,7 @@ export function Group({
   const tagGroup = isTagGroup(group) ? group : undefined;
   const gathered = isGatheredGroup(group);
   const level = isPriorityGroup(group) ? priorityGroupLevel(group) : null;
-  const collapsible = gathered || !OPEN_BY_DEFAULT.has(group as PanelGroup);
+  const collapsible = gathered || !ALWAYS_OPEN.has(group as PanelGroup);
   const reveal = useInPlaceReveal(open);
   const projects = board.projects;
   // A crew write in another group leaves this group's actual elements
@@ -238,11 +243,12 @@ export function Group({
           {gathered ? label : PANEL_GROUP_LABELS[group as PanelGroup]}
         </span>
         {collapsible && (
-          // A collapsed group is its count; the two open groups show their
-          // label without one.
+          // Every group that collapses keeps its count, open or not.
           <>
             <span className="n" data-now-count={group}>
-              {rows.length + leftOut}
+              {group === "working"
+                ? rows.filter((row) => countsAsWorking(row.task)).length
+                : rows.length + leftOut}
             </span>
             {group === "backlog" && failedStartCount(rows.map((row) => row.task)) > 0 && (
               <span className="n" data-now-failed={group}>

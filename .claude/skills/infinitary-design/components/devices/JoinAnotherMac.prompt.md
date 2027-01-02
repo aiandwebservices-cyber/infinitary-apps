@@ -74,7 +74,7 @@ Each stop is one `warn` line in the aside, with the address kept in its field an
 - Infinitary is closed there: "Infinitary is not open on kun@studio.
   Open it there, then try again."
   Nothing is started there.
-  On the welcome screen it reads "Infinitary is not open on kun@studio.
+  On the welcome screen and in Settings it reads "Infinitary is not open on kun@studio.
   Open it there and ask again, or set it up from here." with a small secondary "Set it up from here" under it, which opens Another computer's setup with that address in its field (`SetUpThere.prompt.md`).
 - too old: "Infinitary on kun@studio is too old to make a link this way.
   Update it there, or paste a link from it instead."

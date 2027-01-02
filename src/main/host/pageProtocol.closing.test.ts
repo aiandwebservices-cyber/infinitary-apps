@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
 import type { HostPageEvents } from "@core/host";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CdpPipe } from "./chrome/cdpPipe";
 import { AskGrants, type ProtocolPage, protocolCommands, protocolState } from "./pageProtocol";
 
@@ -108,12 +108,18 @@ function closingPage(at: number, answersFirst: boolean) {
 describe("a page that closes itself on an input", () => {
   for (const [name, action] of Object.entries(ACTIONS)) {
     it(`answers a ${name} as done at each input it can close on, and sends nothing after`, async () => {
-      for (const answersFirst of [false, true]) {
-        for (const at of action.inputs.keys()) {
-          const { page, inputs } = closingPage(at, answersFirst);
-          await action.run(page);
-          expect(inputs).toEqual(action.inputs.slice(0, at + 1));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        for (const answersFirst of [false, true]) {
+          for (const at of action.inputs.keys()) {
+            const { page, inputs } = closingPage(at, answersFirst);
+            const result = action.run(page);
+            await Promise.all([result, vi.runAllTimersAsync()]);
+            expect(inputs).toEqual(action.inputs.slice(0, at + 1));
+          }
         }
+      } finally {
+        vi.useRealTimers();
       }
     });
 

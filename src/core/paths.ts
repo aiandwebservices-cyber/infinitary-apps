@@ -49,11 +49,19 @@ export type AppPaths = {
    */
   webSignInsDir: string;
   /**
+   * Computer use on this computer (docs/computer-use.md): the tool's one copy
+   * and its state, and the record of which task holds which app, written only
+   * by `ComputerUse`.
+   */
+  computerUseDir: string;
+  /**
    * The captain's private sites list for task browsers on every computer
    * (docs/task-browser.md, "Private sites"): one 0600 file, written only by
    * `PrivateSites`.
    */
   privateSitesFile: string;
+  /** What the person chose about their own Chrome on this computer (`OwnChromeHere`). */
+  ownChromeFile: string;
   /**
    * The freeze recorder's bounded record (docs/freeze-recorder.md): one
    * JSON line per main thread stall, written only by its watchdog thread.
@@ -122,6 +130,8 @@ export type AppPaths = {
    * it, written only by `GitEndpoint`.
    */
   gitEndpointDir: string;
+  /** What a push into a folder is received with, beside the system's own git settings; written only by `workspace/receiverSettings.ts`. */
+  receiverSettingsPath: string;
   /**
    * The phone's door (docs/devices.md, "A phone that joins by its address"):
    * 0700, its loopback address and key in two 0600 files, emptied each time
@@ -233,6 +243,9 @@ export type AppPaths = {
   knowledgeDir: string;
 };
 
+/** Its name in the app's data folder, and in the work folder of a computer that runs work. */
+export const RECEIVER_SETTINGS_FILE = "push-receiver.gitconfig";
+
 export function appPathsFor(userData: string): AppPaths {
   return {
     userData,
@@ -244,7 +257,9 @@ export function appPathsFor(userData: string): AppPaths {
     integrationsDir: join(userData, "integrations"),
     devicesDir: join(userData, "devices"),
     webSignInsDir: join(userData, "web-sign-ins"),
+    computerUseDir: join(userData, "computer-use"),
     privateSitesFile: join(userData, "private-sites.json"),
+    ownChromeFile: join(userData, "own-chrome.json"),
     freezeRecordPath: join(userData, "freezes.jsonl"),
     freezeTallyPath: join(userData, "freeze-tally.json"),
     passRecordPath: join(userData, "minute-passes.jsonl"),
@@ -258,6 +273,7 @@ export function appPathsFor(userData: string): AppPaths {
     voiceSamplesDir: join(userData, "voice-samples"),
     taskChannelDir: join(userData, "task-channel"),
     gitEndpointDir: join(userData, "git-endpoint"),
+    receiverSettingsPath: join(userData, RECEIVER_SETTINGS_FILE),
     phoneDoorDir: join(userData, PHONE_DOOR_FOLDER),
     localDoorDir: join(userData, LOCAL_DOOR_FOLDER),
     piAgentDir: join(userData, "pi-agent"),

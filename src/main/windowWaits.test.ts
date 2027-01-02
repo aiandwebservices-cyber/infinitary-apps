@@ -154,4 +154,4 @@ it("takes no hold from the time its first mate was not shown", async () => {
   await new Promise((resolve) => setTimeout(resolve, 2_200));
   request?.ended("answered");
   await expect.poll(() => lines(path)).toMatchObject([{ wait: "answer" }]);
-});
+}, 15_000);

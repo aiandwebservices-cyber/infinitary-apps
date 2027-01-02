@@ -145,6 +145,7 @@ A partir de um PC com Windows, aquele computador precisa aceitar sua chave SSH, 
 A janela então diz “Conecte uma para o seu imediato em” e o nome daquele computador, e “O login é feito daqui.”
 Escolha seu provedor e faça login do jeito que ele pedir, no computador em que você está.
 Quando uma assinatura consegue responder, a caixa de mensagem se abre e seu imediato está pronto.
+Você também pode conectá-la de um iPhone, iPad ou celular Android que controle este imediato; veja [Ajustes no celular](/pt-br/iphone-and-ipad/#settings-on-the-phone).
 Veja [Primeira abertura](/pt-br/first-launch/#connect-a-subscription).
 
 ## Configurar só com um celular {#set-it-up-with-only-a-phone}
@@ -235,6 +236,7 @@ O trabalho salvo do seu imediato fica naquele computador.
 Se Segredos continuar bloqueado quando seu imediato iniciar no Linux, um cartão aparecerá em cada janela.
 Até você desbloquear, a tripulação não pode usar os segredos salvos, os acessos de Integrações nem as chaves do Google e do MCP.
 Com o GNOME Keyring, digite a senha do chaveiro no cartão, mesmo em outro computador.
+Em um celular ou tablet, pressione **Desbloquear** no aviso abaixo da caixa de mensagem e digite a senha ali.
 Com o KWallet ou o KeePassXC, desbloqueie o armazenamento no próprio computador Linux.
 O cartão desaparece de todas as janelas assim que Segredos abre.
 

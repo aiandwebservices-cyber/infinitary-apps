@@ -209,7 +209,7 @@ const modelMenuButton = (entryId: string) => shownPart(entryId, "[data-record-mo
 /** The chevron the command opens on the shown card's buttons (`MenuSplit`), while its press can wait. */
 const menuChevronOf =
   (command: "cards.review-model" | "cards.build-settings") => (entryId: string) =>
-    shownPart(entryId, `[${MENU_CHEVRON}="${command}"]:enabled`);
+    shownPart(entryId, `[${MENU_CHEVRON}="${command}"]:enabled:not([aria-disabled])`);
 const cardMenuChevron = menuChevronOf("cards.review-model");
 const buildMenuChevron = menuChevronOf("cards.build-settings");
 

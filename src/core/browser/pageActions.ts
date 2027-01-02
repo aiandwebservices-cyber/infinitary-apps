@@ -15,7 +15,7 @@ import {
   type BrowserActInput,
   type BrowserAnswer,
   DID_NAME_MAX,
-  HIDDEN_PAGE_WORDS,
+  hiddenWords,
   invalid,
   labelOf,
   nameOf,
@@ -24,7 +24,7 @@ import {
   WAIT_POLL_MS,
 } from "./crewmateCommands";
 import { BROWSER_KEYS, type BrowserKey } from "./keys";
-import { type RefBook, type RefEntry, typedInto } from "./outline";
+import { heldIn, type RefBook, type RefEntry, typedInto } from "./outline";
 import { clip } from "./pageNotices";
 
 function optionsOf(browser: Browser, options: readonly string[]): string {
@@ -90,7 +90,7 @@ export class PageActions {
     const browser = this.core.browsers.get(taskId);
     if (!browser) return commands.noBrowser(taskId);
     // Nothing is pressed or typed on a page the crewmate cannot see.
-    if (browser.current.hidden) return refused(HIDDEN_PAGE_WORDS);
+    if (browser.current.hidden) return refused(hiddenWords(browser.current));
     const actedPage = browser.current;
     const page = actedPage.page;
     const needsRef = ["click", "type", "select", "set", "hover", "drag"].includes(input.action);
@@ -362,17 +362,14 @@ export class PageActions {
     const label = labelOf(field);
     if (!text) return invalid(TYPE_ANSWERS.empty);
     if (CONTROL_KEYS.test(text)) return invalid(TYPE_ANSWERS.controlKeys);
-    const node = (await page.nodes()).find((node) => node.target === field.target);
+    const nodes = await page.nodes();
+    const node = nodes.find((node) => node.target === field.target);
     if (!node || !typedInto(node)) return refused(TYPE_ANSWERS.notAField(label));
     const left = began + TYPE_KEYS_MS - Date.now();
     const { typed, stopped } = await page.typeKeys(field.target, text, left);
     if (stopped === "password" && !typed) return refused(TYPE_ANSWERS.password(label));
     const characters = Array.from(text);
-    refs.noteAdded(
-      field.target,
-      node.value === undefined ? "" : String(node.value),
-      characters.slice(0, typed).join(""),
-    );
+    refs.noteAdded(field.target, heldIn(node, nodes), characters.slice(0, typed).join(""));
     if (typed) browser.did = typedWords(field, text);
     return stopped
       ? TYPE_ANSWERS.stopped(label, typed, characters.length, stopped)

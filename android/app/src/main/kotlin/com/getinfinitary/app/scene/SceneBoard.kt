@@ -25,6 +25,7 @@ data class SceneTask(
     val tier: String? = null,
     val executionDeviceId: String? = null,
     val sandbox: PhoneTask.Sandbox? = null,
+    val crewMove: PhoneTask.CrewMove? = null,
     val reviewOf: String? = null,
     val program: Boolean? = null,
     val workPosture: WorkPosture? = null,
@@ -57,6 +58,14 @@ data class SceneTask(
             onRequest = startPolicy == "on-request", minimized = answerNoteId != null,
             backlog = backlogSince != null, handed = firstmate == "handed", held = stepHeld,
         )
+
+    /** The seat its crossing holds in its other group (`PhoneCrewMoves`): a quiet body with an id of its own that is on no link. */
+    fun secondSeat() = SceneTask(secondSeat(id), "", projectId, kind = kind, title = title, status = status, createdAt = createdAt, tier = tier)
+
+    companion object {
+        /** A crewmate's second seat, by its task id, which no task's id ends with. */
+        fun secondSeat(id: String) = "$id>"
+    }
 
     /** The words the Tasks list gives the task's state, as the iPhone's `PhoneTask.state`. */
     val state: String
@@ -133,7 +142,7 @@ class SceneBoard(
                 SceneTask(
                     id = t.id, key = t.key, projectId = t.projectId, parentId = t.parentId, kind = t.kind, title = t.title,
                     status = t.status, createdAt = t.createdAt, activity = t.activity, tier = t.tier,
-                    executionDeviceId = t.executionDeviceId, sandbox = t.sandbox, reviewOf = t.reviewOf, program = t.program,
+                    executionDeviceId = t.executionDeviceId, sandbox = t.sandbox, crewMove = t.crewMove, reviewOf = t.reviewOf, program = t.program,
                     workPosture = t.workPosture?.let { SceneTask.WorkPosture(it.state, it.reason, it.batch, it.maintainers) },
                     place = t.place?.let { SceneTask.Place(it.key, it.name) },
                     blockedBy = t.blockedBy, pinnedAt = t.pinnedAt, priority = t.priority, waitingCardId = t.waitingCardId,

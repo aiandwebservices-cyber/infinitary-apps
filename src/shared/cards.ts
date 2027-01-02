@@ -136,7 +136,7 @@ export const cardActionSchema = z.object({
    */
   withoutApproval: z.literal(true).optional(),
   /**
-   * Critique on a ready plan card (#426, docs/delivery-rigor.md "Critiquing
+   * Critique on a plan card (#426, docs/delivery-rigor.md "Critiquing
    * a plan"): the press starts a critique of the plan shown and resolves
    * nothing, so no automatic choice or swipe presses it. Only the host adds
    * it, and a body's script cannot press it.
@@ -150,12 +150,24 @@ export const cardActionSchema = z.object({
    */
   advise: z.literal(true).optional(),
   /**
-   * The approval of a ready plan card that files builds (docs/task-graph.md,
+   * The approval of a plan card that files tasks (docs/task-graph.md,
    * "Settings picked at approval"): its arrow opens the settings those builds
    * start with. Only the host adds it, so no agent offers the menu and only
    * the person's own press of this button carries its picks.
    */
   builds: z.literal(true).optional(),
+  /**
+   * Why the app draws this button off, its press doing nothing: Critique
+   * while one runs. Only the host adds it (`planCards.ts`); a window or phone
+   * that does not know the reason draws the button as usual.
+   */
+  off: z.enum(["critique-running"]).optional().catch(undefined),
+  /**
+   * Why this approval's settings menu is off while its press works: a plan of
+   * steps alone starts no crewmate. The host adds it in place of `builds`, so
+   * a window or phone from before it draws the plain button.
+   */
+  menuOff: z.enum(["no-crewmate"]).optional().catch(undefined),
   /** Only the host binds this send to a draft observation; it carries no merge effect. */
   sendDraft: z.string().optional(),
   /** The choice says no to every other one (INF-3108); a decision with none gets `withAppDecline`'s. */
@@ -764,8 +776,8 @@ export const cardSchema = z.strictObject({
   /** Declared by the author: replies stay shown; each arrival comes forward. Choices still close. */
   holdsPlace: z.literal(true).optional(),
   /**
-   * The planner declared this card still asks a question and is not the
-   * ready plan. Absent means it did not. The host does not infer it.
+   * The author declared this card asks a question; parts it declares still
+   * make it a plan card. Absent means it did not. The host does not infer it.
    */
   asking: z.literal(true).optional(),
   /**

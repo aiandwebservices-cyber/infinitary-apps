@@ -9,7 +9,7 @@ import { focusWithRing } from "../focus";
 import { useCardFindField } from "./CardFind";
 import { CardCorner } from "./CardSize";
 import { useTitleAway } from "./cardLead";
-import { usePhoneCard } from "./phoneCard";
+import { PHONE_PLATE, usePhoneCard } from "./phoneCard";
 
 /**
  * The chrome a card wears, derived from what it is and never declared on
@@ -197,6 +197,11 @@ export type ResponseCardProps = {
    */
   phone?: boolean;
   /**
+   * Which card of how many this is, in the phone's top line while the page's
+   * bars stand aside: whole, since the key and the kind give way to it.
+   */
+  count?: React.ReactNode;
+  /**
    * The card's thread where it follows the words. On a phone it comes after
    * a footer that follows them too, so the buttons are the next thing read.
    */
@@ -344,6 +349,7 @@ export function ResponseCard({
   footer,
   bare = false,
   phone = false,
+  count,
   thread,
   style,
   bodyStyle,
@@ -507,6 +513,7 @@ export function ResponseCard({
   return (
     <section
       data-response-card=""
+      data-card-plate={phone && surface ? "" : undefined}
       data-task-record={recordTaskId}
       aria-label={recordTaskId ? m.uiCardTaskRecord() : title}
       style={{
@@ -517,12 +524,16 @@ export function ResponseCard({
         ...(surface
           ? {
               maxHeight: CARD_MAX_HEIGHT,
-              background: "var(--acrylic-bg)",
-              backdropFilter: "var(--acrylic-blur)",
-              WebkitBackdropFilter: "var(--acrylic-blur)",
-              border: "1px solid var(--acrylic-border)",
-              borderRadius: "var(--radius-l)",
-              boxShadow: "var(--acrylic-shadow)",
+              ...(phone
+                ? PHONE_PLATE
+                : {
+                    background: "var(--acrylic-bg)",
+                    backdropFilter: "var(--acrylic-blur)",
+                    WebkitBackdropFilter: "var(--acrylic-blur)",
+                    border: "1px solid var(--acrylic-border)",
+                    borderRadius: "var(--radius-l)",
+                    boxShadow: "var(--acrylic-shadow)",
+                  }),
             }
           : { minWidth: 0 }),
         boxSizing: "border-box",
@@ -530,8 +541,8 @@ export function ResponseCard({
         flexDirection: "column",
         // The middle gives way first (below). A card too short even for its
         // head and its buttons scrolls to them rather than cutting them off.
-        overflowX: "hidden",
-        overflowY: "auto",
+        // On a phone the body alone scrolls, and reaches past the card under the page's bars.
+        ...(phone ? { overflow: "visible" } : { overflowX: "hidden", overflowY: "auto" }),
         ...style,
       }}
     >
@@ -685,8 +696,9 @@ export function ResponseCard({
           flexDirection: "column",
           // A card too short for the camera and microphone row and its body
           // scrolls the row away, and the top bar's chip then stands in for it.
-          overflowX: "hidden",
-          overflowY: rowOverBody ? "auto" : "hidden",
+          ...(phone
+            ? { overflow: "visible" }
+            : { overflowX: "hidden", overflowY: rowOverBody ? "auto" : "hidden" }),
           scrollbarWidth: "none",
         }}
       >
@@ -711,7 +723,12 @@ export function ResponseCard({
             minHeight: rowOverBody ? CAPTURE_FLOOR : 0,
             // The title's own air scrolls away with it, leaving the words all
             // the room under the head, where the top edge's fade ends them.
-            marginTop: lead || phone ? 0 : 12,
+            ...(phone && !bare
+              ? {
+                  marginBlock:
+                    "calc(-1 * var(--bars-room-top, 0px)) calc(-1 * var(--bars-room-foot, 0px))",
+                }
+              : { marginTop: lead || phone ? 0 : 12 }),
             // Keep the frame's width independent of overflow: a scrollbar that
             // takes width shrinks fluid content, whose height report can remove
             // that same scrollbar and start an endless resize feedback loop.
@@ -730,12 +747,19 @@ export function ResponseCard({
         >
           {phone && !bare && (
             <div
+              aria-hidden="true"
+              data-card-room="top"
+              style={{ height: "var(--bars-room-top, 0px)" }}
+            />
+          )}
+          {phone && !bare && (
+            <div
               ref={pane.head}
               data-card-head=""
               style={{
                 ...PHONE_EDGE_TO_EDGE,
                 position: pane.headStays ? "sticky" : "relative",
-                top: 0,
+                top: pane.headStays ? "var(--head-stands, 0px)" : undefined,
                 zIndex: 2,
                 background: "var(--acrylic-bg)",
               }}
@@ -751,30 +775,43 @@ export function ResponseCard({
                     padding: "10px 12px 8px 20px",
                   }}
                 >
-                  {kindMark}
-                  {findField ? (
-                    <span style={{ display: "flex", alignItems: "center", minWidth: 0, flex: 1 }}>
-                      {findField}
-                    </span>
-                  ) : (
-                    // The key gives way before the buttons do; its padding is its focus ring's room.
-                    <span
-                      data-card-key=""
-                      style={{
-                        flex: 1,
-                        minWidth: 0,
-                        overflow: "hidden",
-                        margin: -4,
-                        padding: 4,
-                        whiteSpace: "nowrap",
-                        fontFamily: "var(--font-mono)",
-                        fontSize: "var(--text-xs)",
-                        color: "var(--fg-3)",
-                      }}
-                    >
-                      {taskKey}
-                    </span>
-                  )}
+                  {/* What gives way to the count and the buttons: the key before the kind. */}
+                  <div
+                    data-card-head-words=""
+                    style={{
+                      display: "flex",
+                      flex: 1,
+                      alignItems: "center",
+                      columnGap: HEAD_GAP,
+                      minWidth: 0,
+                    }}
+                  >
+                    {kindMark}
+                    {findField ? (
+                      <span style={{ display: "flex", alignItems: "center", minWidth: 0, flex: 1 }}>
+                        {findField}
+                      </span>
+                    ) : (
+                      // Its padding is its focus ring's room.
+                      <span
+                        data-card-key=""
+                        style={{
+                          flex: "0 1 auto",
+                          minWidth: 0,
+                          overflow: "hidden",
+                          margin: -4,
+                          padding: 4,
+                          whiteSpace: "nowrap",
+                          fontFamily: "var(--font-mono)",
+                          fontSize: "var(--text-xs)",
+                          color: "var(--fg-3)",
+                        }}
+                      >
+                        {taskKey}
+                      </span>
+                    )}
+                  </div>
+                  {count}
                   {cornerButtons}
                 </div>
               )}
@@ -906,6 +943,13 @@ export function ResponseCard({
             </div>
           )}
           {phone && pane.follows && thread}
+          {phone && !bare && (
+            <div
+              aria-hidden="true"
+              data-card-room="foot"
+              style={{ height: "var(--bars-room-foot, 0px)" }}
+            />
+          )}
         </div>
       </div>
       {!phone && footerRows}

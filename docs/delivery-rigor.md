@@ -565,22 +565,57 @@ which the card shows in a closed fold under the crew's (`docs/forge.md`,
 "Someone else's own story").
 It is display only too, and its risk table never reaches the card's risk dots or the merge decision.
 
+### A plan card's buttons
+
+The app draws every plan card's buttons; its crewmate declares only the plan.
+One module owns both questions,
+whether a card is a plan and which buttons it carries (`src/core/orchestrator/planCards.ts`),
+and the emit,
+Critique,
+the settings menu,
+the redraw and a card brought back all read it.
+
+A plan card is an open answer task's card that declares parts,
+or on a planning task a card whose steps for the captain wait on its approval,
+and no design-only preview (`isPlanCard`).
+Both are declared facts, so neither a label nor `asking` changes the answer.
+A card that declares parts files them on its default, so one from a review or an investigation is a plan card too, and carries Critique in place of Advise.
+
+Its row is the same four buttons in the same order (`planCardActions`):
+
+| Button | What it does |
+| --- | --- |
+| **Save and defer** | puts the plan's own task back in the backlog, with its card and picks |
+| **Abandon** | closes the plan; none of its tasks is filed or started |
+| **Critique** | has another model read the plan ("Critiquing a plan" below) |
+| **Approve and build**, or **Start the next step** when no part ships a change | files the tasks listed, or those the answers pick, and starts each as soon as it can |
+
+The approval is the default and carries the settings menu ("Settings picked at approval" in `docs/task-graph.md`).
+On a plan of steps alone no crewmate starts, so the menu's arrow stays, marked off, and says why.
+The words and the lines under them come from the catalog.
+
+Buttons a crewmate still writes on a plan card are replaced, as on a merge card, and the emit's answer says so.
+A plan card that also declares an effect or asks a consent is refused, since its approval gives neither (`refusePlanAsks`).
+A planning task's card with buttons that declares no parts, steps, `asking`, `continues`, `design_only` or effect is refused too, and the refusal names what passes (`refuseUndeclaredPlan`).
+A task whose kind nobody could read becomes a planning task when its crewmate declares parts before pushing anything (`becomesPlan`); a card refused for anything else leaves the kind as it was.
+Plan cards already up when the app starts are redrawn once from what they declared,
+keeping their picks,
+the settings picked on their approval among them (`followApproval`),
+place and version (`redrawPlanCards`);
+a plan that kept no declared parts or steps keeps its own buttons.
+A question, a consent, a sign-in request and findings that list no tasks keep the buttons their author gave them.
+
 ### Critiquing a plan
 
-A ready plan card carries a Critique button left of its default choice, keyed ⌘2, in every catalog language (#426).
-A ready plan card is an open answer task's decision that is a plan,
-by its task's shape or the parts it declares,
-and no design-only preview,
-with exactly one default and no host effect (`isReadyPlanCard` in `src/core/orchestrator/planCritiques.ts`).
-A card that declares parts is ready whether or not it also asks a question and whatever its planner declared in `asking`,
-since its default approves those parts and answers the question in one press;
-it keeps both Critique and the settings menu ("Settings picked at approval" in `docs/task-graph.md`).
-A card with no parts whose planner declared it `asking` only asks, so it carries neither.
-A Save and defer that puts the plan back in the backlog (`savesToBacklog` in `src/shared/putOff.ts`) is part of a ready plan;
-a card whose default is that save, or with any other put-off, is no ready plan.
-The host adds the button as the card goes up (`withPlanCritique` in `planCritiques.ts`) as an action with `critique: true` and no effect, after the plan's own choices; no agent declares it, a body's script cannot press it, and the card lint does not count it among the author's two or three choices.
-The button shows while no critique runs on the version shown and none finished at it, and reads Critique again once a finished critique read an earlier version.
-A plan card's version is a digest of what its planner wrote on it (`planCardVersion`), recorded on the planner as `delivery.planCritique.shown` when the card goes up, so the host's own redraws are the same version and a planner's revision is a new one.
+Every plan card carries a Critique button left of its approval, keyed ⌘2, in every catalog language (#426), beside the buttons "A plan card's buttons" above names.
+No agent declares it, a body's script cannot press it, and the card lint does not count it among an author's two or three choices.
+While a critique runs the button is marked off and says so, with its key and its place kept, and a press of it does nothing;
+once any critique has finished it reads Critique again, on the version it read and on every later one.
+A plan card's version is a digest of the title,
+body and declarations its planner gave it (`planCardVersion`),
+never its buttons,
+recorded on the planner as `delivery.planCritique.shown` when the card goes up,
+so the host's own redraws are the same version and a planner's revision is a new one.
 
 The press closes, approves and files nothing: `CardActions.act` starts the critique and returns, the planner hears no choice (`taskResultResponse` is false for it), and Decide automatically and a phone's swipe never press it, while it never stops them deciding the card's own choices.
 The press takes the card off the stack at once on every window and phone, as a Review carefully press does on a merge card, and the next card comes up (`CardService.sendAwayForCritique`).
@@ -610,7 +645,7 @@ The app critiques no plan on its own: a critique starts only from the press, or 
 The critique is a review child of the planner, `kind_source: host:plan-critique` (`IntakeReviews.commissionCritique`, `src/core/orchestrator/intakeReviews.ts`), working in a fresh copy of the default branch, never the planner's.
 Its brief carries the captain's words, the plan card handed over whole as a file on whichever computer the critique runs, the card's thread, the words sent with the press, the planner's report and the planner's task, whose record names its evidence folder, and never the planner's session.
 A critique started with `review_of` also serves the user words that spawn carried, when they are not the plan's own, under a line of their own after the plan's goal (`critiqueFacts`, `src/core/orchestrator/planCritiqueFacts.ts`); no press sent them, so the reviewer question, the critique's run and the planner's notice never read them as the press's words.
-`review_of` naming a planning task starts the same critique instead of refusing a task with no commits, and is refused when no ready plan card is up.
+`review_of` naming a planning task starts the same critique instead of refusing a task with no commits, and is refused when no plan card is up.
 The constraints and delivery note that spawn passed reach the critic as lines of their own after the plan's goal, each constraint in the words a builder's brief gives it (`constraintText`, `src/core/orchestrator/briefLines.ts`), since the critique's own goal replaces the spawn's.
 The critique's record keeps them beside its own read-only constraint, which a bare read-only repeats and so adds nothing to; an operation constraint is refused, since a critique makes no effect.
 Its model is the one picked on the button's menu ("Choosing the model that reviews"),
@@ -638,7 +673,7 @@ or was revised after it (`toldVersion` on the run keeps the version the card was
 The headline comes from the findings, never from the critic's word: clear beside a finding reads as findings (`planCritiqueVerdictOf`).
 The findings stay on the planner's record until the next Critique press,
 so every later version of that card shows them,
-one that asks a question or offers no Critique included (`drawnOn` beside `shown`).
+one that is no longer a plan included (`drawnOn` beside `shown`).
 A critique kept before its findings were shows its counts alone.
 Its state dot (`factDot`) is running while the critic reads, ok when nothing was raised, and warn for any finding or a critique that did not run; the card bundle both phones share draws its style.
 The host redraws it with the button through `refreshPlanCard` on the press, the start, the verdict and the critique's close.
@@ -744,7 +779,7 @@ The adviser's words and its answer shape are scored by the evaluation kept in `t
 
 ### Choosing the model that reviews
 
-Critique on a ready plan card, Advise on a Review finding card and Review carefully on a merge card are split buttons:
+Critique on a plan card, Advise on a Review finding card and Review carefully on a merge card are split buttons:
 one pill whose border wraps the words and a chevron segment,
 parted by a hairline (design skill Button,
 "A split button";
@@ -919,6 +954,11 @@ The host never infers a stop from a wait on the captain and keeps no round count
    The approved head's reading is stored when the captain approves, and each repair's reading is stored when that repair is recorded, in the read that already brought the branch home.
    Opening the pull request still carries a version that has no stored reading yet, by reading it once and storing that reading, and a quiet timeline line records that carry.
    A Careful builder's report carries the same way to the version it reads, before the Careful review wake judges that version (`ReportIntake.committedVersion`).
+   A version the project's folder on the home lacks, such as one a computer that runs work has not pushed, is read on that computer (`taskChangeReader`).
+   The home's lookup answers that from disk,
+   in a partial clone too,
+   where git would otherwise ask the place the project lives for the commit and then read through every pack (`resolveCommit`,
+   `NO_LAZY_FETCH`).
    The kept merge reads no review; its story refresh compares the stored readings for the attestation and does not read the branch again.
    A carry recorded before the reading was stored with the version still covers its head.
    The reading keeps one neighboring line and drops where the lines sit.
@@ -1099,6 +1139,7 @@ The question names the change's size against the plan and offers three ways, eac
 
 The app writes what was decided so far on a reviewed change into the reviewer's whole assignment, each entry decided since a conversation's last read into its next handoff (`docs/review-handoffs.md`), and into the first mate's findings wake (INF-993, the captain's direction B: "the app writes the history only"; `src/core/orchestrator/reviewHistory.ts`).
 It reads only typed facts the record already keeps, oldest first: each review round the host recorded, with its verdict, its head, the change's lines at that head (below) and the typed findings the reviewer reported for it, one line each (a record written before reviews were typed keeps its rounds with no findings); each answer the captain chose on a card on the builder's task, with the card's answers word for word and any notes or attachments sent with the choice; each answer the captain chose on a card of the task the builder is built on (its verified basis, which may be a plan or a reproduction), named as that task's and with the same submitted context; each answer the captain chose on a card of a task built on the builder, such as an investigation of its failed proof, named as that task's and with the same submitted context; each reply the captain typed under a crewmate's card on that task; and each live-validation request with its answer and, for an approved gap, whether that approval covers the latest run.
+When no run has observed an approved gap's check, its line says so instead: no run exists yet, or the latest run holds no observation of that check.
 It leaves out each answer on another task's card that asked a permission,
 whether that task is a review, the basis or one built on the builder,
 and each reply under one ("Whose choice a permission card's is" below).
@@ -1675,6 +1716,9 @@ so its guide and that refusal say that a question,
 a greeting or a remark about something else is no yes,
 and is asked on a card instead (`QUOTE_RULE`,
 `src/core/prompts/captainQuote.ts`).
+The host therefore still accepts a question the first mate quotes:
+it reads closed facts,
+and refusing a question by its shape would guess at its meaning and could turn away a real yes put as one.
 The same check reads every other record that rests on the captain's words about one task:
 `settle_task` done's `captain_words`;
 `autonomy` by `update_task`,
@@ -1822,11 +1866,15 @@ since a later revision of the card can end the ask (`docs/saved-data/permission-
 Two cards that carry a yes are still the answer:
 one its crewmate marked `answering`,
 and the plan card whose parts or steps the task's offer names (`planCardOf`; an empty list names nothing),
-so approving a plan whose Build button also carries a yes closes the plan as before.
+so approving a plan that went up before the app drew its buttons,
+whose own Build button may carry a yes,
+still closes the plan.
+A new plan card that asks a yes is refused ("A plan card's buttons" above).
 
 ### Where a consent card stands
 
 A by-key `tasks` read, its `card` and `card_words` fields and a card read (`tasks card`) say where a card that asks a yes stands now and who answered it,
+whether that yes is a marked one (`allows`) or the answer to a recorded live validation request (`validation_request`),
 from one owner (`ConsentCards` and `consentStanding`,
 `src/core/orchestrator/consentStanding.ts`;
 outside #2906).
@@ -1834,6 +1882,7 @@ It is worked out at each of these reads from typed facts:
 the yes the card offers (`delivery.allowanceOffers`),
 the yes the app keeps (`delivery.captainAllowances`),
 the row a yes taken back leaves,
+the state of each recorded request and the card it was asked on (`requestState`),
 and how the card ended;
 never from the card's words or the pressed button alone,
 so there a card saved before the owner existed reads the same as one shown today.
@@ -1847,8 +1896,11 @@ so there a card saved before the owner existed reads the same as one shown today
 | `put-off` | They chose an action with `until`, or put it off in words | captain |
 | `withdrawn` | It closed with no choice of the captain's: its author withdrew it, its own script pressed a button, or the app closed it | crewmate or app, else whom the record names |
 | `taken-back` | They gave the yes and took it back since | captain |
+| `unasked` | A recorded request that no card has asked yet | nobody yet |
+| `lapsed` | They gave the yes to a request, and what it covered changed or ended since, such as an effect whose version moved or whose scenario was reworded (`approvalStillActs`) | captain |
+| `mixed` | One card's asks ended differently; its words say how each stands | whoever gave them all, else unknown |
 
-The by-key read lists each in `consents`, the card read carries its own in `consent`,
+The by-key read lists each in `consents`, a request on no card by its own id, the card read carries its own in `consent`,
 and the same words stand in `card`, `card_words` and the card read's body where the strip the captain sees is drawn (`bodyWithStanding`);
 a stopped call's strip, which shows the exact call, stays beside them.
 The words name the state, what the card asked for, and any earlier yes on the same card, which stands for what it covered then.
@@ -1859,6 +1911,38 @@ such as the task read's `timeline` field, the words a text search matched and th
 A card saved before the owner existed can still say there that its yes "is kept", so only the reads named above say whether it was given.
 The captain's own card keeps the strip, since it says what their click would do.
 A crewmate that closes its own unanswered consent card wakes the first mate as that turn ends, whatever still runs (`docs/report-sort.md`, "A consent card closed unanswered").
+
+### Unanswered consents beside another agent's words
+
+A reviewer's report or a first mate's message can say that the captain approved something nobody has answered (outside #4042).
+The app passes such words on as they were written and judges nothing in them,
+so beside them it states the record in its own words:
+each consent of the task that still waits, what it asks for, the request and the card that ask it, and that nobody has answered.
+`ConsentCards.openFor` names them and `openConsentWords` writes them (`src/core/orchestrator/consentStanding.ts`).
+
+- **Which words.**
+  Every hand-off from another crewmate and every first mate message,
+  one that asks for a saved answer included (`passesAgentWords`,
+  `src/core/orchestrator/wakes.ts`),
+  whether it starts a turn or is steered into a running one.
+  The captain's own words carry none.
+- **Which consents.**
+  One a card asks, a card that came back after a put-off included,
+  a marked yes the captain put off,
+  and a recorded request they put off, whose card closed,
+  or that no card has asked yet,
+  while a yes would still let it act (`requestStillAsks`,
+  `src/core/orchestrator/validationQuestion.ts`).
+  A request an earlier kept yes already covers is not named.
+  With none left, nothing is added.
+- **Whose.**
+  The task's own; a reviewer reads its builder's too.
+- **When.**
+  The record is read as the turn is served and said once after the last such words in it.
+  It is never saved on the message, so a message served again reads the record as it stands then, and the timeline keeps the words as they were sent.
+
+The record line informs the crewmate and holds nothing: the gates that read a kept yes are the ones named for each effect.
+It lists the consents this page describes, never the app's own permission cards, such as a write to where the project lives or a secret's use.
 
 ### Who reads a kept yes
 

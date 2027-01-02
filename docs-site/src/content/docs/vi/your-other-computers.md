@@ -160,8 +160,14 @@ Các thuyền phó khác của bạn vẫn ở lại, và thuyền phó được
 Ở lần mở đầu tiên khi chưa có gì được thiết lập, việc tham gia sẽ thay thế thuyền phó riêng của máy tính bạn đang dùng, và câu hỏi trước khi tham gia cho biết điều nào sẽ xảy ra.
 Một máy tính có thuyền phó riêng, hoặc chạy công việc cho một thuyền phó, chỉ điều khiển các thuyền phó mà nó thêm, và công việc của các thuyền phó đó không chạy ở đó.
 
+Để cho một máy Mac hoặc máy tính Linux khác có thuyền phó riêng, chọn **Trên máy tính khác** bên cạnh **Thiết lập thuyền phó mới** ở cùng chỗ đó, rồi nhập địa chỉ của máy tính ấy đúng như cách bạn đăng nhập vào nó bằng SSH.
+Máy tính bạn đang dùng thực hiện việc thiết lập và vẫn tiếp tục khi bạn đóng Cài đặt hoặc hiển thị thuyền phó khác; thoát Infinitary sẽ dừng việc này.
+Menu ở góc trên bên trái cho biết việc thiết lập đến đâu và khi nào cần bạn trả lời.
+Khi thuyền phó đã sẵn sàng, nhấn **Hiện và đăng nhập** để kết nối gói đăng ký cho thuyền phó đó; cho đến lúc ấy cửa sổ vẫn giữ thuyền phó đang hiển thị.
+Tài khoản đã chạy công việc cho một thuyền phó không thể có thuyền phó riêng: hãy dùng tài khoản khác ở đó.
+
 Góc trên bên trái của cửa sổ ghi tên thuyền phó đang hiển thị.
-Nhấn vào đó, hoặc ⌘I (Ctrl+I trên Linux và Windows), để mở menu: menu liệt kê từng thuyền phó và liệu thuyền phó đó có trả lời từ đây hay không để bạn chuyển, rồi đến **Kết nối với thuyền phó hiện có**, mục này mở **Tham gia bằng địa chỉ**, và **Quản lý thuyền phó**.
+Nhấn vào đó, hoặc ⌘I (Ctrl+I trên Linux và Windows), để mở menu: menu liệt kê từng thuyền phó và liệu thuyền phó đó có trả lời từ đây hay không để bạn chuyển, rồi đến **Thiết lập thuyền phó mới**, **Kết nối với thuyền phó hiện có**, mục này mở **Tham gia bằng địa chỉ**, và **Quản lý thuyền phó**.
 Ở nơi việc tham gia sẽ thay thế thuyền phó của máy tính bạn đang dùng, góc đó để trống.
 Mỗi thuyền phó bạn giữ mà đang không hiển thị sẽ gửi các thẻ của nó đến đây dưới dạng thông báo, mỗi thông báo mang tên thuyền phó của nó; nhấp vào một thông báo để hiển thị thuyền phó đó và thẻ của nó.
 
@@ -284,6 +290,7 @@ Tắt nó khi có lượt chạy đang chờ sẽ hỏi trước và cho biết 
 Các lượt chạy đang diễn ra vẫn tiếp tục trong cả hai trường hợp.
 Sau bản cập nhật bổ sung nó, máy tính nào có thủy thủ đoàn đang có lượt chạy chờ hoặc đang chạy thì vẫn giữ nó bật; các máy còn lại bắt đầu với nó tắt.
 Khi bật, thủy thủ đoàn cũng bắt đầu một lượt tải xuống vài gigabyte theo cách biết nhường đường: khi bạn đang dùng máy tính đó, hoặc trên máy tính của thuyền phó khi bạn đang ở bất kỳ cửa sổ hay điện thoại nào, mọi thứ khác trên kết nối của máy vẫn nhanh, và khi không có ai thì lượt tải chạy hết tốc độ. Tải lên và một số công cụ, như kéo image Docker, không nhường đường.
+Nếu lượt tải xuống của một tác vụ vẫn chiếm hết kết nối mạng của máy tính đó suốt một phút khi bạn đang dùng máy, dòng **Mức dùng** trong hồ sơ tác vụ sẽ cho biết điều đó kèm tốc độ, và thủy thủ của tác vụ được báo một lần để có thể tải lại theo cách biết nhường đường hoặc chờ đến khi không có ai. Điều này áp dụng cả khi bộ điều phối đang tắt; trên máy tính Windows, chỉ lượt tải được bắt đầu theo cách nhường đường mới được nêu tên.
 
 Khi một máy tính khác có thể nhận công việc đó ngay, nó không phải chờ hàng giờ.
 Sau khi một lượt chạy đã chờ 30 phút, ứng dụng chuyển tác vụ của nó sang một máy tính nhận công việc, còn hơn 30 phút trong khung giờ của mình, không có lượt chạy nặng nào đang chờ và còn chỗ cho nó, trừ khi bạn đã chọn hoặc giữ máy tính của tác vụ hay chỉ dẫn của bạn nói khác.
@@ -308,6 +315,8 @@ Một tác vụ đã bắt đầu có thể chuyển sang một máy tính khác
 Mở hồ sơ của nó và nhấn **Chuyển sang một máy tính**, rồi chọn nơi nó sẽ đến.
 Tác vụ giữ nguyên mã, nhánh, tệp và hồ sơ của nó.
 Tác vụ chuyển đi khi thủy thủ của nó làm xong việc đang làm; cho đến lúc đó bạn có thể nhấn **Hủy chuyển**.
+Trong hoạt ảnh thủy thủ đoàn, khi nhóm theo máy tính, thủy thủ của nó vẫn làm việc tại chỗ trong lúc việc chuyển còn chờ, và vài đường nét của thủy thủ vươn về phía máy tính kia.
+Khi công việc đang chuyển sang, thủy thủ được vẽ một nửa ở mỗi máy tính cho đến khi tới nơi, và phần tóm tắt của thủy thủ cho biết đang chuyển đến đâu.
 
 Khi máy tính mà một tác vụ đang chạy trên đó bị tắt hoặc ở ngoài tầm với, **Chuyển sang một máy tính** vẫn hoạt động.
 Khi đó tác vụ tiếp tục từ commit mới nhất mà máy tính nơi thuyền phó của bạn sống đã mang về từ máy đó.
@@ -365,6 +374,7 @@ Nếu sau đó máy tính nơi thuyền phó của bạn sống bị mất, ho�
 
 Máy đó tạo một bản sao đầy đủ, rồi nhận từng thay đổi mà thuyền phó lưu.
 Dưới công tắc đó, hàng của nó cho biết bản sao đang ở đâu, chẳng hạn **Bản sao đã đồng bộ** hoặc **Bản sao đang bắt kịp 3 thay đổi**, và khi máy ở ngoài tầm với, **Bản sao từ** một thời điểm.
+Khi không đọc được một tệp của thuyền phó, hàng đó ghi **Bản sao chưa đầy đủ** và nêu tên tệp: bản sao giữ phiên bản cuối cùng mà nó có, nếu có, và thuyền phó của bạn tiếp tục thử lại.
 Bạn có thể giữ bản sao trên nhiều máy tính.
 
 Bản sao chứa các tác vụ, thẻ, cuộc trò chuyện, kiến thức và tự động hóa của thuyền phó.
@@ -373,6 +383,7 @@ Tự bản thân bản sao không chứa dự án, đăng nhập hay Bí mật n
 
 - Khi máy tiếp quản, mỗi dự án được clone lại từ nơi lưu trữ dự án.
   Một dự án chỉ được giữ trên máy tính đã mất sẽ bắt đầu ở đó trống rỗng.
+  Một dự án không clone được cũng bắt đầu ở đó trống rỗng, và được lấy về khi bạn bắt đầu một tác vụ trong đó sau khi nơi lưu trữ dự án phản hồi.
 - **Sẵn sàng tiếp quản**, dưới công tắc, liệt kê những gì máy tính đó vẫn cần, chẳng hạn một đăng nhập riêng vào từng gói đăng ký mà thuyền phó dùng, và vào nơi lưu trữ các dự án của bạn.
   Mỗi mục có một nút, chẳng hạn **Đăng nhập vào GitHub ở đó**, để bắt đầu việc đăng nhập đó từ cửa sổ này.
 - **Giữ Bí mật ở đó**, trong cùng danh sách, giữ Bí mật của bạn cùng bản sao khi bạn xác nhận trên chính máy tính đó.
@@ -402,6 +413,7 @@ Nếu có một bản sao mới hơn trong tầm với, máy tính bạn đang d
 Thuyền phó của bạn sau đó khởi động trên máy tính bạn đang dùng, và giờ máy này chạy thuyền phó của bạn.
 Các máy tính khác và điện thoại của bạn tự tìm thấy thuyền phó ở đó, không cần liên kết mới.
 Một thẻ ở đó hỏi từng đăng nhập mà máy còn thiếu, và bạn thêm lại Bí mật của mình trừ khi máy đã giữ chúng.
+Nếu một tệp hoặc dự án chưa đến nơi, ứng dụng nêu tên khi việc tiếp quản hoàn tất.
 
 Điện thoại của bạn cũng có thể yêu cầu một máy tính tiếp quản.
 Khi máy tính nơi thuyền phó của bạn sống ở ngoài tầm với, hãy chạm vào dòng dưới thanh trên cùng của điện thoại báo điều đó, hoặc mở Cài đặt của điện thoại và chạm tên máy tính đó.

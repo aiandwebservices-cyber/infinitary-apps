@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import type { UnremovedMounts } from "@shared/folderMounts";
 import type { FolderRefreshRefusal } from "@shared/folderRefresh";
 import type { KnownForgeHost } from "@shared/forge";
 import * as m from "@shared/i18n/messages.generated";
@@ -12,7 +11,8 @@ import type { ProjectFileChange, ProjectSettingChange } from "@shared/projectFil
 import { cutText } from "@shared/textCut";
 import { COMMITS_UNDER_READ, type SinceRead } from "@shared/work";
 import type { ChangeOnBatch, CopyHooks, OwnEarlierAt } from "@shared/workCopies";
-import { retireCopy } from "../computers/copies";
+import { BackgroundWork, background } from "../background";
+import { type CopyRetirement, retireCopy } from "../computers/copies";
 import { homeCopies } from "../computers/homeCopies";
 import { holdsNoFiles } from "../files/holdsNoFiles";
 import { refuseMounts } from "../folderMounts";
@@ -30,6 +30,7 @@ import {
   defaultBranchName,
   isAncestor,
   readChangeReading,
+  readFilesTree,
   resolveCommit,
   reviewDiffBase,
 } from "./changeReading";
@@ -41,10 +42,11 @@ import { DefaultRepo } from "./defaultRepo";
 import { deleteTree, removeInPlace } from "./deleteTree";
 import {
   askCleanup,
+  askRemotesCleanup,
   git,
   gitFailure,
   inheritWorktreeRemotes,
-  readFilesTree,
+  NO_LAZY_FETCH,
   releaseTaskRemote,
   taskRemoteName,
 } from "./git";
@@ -272,7 +274,7 @@ export {
  */
 export type WorktreeRetirement =
   | { outcome: "removed"; kept: KeptWork | null; left?: true }
-  | { outcome: "kept"; reason: string; mounts?: UnremovedMounts; inUse?: true };
+  | Extract<CopyRetirement, { outcome: "kept" }>;
 
 /**
  * Where a repair works while its project's folder is missing (INF-572): the
@@ -289,7 +291,7 @@ export type { DispatchBase } from "./startBases";
 
 export class WorkspaceService {
   /** Retired trees still being deleted in the background. */
-  private readonly deletions = new Set<Promise<unknown[]>>();
+  private readonly deletions = new BackgroundWork(background);
   /** Warm trees between tasks; null when pooling is off. */
   private readonly pool: WorktreePool | null;
   private readonly seeds: WorktreeSeeds | null;
@@ -607,13 +609,17 @@ export class WorkspaceService {
       const tip = await resolveCommit(repoDir, base);
       if (!tip) return [];
       return await this.readings.take(repoDir, headSha, { above: tip }, async () => {
-        const listed = await git(repoDir, [
-          "rev-list",
-          "--topo-order",
-          `--max-count=${COMMITS_UNDER_READ}`,
-          `${headSha}^@`,
-          `^${tip}`,
-        ]);
+        const listed = await git(
+          repoDir,
+          [
+            "rev-list",
+            "--topo-order",
+            `--max-count=${COMMITS_UNDER_READ}`,
+            `${headSha}^@`,
+            `^${tip}`,
+          ],
+          { env: NO_LAZY_FETCH },
+        );
         return listed.split("\n").filter(Boolean);
       });
     } catch {
@@ -1228,8 +1234,9 @@ export class WorkspaceService {
    * ref, `trackedIntegrationRefs`) nor are in `kept`. Without `strict`, a
    * missing worktree or branch counts as nothing to lose, so a discard can
    * still clean up the bookkeeping. Naming `kept`, null included, is a
-   * removal's last reading, so it also refuses, with `CopyHoldsUnreadFiles`,
-   * a container's copy with files that can be neither read nor kept.
+   * removal's last reading, so it also refuses, with `CopyHoldsUnreadFiles`
+   * or `CopyHoldsRepositories`, a container's copy with work that can be
+   * neither read nor kept.
    */
   async taskWorkStatus(
     workspace: TaskWorkspace,
@@ -1310,7 +1317,13 @@ export class WorkspaceService {
     console.warn(
       `[workspace] kept ${workspace.cwd}: ${inUse ? "it is in use" : "its work could not be saved"}: ${reason}`,
     );
-    return { outcome: "kept", reason, ...(inUse ? { inUse } : {}) };
+    const refusal = retired.outcome === "kept" ? retired.refusal : undefined;
+    return {
+      outcome: "kept",
+      reason,
+      ...(refusal ? { refusal } : {}),
+      ...(inUse ? { inUse } : {}),
+    };
   }
 
   /**
@@ -1370,6 +1383,9 @@ export class WorkspaceService {
     }
     const parents = [...new Set([...tips, earlier].filter(Boolean))].flatMap((sha) => ["-p", sha]);
     const sha = await saveKeptCommit(workspace, { tree, parents, ref, unlandedCommits, dirty });
+    // A project none of whose work ever lands would otherwise be asked for by nothing.
+    askCleanup(repoDir);
+    askRemotesCleanup(repoDir);
     return { ref, sha, dirty, unlandedCommits };
   }
 
@@ -1521,7 +1537,11 @@ export class WorkspaceService {
     // i18n-exempt: a log line
     console.warn(`[workspace] left ${cwd}: it is not the task's own copy`);
     await forgetReplacedClone(cwd);
-    if (!keepBranch && branch) {
+    if (keepBranch) {
+      // Git's notes on the copy that stood there still hold the branch, and
+      // git refuses to replace a branch a working copy holds.
+      await pruneWorktrees(repoDir);
+    } else if (branch) {
       const gone = await removeLeftBranch(repoDir, branch).catch(() => false);
       if (gone) await releaseTaskRemote(repoDir, branch).catch(() => undefined);
     }
@@ -1583,8 +1603,14 @@ export class WorkspaceService {
    * never throws.
    */
   sweepPool(): void {
-    if (this.pool) void this.pool.sweep().catch(() => {});
-    if (this.seeds) void this.seeds.sweep().catch(() => {});
+    background.start(
+      "sweep-parked-copies",
+      this.pool?.sweep().catch(() => {}),
+    );
+    background.start(
+      "sweep-kept-checkouts",
+      this.seeds?.sweep().catch(() => {}),
+    );
   }
 
   /** The clean checkout kept for a working copy's repository, if there is one (`WorktreeSeeds.seedFor`). */
@@ -1607,7 +1633,7 @@ export class WorkspaceService {
    * cannot be deleted now is tried again at the next boot.
    */
   sweepTrash(): void {
-    void this.deleteTrash();
+    background.start("empty-trash", this.deleteTrash());
   }
 
   /**
@@ -1635,8 +1661,8 @@ export class WorkspaceService {
     return refusals.flat();
   }
 
-  async deletionsSettled(): Promise<void> {
-    await Promise.all([...this.deletions]);
+  deletionsSettled(): Promise<void> {
+    return this.deletions.begunSettled();
   }
 
   /**
@@ -1657,7 +1683,7 @@ export class WorkspaceService {
     if (trash) {
       try {
         await renameUnlocking(cwd, trashed);
-        void this.deleteInBackground(trashed);
+        background.start("delete-trashed-folder", this.deleteInBackground(trashed));
         return;
       } catch (refused) {
         if (!(await pathExists(cwd))) return;
@@ -1689,7 +1715,7 @@ export class WorkspaceService {
       await removeInPlace(dir);
       return;
     }
-    void this.deleteInBackground(target);
+    background.start("delete-trashed-folder", this.deleteInBackground(target));
   }
 
   /**
@@ -1701,27 +1727,22 @@ export class WorkspaceService {
    */
   deleteInBackground(dir: string): Promise<unknown[]> {
     const standIn = this.options.deleteTree;
-    const deletion: Promise<unknown[]> = (
+    const deletion = (
       standIn
         ? standIn(dir).then(
             () => [],
             (refused: unknown) => [refused],
           )
         : deleteTree(dir)
-    )
-      .then((refusals) => {
-        if (refusals.length > 0)
-          console.warn(
-            `[workspace] ${dir} could not be deleted whole; the next start tries again:`,
-            refusals[0],
-          );
-        return refusals;
-      })
-      .finally(() => {
-        this.deletions.delete(deletion);
-      });
-    this.deletions.add(deletion);
-    return deletion;
+    ).then((refusals) => {
+      if (refusals.length > 0)
+        console.warn(
+          `[workspace] ${dir} could not be deleted whole; the next start tries again:`,
+          refusals[0],
+        );
+      return refusals;
+    });
+    return this.deletions.keep("delete-trashed-folder", deletion);
   }
 }
 

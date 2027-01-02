@@ -17,7 +17,8 @@ import kotlin.math.sqrt
 class PhoneSceneRoster(
     board: SceneBoard?,
     presence: List<PhoneComputerPresence>,
-    homeName: String,
+    /** The computer's name, which a move to it says (`PhoneTask.CrewMove.words`). */
+    val homeName: String,
     val inReach: Boolean,
     val generation: Int,
     retainedPrograms: Map<String, Set<String>> = emptyMap(),
@@ -94,6 +95,8 @@ class PhoneSceneRoster(
         val name: String,
         val reachable: Boolean,
         val tasks: List<SceneTask>,
+        /** Every seat taken here: its crew, then the second seat of each crewmate whose work crosses between another group and this one. */
+        val seated: List<SceneTask>,
         val programs: List<Program>,
         val ordinary: List<SceneTask>,
         val programParts: Set<String>,
@@ -190,6 +193,19 @@ class PhoneSceneRoster(
     /** Whether the crew animation is not grouped, so every crewmate in reach sits with the first mate. */
     val notGrouped: Boolean
 
+    /** Each started task's move the scene can draw, by task id, its ends as groups; empty unless grouped by computer. */
+    val moves: Map<String, PhoneCrewMoves.Said>
+
+    /** The group each crossing crewmate holds a second seat in, by task id. */
+    val secondSeats: Map<String, String>
+
+    /** Which side of the scene a waiting move's destination would open on, 1 right and -1 left, for one not shown now. */
+    private val openings: Map<String, Int>
+
+    /** Where a group lies, or past the side it would open on. */
+    fun center(group: String): Pt =
+        Pt(computers.firstOrNull { it.id == group }?.x ?: (homeX + width * (openings[group] ?: 1)), height / 2)
+
     /** Whether the crew sit by project, so resting on one lights its computer's crew across the groups. */
     val byProject get() = groups.isNotEmpty() && !notGrouped
     val computers: List<Computer>
@@ -212,33 +228,49 @@ class PhoneSceneRoster(
         for (task in tasks) grouped.getOrPut(groupOf(task)) { ArrayList() } += task
         // The fixed stars, as the desktop's pinnedCrewOf reads them: the Tasks list's own Pinned rows, in its order.
         val pinnedOrder = board?.pinnedOrder.orEmpty()
-        val held = grouped.keys + retainedPrograms.values.flatten()
+        val moves = LinkedHashMap<String, PhoneCrewMoves.Said>()
+        if (plan == null) for (task in tasks) {
+            val move = task.crewMove ?: continue
+            val from = groupOfEnd(move.from, presence); val to = groupOfEnd(move.to, presence)
+            if (from != null && to != null && from == groupOf(task) && to != from) moves[task.id] = PhoneCrewMoves.Said(from, to, move.state == "moving")
+        }
+        this.moves = moves
+        val secondSeats = moves.filterValues { it.moving }.mapValues { it.value.to }
+        this.secondSeats = secondSeats
+        val held = grouped.keys + retainedPrograms.values.flatten() + secondSeats.values
         // As the desktop's: home, each project group in the board's order, each other computer, then each cloud sandbox
         // provider in the order Settings lists them.
         val projectGroups = plan?.first?.groups.orEmpty().map { it.id }.filter { it in held }
         val providers = PhoneCrewGroups.providers.filter { it.id in held }
-        val placed = (listOf("home") + projectGroups + providers.map { it.id }).toSet()
-        val ids = listOf("home") + projectGroups + held.filter { it !in placed }.sorted() + providers.map { it.id }
+        fun arranged(held: Set<String>): List<String> {
+            val clouds = PhoneCrewGroups.providers.map { it.id }.filter { it in held }
+            val placed = (listOf("home") + projectGroups + clouds).toSet()
+            return listOf("home") + projectGroups + held.filter { it !in placed }.sorted() + clouds
+        }
+        val ids = arranged(held)
+        openings = moves.values.map { it.to }.filter { it !in ids }.associateWith { if (arranged(held + it).indexOf(it) % 2 == 1) 1 else -1 }
         val groupNames = HashMap<String, String>(); for (g in plan?.first?.groups.orEmpty() + providers) groupNames.putIfAbsent(g.id, g.name)
         // Grouped by project, the first mate's ring holds crew from every computer, so it takes the name of the middle
         // project sitting there, or none, as the desktop's.
         val middle = plan?.first?.middle?.let { id -> if (grouped["home"].orEmpty().any { it.projectId == id }) id else null }
         val homeLabel = if (plan == null) homeName else middle?.let { id -> board?.projects?.firstOrNull { it.id == id }?.name } ?: ""
         computers = ids.map { id ->
-            val members = grouped[id].orEmpty(); val observed = presence.firstOrNull { it.id == id }
+            val members = grouped[id].orEmpty()
+            val seated = if (id in secondSeats.values) members + tasks.filter { secondSeats[it.id] == id }.map { it.secondSeat() } else members
+            val observed = presence.firstOrNull { it.id == id }
             val roots = programs.filter { program ->
                 members.any { it.parentId == program.id && it.reviewOf == null } || retainedPrograms[program.id]?.contains(id) == true
             }.map { root -> Program(root, members.filter { it.parentId == root.id && it.reviewOf == null }, all) }
             val ordinary = members.filter { task -> task.reviewOf != null || roots.none { it.id == task.parentId } }
             // Every crewmate holds a seat, a program's parts included, and each program ring one on the first orbit.
-            val book = if (seats != null) (seats[id]?.copy() ?: SeatBook()).also { it.update(members.map { m -> m.id }, roots.map { r -> r.id }) }
-            else SeatBook(members.map { it.id }, roots.map { it.id })
+            val book = if (seats != null) (seats[id]?.copy() ?: SeatBook()).also { it.update(seated.map { m -> m.id }, roots.map { r -> r.id }) }
+            else SeatBook(seated.map { it.id }, roots.map { it.id })
             val share = if (id == "home") 1.0 else CharacterCatalog.shared.ring["remoteShare"]!!
             // A program keeps room for its rings; no unstarted, finished or remote placeholder dot is added.
             val programReach = roots.flatMap { it.rings }.maxOfOrNull { it.radius } ?: 0.0
             // Past 48 crew the galaxy's outer rim is the formation's edge (PhoneLargeFleet), and past 96 the web's (PhoneCrewWeb).
-            val reach = if (PhoneCrewWeb.massive(members.size)) PhoneCrewWeb.tuning.web.outerPx * ringScale
-            else if (PhoneLargeFleet.large(members.size)) PhoneLargeFleet.tuning.outerRadiusPx * ringScale else planeRadius(0, book.counts)
+            val reach = if (PhoneCrewWeb.massive(seated.size)) PhoneCrewWeb.tuning.web.outerPx * ringScale
+            else if (PhoneLargeFleet.large(seated.size)) PhoneLargeFleet.tuning.outerRadiusPx * ringScale else planeRadius(0, book.counts)
             val radius = if (book.isEmpty) 140.0 else reach * share + programReach
             val parts = roots.flatMap { r -> r.parts.map { it.id } }.toSet(); val memberIds = members.map { it.id }.toSet()
             val pinned = pinnedOrder.filter { it in memberIds && it !in parts }
@@ -249,7 +281,7 @@ class PhoneSceneRoster(
                 name = if (id == "home") homeLabel else groupNames[id] ?: observed?.name
                     ?: all.firstOrNull { computerID(it) == id }?.place?.name ?: PhoneMessages.`phoneSceneComputerFallback`(),
                 reachable = inReach && (id == "home" || groupNames[id] != null || observed?.inReach == true),
-                tasks = members, programs = roots, ordinary = ordinary, programParts = parts,
+                tasks = members, seated = seated, programs = roots, ordinary = ordinary, programParts = parts,
                 pinned = pinned, sky = sky, skyReach = skyReach, book = book, share = share, radius = radius,
             )
         }
@@ -284,6 +316,13 @@ class PhoneSceneRoster(
             // An older home's named remote place is not this computer and its reach is unknown.
             task.place?.let { return "legacy:" + it.key }
             return PhoneCrewGroups.cloudGroup(task.sandbox) ?: "home"
+        }
+
+        /** The group a move's end names, or null for a computer or provider this app does not know. */
+        private fun groupOfEnd(end: String, presence: List<PhoneComputerPresence>): String? = when {
+            end == "this-mac" -> PhoneCrewGroups.HOME
+            end.startsWith(PhoneCrewGroups.CLOUD_PREFIX) -> end.takeIf { PhoneCrewGroups.providers.any { it.id == end } }
+            else -> end.takeIf { presence.any { it.id == end } }
         }
 
         /** The phone's orbits: the desktop's growing ring drawn at `ringScale`. */

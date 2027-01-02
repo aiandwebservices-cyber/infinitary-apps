@@ -63,7 +63,16 @@ A question that needs a structured answer uses the questions in the body ([decis
 - A required action's words: the first mate's `update_task revise_required_action` and the crewmate's `revise_required_action`, through `CardService.reviseRequiredAction` to `TaskService.delivery.reviseRequiredAction` (`docs/required-actions.md`, "Correcting the words").
 - The shape lint at both emit boundaries: [`src/core/pi/cardLint.ts`](../src/core/pi/cardLint.ts).
 - Card pictures: `verifyCardImages` in [`src/core/pi/cardImages.ts`](../src/core/pi/cardImages.ts).
-- An open card's unsent draft - picks, the field's words and queued notes, kept for every window until the card closes - has its own writer, [`CardDrafts`](../src/core/orchestrator/cardDrafts.ts) (`card_drafts`), and is never read by an agent but the voice on the captain's own call, which answers the card in front through it (`docs/card-authoring.md`, "Unsent picks follow you"; `docs/live-voice.md`, "Answering the card in front").
+- An open card's unsent draft - picks,
+  the field's words and queued notes,
+  with how many pictures and files wait on each device,
+  kept for every window until the card closes - has its own writer,
+  [`CardDrafts`](../src/core/orchestrator/cardDrafts.ts) (`card_drafts`),
+  and is never read by an agent but the voice on the captain's own call,
+  which answers the card in front through it (`docs/card-authoring.md`,
+  "Unsent picks follow you";
+  `docs/live-voice.md`,
+  "Answering the card in front").
 - A click: `CardActions.act` in [`src/core/orchestrator/cardActions.ts`](../src/core/orchestrator/cardActions.ts) dispatches on the action's `effect`, never on its id.
 - The card contract has one home per kind in [`src/core/prompts/cardContract.ts`](../src/core/prompts/cardContract.ts) (`CARD_AUTHORING`, `CARD_MECHANICS`, `CARD_REPLY`, and `HANDOFF` for what a choice authorizes); no persona prompt repeats it.
 
@@ -226,7 +235,8 @@ and an agent's card that sets it is refused.
 - **The press** sends the picked action's own id with the offer it was drawn from; `CardActions` refuses one from an older drawing as `action-changed`, whatever the card offers now.
 - **A yes left out** by a setting, a policy or the computer the card is read on stays as a dim row with why (`without`); any other yes the card cannot offer has no row.
 - **One yes** draws as a plain button, with the same line above it only where a dim row stands beside it.
-- **Older windows and the phone apps** read the same actions as separate buttons, with the body's own lines on their reach; a window that draws the menu hides those lines (`ALLOW_LINES_HIDDEN`).
+- **The phone apps** draw the same button and menu from the same field (`PhoneAllowMenu` in each kit; `docs/ios.md`, "The Allow button's menu"); a yes a phone cannot give is a dim row there.
+- **Older windows and phones** read the same actions as separate buttons, with the body's own lines on their reach; a view that draws the menu hides those lines (`ALLOW_LINES_HIDDEN`).
 
 A merge, an action gate's question, a crewmate's own consent card, a site sign-in and a place's own question keep their buttons: their choices differ in what happens, not in how long one yes lasts.
 [`allowMenu.bounded.test.ts`](../src/core/orchestrator/allowMenu.bounded.test.ts) runs every set of the three kinds Only this time, For this task and Always, with no dim row,
@@ -234,6 +244,7 @@ each start,
 pick and revision, through the real press:
 it gives the yes the button names,
 and never one the current card does not offer.
+`PhoneAllowMenuTests` and `PhoneAllowMenuTest` run the same sets on each phone kit's reading, with every set of yeses the phone can give.
 
 ## Compositions
 
@@ -258,7 +269,7 @@ and never one the current card does not offer.
 ## Uses
 
 - Completion merge offer: a crewmate's finished change, with the host's merge and discard pair, settle facts, risk chart and required actions.
-- Plan and preview approval: Approve and build, Save and defer and Abandon under `HANDOFF`.
+- Plan approval: the four buttons the app draws on every plan card, Save and defer, Abandon, Critique and the approval (`src/core/orchestrator/planCards.ts`), under `HANDOFF`.
 - The idle ladder's stall card (`card-stall-<task>`) with Nudge, Back to backlog and Discard, and a reply row the first mate answers (`Card.answeredBy`).
 - The next-move check's card (`card-next-move-<task>`) with Start it and Leave it, and a reply row the first mate answers (`docs/report-sort.md`, "The next-move check").
 - The decision on a part the captain stopped that is left as its parent's last open part (`card-last-part-<task>`) with Start now and Keep it waiting, and a reply row the first mate answers (`docs/report-sort.md`, "The last part the captain stopped").

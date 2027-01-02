@@ -1,4 +1,5 @@
 import type { TaskSandbox } from "@shared/cloudSandboxes";
+import type { CrewMoveFact } from "@shared/crewMove";
 import { recordAttentionOf } from "@shared/recordAttention";
 import { type TaskPlace, taskDetailSchema } from "@shared/tasks";
 import type { WorkPosture } from "@shared/workPosture";
@@ -151,6 +152,28 @@ describe("the task protocol (task-system P3)", () => {
     tasks.refreshPresentation(["cloudy"]);
     expect(row()).not.toHaveProperty("sandbox");
     expect(change()).toMatchObject({ sandbox: null });
+  });
+
+  // The approved plan for a move in the crew animation (INF-25090): "Carry the move's ids and state
+  // on the board row and task_changed as optional fields."
+  it("publishes a started task's move on the board and its change together, and its end with them", () => {
+    let crewMove: CrewMoveFact | undefined;
+    const { tasks, protocol, events } = taskProtocolFixture({ crewMove: () => crewMove });
+    tasks.create({ id: "mover", title: "Move crew", prompt: "p", repoId: "r1" });
+    const row = () => protocol.board().tasks.find((task) => task.id === "mover");
+    const change = () => events.findLast((event) => event.type === "task_changed");
+    expect(row()).not.toHaveProperty("crewMove");
+    expect(change()).toMatchObject({ taskId: "mover", crewMove: null });
+    for (const state of ["waiting", "moving"] as const) {
+      crewMove = { from: "cloud:e2b", to: "this-mac", state };
+      tasks.refreshPresentation(["mover"]);
+      expect(row()).toMatchObject({ crewMove });
+      expect(change()).toMatchObject({ crewMove });
+    }
+    crewMove = undefined;
+    tasks.refreshPresentation(["mover"]);
+    expect(row()).not.toHaveProperty("crewMove");
+    expect(change()).toMatchObject({ crewMove: null });
   });
 
   it("shows a crew filing as found on its origin, new until the captain opens it", () => {

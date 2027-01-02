@@ -58,6 +58,8 @@ export function practiceAt(
   mergedBase?: CombineInput["mergedBase"],
   /** Whether a change's own checks still run at a version (`BatchesOptions.checksRunning`). */
   checksRunning?: (taskId: string, head: string) => boolean,
+  /** The project's turn a practice waits for (`PracticeOwner.turn`); absent, each comes at once. */
+  turn?: PracticeOwner["turn"],
 ) {
   let record: BatchRecord = { ...EMPTY_BATCH_RECORD, ...start };
   let now = AT;
@@ -108,6 +110,7 @@ export function practiceAt(
   const practice = new BatchPractice({
     options,
     ...(approved ? { approved: (taskId, head) => approved(taskId, head) } : {}),
+    ...(turn ? { turn } : {}),
     record: () => record,
     save,
     stillAt: () => true,

@@ -287,8 +287,13 @@ function StartTime({ time, onSet }: { time: string; onSet: (time: string) => voi
   );
 }
 
+/** Why an approval's menu is off, in the catalog's words. */
+const MENU_OFF_WORDS = {
+  "no-crewmate": m.buildMenuOffNoCrewmate,
+} as const satisfies Record<NonNullable<CardAction["menuOff"]>, () => string>;
+
 /**
- * A ready plan card's approval with its settings menu (`MenuSplit`;
+ * A plan card's approval with its settings menu (`MenuSplit`;
  * docs/task-graph.md, "Settings picked at approval"). A pick starts nothing
  * and holds on this card only: the button's words stay as they are, the line
  * above the buttons names the picks, and the press carries them.
@@ -332,6 +337,7 @@ export function BuildSplit({
       mark="build"
       variant={variant}
       busy={busy}
+      off={action.menuOff && MENU_OFF_WORDS[action.menuOff]()}
       words={label}
       chevronLabel={
         picks

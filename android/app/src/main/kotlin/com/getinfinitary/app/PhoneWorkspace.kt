@@ -110,6 +110,7 @@ import com.getinfinitary.kit.PhoneMessageHint
 import com.getinfinitary.kit.PhoneCard
 import com.getinfinitary.kit.PhoneMessages
 import com.getinfinitary.kit.PhoneSettingsPlace
+import com.getinfinitary.kit.PhoneSubscriptions
 import com.getinfinitary.kit.PhoneNotice
 import com.getinfinitary.kit.PhoneOwnThemes
 import com.getinfinitary.kit.PhoneChrome
@@ -746,6 +747,7 @@ fun PhoneWorkspace(
                     LocalWorkspaceFocus provides keys,
                     LocalStylusRoom provides onTop,
                     LocalCardOpeners provides cardOpeners,
+                    LocalBringing provides session.bringing.collectAsState().value,
                     LocalCardSize provides sizeControl,
                     LocalCardRowWidth provides if (maximized) contentWidth.coerceAtLeast(0f).dp else LocalCardRowWidth.current,
                 ) {
@@ -832,7 +834,7 @@ fun PhoneWorkspace(
 
         notice?.let { change ->
             LaunchedEffect(change.id) {
-                delay(4_000)
+                delay(8_000)
                 session.noticeShown(change)
             }
             Box(
@@ -875,6 +877,7 @@ fun PhoneWorkspace(
     }
 
     browser?.let { opening -> PhoneBrowserScreen(opening, session) { browser = null } }
+    LocalSubscriptions.current?.let { SubscriptionSteps(session, it, PhoneSubscriptions.Place.Home, frosted) }
 
     when (sheet) {
         PhoneSheet.None -> {}

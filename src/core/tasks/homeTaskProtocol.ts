@@ -2,6 +2,7 @@ import type { CardObservation } from "@shared/cards";
 import type { LoadRun } from "@shared/load";
 import type { TaskTime, TaskTimeSpan } from "@shared/taskTime";
 import type { CrewSupervisor } from "../orchestrator/crewSupervisor";
+import { savedAsksByTask } from "../orchestrator/savedAskRecord";
 import { takeOwnTurn } from "../ownTurns";
 import { type AppPaths, crewmateCardPicturesDir } from "../paths";
 import { readKeptValidationEvidence } from "../pi/validationEvidence";
@@ -47,6 +48,7 @@ export type LateTaskFacts = Partial<
     | "runsOn"
     | "place"
     | "sandbox"
+    | "crewMove"
     | "computerMove"
   >
 > & {
@@ -86,7 +88,7 @@ export function startHomeTaskProtocol({
   cardStore: CardStore;
   crewRecords: ReturnType<typeof startHomeCrewRecords>;
   ledger: DecisionStore;
-  settings: Pick<SettingsStore, "getRoutingSettings">;
+  settings: Pick<SettingsStore, "getRoutingSettings" | "getFirstmateSavedAsks">;
   /**
    * The record process, when the host has one: the window's search of earlier
    * work and an agent's by-key read ahead run in it, off this thread.
@@ -197,7 +199,9 @@ export function startHomeTaskProtocol({
     runsOn: (record) => late.runsOn?.(record),
     place: (record) => late.place?.(record),
     sandbox: (record) => late.sandbox?.(record),
+    crewMove: (record) => late.crewMove?.(record),
     computerMove: (record) => late.computerMove?.(record) ?? {},
+    savedAsks: () => savedAsksByTask(settings.getFirstmateSavedAsks()),
     startAttempt: (taskId) => tasks.starts.startAttemptOf(taskId),
     // The crewmate's solid on the orbit: the slot its newest routing chose.
     tiers: (taskIds) => servedSlots(ledger, taskIds),
@@ -244,6 +248,7 @@ export function attachCrewFacts(
   late.runsOn = (record) => supervisor.placement.runsOnFact(record);
   late.place = (record) => supervisor.placement.taskPlace(record);
   late.sandbox = (record) => supervisor.placement.taskSandbox(record);
+  late.crewMove = (record) => supervisor.placement.crewMove(record);
   late.computerMove = (record) => ({
     ...supervisor.moves.computerMoveFacts(record),
     ...supervisor.moves.modelSwitchFacts(record),

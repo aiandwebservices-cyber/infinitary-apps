@@ -190,6 +190,10 @@ export const CHANGE_PRESSES: { [C in ViewChangeChannel]: PressClass<C> } = {
     shows: "nothing",
     why: "The unsent words and picks already stand in the card's own fields",
   },
+  "inf:cards:waiting": {
+    shows: "nothing",
+    why: "The pictures and files already stand in the card's own field, and the first mate only counts them",
+  },
   "inf:cards:show": {
     shows: "nothing",
     why: "An open: the card it brings forward is the first mate's computer's to say",

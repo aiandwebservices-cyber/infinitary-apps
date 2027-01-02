@@ -33,11 +33,13 @@ const LONGEST_WAIT_MS = 24 * HOUR_MS;
  * also starts a failed cleanup over at each fetch. After a commit or a merge
  * it starts the same one, which can delete the only copy of an object beside
  * another repack (`gitPacking.ts`). So no git the app runs starts it in the
- * folder it runs in (`startGit` in `git.ts`); a push still does at its other
- * end, when that is a folder or a container's copy, whose own settings git
- * reads there. Each fetch that ends well asks here instead, and so do each
- * local merge and each personal workspace turn's commit, since the app may
- * never fetch in those projects.
+ * folder it runs in (`startGit` in `git.ts`), nor does a crewmate's
+ * (`gitRouteEnv` in `hostEnv.ts`), nor a push of either at its other end, when
+ * that is a folder (`folderRemotes.ts`, `receiverSettings.ts`) or a container's copy
+ * (`insideCopy.ts`). Each fetch that ends well asks here instead, and so do
+ * each local merge, each personal workspace turn's commit and each save of
+ * unlanded work, since the app may never fetch in those projects, and each
+ * push the app makes into a folder, for that one.
  *
  * A project is named by its git folder, which all its working copies share.
  * A cleanup asked for while that project's last still runs, or too soon after

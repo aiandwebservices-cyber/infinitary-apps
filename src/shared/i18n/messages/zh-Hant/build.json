@@ -18,6 +18,7 @@
   "buildMenuMergesOnItsOwnDetail": "檢查通過後即合併，不論風險",
   "buildMenuMerging": "合併",
   "buildMenuNone": "此按鈕目前不提供設定",
+  "buildMenuOffNoCrewmate": "這不會啟動任何船員，所以沒有可設定的內容。",
   "buildMenuReading": "正在讀取設定",
   "buildMenuSet": "設定",
   "buildMenuStart": "開始",

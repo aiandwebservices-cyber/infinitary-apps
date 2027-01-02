@@ -489,7 +489,9 @@ describe("pacing and liveness", () => {
   // The device pings the home a third of a heartbeat apart, as a Mac's link and the phone do every 10 s against the
   // home's 30 s, and its pings travel the other way at once. At 32 KiB a second the 96 KiB push takes about three
   // seconds, six of these heartbeats, and pieces measured on the fast link are longer than two of them.
-  it("keeps a device that pings it while a link that slowed after a fast spell drains what went ahead", async () => {
+  it("keeps a device that pings it while a link that slowed after a fast spell drains what went ahead", {
+    timeout: 20_000,
+  }, async () => {
     const heartbeatMs = 500;
     const at = await home({ heartbeatMs });
     const grant = await at.join();

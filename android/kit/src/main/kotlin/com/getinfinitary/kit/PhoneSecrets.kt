@@ -31,6 +31,8 @@ data class PhoneApprovals(
     val approvers: List<String>? = null,
     /** The signed formats the computer checks beside the one-use format; null from an older computer. */
     val formats: List<String>? = null,
+    /** What a Linux computer's own secret store needs; null where nothing is asked, and from an older computer. */
+    val store: PhoneSecretStore? = null,
 ) {
     @Serializable
     data class Enrollment(val label: String, val generation: Int, val key: String)
@@ -115,6 +117,9 @@ fun interface SecretsHome {
 
     /** The ids of the live cards that ask for uses of secrets. */
     val useCards: List<String> get() = emptyList()
+
+    /** Whether the computer takes a keyring password from a phone (`PhoneContract.keyringFromPhone`). */
+    val takesKeyring: Boolean get() = true
 }
 
 /**
@@ -130,6 +135,8 @@ val PhoneSession.secretsHome: SecretsHome
         override val computer: String get() = mac.value.name
 
         override val useCards: List<String> get() = cards.value.filter(PhoneSecrets::asksUse).map { it.id }
+
+        override val takesKeyring: Boolean get() = homeTakesKeyring
     }
 
 /**
@@ -198,6 +205,20 @@ class PhoneSecrets(
         if (drawn.isNotEmpty() && drawn.toSet() != waiting.map { PhoneDecision.rowField + it.request }.toSet()) return null
         return waiting.firstOrNull()
     }
+
+    internal val computerName: String get() = home.computer
+
+    /** An older home whose storage reads locked cannot take a password from here, so the page says what to update. */
+    val homeNeedsUpdate: Boolean
+        get() = _approvals.value.let { it?.availability == "locked" && it.store == null } && !home.takesKeyring
+
+    /** Whether Secrets approvals has something to show in Settings. */
+    val showsApprovals: Boolean get() = standing != Standing.Unavailable || _approvals.value?.store != null || homeNeedsUpdate
+
+    /** The one request that carries a keyring password, sent only by `openKeyring` after its confirmation. */
+    internal suspend fun sendKeyring(password: String, create: Boolean): String? =
+        home.request(PhoneRequest.`secretKeyring`,
+            listOf(PhoneJson.obj("value" to JsonPrimitive(password), "create" to JsonPrimitive(create))))["answer"].text
 
     /** The use a press on this card answers: its oldest row the press did not read unticked. */
     fun use(card: String, answers: List<JsonElement> = emptyList()): PhoneApprovals.Use? =

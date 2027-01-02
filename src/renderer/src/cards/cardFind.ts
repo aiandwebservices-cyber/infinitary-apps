@@ -2,7 +2,7 @@ import { type FindSpan, findMatches } from "@shared/cardFind";
 import { useEffect, useLayoutEffect } from "react";
 import { create } from "zustand";
 import { CARD_MENU_TRIGGER } from "../design/cards/CardMenu";
-import { coveredEdges, stands } from "../design/cards/phoneCard";
+import { coveredEdges, moveWords, stands } from "../design/cards/phoneCard";
 import { focusWithRing } from "../design/focus";
 import { FRAME_COLLECT_TIMEOUT_MS, onFrameHostUpdate } from "../plugins/frames/frameController";
 import { controllerOf, giveFocusBack } from "../plugins/frames/frameFocus";
@@ -284,8 +284,8 @@ export function bringIntoView(element: Element, top: number, bottom: number): vo
     const sight = readable(scroller);
     if (top >= sight.top && bottom <= sight.bottom) continue;
     const before = scroller.scrollTop;
-    scroller.scrollTop +=
-      top - sight.top - Math.max(0, (sight.bottom - sight.top - (bottom - top)) / 2);
+    const centred = Math.max(0, (sight.bottom - sight.top - (bottom - top)) / 2);
+    moveWords(scroller, before + top - sight.top - centred);
     const moved = scroller.scrollTop - before;
     top -= moved;
     bottom -= moved;
@@ -310,8 +310,8 @@ export function wakePage(page: HTMLElement): void {
     const covered = coveredEdges(scroller);
     const above = top + covered.above + DRAWING_EDGE - box.bottom;
     const below = box.top - (top + scroller.clientHeight - covered.below - DRAWING_EDGE);
-    if (above > 0) scroller.scrollTop -= above;
-    else if (below > 0) scroller.scrollTop += below;
+    if (above > 0) moveWords(scroller, scroller.scrollTop - above);
+    else if (below > 0) moveWords(scroller, scroller.scrollTop + below);
   }
 }
 

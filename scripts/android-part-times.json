@@ -71,9 +71,12 @@
     "cards-secret": 79401,
     "cards-secret-bring": 79388,
     "cards-share": 93138,
+    "cards-keyring": 94730,
     "secrets-approvals": 196838,
     "take-over": 107059,
     "browser": 112165,
+    "subscriptions": 101854,
+    "subscriptions-manage": 104920,
     "keyboard-pinned": 69496,
     "keyboard-ways-out": 51655,
     "body-field": 122435,
@@ -85,7 +88,7 @@
     "settings-community": 118263,
     "settings-items": 84607,
     "call": 94553,
-    "big-home": 193320,
+    "big-home": 545000,
     "panels-folded": 146253
   },
   "phone-low": {
@@ -118,6 +121,8 @@
     "cards-share": 132339,
     "move-reach": 69339,
     "browser": 166091,
+    "subscriptions": 192494,
+    "subscriptions-manage": 250295,
     "keyboard-scrolling": 54991,
     "rest": 262724,
     "panels": 143562,
@@ -133,7 +138,7 @@
     "settings-community": 132434,
     "settings-items": 91029,
     "call": 86561,
-    "big-home": 193353,
+    "big-home": 545000,
     "panels-folded": 196496,
     "cards-drafts": 387569
   }

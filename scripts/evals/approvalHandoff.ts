@@ -44,6 +44,8 @@ export type EvalTask = {
 
   /** Open a real inert owner session before evaluating Firstmate. */
   availableOwner?: boolean;
+  /** The captain's choice closed the task before this version of the app, so it is recorded, never pressed. */
+  closedEarlier?: true;
   /** An open plan the captain saved: with `availableOwner`, the app makes its `resolution`'s choice on the started task. */
   saved?: true;
   /** Files this task committed on its own branch, in the case's disposable project. */

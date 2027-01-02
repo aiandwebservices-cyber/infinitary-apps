@@ -21,6 +21,7 @@
   "buildMenuMergesOnItsOwnDetail": "Gdy przejdą jego testy, przy każdym ryzyku",
   "buildMenuMerging": "Scalanie",
   "buildMenuNone": "Ten przycisk nie ma teraz ustawień",
+  "buildMenuOffNoCrewmate": "To nie uruchamia żadnego członka załogi, więc nie ma czego ustawiać.",
   "buildMenuReading": "Odczytywanie ustawień",
   "buildMenuSet": "Ustaw",
   "buildMenuStart": "Start",

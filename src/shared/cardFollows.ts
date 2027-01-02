@@ -2,7 +2,14 @@ import { mergeEffectOf } from "./cardActionEffects.ts";
 import { DECLINE_ACTION_ID } from "./cardLeave.ts";
 import { type Card, type CardAction, MERGE_NOT_NOW_ID } from "./cards.ts";
 import { englishOf, type SaidPart, saidPart, wordedLine } from "./i18n/said.ts";
-import type { PutOffUntil } from "./putOff.ts";
+import type { OwnChromeAct } from "./ownChrome/acts.ts";
+import { type PutOffUntil, savesToBacklog } from "./putOff.ts";
+
+const OWN_CHROME_FOLLOWS = {
+  use: "cardFollowsChromeUse",
+  open: "cardFollowsChromeOpen",
+  "open-and-use": "cardFollowsChromeOpen",
+} as const satisfies Record<OwnChromeAct, string>;
 
 const UNTIL_FOLLOWS = {
   close: "cardFollowsUntilClose",
@@ -22,13 +29,16 @@ function appFollowsOf(action: CardAction): SaidPart | undefined {
   if (action.advise) return saidPart("cardFollowsAdvise");
   if (action.care) return saidPart("cardFollowsCareful");
   if (action.id === DECLINE_ACTION_ID) return saidPart("cardFollowsDecline");
+  if (savesToBacklog(action.until)) return saidPart("cardFollowsPlanSave");
   if (action.until) return saidPart(UNTIL_FOLLOWS[action.until.kind]);
   const effect = action.effect;
   if (effect?.kind === "settle") return saidPart("cardFollowsDiscard");
   if (effect?.kind !== "open") return undefined;
   if (effect.target === "wrapped") return saidPart("cardFollowsOpenWrapped");
   if (effect.target === "browser")
-    return saidPart(effect.savedSignIn ? "cardFollowsSavedSignIn" : "cardFollowsOpenBrowser");
+    return effect.ownChrome
+      ? saidPart(OWN_CHROME_FOLLOWS[effect.ownChrome])
+      : saidPart(effect.savedSignIn ? "cardFollowsSavedSignIn" : "cardFollowsOpenBrowser");
   return saidPart(effect.folder ? "cardFollowsChooseFolder" : "cardFollowsOpenSettings");
 }
 

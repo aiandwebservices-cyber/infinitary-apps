@@ -1,6 +1,7 @@
 import type { Card, CardObservation } from "@shared/cards";
 import type { TaskSandbox } from "@shared/cloudSandboxes";
 import type { TaskCostView } from "@shared/costLimit";
+import type { CrewMoveFact } from "@shared/crewMove";
 import type {
   CrewPicture,
   CrewResultText,
@@ -25,6 +26,7 @@ import type { TaskEvent } from "../storage/taskEventStore";
 import type { TaskRecord } from "../storage/taskRecords";
 import type { ClosedTaskSearch, ClosedTaskSearchInput } from "../storage/taskSelection";
 import type { Parts, TurnOptions } from "../turnParts";
+import type { SavedAskFact } from "./savedAskLine";
 import type { TaskService } from "./taskService";
 import type { TaskTimeline } from "./taskTimeline";
 import type { TaskWaitFacts } from "./taskWaits";
@@ -162,6 +164,8 @@ export type TaskProtocolOptions = {
   place?: (record: TaskRecord) => TaskPlace | undefined;
   /** The cloud sandbox an active task works in (`TaskView.sandbox`); absent for every other task. */
   sandbox?: (record: TaskRecord) => TaskSandbox | undefined;
+  /** A started task's move while it waits or crosses, its ends by id (`TaskView.crewMove`). */
+  crewMove?: (record: TaskRecord) => CrewMoveFact | undefined;
   /**
    * Whether started work may move to another computer, and the move that
    * stands (`TaskView.movable`, `TaskView.computerMove`; docs/helper.md,
@@ -176,6 +180,8 @@ export type TaskProtocolOptions = {
     TaskView,
     "movable" | "computerMove" | "modelSwitch" | "modelSwitchable" | "effortSwitch"
   >;
+  /** What the first mate asked of each task that the app is still carrying out (`TaskView.savedAsk`), read once per read. */
+  savedAsks?: () => ReadonlyMap<string, SavedAskFact>;
   /** An accepted start the board should show before the row is claimed. */
   startAttempt?: (taskId: string) => { phase: "preparing" | "checking"; since: number } | undefined;
   /** The event seam every FmEvent crosses (feed persistence, Observe, clients). */

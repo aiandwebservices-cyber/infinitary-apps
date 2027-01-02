@@ -22,6 +22,7 @@ import {
   shownCard,
 } from "./stack";
 import {
+  changesTaken,
   drawnAfter,
   HOME_NAME,
   inReach,
@@ -147,6 +148,7 @@ test("a card press is drawn before the link carries it, and is made once", async
     await test.step("one key puts every card aside, and pressed again before the answer brings each back in order", async () => {
       const every = () => pressWindowKey(view.app, "m", ["meta", "alt", "shift"]);
       await expectOrder(page);
+      const taken = await changesTaken(page);
       link.hold("to the home");
       await every();
       await expect(page.locator(SHOWN_ENTRY)).toHaveCount(0);
@@ -156,9 +158,12 @@ test("a card press is drawn before the link carries it, and is made once", async
       await expect(page.locator(SHOWN_ENTRY)).toHaveCount(0);
       expect(await atHome(home)).toEqual({ decision: "open", merge: "open", note: "open" });
       link.release();
-      await expect
-        .poll(() => atHome(home))
-        .toEqual({ decision: "aside", merge: "aside", note: "aside" });
+      // A card is put aside by its minus's own request, and brought back by another.
+      await taken({
+        "inf:cards:close": 2 * CARDS.length,
+        "inf:cards:minimize": CARDS.length,
+      });
+      expect(await atHome(home)).toEqual({ decision: "aside", merge: "aside", note: "aside" });
       await expect(page.locator(SHOWN_ENTRY)).toHaveCount(0);
       link.hold("to the home");
       await every();

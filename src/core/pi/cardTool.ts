@@ -41,6 +41,7 @@ import {
   type DeclaredAction,
   labeledActions,
   OutcomeUnknownError,
+  openObject,
   stringEnum,
   type ToolOutput,
 } from "../session/tools";
@@ -72,6 +73,7 @@ import {
   type FirstmateCardFolders,
   verifyCardImages,
 } from "./cardImages";
+import { leavesFollowsToApp, refuseMissingFollows } from "./cardLint";
 import {
   BROWSER_BUTTON_DESCRIPTION,
   BROWSER_HANDOFF_DESCRIPTION,
@@ -303,7 +305,10 @@ export function resolveFirstmateCardId(stableId: string): string {
   return `card-fm-${stableId}`;
 }
 
-function actionParam<Effect extends TSchema>(effect: Effect) {
+function actionParam<Effect extends TSchema, Until extends TSchema = typeof untilParam>(
+  effect: Effect,
+  until: Until = untilParam as unknown as Until,
+) {
   // Open to fields it does not declare, so each reaches `emitCard` on both
   // runtimes and is refused there by name (`refuseActionFields`) rather than
   // dropped (the Claude client would strip an undeclared field).
@@ -316,7 +321,7 @@ function actionParam<Effect extends TSchema>(effect: Effect) {
       effect: Type.Optional(effect),
       danger: Type.Optional(Type.Boolean()),
       declines: Type.Optional(Type.Boolean()),
-      until: Type.Optional(untilParam),
+      until: Type.Optional(until),
     },
     { additionalProperties: true },
   );
@@ -477,6 +482,23 @@ const firstmateCardParams = {
     ),
   ),
 };
+
+/** The whole shape the first mate's card is checked against. */
+const firstmateCardSchema = Type.Object({ ...sharedCardParams, ...firstmateCardParams });
+
+/**
+ * The first mate's actions as served: each keeps its own field names, while
+ * `actions`' description alone spells the effects and put-offs a field takes
+ * (docs/orchestrator-contract.md, "The fixed-context budget").
+ */
+const firstmateServedSchema = Type.Object({
+  ...firstmateCardSchema.properties,
+  actions: Type.Optional(
+    Type.Array(actionParam(openObject<EffectParam>(), openObject<UntilParam>()), {
+      description: CARD_PARAMS.actions,
+    }),
+  ),
+});
 
 export type EmitCardRole = "crewmate" | "firstmate";
 
@@ -792,26 +814,6 @@ function refuseActionFields(
 }
 
 /**
- * Refuses a card with a button that does not say what follows its press. The
- * app words the line of an action whose effect or put-off it carries out
- * (`appFollowsOf`), so only an action that returns to its author owes one.
- * It asks here and not at the home, so a computer that runs work on an older
- * version still gets its cards up.
- */
-function refuseMissingFollows(actions: NonNullable<EmitCardParams["actions"]>): void {
-  const silent = actions.filter(
-    (action) => !action.effect && !action.until && !action.follows?.trim(),
-  );
-  if (silent.length === 0) return;
-  const named = silent
-    .map((action) => `"${action.label?.trim() || action.id}" (${action.id})`)
-    .join(", ");
-  // i18n-exempt: a refusal served only to the model that emits the card
-  const why = `${silent.length === 1 ? "button" : "buttons"} ${named} ${silent.length === 1 ? "has" : "have"} no follows. Give each one its own line of at most 20 words: what the press starts, what stays as it is, what waits and what brings it back.`;
-  throw new CardRefusedError(`Card refused: ${why}`, "shape", why);
-}
-
-/**
  * One emit_card call, whichever role and runtime made it: the size bound,
  * the stable id, the pictures, then the host, which reads the card as
  * declared. Thrown errors are the loud refusals the tool reports.
@@ -937,7 +939,13 @@ async function emitCard(
   if (options.firstmate && params.body_file !== undefined) {
     throw new Error("Card refused: the first mate's cards use inline body, not body_file.");
   }
-  refuseMissingFollows(params.actions ?? []);
+  // The app words a plan card's buttons; the home asks again where a card only reads like one.
+  const now = stepsNowOf(params.required_actions);
+  const steps = (params.required_actions ?? []).filter((step) => !now.includes(step.id));
+  const designOnly = params.design_only === true;
+  const declared = { parts: params.parts ?? [], steps, designOnly };
+  if (options.firstmate || !leavesFollowsToApp(declared, params.actions ?? []))
+    refuseMissingFollows(params.actions ?? []);
   const sourceBody =
     params.body_file !== undefined
       ? await readCardBodyFile(params.body_file, options.cardBodiesDir)
@@ -1173,14 +1181,14 @@ export function createEmitCardTool(
   } = {},
 ) {
   const firstmate = options.role === "firstmate";
-  const parameters = firstmate
-    ? Type.Object({ ...sharedCardParams, ...firstmateCardParams })
-    : crewmateCardParams;
+  const schema = firstmate ? firstmateCardSchema : crewmateCardParams;
   return boundTool({
     name: EMIT_CARD_TOOL_NAME,
     label: "Emit card",
     description: firstmate ? FIRSTMATE_EMIT_CARD_TOOL_DESCRIPTION : EMIT_CARD_TOOL_DESCRIPTION,
-    parameters,
+    parameters: firstmate ? firstmateServedSchema : crewmateCardParams,
+    servedOpen: firstmate ? ["asks_again", "puts_off", "validation_request"] : [],
+    ...(firstmate ? { wholeFields: { actions: firstmateCardSchema.properties.actions } } : {}),
     run: async (params) => {
       const text = await emitCard(params as EmitCardParams, {
         // No host words these buttons, so every action carries its own
@@ -1193,7 +1201,7 @@ export function createEmitCardTool(
           }
           return onCard(card);
         },
-        schema: parameters,
+        schema,
         firstmate,
         cardBodiesDir: options.cardBodiesDir,
         ...(firstmate && options.onReplyAlone ? { onReplyAlone: options.onReplyAlone } : {}),

@@ -3,8 +3,9 @@ import type { CutOffClass } from "@shared/authFailure";
 import type { AccountBudget } from "@shared/budget";
 import { budgetWords } from "@shared/budgetWords";
 import { isRepairAssessment } from "@shared/checkRepair";
-import type { TaskSandbox } from "@shared/cloudSandboxes";
+import { CLOUD_GROUP, type TaskSandbox } from "@shared/cloudSandboxes";
 import { formatUsd } from "@shared/costLimit";
+import type { CrewMoveFact } from "@shared/crewMove";
 import { isCustomApiProvider } from "@shared/customApi";
 import { COMPUTER, HERE, PLACE_SAID } from "@shared/deviceNames";
 import {
@@ -929,6 +930,22 @@ export class TaskPlacement {
       return undefined;
     const sandbox = this.options.cloud?.sandboxOf(record.id);
     return sandbox && { provider: sandbox.provider, ...(sandbox.stopped ? { stopped: true } : {}) };
+  }
+
+  /**
+   * An active task's move by its ends' ids (`TaskView.crewMove`), while it
+   * waits or its work crosses: once the record names where it went, or what
+   * it left is being removed, the placement alone says where it is.
+   */
+  crewMove(record: TaskRecord): CrewMoveFact | undefined {
+    const move = record.shape?.computer_move;
+    if (!move || record.status !== "active") return undefined;
+    if (move.phase !== "waiting" && move.phase !== "moving") return undefined;
+    const { to, phase: state } = move;
+    if (move.from !== CLOUD) return { from: move.from, to, state };
+    // A started task only ever leaves its sandbox, so `to` is always a computer.
+    const sandbox = this.taskSandbox(record);
+    return sandbox && { from: CLOUD_GROUP + sandbox.provider, to, state };
   }
 
   private readTaskPlace(record: TaskRecord): TaskPlace | undefined {

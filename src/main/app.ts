@@ -7,8 +7,11 @@ import { computerSizeStandIn, thisComputerSize } from "@core/browser/browserLimi
 import { changesWithout } from "@core/connection/contractChanges";
 import { shellSignIn } from "@core/devices/addressSignIn";
 import { ownComputerName } from "@core/devices/computerName";
+import { farBuildsHere } from "@core/devices/farBuildsHere";
 import { homeFinder } from "@core/devices/findHome";
+import { shellHomeSetUp } from "@core/devices/homeSetUp";
 import { JoinedHome } from "@core/devices/joinedHome";
+import { shippedIn } from "@core/environments/environmentFolders";
 import { dueMove, type FolderMove } from "@core/folderMove/due";
 import {
   pauseInBackground,
@@ -80,6 +83,7 @@ import { remoteAllowed } from "@shared/remoteAccess";
 import { app, BrowserWindow, dialog, Menu, nativeTheme, powerMonitor, session } from "electron";
 import { hostDesktop, hostPlatform, hostSystemVersion } from "../core/platform";
 import { giveProgramsOnlyTheirDescriptors } from "../core/programDescriptors";
+import { runningFile } from "../core/runningFile";
 import { nameAppMenu } from "./appMenu";
 import {
   betweenStops,
@@ -124,12 +128,13 @@ import {
   nativeApproverForView,
   nativeSecrets,
   nativeStandbyLock,
+  ownChromeKeyStoreForApp,
 } from "./host/nativeSecrets";
 import { openWindowStandIn } from "./host/openWindowStandIn";
 import { followWindowHiding } from "./host/outsideWords";
 import { chooseSecretRecoveryPaths } from "./host/secretRecoveryDialogs";
 import { sessionScreen } from "./host/sessionScreen";
-import { followInstall, runningFile, startInstalledCopy } from "./installedCopy";
+import { followInstall, startInstalledCopy } from "./installedCopy";
 import { broadcast, registerIpc } from "./ipc";
 import { runsFromKeptCopy } from "./keptCopyRun";
 import { KeyReminderStore } from "./keyReminders";
@@ -1059,6 +1064,7 @@ export async function startApp(
         // one), else this platform's native custody on the person's own data
         // folder only (./host/nativeSecrets.ts, docs/secrets.md).
         ...(secrets ? { secrets } : {}),
+        ownChromeKeyStore: ownChromeKeyStoreForApp(userDataChoice, desktopScreen),
         isolatedUserDataDir,
         ...(userDataChoice.kind === "flavor"
           ? { autostartName: basename(userDataChoice.dir) }
@@ -1221,6 +1227,9 @@ export async function startApp(
       let frameHosts: FrameHosts | null = null;
       const browserFrames = new BrowserFrames(() => frameHosts);
       const waits = new WindowWaits(appPathsFor(dataDir).windowWaitsPath, app.getVersion());
+      const signIn = shellSignIn(dataDir, app.isPackaged, () =>
+        policy.remoteAccessSignal(["computer-windows"]),
+      );
       const shell: Shell = new Shell({
         waits,
         keyReminders: () => keyReminders,
@@ -1237,9 +1246,27 @@ export async function startApp(
         ...viewTailscale(dataDir, app.isPackaged, process.resourcesPath, remoteAccessDisabled),
         joined: new JoinedHome(join(dataDir, "joined")),
         dataDir,
-        signIn: shellSignIn(dataDir, app.isPackaged, () =>
-          policy.remoteAccessSignal(["computer-windows"]),
-        ),
+        resourcesDir: shippedIn(host.app),
+        signIn,
+        setUp: (emit) => {
+          const standIns = readStandIns(app.isPackaged, process.env);
+          const { flavor } = work.place;
+          return shellHomeSetUp({
+            signIn: signIn(),
+            ...farBuildsHere({
+              packaged: app.isPackaged,
+              flavor,
+              version: app.getVersion(),
+              resourcesDir: process.resourcesPath,
+              standIns,
+              dir: join(dataDir, "sign-in", "builds"),
+            }),
+            flavor,
+            version: app.getVersion(),
+            emit,
+            connectionPort: standIns.farConnectionPort,
+          });
+        },
         // Beside a run: its local door, its pictures, and this window's own look.
         ...(besideRun
           ? {

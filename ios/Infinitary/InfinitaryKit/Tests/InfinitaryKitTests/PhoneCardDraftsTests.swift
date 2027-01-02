@@ -73,6 +73,7 @@ import Testing
             if case .object(let fields) = asked, let pick = fields["reviewModel"], current("reviewModel") {
                 revisions["reviewModel"] = draft.revision; draft.reviewModel = pick
             }
+            if case .object(let fields) = asked, let pick = fields["allow"], current("allow") { revisions["allow"] = draft.revision; draft.allow = pick }
             if case .object(let fields) = asked, let picks = fields["buildSettings"], current("buildSettings") {
                 revisions["buildSettings"] = draft.revision; draft.buildSettings = picks
             }
@@ -82,6 +83,12 @@ import Testing
         /// Another screen's model pick, `.null` for Auto, taken as `elsewhere` takes its answers.
         func elsewhere(pick: PhoneJSON) -> PhoneCardDraft {
             _ = change(.object(["since": .number(Double(draft.revision)), "reviewModel": pick]))
+            return draft
+        }
+
+        /// Another screen's pick on the Allow menu, `.null` for the button's start.
+        func elsewhere(allow: PhoneJSON) -> PhoneCardDraft {
+            _ = change(.object(["since": .number(Double(draft.revision)), "allow": allow]))
             return draft
         }
 
@@ -766,6 +773,33 @@ import Testing
         #expect(home.drafts.reviewModels["card-2"].flatMap(PhoneReviewPick.init) == medium)
     }
 
+    /// The approved plan: "The pick stays in the card's shared draft" and "a pick made in one window shows in another". A
+    /// computer from before the menu is sent none, since one part it does not read has it refuse the whole change.
+    @Test func anAllowPickIsTheOneBothScreensHold() async {
+        for takes in [true, false] {
+            let home = Home(), kept = Kept(Self.draft("card-1", revision: 1))
+            home.answer = { _, change in kept.change(change) }
+            home.drafts.takesAllow = takes
+            home.drafts.cards([Self.card("card-1")])
+            home.drafts.welcome([kept.draft])
+            await home.settle()
+
+            home.drafts.pick("card-1", allow: "task")
+            await home.quiet()
+            #expect(kept.draft.allow == (takes ? .string("task") : .null))
+            #expect(home.sent.count == (takes ? 1 : 0))
+
+            home.drafts.heard(kept.elsewhere(allow: .string("project")))
+            await home.settle()
+            #expect(home.drafts.allows["card-1"] == (takes ? "project" : nil))
+
+            home.drafts.pick("card-1", allow: nil)
+            await home.quiet()
+            #expect(kept.draft.allow == (takes ? .null : .string("project")))
+            #expect(home.drafts.allows["card-1"] == nil)
+        }
+    }
+
     /// Formal verification, bounded check (docs/card-authoring.md, "Unsent picks follow you"; the ask, a menu on Approve
     /// and build for what a person "may want to override", whose picks every window shows): the phone and the computer end
     /// on the same picked settings, those of the last change, where a pick here goes onto what the phone shows then, one
@@ -1000,6 +1034,7 @@ private extension PhoneCardDraft {
         var fields: [String: PhoneJSON] = ["cardId": .string(cardID), "revision": .number(Double(revision)),
                                            "answers": .array(answers), "words": .string(words), "notes": .array(notes)]
         if reviewModel != .null { fields["reviewModel"] = reviewModel }
+        if allow != .null { fields["allow"] = allow }
         if buildSettings != .null { fields["buildSettings"] = buildSettings }
         if let lifecycle { fields["lifecycle"] = .string(lifecycle) }
         if let unsentPicks { fields["unsentPicks"] = .number(Double(unsentPicks)) }

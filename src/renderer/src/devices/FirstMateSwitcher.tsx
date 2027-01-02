@@ -7,6 +7,7 @@ import {
   switches,
 } from "@shared/firstMates";
 import * as m from "@shared/i18n/messages.generated";
+import type { SetUpRun } from "@shared/setUpRun";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCommandKeys } from "../app/keyHints";
@@ -21,6 +22,7 @@ import {
 } from "../design/core/MenuPanel";
 import { usePopoverPresence } from "../design/motion";
 import { RemoteControlLineView, useCatchUp } from "./RemoteControl";
+import { setUpLine } from "./setUpWords";
 import { isView } from "./viewWords";
 import "./remoteControl.css";
 
@@ -30,7 +32,7 @@ import "./remoteControl.css";
  * window shows, one kept or several, and is the button of their menu
  * (`opensFirstMates`). A press or its key opens the menu in place with each
  * first mate, how it answers from here and the shown one marked, then
- * Connect to an existing first mate, unless this computer's organization
+ * Set up a new first mate and Connect to an existing first mate, unless this computer's organization
  * lets no other be shown, and Manage first mates.
  */
 
@@ -41,7 +43,10 @@ const GAP = 4;
 export function reachWords(row: FirstMateRow): string {
   if (row.reach === "shown") return m.devicesFirstMatesShownNow();
   if (row.own) return m.devicesFirstMatesThisComputer();
-  if (row.reach === "answers") return m.devicesFirstMatesAnswers();
+  if (row.reach === "answers")
+    return row.needsSubscription
+      ? m.devicesFirstMatesNeedsSubscription()
+      : m.devicesFirstMatesAnswers();
   if (row.reach === "not-answering") return m.devicesFirstMatesNotAnswering();
   if (row.reach === "cannot-control") return m.devicesFirstMatesCannotControl();
   return m.devicesFirstMatesChecking();
@@ -52,7 +57,8 @@ export function reachWords(row: FirstMateRow): string {
  * still checking, or idle where it does not let this computer control it.
  */
 export function reachTone(row: FirstMateRow): StatusDotTone {
-  if (row.reach === "not-answering") return "warn";
+  if (row.reach === "not-answering" || (row.reach === "answers" && row.needsSubscription))
+    return "warn";
   if (row.reach === "cannot-control") return "idle";
   if (row.reach === "checking") return "ring";
   return "ok";
@@ -93,7 +99,8 @@ export function takeOverWhy(name: string, offer: TakeOverOffer): string {
 
 /**
  * The menu's items: each first mate with its reach, the shown one checked,
- * then the two ways on. A first mate that cannot be switched to but offers
+ * then the ways on, Set up a new first mate saying how one under way
+ * stands. A first mate that cannot be switched to but offers
  * Take over has a Take over item under it, which opens its row's question
  * in Settings -> Devices without switching (docs/view.md, "A computer that
  * cannot control").
@@ -104,9 +111,11 @@ export function switcherItems(
   actions: {
     show: (id: string) => void;
     takeOver: (id: string) => void;
+    setUp: () => void;
     connect: () => void;
     manage: () => void;
   },
+  settingUp: SetUpRun | null = null,
 ): RowMenuItem[] {
   return [
     ...view.rows.flatMap((row): RowMenuItem[] => [
@@ -138,6 +147,16 @@ export function switcherItems(
     ...(view.organizationAllows
       ? []
       : [
+          ...(view.setsUp
+            ? [
+                {
+                  id: "first-mate-set-up",
+                  label: m.devicesFirstMatesSetUp(),
+                  ...(settingUp ? { detail: setUpLine(settingUp) } : {}),
+                  onSelect: actions.setUp,
+                },
+              ]
+            : []),
           {
             id: "first-mate-connect",
             label: m.devicesFirstMatesConnect(),
@@ -149,31 +168,35 @@ export function switcherItems(
 }
 
 /**
- * Settings -> Devices, at its first mates, or connecting to an existing one:
- * Join by its address open with its field focused, or the ways to connect
- * where no address can be asked from here. `takeOver` opens that first
- * mate's row with its Take over question asked.
+ * Settings -> Devices, at its first mates, or at a way to add one: setting
+ * up a new one, or Join by its address, each open with its field focused, or
+ * the ways to connect where no address can be asked from here. `takeOver`
+ * opens that first mate's row with its Take over question asked.
  */
-export function openFirstMatesSettings(at: "list" | "connect", takeOver?: string): void {
+export function openFirstMatesSettings(at: "list" | "set-up" | "connect", takeOver?: string): void {
   useShellStore.setState({
     view: "settings",
     settingsSection: "devices",
     firstMatesOpen: false,
     firstMateTakeOver: takeOver ?? null,
-    firstMateConnect: at === "connect",
+    firstMateAdd: at === "list" ? null : { way: at },
   });
-  // The form's own field comes first in it, and an enabled chip where the chips stand alone.
+  // A form's own field comes first in it. A setup may be at a question instead, whose own control
+  // may not be its first button: the key line's is Cancel. Connecting opens its form anew,
+  // or an enabled chip where the chips stand alone.
   const place =
-    at === "connect"
-      ? "[data-first-mates-add] :is(input, button:not([disabled]))"
-      : "[data-first-mates], [data-first-mates-add]";
+    at === "list"
+      ? "[data-first-mates], [data-first-mates-add]"
+      : at === "set-up"
+        ? "[data-first-mates-add] [data-home-at] :is(input, [data-takes-focus])"
+        : "[data-first-mates-add] [data-join-another-mac] :is(input, button:not([disabled]))";
   // Drawn a frame or two after the section opens.
   let tries = 0;
   const find = () => {
     const found = document.querySelector<HTMLElement>(place);
     if (found) {
       found.scrollIntoView({ block: "nearest" });
-      if (at === "connect") found.focus();
+      if (at !== "list") found.focus();
       return;
     }
     if (++tries < 60) requestAnimationFrame(find);
@@ -221,6 +244,7 @@ function FirstMateSwitcher({
 }) {
   const open = useShellStore((s) => s.firstMatesOpen);
   const refused = useShellStore((s) => s.firstMateRefused);
+  const settingUp = useShellStore((s) => s.setUpRun);
   const setOpen = useCallback(
     (value: boolean) =>
       useShellStore.setState(
@@ -293,19 +317,25 @@ function FirstMateSwitcher({
       window.removeEventListener("resize", place);
     };
   }, [open, place, setOpen]);
-  const items = switcherItems(view, refused, {
-    show: (id) => {
-      setOpen(false);
-      if (id === view.shown) {
-        trigger.current?.focus();
-        return;
-      }
-      void showFirstMate(id, { menu: true });
+  const items = switcherItems(
+    view,
+    refused,
+    {
+      show: (id) => {
+        setOpen(false);
+        if (id === view.shown) {
+          trigger.current?.focus();
+          return;
+        }
+        void showFirstMate(id, { menu: true });
+      },
+      takeOver: (id) => openFirstMatesSettings("list", id),
+      setUp: () => openFirstMatesSettings("set-up"),
+      connect: () => openFirstMatesSettings("connect"),
+      manage: () => openFirstMatesSettings("list"),
     },
-    takeOver: (id) => openFirstMatesSettings("list", id),
-    connect: () => openFirstMatesSettings("connect"),
-    manage: () => openFirstMatesSettings("list"),
-  });
+    settingUp,
+  );
   return (
     <>
       <button

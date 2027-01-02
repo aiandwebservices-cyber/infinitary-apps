@@ -342,6 +342,8 @@ A press whose answer was lost, in a part of Settings since left, is said there a
 - [`../src/shared/changePresses.test.ts`](../src/shared/changePresses.test.ts): every change request a window can send has a class.
 - [`../tests/press-door.test.ts`](../tests/press-door.test.ts): what the check passes and what it refuses.
 - [`../tests/e2e/last-presses.spec.ts`](../tests/e2e/last-presses.spec.ts): a Tasks row, a share switch, a task's browser and a panel's button over a held, cut and slowed link.
+- [`../src/renderer/src/app/pressLedger.fixture.test.ts`](../src/renderer/src/app/pressLedger.fixture.test.ts):
+  the ledger's cases in the phones' `PhoneIntents.json` (`settles`), which the iPhone kit's `PhoneIntentFixtureTests.swift` and Android's `PhoneIntentFixtureTest.kt` replay too.
 - [`../src/renderer/src/app/pressLedger.bounded.test.ts`](../src/renderer/src/app/pressLedger.bounded.test.ts):
   every order of one or two presses on two cards,
   their answers,

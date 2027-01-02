@@ -168,6 +168,14 @@ export class SessionHost {
       remember: (held, orderId, answer) => this.remember(held, orderId, answer),
       busy: (held) => conversationBusy(this.facts(held)),
       releaseConversation: (held) => this.releaseConversation(held),
+      // One that cannot go yet never stops a discard, and this computer's next start tries again.
+      endContainer: async (task) =>
+        options.environments?.close(task).catch((error: unknown) =>
+          this.log(
+            // i18n-exempt: a log line
+            `could not end what ${task} ran in: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        ),
     };
     this.opens = new SessionHostOpen(options, {
       now: this.now,
@@ -241,6 +249,16 @@ export class SessionHost {
   /** A task's key as its home last opened its conversation here; null before that. */
   taskKeyOf(task: string): string | null {
     return this.held.get(task)?.spec?.taskKey ?? null;
+  }
+
+  /** A task's project, key and short name, as its home last opened its conversation here. */
+  placeOf(task: string): { project: string | null; key?: string; shortTitle?: string } {
+    const spec = this.held.get(task)?.spec;
+    return {
+      project: spec?.binding.project ?? null,
+      ...(spec?.taskKey ? { key: spec.taskKey } : {}),
+      ...(spec?.taskName ? { shortTitle: spec.taskName } : {}),
+    };
   }
 
   jobsChanged(): void {

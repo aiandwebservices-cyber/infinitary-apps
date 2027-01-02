@@ -73,6 +73,7 @@ export const APPLICATION_SUITES = [
   "named-task-wake.spec.ts",
   "offer-new-version.spec.ts",
   "pi-crew-commands.spec.ts",
+  "plan-card-row.spec.ts",
   "plan-critique.spec.ts",
   "priority-notice.spec.ts",
   "project-folder-follow.spec.ts",
@@ -329,6 +330,7 @@ export const FAR_LINUX_JOURNEYS = [
   "join-by-address.spec.ts",
   "run-work-command.spec.ts",
   "run-work-ssh.spec.ts",
+  "set-up-first-mate.spec.ts",
 ];
 
 /**

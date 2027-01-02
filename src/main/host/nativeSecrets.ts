@@ -14,6 +14,7 @@ import type { KeychainFile } from "./keychainProcess";
 import { createLinuxFreshAuthentication, linuxDesktop } from "./linuxFreshAuthentication";
 import { linuxSealedCustody } from "./linuxSealedCustody";
 import { createLinuxSecretCustody, loadLibsecretApi } from "./linuxSecretCustody";
+import { linuxStoreInstall } from "./linuxStoreInstall";
 import { createWindowsFreshAuthentication, type WindowHandle } from "./windowsFreshAuthentication";
 import { createWindowsHelloSigner, loadWindowsHelloApi } from "./windowsHelloKey";
 import { createWindowsSecretCustody, loadWindowsCustodyApi } from "./windowsSecretCustody";
@@ -110,6 +111,52 @@ export function nativeStandbyLock(input: {
   }
   return undefined;
 }
+
+/**
+ * The name the app's key to its extension in the person's own Chrome is kept
+ * under (docs/task-browser.md, "The app's key"): one per flavor, apart from
+ * that flavor's Secrets, so turning Chrome on never reads them.
+ */
+export const OWN_CHROME_KEY_NAMES: Readonly<Record<BuildFlavor, string>> = {
+  // i18n-exempt: a secret store item's name, which finds it again in every language
+  release: "Infinitary Chrome Key",
+  // i18n-exempt: a secret store item's name, which finds it again in every language
+  dev: "Infinitary Chrome Key (development)",
+};
+
+/** The store for that key, its one item in `root`; on the person's own data folder alone, as Secrets are. */
+export function ownChromeKeyStore(input: {
+  platform: NodeJS.Platform;
+  flavor: BuildFlavor | undefined;
+  /** Linux only: `sessionScreen`'s reading, made before the run opens a display of its own. */
+  screen: () => Promise<boolean>;
+}): SecretCustody | undefined {
+  if (!input.flavor) return undefined;
+  const name = OWN_CHROME_KEY_NAMES[input.flavor];
+  if (input.platform === "darwin")
+    return createDarwinSecretCustody(loadDarwinCustodyApi(accountKeychainPath()), {
+      service: name,
+    });
+  if (input.platform === "linux")
+    return linuxSealedCustody({
+      name,
+      // No copy for a recovery: a lost key is made again, and the extension added again.
+      standby: true,
+      screen: input.screen,
+      keyring: createLinuxSecretCustody(loadLibsecretApi(), { store: name }),
+    });
+  if (input.platform === "win32")
+    return createWindowsSecretCustody(loadWindowsCustodyApi(), { name });
+  return undefined;
+}
+
+/** That store for the window's own app, whose data folder `choice` names. */
+export const ownChromeKeyStoreForApp = (choice: UserDataChoice, screen: () => Promise<boolean>) =>
+  ownChromeKeyStore({
+    platform: hostPlatform(),
+    flavor: choice.kind === "flavor" ? choice.flavor : undefined,
+    screen,
+  });
 
 /**
  * What a Mac approves with: its own custody for its key and its own fresh
@@ -403,6 +450,7 @@ export const NATIVE_SECRETS: NativeSecretsPlatforms = {
       ...(authentication ? { authentication } : {}),
       unlock: async () => ((await keyring.unlock()) ? "opened" : "locked"),
       keyringPassword: keyring.keyringPassword,
+      storeInstall: () => linuxStoreInstall(api !== undefined),
       screen: host.screen,
       desktop: linuxDesktop(),
     };

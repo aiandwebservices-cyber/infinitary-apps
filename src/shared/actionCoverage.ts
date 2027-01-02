@@ -71,6 +71,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
     "credential",
     "The captain's typed values on an ask card the app drew, sent with its one-time pass; never a first mate operation or an agent-authored form",
   ],
+  "inf:secrets:keyring": [
+    "credential",
+    "The keyring password the captain typed and confirmed on a phone; never a first mate operation or an agent-authored form",
+  ],
   "inf:secrets:bring": [
     "credential",
     "The captain's ticks on a bring card the app drew, sent with its one-time pass; it carries no value and is never a first mate operation",
@@ -153,6 +157,11 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:cards:reply": ["not-a-setting", "Conversation, not an app setting"],
   // The captain's unsent picks, words and notes on a card, kept for every window until a press or reply sends them.
   "inf:cards:draft": CARD_CLICKS,
+  "inf:cards:waiting": [
+    "window",
+    // i18n-exempt: a channel's coverage reason, read by the coverage check, never shown
+    "A window counting the pictures and files that wait in its cards' reply fields; nothing is set",
+  ],
   // docs/card-links.md: only the person's own Create link or Update link sends any part of a card.
   "inf:card-links:create": [
     "consent",
@@ -260,11 +269,11 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   ],
   "inf:devices:home-at": [
     "credential",
-    `Sets the first mate up on another ${COMPUTER.one} over the person's own SSH from the welcome screen, on their click, with their password once`,
+    `One step of setting a first mate up on another ${COMPUTER.one} over the person's own SSH, asked only by the window's own program for the setup they began`,
   ],
   "inf:devices:home-at-cancel": [
     "consent",
-    "The person's own Cancel on the welcome screen's setup on another computer",
+    "The person's own Cancel on a setup on another computer, asked only by the window's own program",
   ],
   "inf:admin-step:home": [
     "consent",
@@ -488,6 +497,10 @@ export const ACTION_EXCEPTIONS: Partial<Record<CoreInvokeChannel, ActionExceptio
   "inf:browser:sign-ins:remove-all": [
     "credential",
     "The captain's own Remove all of a computer's website sign-ins; the first mate never removes them",
+  ],
+  "inf:browser:own-chrome:change": [
+    "consent",
+    "The captain's own switch for the Chrome they use; the first mate never turns it on, off or wider",
   ],
   "inf:cards:seen": ["not-a-setting", "View stamp"],
   "inf:cards:seen-update": ["not-a-setting", "View stamp"],
@@ -904,6 +917,10 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
     "credential",
     "Joins with, or forgets, the joining link the window holds",
   ],
+  "inf:devices:set-up-do": [
+    "credential",
+    `Sets a first mate up on another ${COMPUTER.one} over the person's own SSH, on their click, with their password once`,
+  ],
   "inf:devices:leave": [
     "destructive",
     `${HERE.This} stops controlling one kept first mate, the shown one or the one named; leaving the shown one shows the one shown before it`,
@@ -967,6 +984,10 @@ export const HOST_ACTION_EXCEPTIONS: Partial<Record<HostInvokeChannel, ActionExc
   "inf:update:unsent": [
     "window",
     "A window telling its own app whether it holds words not yet sent, which holds that app's restart onto a newer version; nothing is set",
+  ],
+  "inf:cards:waiting-here": [
+    "window",
+    "A page telling its own program what waits in its cards' reply fields; nothing is set",
   ],
   "inf:cards:save-file": [
     "window",

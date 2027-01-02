@@ -291,6 +291,52 @@ and that by project or with No grouping its seat never depends on the sandbox on
 Both phones replay the desktop's own readings of such rosters (`scripts/generate-phone-scene.ts`).
 `tests/e2e/computer-clusters.spec.ts` starts from saved accounts and machines and reads the groups, the light, the summary and a stop in the app.
 
+## A task that moves between computers
+
+By computer,
+a started task's move to another work computer,
+from a computer or out of a cloud sandbox,
+shows on the stage as it really stands (the captain's INF-25090 plan).
+`CrewMoves` (`character/crew/crewMoves.ts`) is the whole rule,
+pure and fed only by what each crewmate's record says:
+
+- **Waiting.**
+  While the move waits for a safe pause, the crewmate works on in its own seat.
+  A few of its wires take turns to lift off toward the destination and come back, and nothing opens there.
+  Called off, they ease back to the plain crewmate.
+- **Crossing.**
+  Once its work crosses, the crewmate is two halves of one solid: what has not left yet in its old seat, and what has arrived in a seat that opens in the destination's group, under that group's name.
+  Its wires fly between the two, one by one.
+  A crossing plays for at least `CREW_MOVE.goMs`, so a quick one still shows its wires leave.
+- **Landed.**
+  The record places the task at the destination: the last wires arrive and the crewmate is whole in that seat.
+- **Stayed.**
+  The move ends while the task's place stands: the wires come back, the crewmate is whole in its old seat, and the second seat goes, with the group's name when nobody else sits there.
+
+Landing and staying need no word of their own, since the record's place and the end of its move arrive in one update.
+
+- `TaskView.crewMove` and `task_changed` carry the two ends by id and `waiting` or `moving` (`src/shared/crewMove.ts`,
+  `src/shared/contract-changes/crew-move.md`);
+  cleaning up after a move,
+  or undoing one,
+  sends none.
+- An end this build cannot name, or one that is not the group the crewmate sits in, draws no move.
+- By project or with No grouping no move is drawn; back by computer, a move stands as it is, with no replay, as it does when a window opens during one.
+- Moves between the same two groups share one path, whichever way each goes, and their wires thin from `CREW_MOVE.manyFrom` moves up.
+- A group on another page of computers lies past this page's groups, right for a later page and left for an earlier one, and the crossing fades out, or in, on its way there.
+- An old computer out of reach keeps its frozen, dimmed seat, and the crossing starts there.
+- The crewmate's summary says "waiting to move to" or "moving to" the destination after where it runs, and its accessible name says the same (`src/shared/crewMoveWords.ts`).
+- With reduced motion each state is one still picture, and one cuts to the next.
+- With no move, a frame issues the drawing steps it issued before moves were drawn; each crossing adds about three (`crewMovePaint.ts`).
+
+`crewMoves.property.test.ts` runs seeded move histories on the real stage:
+each crewmate is drawn exactly once, or as one pair of halves while it crosses,
+is whole only in the group its record names,
+the groups named are those its records seat somebody in, each as soon as they sit there,
+and every move that ends leaves no wire, seat or name behind.
+Both phones replay such histories, the wires' places and whole boards from the desktop's own readings (`PhoneCrewMoves.generated.json`, `scripts/generate-phone-scene.ts`).
+`tests/e2e/computer-clusters.spec.ts` reads each state off the stage (`data-crew-moves`), and `tests/e2e/task-move.spec.ts` follows a real move there.
+
 ## Grouping the crew
 
 Settings → Appearance's **Group crew animation** (the captain's INF-6955 and INF-14053 plans) seats the crew By computer (the default), By project, whichever computer runs each crewmate, or with No grouping, every crewmate on the first mate's ring.

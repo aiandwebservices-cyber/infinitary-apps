@@ -29,7 +29,9 @@ import { thisDeviceUser } from "../devices/deviceUser";
 import { homeFinder } from "../devices/findHome";
 import { JoinedHome } from "../devices/joinedHome";
 import { shellWord } from "../devices/shellWord";
+import { shippedIn } from "../environments/environmentFolders";
 import type { HostCapabilities, HostChildSpawner, HostTaskBrowser } from "../host";
+import { RECEIVER_SETTINGS_FILE } from "../paths";
 import type { AwakePort } from "../placed/stayAwake";
 import { hostPlatform } from "../platform";
 import { readLocalYes } from "../policy/localYes";
@@ -45,6 +47,7 @@ import { resolveTailscaleBinary } from "../tailscale/binary";
 import { createClientTailscaleDialer, isTailscaleEnabledInDir } from "../tailscale/clientDialer";
 import { createOrgTelemetry } from "../usageReport/createOrgTelemetry";
 import { adoptBundledGit, type BundledGitApp } from "../workspace/bundledGit";
+import { configureReceiverSettings } from "../workspace/receiverSettings";
 import {
   agentProbe,
   type BackgroundContext,
@@ -60,7 +63,7 @@ import {
   stopUnjoinedTask,
 } from "./background";
 import { carriedProxy } from "./carriedProxy";
-import { cleanUp } from "./cleanUp";
+import { cleanUp, containersKept } from "./cleanUp";
 import { connectFromHome } from "./connect";
 import { findTools } from "./found";
 import {
@@ -109,6 +112,7 @@ export type CliContext = Pick<
   | "resourceMemory"
   | "diskDiscovery"
   | "graphicsProcess"
+  | "networkReader"
   | "setAsideProcess"
 > &
   Partial<Pick<HostCapabilities, "keychain" | "processesGone" | "someoneUsing">> & {
@@ -470,6 +474,8 @@ async function runCommand(
   // Before any command looks for git or runs it: a clone, a crewmate's
   // shell, a removal's look at a working copy (docs/helper.md, "Running").
   if (context.appGit) adoptBundledGit(context.appGit, context.env);
+  configureReceiverSettings(join(context.place.dataDir, RECEIVER_SETTINGS_FILE));
+  const resourcesDir = context.appGit ? shippedIn(context.appGit) : ".";
   const signal = owner?.remoteAccessSignal(
     workKindsOf(new JoinedHome(context.place.dataDir, () => {}).read()?.grant),
   );
@@ -503,7 +509,10 @@ async function runCommand(
       return 0;
     case "status":
       if (rest.length > 0) break;
-      io.say([...helperStatus(place.dataDir), ...localYesStatus(place.dataDir)]);
+      io.say([
+        ...helperStatus(place.dataDir, { containers: await containersKept(place.dataDir) }),
+        ...localYesStatus(place.dataDir),
+      ]);
       return 0;
     // The person here answers the yes this computer's policy asks for
     // (docs/managed-policy.md, "A yes on this computer"), through the
@@ -580,7 +589,7 @@ async function runCommand(
               },
             }
           : {}),
-        cleanUp: () => cleanUp({ dataDir: place.dataDir, background }),
+        cleanUp: () => cleanUp({ dataDir: place.dataDir, resourcesDir, background }),
       });
       if (signal?.aborted) return refused();
       if (fromHome)
@@ -621,6 +630,7 @@ async function runCommand(
       const uid = process.getuid?.() ?? userInfo().uid;
       const fromHomeContext = {
         dataDir: place.dataDir,
+        resourcesDir,
         expected: flags.expected,
         ...(flags.onHomeMac === undefined ? {} : { onHomeMac: flags.onHomeMac }),
         background: backgroundOf(context, uid),
@@ -736,7 +746,7 @@ async function runCommand(
       const inBackground = backgroundOf(context, uid, { dataDir, spelling: folderSpelling });
       const removing = async () => {
         await context.letGoOfFolder?.();
-        return cleanUp({ dataDir, background: inBackground, signOutClaude });
+        return cleanUp({ dataDir, resourcesDir, background: inBackground, signOutClaude });
       };
       // A removal an earlier run could not finish comes first: its home is gone.
       const finished = await finishRemoval({
@@ -818,9 +828,7 @@ async function runCommand(
         ...(context.appGit
           ? {
               commandFolders: appCommandFolders(context.appGit),
-              resourcesDir: context.appGit.packaged
-                ? context.appGit.resourcesDir
-                : context.appGit.appDir,
+              resourcesDir,
             }
           : {}),
         ...(context.keychain ? { keychain: context.keychain } : {}),
@@ -835,6 +843,7 @@ async function runCommand(
           : {}),
         diskDiscovery: context.diskDiscovery,
         ...(context.graphicsProcess ? { graphicsProcess: context.graphicsProcess } : {}),
+        ...(context.networkReader ? { networkReader: context.networkReader } : {}),
         ...(context.setAsideProcess ? { setAsideProcess: context.setAsideProcess } : {}),
         ...(context.silenceGuard
           ? {

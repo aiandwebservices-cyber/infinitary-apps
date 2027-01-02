@@ -74,6 +74,7 @@ export type FirstmateWakeKind =
   | "check-back-bound"
   | "turn-failed"
   | "commit-failed"
+  | "record-refused"
   | "program-bound"
   | "program-ended"
   | "build-row-filed"

@@ -4,6 +4,7 @@ import { sentLineFields } from "./attachments";
 import { CREDITS_REFUSED_STATES, CUT_OFF_CLASSES } from "./authFailure";
 import { gatewayRefusalSchema } from "./claudeAccess";
 import { taskSandboxSchema } from "./cloudSandboxes";
+import { crewMoveSchema } from "./crewMove";
 import { deviceAbilitySchema } from "./deviceAbilities";
 import { deviceKindSchema, foundToolsSchema } from "./devices";
 import { emoteWords, FIRSTMATE_EMOTES } from "./emotes";
@@ -869,6 +870,12 @@ export const fmEventSchema = z.discriminatedUnion("type", [
      * older core, and on a non-work row.
      */
     sandbox: taskSandboxSchema.nullable().optional(),
+    /**
+     * A work task's move as its row says (`TaskView.crewMove`), null for
+     * none, so the crew stage starts and ends it with the placement beside
+     * it. Absent from an older core, and on a non-work row.
+     */
+    crewMove: crewMoveSchema.nullable().optional(),
     closedReason: z
       .enum([
         "landed",

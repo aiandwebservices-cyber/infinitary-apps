@@ -53,7 +53,7 @@ function board(): PanelTaskBoard {
 }
 
 function group(
-  name: "backlog" | "landed" | "earlier",
+  name: "waiting" | "working" | "queued" | "backlog" | "landed" | "earlier",
   open: boolean,
   row: PanelFoundTask = task(),
   litTaskId: string | null = null,
@@ -140,6 +140,58 @@ describe("a group that opens and closes", () => {
     expect(expandChevron(group("backlog", false))).toBe(closed);
     expect(expandChevron(group("landed", false))).toBe(closed);
     expect(expandChevron(group("backlog", true))).toBe(opened);
+  });
+});
+
+describe("the groups that start open (issue 2211)", () => {
+  it.each(["working", "queued"] as const)(
+    "%s closes to its count, and keeps the count and mark while open",
+    (name) => {
+      const row = task({ status: name === "queued" ? "open" : "active" });
+      const closed = group(name, false, row);
+      expect(closed).toContain('aria-expanded="false"');
+      expect(closed).toContain(`data-now-count="${name}">1<`);
+      expect(closed).not.toContain('data-now-row="t1"');
+      const open = group(name, true, row);
+      expect(open).toContain('aria-expanded="true"');
+      expect(open).toContain(`data-now-count="${name}">1<`);
+      expect(open).toContain('data-now-row="t1"');
+    },
+  );
+
+  // Pull request 3037's review: no decision hides behind a fold.
+  it("never folds Waiting on you", () => {
+    const html = group("waiting", true, task({ waitingCardId: "c1" }));
+    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain("data-now-count");
+  });
+
+  // The same review: the header agrees with the top bar (`countsAsWorking`).
+  it("leaves a resting task out of Working's count", () => {
+    const resting = task({
+      id: "t2",
+      status: "active",
+      // As the board sends it, past the row's type.
+      ...({ workPosture: { state: "idle", reason: "waiting", maintainers: true } } as object),
+    });
+    const html = renderToStaticMarkup(
+      <Group
+        group="working"
+        rows={[task({ status: "active" }), resting].map((row) => ({
+          task: row,
+          group: "working",
+          depth: 0,
+        }))}
+        board={board()}
+        open
+        selectedTaskIds={[]}
+        litTaskId={null}
+        onToggle={() => {}}
+        onOpen={() => {}}
+      />,
+    );
+    expect(html).toContain('data-now-count="working">1<');
+    expect(html).toContain('data-now-row="t2"');
   });
 });
 

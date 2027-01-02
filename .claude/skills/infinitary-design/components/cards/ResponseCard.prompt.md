@@ -110,11 +110,12 @@ Hints follow the installed keys and this computer's key words.
 Each choice of a crewmate's or the first mate's card carries one line on what follows its press, in the button's tooltip on rest and focus with its key (`Button.prompt.md`, `note`): its author's, or the app's where the app carries the press out.
 The line is at most 20 words and says what starts, what stays as it is, what waits and what brings it back; it is never drawn in the body.
 A reason the button is off, that a merge closes the task, or the Settings place a press opens takes the tooltip instead; a merge's own button and the app's own cards have no such line.
-Critique on a ready plan card, Advise on a Review finding card and Review carefully on a merge card are split buttons with a model menu (`Button.prompt.md`, "A split button"): the words half is the footer choice and keeps its key, and the chevron is a Tab stop after it.
+Critique on a plan card, Advise on a Review finding card and Review carefully on a merge card are split buttons with a model menu (`Button.prompt.md`, "A split button"): the words half is the footer choice and keeps its key, and the chevron is a Tab stop after it.
 A pick reads in the button, "Critique with" and the model's name in `--accent`; the button keeps its words whole, so a long name moves the footer to another row rather than splitting a word.
 Yeses that differ only in reach are one such button (`primitives/cards-and-consent.md`, "One Allow button with a menu"): it sits last, at ⌘1, and one end-aligned line in `--text-sm` `--fg-2` on its own row above the buttons says what the named yes covers and when it ends.
 That line changes with the pick and is the button's accessible description; a window that draws it hides the body's choice line.
-A ready plan's approval has the settings menu on the same kind of button; its picks stand in that place, end-aligned in `--text-sm` `--accent`, one short phrase each and `--space-3` apart ("Mac mini", "Starts at 3:00 AM", "High priority"), and the line is absent while nothing is picked.
+Every plan card has the same four buttons in the same order: Save and defer, Abandon, Critique, then the approval, its primary; one that has nothing to do now is dimmed in its place and says why, never taken away.
+A plan's approval has the settings menu on the same kind of button; its picks stand in that place, end-aligned in `--text-sm` `--accent`, one short phrase each and `--space-3` apart ("Mac mini", "Starts at 3:00 AM", "High priority"), and the line is absent while nothing is picked.
 In its menu each computer and the cloud sandbox carries its wait as the row's detail line, "2 heavy runs waiting" or "Wait unknown", drawn from the start so a count that arrives moves no row.
 While the plan's work would run on another computer than the plan did, picked or not, a second line stands beneath the picks on its own row, end-aligned in `--text-sm` `--fg-2`, one sentence for each such computer with both waits ("Builds run on Mac mini: 2 heavy runs waiting.
 This plan ran on MacBook Pro: wait unknown."), and is part of the button's accessible description.
@@ -273,6 +274,9 @@ A final payment is asked the same way, on a review card (`TaskBrowser.prompt.md`
 When the site never confirms, the crewmate's decision says the outcome is unknown and that it did not pay again, with `Treat as not booked` and `Open browser and check`, the default; its strip is the same request strip.
 While that request stands the strip is attention: `--warn-dim` behind it with `--radius-m`, `--space-2` inside it, and the line reads `paused for your help`; while the captain has control it is the captain's violet (`--captain-dim`) and reads `you have control`.
 The card's open-browser action does not answer it: the card docks beside the page while the captain has control (`TaskBrowser.prompt.md`, "The request beside the page"), and the captain's Return control takes it down, as it does when the captain took the browser from the task's record, so the captain never comes back to a request the captain has already answered.
+**A step's last run.**
+Above a step's own words its card shows how its command last ended (`docs/required-actions.md`, "The last run"): one weight 600 sentence with the exit status or why nothing ran, under it in `.inf-muted` where and when, then the last lines in a `pre.inf-mono` with Copy.
+Once the command of a step that goes on after it succeeded, one more sentence names the button that finishes the step, which leads, and the run button reads `Run again` as a `secondary`.
 **A terminal in a step's card.**
 Run here on a step that names a command opens a terminal (`docs/terminals.md`, "A step in its card") in the live attachment's place, a `--line-1` hairline above it.
 Its first line names the computer in `--fg-1`, or offers the step's computers as grouped pills before the command runs, then the folder in mono `--fg-3`, with Close terminal at the end as a small `ghost` Button while nothing runs.
@@ -363,6 +367,7 @@ A card has one scroller: the title, the revised line, the You asked line and the
 On the desktop, once the whole title is out of sight, the head's line shows its words in the meta line's place, in the title's own face at `--text-sm`, cut with an ellipsis, and pressing them scrolls back to the whole title (rest: Back to the title); the meta line returns with the title.
 On a phone's screen (`phone`), in the apps and in a paired browser, that scroller holds the whole card: its top line, the words, the footer (checks, reply row, buttons) and the replies.
 The footer comes after the words while it and the top line take more than a quarter of the stage's room, and otherwise stays at the card's foot under a hairline (`../devices/PhoneView.prompt.md`, "A card in a phone's browser").
+`count` is the pager's count, which that top line shows only while the page's bars stand aside.
 A card too short for its title and any words starts with the title scrolled up, and gets it back when it has the room.
 The title keeps 10 px of air over it, 6 px in a window up to 960 px tall, which scrolls away with it; while the scroller is scrolled from its top, its top 12 px fade from transparent, so a line is never cut flush against the head.
 The focused body drops the fade so its inset ring draws whole.

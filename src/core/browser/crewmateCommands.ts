@@ -32,6 +32,7 @@ import { captureFileName, writePicture } from "./evidenceFiles";
 import { hidePageKeys, pageKeyRule } from "./keyShapes";
 import {
   CLICKABLE,
+  EDITOR,
   HIDDEN_VALUE_WORDS,
   keysHidden,
   marksById,
@@ -97,6 +98,13 @@ export const KEYS_HIDDEN_WORDS = `What reads ${KEY_HIDDEN} is a key the page sho
 // i18n-exempt: a command answer served to the crewmate, not shown to a person
 export const HIDDEN_PAGE_WORDS =
   "The captain kept this page from you when returning control. Open the page you need, go back, or reload it.";
+
+/** What the crewmate reads in place of a hidden page. */
+export const hiddenWords = ({ hidden }: PageEntry): string =>
+  hidden === "leaving"
+    ? // i18n-exempt: a command answer served to the crewmate, not shown to a person
+      `This page is kept out of the captain's own Chrome, so it is opening again in Infinitary's own browser. Run ${browserCommand("snapshot")} to read it there.`
+    : HIDDEN_PAGE_WORDS;
 
 /**
  * The facts a page answer opens with (docs/task-browser.md, "What a
@@ -274,7 +282,8 @@ export const DID_NAME_MAX = 40;
 /** A control in the captain's line: its name quoted, or its kind. */
 export function nameOf(entry: RefEntry): string {
   if (entry.name) return quoted(clip(entry.name, DID_NAME_MAX));
-  return `a ${entry.role === CLICKABLE ? "control" : entry.role || "control"}`;
+  const kind = entry.role === EDITOR ? "textbox" : entry.role === CLICKABLE ? "" : entry.role;
+  return `a ${kind || "control"}`;
 }
 
 /** The host an address names, lower case, for the guard's record of it. */
@@ -488,7 +497,7 @@ function hiddenAnswer(browser: Browser, lead: string): BrowserAnswer {
     ...(notice ? [notice] : []),
     ...browser.notices.takePageNotes(hide),
     ...browser.notices.drain(true, hide),
-    HIDDEN_PAGE_WORDS,
+    hiddenWords(entry),
   ];
   return {
     text: [...head.lines, `refs: ${refsOf(entry.refs)}`, `did: ${did}`, ...rest].join("\n"),
@@ -633,6 +642,7 @@ export class CrewmateCommands {
     let browser = this.core.browsers.get(taskId);
     // The site the captain already reads, when this page is on another one.
     const site = browser ? siteOf(addressOf(browser, browser.current)) : undefined;
+    const started = !browser;
     let fresh = "";
     if (!browser) {
       if (this.core.full()) {
@@ -675,7 +685,20 @@ export class CrewmateCommands {
     const href = check.url.href;
     return this.guarded(taskId, opened, "load the page", async () => {
       // A site its task may use in the kept profile opens there; any other opens outside it.
-      const inProfile = await this.core.grants.openIn(taskId, opened, href);
+      const inChrome = await this.core.ownChrome.openIn(taskId, opened, href, started);
+      if (cancelled()) return browserPolicyRefusal();
+      const inProfile =
+        inChrome.outcome ??
+        (opened.own && !inChrome.leaves
+          ? undefined
+          : ((await this.core.grants.openIn(taskId, opened, href)) ??
+            (opened.own ? await this.core.moveProfile(taskId, opened, "fresh", href) : undefined)));
+      // A page that could not leave the captain's Chrome opens nowhere rather than there.
+      if (!inProfile && opened.own && inChrome.leaves) {
+        // i18n-exempt: a command answer served to the crewmate, not shown to a person
+        return refused(`${HERE.This} could not open a browser for this page right now.`);
+      }
+      this.core.ownChrome.openedHere(opened, inChrome.why);
       if (cancelled()) return browserPolicyRefusal();
       const outcome = inProfile ?? (await loadOwn(opened.current, opened.current.page.load(href)));
       // A browser that stopped ends its load, which can read as one that finished.
@@ -796,7 +819,7 @@ export class CrewmateCommands {
   async capture(taskId: string, input: BrowserCaptureInput): Promise<BrowserAnswer> {
     const browser = this.core.browsers.get(taskId);
     if (!browser) return this.noBrowser(taskId);
-    if (browser.current.hidden) return refused(HIDDEN_PAGE_WORDS);
+    if (browser.current.hidden) return refused(hiddenWords(browser.current));
     let entry: RefEntry | undefined;
     if (input.ref) {
       if (input.fullPage) return invalid("Give an element's ref or the whole page, not both.");
@@ -974,12 +997,22 @@ export class CrewmateCommands {
     // A command past its bound may still settle; its outcome has no one left to tell.
     work.catch(() => undefined);
     try {
-      return await Promise.race([work, bound]);
+      const answered = await Promise.race([work, bound]);
+      // The person closed their Chrome under it: a page that is gone reads as an empty one.
+      return browser.own && this.core.browsers.get(taskId) !== browser
+        ? this.endedUnder(taskId)
+        : answered;
     } catch (error) {
-      if (this.core.browsers.get(taskId) !== browser) return this.noBrowser(taskId);
+      if (this.core.browsers.get(taskId) !== browser) {
+        return browser.own ? this.endedUnder(taskId) : this.noBrowser(taskId);
+      }
       if (error instanceof BoundExceeded) {
+        // i18n-exempt: served to a crewmate model, not shown to a person
+        const why = browser.own
+          ? "The page may still be busy, or the captain's own Chrome held it, as while their computer is busy or its display is asleep"
+          : "The page may still be busy";
         return refused(
-          `The browser did not ${what} within ${TASK_BROWSER_COMMAND_MS / 1000} seconds. The page may still be busy; run ${browserCommand("snapshot")} to see where it stands.`,
+          `The browser did not ${what} within ${TASK_BROWSER_COMMAND_MS / 1000} seconds. ${why}; run ${browserCommand("snapshot")} to see where it stands.`,
         );
       }
       const message = error instanceof Error ? error.message : String(error);
@@ -988,6 +1021,14 @@ export class CrewmateCommands {
       cancel?.();
       if (this.core.browsers.get(taskId) === browser) this.core.options.onChange?.(taskId);
     }
+  }
+
+  /** The person's own Chrome, or the task's tab in it, went while a command ran. */
+  private endedUnder(taskId: string): BrowserAnswer {
+    // i18n-exempt: a command answer served to the crewmate, not shown to a person
+    return refused(
+      `The page closed while this ran, so what it did is unknown: check before you do it again. ${this.noBrowser(taskId).text}`,
+    );
   }
 
   noBrowser(taskId: string): BrowserAnswer {
@@ -1039,7 +1080,8 @@ export class CrewmateCommands {
     if (!entry) return refused(this.refusedRef(taskId, browser, ref));
     const options = outlineOptions(browser);
     const read = await browser.current.page.nodes();
-    const page = options.typedOnly ? typedHidden(read, browser.current.refs).nodes : read;
+    const typing = options.typedOnly ? typedHidden(read, browser.current.refs) : undefined;
+    const page = typing?.nodes ?? read;
     const nodes = options.hideKeys ? keysHidden(page, [], browser.hiddenValues).nodes : page;
     const at = page.findIndex((item) => item.target === entry.target);
     const node = nodes[at];
@@ -1049,14 +1091,16 @@ export class CrewmateCommands {
         `${labelOf(entry)} is not on the page now (hidden or removed); run ${browserCommand("snapshot")} to see the page as it is.`,
       );
     }
+    const { refs } = browser.current;
     const passage =
       entry.role === CLICKABLE
-        ? { hidden: false as const, ...rowPassage(read, browser.current.refs, entry.ref, options) }
+        ? { hidden: false as const, ...rowPassage(read, refs, entry.ref, options) }
         : passageOf(
             onPage,
-            browser.current.refs,
+            refs,
             options,
             pageKeyRule(page, [], browser.hiddenValues),
+            typing?.kept,
           );
     if (passage.hidden) {
       return answer(browser, `${labelOf(entry)} ${HIDDEN_VALUE_WORDS}.`, {

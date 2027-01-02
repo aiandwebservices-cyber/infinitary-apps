@@ -408,6 +408,7 @@ The task prompt, a card's reply row (both layouts) and a task's Crewmate tab box
   Other drafts are never touched.
 - **Where bytes live.**
   Preparation is local and in renderer memory: nothing is copied before the captain sends, so there is no staging to clean, and drafts (words, paths, chips, recall) stay session-only.
+  Pictures and files in a card's reply field are counted for the card's other screens, never copied there (`docs/card-authoring.md`, "Files that wait elsewhere").
   On acceptance the core gives the message its own copies of its pictures (`src/core/attachments.ts`: `<userData>/attachments/<message id>/`, 0700 folders, 0600 files, digest and type recorded, written through a temporary file) and its inbox row names them, so a parked, queued or retried message still has its bytes after a restart (`docs/inbox.md`).
   Its ask row names them too, so they stay with every task the message attaches to and reach the crewmate that takes it (`docs/task-capture.md`, "Pictures stay with the task").
   Originals are never edited, moved or deleted.
@@ -610,6 +611,12 @@ The iPhone, iPad and Android apps offer the same three in their own message box 
 
 The window opens with the main message enabled and focused in its first frame, unless a card is in front (`docs/keyboard.md`, "Where focus lands"), so a person can type at once, in every preset.
 Until the window's first read of the first-launch gate settles, the field takes words, pictures, files and hold-to-talk as always, and only a send waits (`firstRunUnread`, `src/renderer/src/app/composer.ts`): Enter keeps the words in the field and marks the send (`sendWaiting`).
+A read refused because this computer's own first mate is still out of reach settles nothing:
+the send stays marked through the start notice,
+however long the start takes,
+and the gate is read again once the first mate is back (`loadFirstRun`,
+`src/renderer/src/app/store.ts`).
+The page that holds the words stays too, so its pictures and files go with them (`docs/run.md`, "Drawn before the first welcome").
 Once the read settles with the input open, the marked send goes with the words the field then holds; when the read says the gate is up, the mark is dropped, the words stay in the held field and first-run setup goes on as its own flow (`docs/first-launch.md`).
 
 ## A draft started with words

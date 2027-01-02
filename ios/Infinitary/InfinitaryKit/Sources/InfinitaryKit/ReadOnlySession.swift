@@ -95,15 +95,21 @@ import Observation
     }
     @ObservationIgnored private var syncedThreads: [String: PhoneJSON] = [:]
     @ObservationIgnored private(set) var syncedBoard: PhoneBoard?
-    @ObservationIgnored private var syncedTurn: PhoneLastTurn?
+    @ObservationIgnored private(set) var syncedTurn: PhoneLastTurn?
     /// The captain's changes this phone already shows and its computer has not yet confirmed, in the order sent.
-    public internal(set) var ledger = PhoneIntentLedger()
+    @ObservationIgnored public internal(set) var ledger = PhoneIntentLedger()
+    /// The changes the screens draw, written only when one joins or leaves: Home's root reads it (`messageSending`), so a
+    /// snapshot that settles nothing must tell no reader, or every board push drew all of Home again (docs/ios.md,
+    /// "Smooth while the crew works").
+    public internal(set) var drawnIntents: [PhoneIntent] = []
     /// Why a change shown at the tap was taken back: the home refused it, or could not confirm it after reconnecting.
     public var changeNotice: PhoneChangeNotice?
     /// INF-2553, the captain's pick: an iPhone on its side shows no notice pill, so the same words stay on the place's
     /// own line (`PhoneIntent.place`) until that place's next change or the upright pill shows them, never cleared unseen.
     public internal(set) var takenBack: [String: String] = [:]
     @ObservationIgnored var restorers: [Int: @MainActor () -> Void] = [:]
+    /// The cards held off the stack that the computer is bringing forward, until it answers.
+    public internal(set) var bringing: Set<String> = []
     /// The presses a newer list retired before the home answered them: a refusal still says why and runs its restorer.
     @ObservationIgnored var unanswered: [Int: PhoneIntent] = [:]
     /// Each welcome counts, so a change whose result was lost is settled by a snapshot read after the next one.
@@ -168,6 +174,8 @@ import Observation
     /// The home takes a whole set of pictures in one message, up to `PhoneLimits.messagePictures` together
     /// (`message-picture-sets`); against one that does not, each box takes `PhoneLimits.images` (`PhonePictureBudget`).
     public private(set) var homeTakesPictureSets = false
+    /// The computer takes a keyring password from a phone (docs/secrets.md, "From a phone").
+    public private(set) var homeTakesKeyring = false
     /// The home takes a Crewmate tab line of pictures alone (`crewmate-tab-files`), so the record's steer box offers Photos.
     public private(set) var homeTakesCrewmateFiles = false
     /// Whether the home answers a Crewmate tab read that names the transcript it holds (`crewmate-transcript-held`).
@@ -209,6 +217,8 @@ import Observation
     /// Whether the computer counts a saved interval rule's preview from that rule's own next run when the phone names
     /// the rule beside its schedule (`automation-preview-rule`); a computer without it refuses the rule's id.
     public private(set) var homePreviewsRule = false
+    /// Whether the computer runs a sign-in under the name this phone gives it (`named-sign-ins`).
+    public private(set) var homeNamesSignIns = false
     /// Whether the computer searches the public list of shared runbooks and panels (`community-find`), and whether it says
     /// how the person's own stand in it (`community-tabs`); Community asks an older one for neither.
     public private(set) var homeFindsShared = false
@@ -335,6 +345,8 @@ import Observation
     /// waiting, heard live or replayed (docs/ios.md, "Google in Settings").
     public var onSignInPage: ((PhoneSignInPage) -> Void)?
     public var onSignInEnded: ((String) -> Void)?
+    /// A sign-in some phone or window named, whole after one of its steps (docs/ios.md, "Subscriptions from the phone").
+    public var onSignInFlow: ((PhoneJSON) -> Void)?
     /// The computer takes a sign-in's return from this phone (`sign-in-return`), said in its welcome or folded into major 16.
     public private(set) var homeTakesSignInReturn = false
     /// The computer removes a client file kept before its account signs in.
@@ -678,7 +690,7 @@ import Observation
         syncedCards = []; activity = []; syncedBoard = nil; syncedTurn = nil; notice = nil; firstmate = PhoneFirstmateWords(); firstmateFolding = false
         syncedThreads = [:]; pastCards = []; showCardID = nil; raisedCardID = nil; raisedTaskID = nil; threadRevisions = [:]; seenCards = []
         stripPage = nil; stripReadAt = nil; stripFocus = nil; conversationReadable = true
-        ledger.clear(); owedSightings = []; restorers = [:]; unanswered = [:]; changeNotice = nil; takenBack = [:]; refold()
+        ledger.clear(); drawnIntents = []; owedSightings = []; restorers = [:]; unanswered = [:]; changeNotice = nil; takenBack = [:]; refold()
         notified = [:]; awaited = []; primed = false; workRevision += 1
         wakeReachWaiters()
     }
@@ -687,33 +699,17 @@ import Observation
     /// unconfirmed words what it contradicts after reconnecting.
     /// A held snapshot (`show` false) is still checked against every pending change, and shows with the catch-up.
     func saw(_ snapshot: PhoneSnapshot, replayed: Bool = false, show: Bool = true) {
-        if !show && ledger.intents.isEmpty { return }
-        let before = ledger.intents
         // A push the welcome replays can predate a change whose result was lost, so it settles only what it holds.
-        var settled = ledger
-        let contradicted = settled.saw(snapshot, welcome: replayed ? Int.min : welcomes)
-        // A write of the ledger tells every reader, even one that changes nothing, and Home's root reads it
-        // (`messageSending`), so a snapshot that settles nothing leaves it unwritten: written, every board push drew
-        // all of Home again (docs/ios.md, "Smooth while the crew works"). Settling only ever takes intents out.
-        if settled.intents.count != ledger.intents.count { ledger = settled }
-        for intent in contradicted {
-            restorers.removeValue(forKey: intent.id)?()
-            say(PhoneError.unconfirmed.localizedDescription, at: intent)
-        }
-        let after = Set(ledger.intents.map(\.id))
-        for intent in before where !after.contains(intent.id) {
-            if intent.state == .sent, intent.kind.press != nil { unanswered[intent.id] = intent }
-            else { restorers.removeValue(forKey: intent.id) }
-        }
+        let moved = step(.heard(snapshot, welcome: replayed ? Int.min : welcomes))
         if !show { return }
         // A press, a line under a card or a message each change the rounds; cards and threads push for the first two.
         switch snapshot { case .cards, .thread, .turn: readStrip(); default: break }
-        if after.count != before.count { refold(); return }
+        if moved { refold(); return }
         switch snapshot {
-        case .cards: cards = PhoneIntentFold.cards(syncedCards, ledger.intents)
-        case .thread: threads = PhoneIntentFold.threads(syncedThreads, ledger.intents)
-        case .board: if !boardAwaitsRead { board = PhoneIntentFold.board(syncedBoard, ledger.intents) }
-        case .turn: lastTurn = PhoneIntentFold.lastTurn(syncedTurn, ledger.intents)
+        case .cards: cards = PhoneIntentFold.cards(syncedCards, drawnIntents)
+        case .thread: threads = PhoneIntentFold.threads(syncedThreads, drawnIntents)
+        case .board: if !boardAwaitsRead { board = PhoneIntentFold.board(syncedBoard, drawnIntents) }
+        case .turn: lastTurn = PhoneIntentFold.lastTurn(syncedTurn, drawnIntents)
         case .task, .crew: break
         }
     }
@@ -766,10 +762,10 @@ import Observation
     }
 
     func refold() {
-        cards = PhoneIntentFold.cards(syncedCards, ledger.intents)
-        threads = PhoneIntentFold.threads(syncedThreads, ledger.intents)
-        if !boardAwaitsRead { board = PhoneIntentFold.board(syncedBoard, ledger.intents) }
-        lastTurn = PhoneIntentFold.lastTurn(syncedTurn, ledger.intents)
+        cards = PhoneIntentFold.cards(syncedCards, drawnIntents)
+        threads = PhoneIntentFold.threads(syncedThreads, drawnIntents)
+        if !boardAwaitsRead { board = PhoneIntentFold.board(syncedBoard, drawnIntents) }
+        lastTurn = PhoneIntentFold.lastTurn(syncedTurn, drawnIntents)
     }
 
     public convenience init(mac: JoinedMac, phone: PhoneIdentity) {
@@ -1110,8 +1106,8 @@ import Observation
         var reached = false
         var hello: [String: Any] = ["t": "hello", "protocolVersion": PhoneContract.version,
             "as": "view", "viewFloor": PhoneContract.viewFloor, "system": "ios", "spellings": ["inf"],
-            "changes": [PhoneContract.frameParts, PhoneContract.cardAnnotations, PhoneGoogleWords.signInReturn, PhoneGoogleWords.accounts, PhoneGoogleWords.chat, PhoneContract.secretsAsk, PhoneContract.secretsBring,
-                        PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts, PhoneContract.endedCardDrafts, PhoneContract.broughtOverPicks, PhoneContract.reviewModelMenu, PhoneContract.buildMenu, PhoneContract.settingsCurrent,
+            "changes": [PhoneContract.frameParts, PhoneContract.cardAnnotations, PhoneGoogleWords.signInReturn, PhoneGoogleWords.accounts, PhoneGoogleWords.chat, PhoneContract.secretsAsk, PhoneContract.keyringFromPhone, PhoneContract.secretsBring,
+                        PhoneContract.cardAnswerSkipped, PhoneContract.cardDrafts, PhoneContract.endedCardDrafts, PhoneContract.broughtOverPicks, PhoneContract.reviewModelMenu, PhoneContract.buildMenu, PhoneContract.allowMenu, PhoneContract.settingsCurrent,
                         PhoneContract.choiceAttachments, PhoneContract.cardAnsweredByCrewmate, PhoneContract.catchUpShown,
                         PhoneContract.removalNotice,
                         PhoneContract.crewGrouping, PhoneContract.crewGroupingNone, PhoneContract.themeLooks, PhoneContract.automationSeveralTimes, PhoneContract.sentPictures,
@@ -1304,8 +1300,10 @@ import Observation
             homeKeepsDrafts = homeChanges.contains(PhoneContract.cardDrafts)
             cardDrafts.takesReviewModels = homeChanges.contains(PhoneContract.reviewModelMenu)
             cardDrafts.takesBuildSettings = homeChanges.contains(PhoneContract.buildMenu)
+            cardDrafts.takesAllow = homeChanges.contains(PhoneContract.allowMenu)
             homeStampsFeed = homeChanges.contains(PhoneContract.feedPushStamp)
             homeTakesChoiceAttachments = homeChanges.contains(PhoneContract.choiceAttachments)
+            homeTakesKeyring = homeChanges.contains(PhoneContract.keyringFromPhone)
             homeTakesPictureSets = homeChanges.contains(PhoneContract.pictureSets)
             homeTakesCrewmateFiles = homeChanges.contains(PhoneContract.crewmateTabFiles)
             homeHoldsTranscripts = homeChanges.contains(PhoneContract.crewmateTranscriptHeld)
@@ -1318,6 +1316,7 @@ import Observation
             if !homeSaysCallNow { call.heardNow(nil) }
             homeGroupsCrew = homeChanges.contains(PhoneContract.crewGrouping)
             homePreviewsRule = homeChanges.contains(PhoneContract.automationPreviewRule)
+            homeNamesSignIns = homeChanges.contains(PhoneContract.namedSignIns)
             homeFindsShared = homeChanges.contains(PhoneContract.communityFind)
             homeKeepsOwn = homeChanges.contains(PhoneContract.communityTabs)
             homeShowsItems = homeChanges.contains(PhoneContract.communityItemPages)
@@ -1494,6 +1493,10 @@ import Observation
                 settingsRevision += 1
             }
             hearSignIn(frame, replayed: replayed)
+            // The last usable subscription came or went, which opens or closes Home's way to a first one.
+            if !replayed, frame["channel"] as? String == "inf:models:changed" {
+                try await refresh(PhoneRequest.firstRun.rawValue, on: socket)
+            }
             if frame["channel"] as? String == "inf:save:unconfirmed" { saySaveUnconfirmed() }
             if frame["channel"] as? String == "inf:cards:thread", let payload = frame["payload"] {
                 let thread = try PhoneJSON.read(payload)
@@ -1612,7 +1615,7 @@ import Observation
         }
         // A push that supersedes the board read is the board that read would have brought.
         if channel == PhoneRequest.board.rawValue, boardAwaitsRead {
-            boardAwaitsRead = false; board = PhoneIntentFold.board(syncedBoard, ledger.intents)
+            boardAwaitsRead = false; board = PhoneIntentFold.board(syncedBoard, drawnIntents)
         }
         markReady(channel)
     }

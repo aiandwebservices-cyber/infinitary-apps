@@ -136,9 +136,12 @@ An `emit_card` action is `{ id, label, follows }` plus optional flags (`cardActi
   Its author owes it for every action that returns to them,
   one with neither an `effect` nor an `until`,
   and `emit_card` refuses a card that leaves one out,
-  naming each such button (`refuseMissingFollows` in `src/core/pi/cardTool.ts`).
+  naming each such button (`refuseMissingFollows` in `src/core/pi/cardLint.ts`).
+  A plan card owes none, since the app words all its buttons;
+  the tool reads that from what the card declares,
+  and the home asks for the lines again where the card turns out to be no plan.
   No code counts or judges the words.
-  Only the tool refuses: the home shows a card from a computer that runs work on an older version, with its buttons and no line.
+  The home asks that of no card from a computer on an older version, which it shows with its buttons and no line.
   The app words the line of every press it carries out itself - Decline,
   Critique,
   Advise,
@@ -331,7 +334,7 @@ The strip is at most two parts: the status line, and under it what needs the cap
   the lines the offered change adds and deletes (`+128 −42`,
   with `+128 added · −42 deleted` on rest,
   INF-820;
-  omitted for a card whose target is not the task's current change so it never shows another change's counts),
+  local counts are omitted for a card whose target is not the task's current change so it never shows another change's counts),
   and the task's effective care only when it is not Default (`Quick care`,
   `Careful care`,
   including a per-task ask).
@@ -348,7 +351,14 @@ The strip is at most two parts: the status line, and under it what needs the cap
   "Someone else's own story").
   The reference wraps under the states as a whole when they do not fit one line together, so no state is cut while the reference could move under it; only a state or a reference wider than the card is cut by an ellipsis, never widening the card.
   The strip names no model and no computer, because the card's top line shows both; the branch is deliberately not shown.
-  The host reads the lines from git at the offered version: the head the last check reading saw, else the task's branch.
+  A GitHub contribution note instead shows the numbered upstream pull request's additions,
+  deletions and file total from its existing read,
+  matched to repository,
+  request,
+  head and target branch;
+  an unavailable reading shows no count and triggers no extra request.
+  A note targeting a non-current contribution reads only that request's own saved version facts, never the current request's totals.
+  For other changes the host reads the lines from git at the offered version: the head the last check reading saw, else the task's branch.
   It counts a pushed version once as it first records that version's checks (`SettleFacts.countAhead`),
   so the lines are there when the card goes up,
   and asks for them again each time the card is drawn,
@@ -417,7 +427,11 @@ The strip is at most two parts: the status line, and under it what needs the cap
   A failed check whose newest run on the default branch failed too (`TaskDelivery.mainChecks`, INF-1915 fix 1) reads Fails on main too when the crewmate has not diagnosed it, and under its line the host writes, in the open, that main's newest run of this check failed as well, at which version and when it was read, so the captain sees what failed and why it is outside the change without opening anything; a diagnosed check keeps the crewmate's verdict as its row and gets the same host line under it.
 - A Review finding card, one naming a review with no merge or settle of its own, carries the reference alone: no state and nothing under the line (`taskFactsPartOf`, "Review finding attribution" below).
   A card already up with the whole strip takes the reference alone at its next refresh.
-- The strip is rendered from the task record every time the card is emitted or revised, scoped to the change the card's completion offer or merge review names (or the task's current change when neither is set); a card whose target is not the task's current change reads its link, checks and review from that pull request's own `ChangeRecord` and omits line counts.
+- The strip is rendered from the task record every time the card is emitted or revised,
+  scoped to the change the card's completion offer or merge review names (or the task's current change when neither is set);
+  a card whose target is not the task's current change reads its link,
+  checks and review from that pull request's own `ChangeRecord` and omits local line counts.
+  A non-current GitHub contribution note shows only that request's own matching saved upstream totals, or no count when they are unavailable or mismatched.
   The host refreshes open strips on task changes and their running times on the shared tick.
   Host fact refreshes update both the shown and staged card without an author revision or thread message, so the card, record and paired view read the same delivery facts.
   Each refresh shares a fact strip across those revisions inside the task-read projection, keyed by strip part and target so two open merge cards targeting different pull requests on one task do not share a cached strip; a task write invalidates it, and the next refresh reads again so time wording stays current.
@@ -887,6 +901,7 @@ The frame does, and only the frame (`docs/live-prototype-security.md` is the sec
   The window plays only a clip the card's body names, starts it only on the captain's own press, and plays one sound at a time, so a new press replaces the one before.
   The clip keeps playing while the window is hidden, and stops on Pause, at its end, or when its card leaves the front; `cards.sound` presses the strip's Play or Pause from the keyboard (`docs/keyboard.md`).
   A computer that runs work sends the clip home before the card, and only to a home that keeps clips (`card-sound-clips`, `src/shared/contract-changes/`).
+  A clip in a merge card story's own markup goes the same way, before the story, and a story with one is refused for a home that keeps none.
 - **Fonts by reference.**
   A preview draws a project's screens in that project's own typeface: an `@font-face` rule in its `<style>` sheet names a font file in its `src` `url()` - a path relative to the working copy, or an absolute path inside the task's evidence folder, where a crewmate saves a font its project links from an address.
   `font-src` admits only the host's own frame scheme, so a font named any other way loads nothing.
@@ -1882,6 +1897,36 @@ A crewmate's sign-off (`reply` with `signs_off`, `docs/card-threads.md` "Signing
 A decision its author marked as settled by the captain's reply (`settles`, `docs/card-threads.md` "Settled by your reply") ends the same way, its ended line "Settled by your reply" with the author's words in place of the withdrawal's (`settledLineOf`).
 `close_card`'s reason is the line the captain reads, so its parameter asks for one plain line written for them, and its answer says when the card stays up.
 
+### Files that wait elsewhere
+
+A picture or file attached to a card's reply field stays in the page that took it until it is sent (`docs/composer.md`, "Where bytes live").
+Every other screen that shows the card says so above its field (`FilesElsewhere`,
+`src/renderer/src/cards/FilesElsewhere.tsx`):
+one line for each device that holds some,
+with how many pictures and files and the device's name,
+and after the last line that an answer from here goes without them.
+The words and their counting are `waitingElsewhereLines` in `src/shared/filesWaiting.ts`; a long paste is a file.
+
+- **In reach** a line says they wait on that device; **out of reach** it says they were waiting when the device was last in reach, with the time, or the date and time when that was not today.
+- **On the same computer** it says another window here holds them, the card overlay included.
+- **It goes** when they are sent or removed, the card closes, the page that held them closes or loads again, or that device's app starts again without them.
+  Removing a device in Settings → Your devices takes its lines too.
+- **It never changes a press.**
+  A choice stays one press with no question, and leaves the files where they are.
+- **What travels** is counts, the card's id and the page's own random id; the first mate's computer knows the device from the connection.
+  No name or byte leaves the page, and no agent, command or call reads the counts.
+
+A page tells its own program what waits in its fields (`followFilesHere`, `src/renderer/src/app/filesWaiting.ts`; `inf:cards:waiting-here`).
+The program says every page's list as one (`FilesWaitingHere`,
+`src/main/filesWaiting.ts`) to the first mate its windows show,
+and an empty one to every other it keeps;
+a paired browser's page says its own (`src/web/pageWaiting.ts`).
+Each says the whole list again at every welcome (`inf:cards:waiting`), an empty one included, so an app that started again without the files takes its line back.
+`CardDrafts` stays the drafts' one writer and keeps the counts beside them (`FilesWaitingAtHome`, `src/core/orchestrator/filesWaiting.ts`), one row for each card and device.
+They count as nothing unsent, move no revision and keep no card up; `CardDraft.waiting` carries them to the windows.
+The change is `files-waiting-elsewhere`: a client that does not list it gets drafts without the part, and a first mate that does not list it is never asked.
+The rules that hold in every order of events are tried in `src/core/orchestrator/filesWaiting.bounded.test.ts`.
+
 ### What you left on a card that ended
 
 What the captain entered on a card - picks,
@@ -1926,7 +1971,10 @@ an outside report of eight cards whose unsent picks went when their author withd
   each after a pick made a moment ago has reached the computer.
   Put every card aside does the same to each ended card (`putEndedAside`, `src/renderer/src/app/stackActions.ts`).
   `EndedCards.move` takes an ended card aside only while it holds something unsent.
-  Files and pictures are in no draft: an ended card whose field holds only those stays on the stack through Put every card aside, and its own minus sends them with the Close.
+  A draft says how many pictures and files wait in a card's field and on which device,
+  never the files ("Files that wait elsewhere"):
+  an ended card whose field holds only those stays on the stack through Put every card aside,
+  and its own minus sends them with the Close.
 - `CardDraft.unsentPicks` counts the picks that differ from the newest answers the captain sent under this opening of the card (`sentAnswers`, `src/core/storage/cardEvidenceStore.ts`).
   While it is above zero,
   or the field holds words or a note is queued,
@@ -2238,7 +2286,7 @@ The 4,096 UTF-8 bytes named in the authoring instructions are an authoring budge
 Controls update the preview and the card's unsent draft only: no author turn and no submission; the draft is kept on the first mate's computer and shown in every window like any pick ("Unsent picks follow you"), until a press or reply submits it.
 The footer choices and author-directed replies submit the current settings.
 A preview ships nothing: its author's scratch stays private in its working copy, and the author revises the same card as feedback arrives.
-It closes like every plan card, with **Approve and build**, **Save and defer** and **Abandon** ("The handoff" below).
+Once it lists its parts and drops `design_only` it is a plan card, and the app draws its buttons ("The handoff" below); a design-only preview keeps its author's own.
 
 The click-to-send capture of contract 4.20 and before - a body button calling `inf.action("use-settings", value)` - is retired from the contract.
 The path stays for cards already stored: the optional fourth `inf:cards:act` argument still carries a frame value (protocol 1.23.0), the core still bounds it and refuses frame-triggered effects, and the wake still quotes it as `Card action value (JSON)`.
@@ -2250,8 +2298,14 @@ The host decides none of it - it records the closing choice and answers, verifie
 One source marks each passage's readers: the first mate's prompt (`FIRSTMATE_HANDOFF`), every crewmate's prompt (`CREWMATE_HANDOFF`), an answer task's answer-shape section (`ANSWER_HANDOFF`, what a planner acts on) and the basis section of a change built on an answer (`BASIS_HANDOFF`, what a builder acts on); a review's basis section names the change it reads and carries none of it.
 A crewmate's prompt keeps only what every crewmate needs - the question-card flags, the steering limit and merge consent - and reads the planner's and builder's passages in the brief of the work that needs them (INF-6570's budget card, the captain's choice); the first mate reads every passage but those two briefs' crewmate-only steps.
 
-- A ready plan for a product change offers **Approve and build** as its default, and a ready plan for an operation offers **Start the next step**, each beside **Save and defer** and **Abandon**; a plan with a preview offers the same three for a product change.
-  Choosing that default queues the approved pieces with their prerequisites; the existing queue starts each when its blockers clear.
+- A planner declares its plan's parts and steps and gives the card no actions:
+  the app draws **Save and defer**,
+  **Abandon**,
+  **Critique** and the approval,
+  **Approve and build**,
+  or **Start the next step** when no part ships a change (`docs/delivery-rigor.md`,
+  "A plan card's buttons").
+  Choosing the approval queues the approved pieces with their prerequisites; the existing queue starts each when its blockers clear.
   A piece that includes a captain-only action starts normally, and its crewmate asks on a card when it reaches that action, without a separate filing hold.
   Queued means `when-ready`; Backlog means `on-request`, waiting for the captain's word, with no separate plan mark.
   Work the captain reserved to start personally, or moved back to Backlog after approval, stays there until fresh authorization; older approval cannot queue it again.

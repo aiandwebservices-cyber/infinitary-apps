@@ -14,6 +14,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | a panel by <name> | <name>의 패널 | |
 | A phone (the item under Devices) | 휴대폰 항목 |  |
 | a stronger model | 더 강력한 모델 | |
+| Abandon (a plan card's button) | 버리기 | Closes the plan and files none of it; never the word for Cancel. |
 | About (the phone's Settings row) | 정보 | Under This phone; holds the app's version and the privacy policy. |
 | account | 계정 | |
 | action (an integration action) | 동작 | Kept apart from 작업 (task) |
@@ -31,6 +32,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Always use | 항상 사용 | The model setting that skips levels |
 | any device (who the web address's switch lets in to the page) | 모든 기기 | Devices outside the person's own Tailscale network too; never Funnel. |
 | Appearance | 모양 | As macOS's Korean System Settings names it |
+| Approve and build / Save and defer (a plan card's buttons) | 승인하고 만들기 / 저장하고 미루기 | |
 | Approves secret uses (switch) | 비밀 정보 사용 승인 | The computer's Settings → Devices should show the same words. |
 | Ask first | 먼저 묻기 | a Crew actions mode |
 | Asks you (the other choice of that setting) | “매번 물어봄” | |
@@ -64,6 +66,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | certificate (the HTTPS certificate Tailscale gives a computer's name) | 인증서 | "HTTPS 인증서", as the Tailscale rows already say. |
 | certificate log (public, where certificates are recorded) | 인증서 로그 | "공개 인증서 로그". |
 | Chat (card button) | 채팅 | Pages name it as the button shows. |
+| Chrome profile (one of several a person keeps in Chrome) | Chrome 프로필 | As Chrome itself names it. |
 | CI's queue (where a check run waits) | CI 대기열 | As the app says it: "CI 대기열에서 대기 중". |
 | claim (recorded claim) | 주장 | "Recorded claim" is 기록된 주장 |
 | clipboard | 클립보드 | Where Copy value puts a secret's value. |
@@ -285,6 +288,7 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Settings | 설정 | |
 | sign (a commit), signing key | 서명, 서명 키 | "서명된 커밋" |
 | sign-in / sign in | 로그인 / 로그인하다 | Korean software uses 로그인 for both the noun and the verb |
+| Sites that ask first | 먼저 물어보는 사이트 | |
 | spending limit (one the person set at the provider itself, such as OpenRouter) | 지출 한도 | Never the word for a spending budget, which Infinitary keeps. |
 | squash (the host's merge method) | 스쿼시 | GitHub's Korean docs. |
 | Stable, Alpha (the update channels) | 안정, 알파 | Quoted in a sentence: “안정” 채널. |
@@ -348,5 +352,6 @@ Particles after a filled value are avoided by word order, or written in the pair
 | Wrapped (the Usage view) | Wrapped | The feature's name, never translated. |
 | yes (a person's yes at a computer before another device drives it) | 허용 | Same word as the 허용 button; 허용 대기 중 for Waiting for a yes, 모든 허용 끝내기 for End every yes |
 | Your asks (the task board view of your messages that started work) | 내 요청 | |
+| Your own Chrome (the Chrome a person browses with) | 내 Chrome | |
 | your plan's allowance | 사용 한도 | "allowance left" is 남은 한도; never 할당량 |
 | your project | 프로젝트 | "Your" is dropped |

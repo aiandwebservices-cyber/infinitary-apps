@@ -62,6 +62,11 @@
   margin-inline: 0;
 }
 
+/* The two ways, and a form open under one, stand apart. */
+[data-first-mates-add] > :is(.fm-join-row, .fm-join-aside) + :is(.fm-join-group, .fm-join-aside) {
+  margin-top: var(--space-3);
+}
+
 .fm-devices-box > .fm-devices-row:first-child {
   border-top: 0;
 }

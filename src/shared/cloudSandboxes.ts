@@ -21,6 +21,9 @@ export const CLOUD_NAMES: Readonly<Record<CloudProvider, string>> = {
 export const knownProvider = (provider: string | undefined): CloudProvider | undefined =>
   CLOUD_PROVIDERS.find((known) => known === provider);
 
+/** A sandbox provider where a computer's id could stand, as a group of crew or a move's end: this, then its id. */
+export const CLOUD_GROUP = "cloud:";
+
 /**
  * The cloud sandbox a task's commands run in, named by its provider alone:
  * never the account, which only Settings shows. `provider` is a
@@ -33,6 +36,9 @@ export const taskSandboxSchema = z.object({
   stopped: z.literal(true).optional(),
 });
 export type TaskSandbox = z.infer<typeof taskSandboxSchema>;
+
+/** The providers that delete a stopped machine with its files, 14 days after it stopped (`KEPT_SECONDS`). */
+export const CLOUD_FORGETS: readonly CloudProvider[] = ["e2b", "agent37"];
 
 /** Long enough for a quiet build, and at most the hour E2B's free plan runs a machine for. */
 export const LEASE_MINUTES = [15, 30, 60] as const;

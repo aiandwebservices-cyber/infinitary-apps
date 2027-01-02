@@ -1,4 +1,4 @@
-import { type CloudProvider, knownProvider } from "@shared/cloudSandboxes";
+import { CLOUD_GROUP, type CloudProvider, knownProvider } from "@shared/cloudSandboxes";
 import type { CrewGrouping } from "@shared/preferences";
 
 /**
@@ -28,8 +28,7 @@ export const HOME_GROUP = "home";
 /** A project group's id is this, then the project's id: never a computer's id. */
 export const PROJECT_GROUP = "project:";
 
-/** A cloud sandbox provider's group is this, then the provider's id: never a computer's id. */
-export const CLOUD_GROUP = "cloud:";
+export { CLOUD_GROUP };
 
 export const providerGroup = (provider: CloudProvider): string => CLOUD_GROUP + provider;
 

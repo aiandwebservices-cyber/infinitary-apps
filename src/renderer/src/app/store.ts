@@ -7,8 +7,9 @@ import type { FirstMatesView, ShowFirstMateRefusal } from "@shared/firstMates";
 import type { FirstmateTurnView } from "@shared/firstmateTurn";
 import type { CrewWord, FirstRunView } from "@shared/firstRun";
 import type { LastRound, LastTurn } from "@shared/lastTurn";
-import { isLostAnswer } from "@shared/lostAnswer";
+import { isLostAnswer, wentUnanswered } from "@shared/lostAnswer";
 import type { ReleaseNotesView } from "@shared/releaseTracking";
+import type { SetUpRun } from "@shared/setUpRun";
 import type { TaskBoard, TaskStatus } from "@shared/tasks";
 import type { ShownTurn } from "@shared/turnIntents";
 import { create, type StoreApi } from "zustand";
@@ -39,7 +40,13 @@ import { askThread } from "./askThread";
 import { type CardSlice, cardSlice } from "./cardActions";
 import { startCardDrafts } from "./cardDrafts";
 import { readCardsAgain } from "./cardsReadAgain";
-import { type ComposerSlice, composerSlice, mainInputHeld, mainSendWaits } from "./composer";
+import {
+  type ComposerSlice,
+  composerSlice,
+  firstRunUnread,
+  mainInputHeld,
+  mainSendWaits,
+} from "./composer";
 import { keepWordsByFirstMate } from "./firstMateWords";
 import { followPolicy } from "./followPolicy";
 import { followOverlayLending } from "./lendDraft";
@@ -116,7 +123,8 @@ type ShellCore = {
    */
   firstRun: FirstRunView | null;
   /**
-   * Whether the first read of `firstRun` has settled, answered or not.
+   * Whether the first read of `firstRun` has settled, answered or failed. One this computer's
+   * first mate was not yet there to answer is asked again once it is (`loadFirstRun`).
    * Until it has, a send waits (`mainSendWaits`): a fresh profile's gate
    * may be up, and a turn sent then would skip its welcome.
    */
@@ -255,10 +263,18 @@ type ShellCore = {
    */
   firstMateTakeOver: string | null;
   /**
-   * Connect to an existing first mate was picked in the menu: Settings ->
-   * Devices opens Join by its address with its field focused, once.
+   * A way to add a first mate was picked in the menu or by a link from
+   * another form: Settings -> Devices opens it once, with its field focused
+   * and the address typed there so far in it.
    */
-  firstMateConnect: boolean;
+  firstMateAdd: { way: "set-up" | "connect"; address?: string } | null;
+  /** The setup's form asked for + A computer's instead: Settings -> Devices opens that once, with this address in it. */
+  computerAdd: { address: string } | null;
+  /**
+   * The one setup of a first mate on another computer, as the program holds
+   * it (docs/first-launch.md, "Setting it up from here"); null while none runs.
+   */
+  setUpRun: SetUpRun | null;
   /**
    * The first mate a switch to it was just refused for, with why, which its
    * item in the switcher and its row in Settings -> Devices say until the
@@ -524,7 +540,9 @@ export const useShellStore = create<ShellState>()((set, get) => ({
   firstMates: null,
   firstMatesOpen: false,
   firstMateTakeOver: null,
-  firstMateConnect: false,
+  firstMateAdd: null,
+  computerAdd: null,
+  setUpRun: null,
   firstMateRefused: null,
   secretsShown: false,
   secretsSitesOnly: false,
@@ -579,6 +597,8 @@ export const useShellStore = create<ShellState>()((set, get) => ({
         });
     } else if (linkCameBack(before, thisMac)) {
       void windowReads.welcome(false);
+      // The gate's first read, refused while the first mate was away, is still owed (`loadFirstRun`).
+      if (firstRunUnread(get())) void get().loadFirstRun();
       get().confirmLost();
     }
   },
@@ -611,6 +631,18 @@ export const useShellStore = create<ShellState>()((set, get) => ({
       .firstMates()
       .then((firstMates) => {
         if (!get().firstMates) set({ firstMates });
+      })
+      .catch(() => {});
+    // The setup of a first mate elsewhere, which goes on while the window reloads.
+    let setUpHeard = false;
+    window.infinitary.devices.onSetUpRun((setUpRun) => {
+      setUpHeard = true;
+      set({ setUpRun });
+    });
+    void window.infinitary.devices
+      .setUpRun()
+      .then((setUpRun) => {
+        if (!setUpHeard) set({ setUpRun });
       })
       .catch(() => {});
     // Asked once: a build offers Devices or not for as long as it runs. A
@@ -727,7 +759,10 @@ export const useShellStore = create<ShellState>()((set, get) => ({
           .firstMates()
           .then((firstMates) => set({ firstMates }))
           .catch(() => {});
-    } catch {
+    } catch (error) {
+      // This computer's own first mate is still starting: nothing is settled, and a send pressed
+      // meanwhile waits on. The window reads the gate again once it is back (`applyThisMac`).
+      if (get().thisMac?.role === "home" && wentUnanswered(error, "inf:app:first-run")) return;
       // An unreadable core answer leaves the last known state in place. A
       // first read that fails still settles: sends go as they would with no
       // gate, rather than waiting for a read that may not come.

@@ -343,6 +343,26 @@
       "launches": 1
     }
   },
+  "subscriptions": {
+    "iphone": {
+      "reads": 1501,
+      "launches": 1
+    },
+    "ipad": {
+      "reads": 1573,
+      "launches": 1
+    }
+  },
+  "subscriptions-manage": {
+    "iphone": {
+      "reads": 1298,
+      "launches": 1
+    },
+    "ipad": {
+      "reads": 1867,
+      "launches": 1
+    }
+  },
   "move-reach": {
     "ipad": {
       "reads": 478,
@@ -577,6 +597,12 @@
     "ipad": {
       "reads": 499,
       "launches": 4
+    }
+  },
+  "cards-keyring": {
+    "iphone": {
+      "reads": 684,
+      "launches": 1
     }
   }
 }

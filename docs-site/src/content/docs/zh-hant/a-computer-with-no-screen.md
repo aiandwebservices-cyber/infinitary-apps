@@ -145,6 +145,7 @@ infinitary link
 接著視窗會顯示「在……上為你的大副連結一個方案。登入會從這裡進行。」，「……」是那台電腦的名稱。
 在你面前的這台電腦上選擇你的供應商，並依照它的要求登入。
 訂閱方案可以回應後，訊息框會開啟，你的大副也就準備好了。
+你也可以從控制這位大副的 iPhone、iPad 或 Android 手機連結訂閱方案；請參閱[手機上的設定](/zh-hant/iphone-and-ipad/#settings-on-the-phone)。
 請參閱[第一次啟動](/zh-hant/first-launch/#connect-a-subscription)。
 
 ## 只用手機設定 {#set-it-up-with-only-a-phone}
@@ -235,6 +236,7 @@ infinitary start-at-boot --off
 如果大副在 Linux 上啟動後機密仍然鎖著，每個視窗都會顯示一張卡片。
 解鎖前，船員無法使用已儲存的機密、在「整合」中登入的帳號，以及 Google 和 MCP 金鑰。
 如果使用 GNOME Keyring，你可以在卡片上輸入金鑰圈密碼，即使在另一台電腦上也可以。
+在手機或平板上，按訊息框下方提示裡的**解鎖**，在那裡輸入密碼。
 如果使用 KWallet 或 KeePassXC，請在那台 Linux 電腦上解鎖儲存區。
 機密一開啟，所有視窗中的卡片就會消失。
 

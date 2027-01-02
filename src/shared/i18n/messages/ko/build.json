@@ -18,6 +18,7 @@
   "buildMenuMergesOnItsOwnDetail": "검사를 통과하면, 위험도와 관계없이",
   "buildMenuMerging": "병합",
   "buildMenuNone": "이 버튼은 지금 제공하는 설정이 없습니다",
+  "buildMenuOffNoCrewmate": "시작되는 선원이 없어서 설정할 것이 없어요.",
   "buildMenuReading": "설정을 읽는 중",
   "buildMenuSet": "설정",
   "buildMenuStart": "시작",

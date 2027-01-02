@@ -38,6 +38,8 @@ export type AndroidPartRow = {
    * forwards each port `reach-listens` names while the class runs and tells the home once it has.
    */
   reach?: boolean;
+  /** The part joins through the home's weak path (`big-home-link`), whose port the runner forwards first. */
+  weakPath?: boolean;
   /**
    * The part's journey sends through Infinitary's live push relay and Firebase, so the runner starts its home without the
    * stand-in relay, and the part runs only when a request names it: no default or affected request deals it.
@@ -52,6 +54,10 @@ export type AndroidPartRow = {
   call?: boolean;
   /** The part's crewmate is given a browser, so the runner starts its home with the command process that needs (`tests/helpers/phoneBrowser.ts`). */
   browser?: boolean;
+  /** The part's computer is a server with no secret store yet (`tests/helpers/phoneKeyring.ts`). */
+  keyring?: boolean;
+  /** The part connects the computer's first subscription, so the runner starts its home with none and stand-in providers (`tests/helpers/phoneSignIns.ts`). */
+  subscriptions?: boolean;
 } & (
   | { devices?: undefined; onlyOn?: undefined }
   | { devices: readonly AndroidTier[]; why: string; onlyOn?: true }
@@ -61,6 +67,7 @@ const TASK_LIST_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/
 const KEYBOARD_PROBE = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/KeyboardJourney.kt";
 const CARD_BODY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/CardBodyJourney.kt";
 const CARD_PAGES = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/CardPagesJourney.kt";
+const SUBSCRIPTION_STEPS = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/SubscriptionStepsJourney.kt";
 const GOOGLE_SETTINGS = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/GoogleSettingsJourney.kt";
 const TALK_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/TalkJourney.kt";
 const SETTINGS_JOURNEY = "android/app/src/androidTest/kotlin/com/getinfinitary/app/journeys/SettingsJourney.kt";
@@ -177,7 +184,7 @@ export const ANDROID_PARTS = [
   { name: "project-filter", test: "com.getinfinitary.app.journeys.ProjectFilterJourney", iphone: "project-filter", owns: [TALK_JOURNEY], devices: ["tablet"], why: "on a tablet Tasks and Panels narrow under the focus row beside the wide layout's sidebar" },
   { name: "project-filter-cards", test: "com.getinfinitary.app.journeys.ProjectFilterCardsJourney", iphone: "project-filter-cards" },
   { name: "tasks-rest", test: "com.getinfinitary.app.journeys.TasksRestJourney", iphone: "tasks-rest", devices: ["tablet"], why: "a tablet's wider Tasks list lays out each sub-line and its rows at its own width" },
-  { name: "big-home", test: "com.getinfinitary.app.journeys.BigHomeJourney", iphone: "big-home", owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "a tablet's wide layout draws Tasks, a card and Panels at its own width, over more rows at once" },
+  { name: "big-home", test: "com.getinfinitary.app.journeys.BigHomeJourney", iphone: "big-home", weakPath: true, owns: [TALK_JOURNEY, SETTINGS_SCRIPT], devices: ["tablet"], why: "a tablet's wide layout draws Tasks, a card and Panels at its own width, over more rows at once" },
   { name: "talk-drafts", test: "com.getinfinitary.app.journeys.TalkDraftsJourney", iphone: "talk-drafts" },
   { name: "scene-drift", test: "com.getinfinitary.app.journeys.SceneDriftJourney", iphone: "scene-drift" },
   { name: "languages", test: "com.getinfinitary.app.journeys.LanguagesJourney", iphone: "languages", owns: [TALK_JOURNEY, SETTINGS_SCRIPT] },
@@ -202,11 +209,16 @@ export const ANDROID_PARTS = [
   // answers the system's question where the simulator's Face ID does. The iPhone checks approvals in its rest part;
   // here they have a part of their own.
   { name: "cards-secret", test: "com.getinfinitary.app.journeys.CardsSecretJourney", iphone: "cards-secret" },
+  // docs/secrets.md, "From a phone": a server's keyring made and unlocked with its password typed on the phone.
+  { name: "cards-keyring", test: "com.getinfinitary.app.journeys.CardsKeyringJourney", iphone: "cards-keyring", keyring: true, owns: [SETTINGS_SCRIPT] },
   { name: "cards-secret-bring", test: "com.getinfinitary.app.journeys.CardsSecretBringJourney", iphone: "cards-secret-bring", devices: ["tablet"], why: "a bring card's tick rows and Bring into Secrets lay out in the wide layout's card column beside the sidebar" },
   { name: "secrets-approvals", test: "com.getinfinitary.app.journeys.SecretsApprovalsJourney", owns: [SETTINGS_SCRIPT] },
   { name: "take-over", test: "com.getinfinitary.app.journeys.TakeOverJourney", iphone: "take-over", standby: true },
   // A task's browser from the phone (docs/android/task-browser.md), in the Chrome on the computer that runs it.
   { name: "browser", test: "com.getinfinitary.app.journeys.BrowserJourney", iphone: "browser", browser: true, devices: ["tablet"], why: "the page is laid out for the tablet's own room, and a keyboard's Ctrl L types an address" },
+  // A computer's subscriptions from the phone (docs/android/subscriptions.md), against stand-in providers.
+  { name: "subscriptions", test: "com.getinfinitary.app.journeys.SubscriptionsJourney", iphone: "subscriptions", subscriptions: true, owns: [SUBSCRIPTION_STEPS, SETTINGS_SCRIPT], devices: ["tablet"], why: "the first subscription's choices stand in the wide layout's Home, and the steps open as a sheet over it" },
+  { name: "subscriptions-manage", test: "com.getinfinitary.app.journeys.SubscriptionsManageJourney", iphone: "subscriptions-manage", subscriptions: true, owns: [SUBSCRIPTION_STEPS, SETTINGS_SCRIPT], devices: ["tablet"], why: "the steps open as a sheet over the wide layout's Settings, and are driven by a keyboard" },
   // A move's reach check asked of the phone, and Reach it at another address while the computer is out of reach.
   { name: "move-reach", test: "com.getinfinitary.app.journeys.MoveReachJourney", iphone: "move-reach", reach: true, devices: ["tablet"], why: "Your computer opens as a sheet half the tablet's height, which must open whole as the keyboard comes up for its address field" },
   // The keyboard's room over a card (docs/android.md, "Home cards"): these parts read the screen through `KeyboardJourney`

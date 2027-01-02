@@ -200,7 +200,12 @@ Moved verbatim from `AGENTS.md` on 2026-09-24; `docs/README.md` lists this page.
 ### Stage entrances
 
 Each stack entry on the stage is a `StageEntry` keyed by its mount (`stageSlots.ts`), inside the measured shell, leaving the pager and geometry outside it.
-Entrance eligibility is captured at birth: the initial cards read is static, and only an entry born shown on an otherwise empty stage takes the arrival - a fade, a 12px rise and a growth from 98% over `--dur-arrive` (420ms) - and its body's first-draw fade.
+Entrance eligibility is captured at birth:
+the initial cards read is static,
+and only an entry shown first on an otherwise empty stage,
+born there or prepared for it (below),
+takes the arrival - a fade,
+a 12px rise and a growth from 98% over `--dur-arrive` (420ms) - and its body's first-draw fade.
 A replacement never takes an entrance; it moves (below).
 Revisions and responsive updates do not remount an entry.
 Reply history predating the document is static; new message ids reveal once per document, even when a hidden card returns.
@@ -224,6 +229,22 @@ plus a populated Info document only during the same task’s tab visit and the t
   Any ordinary ready card is prepared, with a script or without: its page is born held (below), so nothing of its own runs before it is shown.
   Task records and past cards are read when shown, since opening a record marks its filing opened, and a card still being written waits until it is ready.
   Nothing is prepared behind a hidden window, and preparing marks nothing read, folds no rail and moves nothing on screen.
+- **The card you point at** takes the prepared slot from the successor while the pointer or the keyboard rests on a Tasks row or a board tile whose card is put aside,
+  since a press there comes sooner than a close (`stage/useEntryToPrepare.ts`, by `entryToPrepare`,
+  `stage/entryView.ts`).
+  A task's key in a panel's words counts for none, since a press there opens the task's record or its project.
+  A panel's page says when a rest counts (`frameRealm/rowRest.ts`), as the window hears no move inside a frame:
+  once the pointer has been still on one row for 50 ms, with each move, row change or scroll starting that over;
+  at once on the keyboard's focus, unless an arrow key is held;
+  and at once as a button goes down.
+  The Tasks list scrolls in the window, which its page cannot hear, so the window holds a pointer's rest until that scroll has been still for 50 ms too.
+  So a sweep over many rows, by moving or by scrolling, prepares nothing, and one card at a time is prepared.
+  The window finds the card by the rule the press itself follows (`putAsideCardOf`,
+  `plugins/point/openTask.ts`) and holds which one it is (`plugins/point/pointedCard.ts`),
+  through the press,
+  which lets go of its row before the card is shown, and before the window has judged the press.
+  Then, or once the row is left, the slot goes back to the successor.
+  The card is prepared exactly as a successor is, on an empty stage too, where the card layer stands unseen meanwhile, and at once rather than after the shown card's moves.
 - **Leaving drawing** (`outgoing`): the entry that was on screen, kept inert and hidden from assistive technology in exactly the box it was shown in through its move; paging and replacements may hold it until the selected entry gets ready.
   Its corner keeps the buttons it was shown with (find, maximize and hide), pressing nothing, so the held drawing never changes before the selected entry replaces it (issue #731; `heldCorner`, `stage/drawStageSlots.tsx`).
 
@@ -328,7 +349,8 @@ Opening the thread under a lone card therefore keeps what the captain did in the
 A beside thread preserves the body's drawn witness when its document, theme and column width are unchanged; an in-place thread keeps a separate drawing identity.
 This lets an actually drawn final answer clear its exact-update new mark without paging away and back.
 
-The bridge's per-document identity and `initialize` handshake put theme, width and form state ahead of DOM readiness, fonts and two drawing frames.
+The bridge's per-document identity and `initialize` handshake put theme, width and form state ahead of DOM readiness, fonts and one drawing frame.
+A page reports its first drawing in that frame: a busy window gives an unseen page about one frame a second, so each further frame could hold a prepared card back by as much.
 `FrameController.onDrawn` is the reusable first-draw seam for cards and other frame surfaces; birth and provisional/zero resize reports are not drawing.
 Stale documents are rejected.
 Resize reports remain intrinsic, coalesced per paint, with immediate ceil height and the existing 48px floor; none consume animated shell height.
@@ -337,7 +359,15 @@ Natural measurement temporarily releases the shell constraint before paint, then
 Same-entry growth, drafts and controls remain instant.
 Resize/drag/focus, reduced motion and error/Retry also remain usable.
 
-How a replacement draws is judged by eye and by recordings; the journeys through it (paging, a reply draft kept across paging and a card-body disclosure in `tests/browser/phase4-cards.test.tsx`; the shared minus, the next-card rule and a lone card's reply keeping its body in `stage-reveals.spec.ts`) are end-to-end and browser tests, and `stageSlots.test.ts` and `stackActions.test.ts` own the lifecycle and selection ordering.
+How a replacement draws is judged by eye and by recordings;
+the journeys through it (paging,
+a reply draft kept across paging and a card-body disclosure in `tests/browser/phase4-cards.test.tsx`;
+the shared minus,
+the next-card rule and a lone card's reply keeping its body in `stage-reveals.spec.ts`) are end-to-end and browser tests,
+`pointedCard.bounded.test.ts` tries every short order of pointing,
+pressing and leaving,
+`last-presses.spec.ts` times the press on a put-aside card's row,
+and `stageSlots.test.ts` and `stackActions.test.ts` own the lifecycle and selection ordering.
 Shared e2e helpers read the shown entry (`tests/e2e/stack.ts` `SHOWN_ENTRY`): a prepared or leaving entry is never "the card".
 
 ### Held preparation
@@ -351,7 +381,12 @@ The page then releases once its markup is read: the scripts go back in order und
 It reports its drawing at once rather than on its next frame, because a hidden frame's frames are throttled, and its first two frames after the release settle the drawing rather than count as a live change.
 So scripts behave like `defer` in every card, prepared or not.
 
-The bounds stay where they were: one prepared card, chosen by the same rule; the ordinary document pair plus the same-task parked Info document; a closed card leaves at once; a new version, width or theme prepares afresh (the draw key); a hidden window drops the prepared page, and so does a window nobody has touched for a minute, which prepares again at the next pointer move, key, scroll, focus or press in a card's frame (`useAtRest`, `src/renderer/src/app/stage/atRest.ts`); the watchdog runs from the mount.
+The bounds stay where they were.
+One card is prepared, the one pointed at or else the successor (`entryToPrepare`), beside the ordinary document pair and the same-task parked Info document.
+A closed card leaves at once, and a new version, width or theme prepares afresh (the draw key).
+A hidden window drops the prepared page, and so does a window nobody has touched for a minute (`useAtRest`, `src/renderer/src/app/stage/atRest.ts`).
+That window prepares again at the next pointer move, key, scroll or focus, press in a card's frame, or rest that a pointer, key or press made on a panel's task.
+The watchdog runs from the mount.
 A prepared page that was refused or stopped is not shown as such: shown, the card mounts afresh, and Retry belongs to that mount.
 A prepared scripted card costs one more idle renderer process while it waits.
 Not held: animated GIF and WebP pictures, `<marquee>`, and `@starting-style` entrances.

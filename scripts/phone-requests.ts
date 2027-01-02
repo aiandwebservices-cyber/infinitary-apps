@@ -13,6 +13,8 @@ export const requests = {
   secretApprovals: "inf:secrets:approvals", secretEnroll: "inf:secrets:enroll", secretDecide: "inf:secrets:decide",
   // INF-4239 piece 4: Keep on Infinitary's own ask to keep a secret (docs/secrets.md, "Asking to keep a secret").
   secretKeep: "inf:secrets:keep",
+  // The keyring password typed on the phone (docs/secrets.md, "From a phone").
+  secretKeyring: "inf:secrets:keyring",
   // Bring into Secrets on Infinitary's own bring card: the pass and the ticked rows (docs/secrets.md, "Bringing secrets from another tool").
   secretBring: "inf:secrets:bring",
   // INF-3454's phone part: Google's row in the phone's Settings (docs/ios.md, "Google in Settings").
@@ -30,6 +32,11 @@ export const requests = {
   // computer's own actions (docs/ios.md, "Settings pages in the computer's words").
   accounts: "inf:accounts:list", quota: "inf:quota:snapshot", providers: "inf:auth:providers",
   devicesShown: "inf:devices:shown", deviceSignIns: "inf:devices:sign-ins", firstmateAccount: "inf:settings:firstmate-account:get",
+  // Connecting, renewing and managing subscriptions from the phone (docs/ios.md, "Subscriptions from the phone").
+  accountAdd: "inf:accounts:add", accountSignIn: "inf:accounts:sign-in", accountRemove: "inf:accounts:remove",
+  accountRename: "inf:accounts:rename", accountEnabled: "inf:accounts:set-enabled",
+  authAnswer: "inf:auth:prompt-reply", authCancel: "inf:auth:cancel", authFlow: "inf:auth:flow",
+  missingClients: "inf:auth:missing-clients", installClient: "inf:auth:install-client",
   automations: "inf:automation:list", automationHistory: "inf:automation:history", automationPreview: "inf:automation:preview",
   automationProjects: "inf:projects:list",
   // A change to a project file's rule, applied from the phone's rule page (docs/project-files.md, "Apply").
@@ -89,6 +96,7 @@ export const requests = {
   browserWatch: "inf:browser:watch", browserUnwatch: "inf:browser:unwatch", browserSize: "inf:browser:size",
   browserInput: "inf:browser:input", browserTake: "inf:browser:take", browserReturn: "inf:browser:return",
   browserAsk: "inf:browser:ask", browserStop: "inf:browser:stop", browserReopen: "inf:browser:reopen",
+  browserOwnChrome: "inf:browser:own-chrome:change",
   // A Report sheet's facts and its Send (docs/sharing.md, "A report of a model's words").
   reportPreview: "inf:settings:sharing:report-preview", report: "inf:settings:sharing:report",
   // A card shared as a link (docs/card-links.md, "Sharing from a phone"): the first mate's computer builds, seals and

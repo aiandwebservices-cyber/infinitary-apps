@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AutomaticCloudAsks,
+  CLOUD_FORGETS,
   CLOUD_NAMES,
   type CloudLimits,
   type CloudProvider,
@@ -12,17 +13,20 @@ import { formatList } from "@shared/i18n/format";
 import * as m from "@shared/i18n/messages.generated";
 import type { Account } from "../../../worker-environments/drivers/cloud/driver.ts";
 import type { Price } from "../../../worker-environments/drivers/cloud/provider.ts";
-import { PROVIDERS } from "../../../worker-environments/drivers/cloud/providers.ts";
+import { BY_SSH, PROVIDERS } from "../../../worker-environments/drivers/cloud/providers.ts";
+import { gitSsh } from "../../../worker-environments/drivers/windows/gitForWindows.ts";
 import { englishOf, type SaidPart, saidPart } from "../../shared/i18n/said";
 import { SaidError } from "../../shared/i18n/saidError";
 import { hostEnv } from "../hostEnv";
 import type { IntegrationKeys } from "../integrations/secrets";
+import { windowsBash } from "../pi/windowsBash";
 import { hostPlatform } from "../platform";
 import { type CloudConnection, CloudConnectionStore } from "../storage/cloudConnectionStore";
 import { CloudSpendingStore } from "../storage/cloudSpendingStore";
 import type { AppDatabase } from "../storage/db";
 import { SettingsStore } from "../storage/settingsStore";
 import type { TaskRecord } from "../storage/taskRecordTypes";
+import { named } from "../workspace/taskClone";
 import { cloudFolder, cloudHosts } from "./cloudDriver";
 import { CLOUD_CONSUMER, cloudKeys } from "./cloudKeys";
 import { GRANT_MS, type MachineTime } from "./cloudMachines";
@@ -72,8 +76,6 @@ export type KeepCloudKey = (label: string) => Promise<string>;
 
 /** The accounts a person connected at cloud providers, on the one computer that holds their keys. */
 export type CloudSandboxes = {
-  /** The driver's ways in are POSIX programs, so none is offered on Windows. */
-  supported: boolean;
   /** For `TaskEnvironments`: which account takes a task, and the ways into its machines. */
   clouds: EnvironmentClouds;
   connections(): CloudConnection[];
@@ -146,7 +148,6 @@ export function cloudSandboxes(options: {
   const settings = new SettingsStore(db);
   const keys = cloudKeys({ secrets, store, address, marked: () => changed() });
   const stateDir = join(dataDir, ENVIRONMENTS_DIR);
-  const supported = hostPlatform() !== "win32";
   /** Those being removed: nothing new starts there, though what brings their tasks' work home still can. */
   const leaving = new Map<string, Promise<void>>();
   const nameOf = (one: CloudConnection) =>
@@ -180,6 +181,9 @@ export function cloudSandboxes(options: {
     }
     if (moved.length) options.moved?.(moved);
   };
+
+  const forgets = (provider?: CloudProvider) =>
+    provider && CLOUD_FORGETS.includes(provider) ? CLOUD_NAMES[provider] : undefined;
 
   // A machine that stops by its lease tells nobody, so its row is drawn again as that ends.
   let clock: NodeJS.Timeout | undefined;
@@ -222,6 +226,12 @@ export function cloudSandboxes(options: {
       return saidPart("crewmateCloudNotAllowed", { provider });
     return undefined;
   };
+  /** Why no command could reach its machines from this computer: on Windows each goes through Git's own programs. */
+  const unreached = (one: CloudConnection): SaidPart | undefined =>
+    hostPlatform() !== "win32" ||
+    (windowsBash() && (!BY_SSH.has(one.provider) || gitSsh(hostEnv())))
+      ? undefined
+      : saidPart("crewmateContainerNeedsGitHere", { runtime: nameOf(one) });
   /** Why the account starts no machine now, whoever's it is. */
   const idle = (one: CloudConnection): SaidPart | undefined => {
     const provider = nameOf(one);
@@ -229,7 +239,7 @@ export function cloudSandboxes(options: {
     if (standing(one.id, null)?.paused !== false)
       return saidPart("crewmateCloudPaused", { provider });
     if (one.refused) return saidPart("crewmateCloudKeyRefused", { provider });
-    return undefined;
+    return unreached(one);
   };
   const full = (one: CloudConnection): SaidPart | undefined => {
     const { hour, afterLease } = priceOf(one.provider);
@@ -248,7 +258,6 @@ export function cloudSandboxes(options: {
   const choice = (
     taskId: string,
   ): { id: string } | { refused: SaidPart; asks?: CloudConnection } => {
-    if (!supported) return { refused: saidPart("crewmateCloudWindowsHere") };
     const connected = store.all().filter(({ id }) => !leaving.has(id));
     let refused: { said: SaidPart; near: number; asks?: CloudConnection } | undefined;
     for (const one of connected) {
@@ -285,6 +294,7 @@ export function cloudSandboxes(options: {
       const one = store.get(id);
       return one ? nameOf(one) : undefined;
     },
+    forgets: (id) => forgets(store.get(id)?.provider),
     choose(taskId) {
       const chosen = choice(taskId);
       if ("refused" in chosen) picked.delete(taskId);
@@ -304,7 +314,7 @@ export function cloudSandboxes(options: {
       if (!runs) return barred(one, taskId) ?? idle(one) ?? full(one);
       return one.refused
         ? saidPart("crewmateCloudKeyRefused", { provider: nameOf(one) })
-        : undefined;
+        : unreached(one);
     },
     hosts(id, hooks) {
       const one = store.get(id);
@@ -361,11 +371,27 @@ export function cloudSandboxes(options: {
       .slice(0, 200);
   };
 
-  /** Why a task's work could not come home from there, where the person's own settings keep its machine from starting. */
-  const stuck = (one: CloudConnection, taskIds: readonly string[]): string => {
+  /** Why a task's work could not come home from there: what the person can change about it, where they can. */
+  const stuck = (one: CloudConnection, { tasks: taskIds, repositories }: TasksStay): string => {
     const provider = nameOf(one);
-    const names = taskIds.map((task) => taskOf(task)?.key ?? taskOf(task)?.title ?? task);
-    const words = { provider, tasks: formatList(names) };
+    const keysOf = (tasks: readonly string[]) =>
+      formatList(tasks.map((task) => taskOf(task)?.key ?? taskOf(task)?.title ?? task));
+    if (repositories.size) {
+      const held = (open: boolean) => {
+        const those = [...repositories].filter(([task]) => (taskOf(task)?.open ?? false) === open);
+        if (!those.length) return [];
+        const says = open
+          ? m.integrationsCloudRemoveStuckRepositories
+          : m.integrationsCloudRemoveStuckClosed;
+        const tasks = keysOf(those.map(([task]) => task));
+        return says({ provider, tasks, names: named([...new Set(those.flatMap(([, at]) => at))]) });
+      };
+      // Nobody works in a closed task's sandbox, so its way out is another.
+      const why = [held(true), held(false)].flat().join(" ");
+      const until = forgets(one.provider);
+      return until ? m.integrationsCloudRemoveStuckUntil({ why, provider: until }) : why;
+    }
+    const words = { provider, tasks: keysOf(taskIds) };
     const running = new Set(
       spending.running(one.id).map(({ environment }) => taskOfEnvironment(environment)),
     );
@@ -395,7 +421,7 @@ export function cloudSandboxes(options: {
     } catch (error) {
       log(`${id} stays: ${String(error)}`);
       if (!one) throw error;
-      if (error instanceof TasksStay) throw new Error(stuck(one, error.tasks));
+      if (error instanceof TasksStay) throw new Error(stuck(one, error));
       throw new Error(m.integrationsCloudRemoveUnanswered({ provider: nameOf(one) }));
     } finally {
       leaving.delete(id);
@@ -407,7 +433,6 @@ export function cloudSandboxes(options: {
   wind();
 
   return {
-    supported,
     clouds,
     connections: () => store.all(),
     view(id) {
@@ -467,7 +492,7 @@ export function cloudSandboxes(options: {
       store.first(id);
       changed();
     },
-    offered: () => supported && store.all().some(({ id }) => !leaving.has(id)),
+    offered: () => store.all().some(({ id }) => !leaving.has(id)),
     asks(taskId) {
       const chosen = choice(taskId);
       const one = "refused" in chosen ? chosen.asks : undefined;

@@ -88,14 +88,16 @@ class PhoneCardDraftsTest {
             if (pick != null) revisions["reviewModel"] = revision
             val build = asked["buildSettings"]?.takeIf { current("buildSettings") }
             if (build != null) revisions["buildSettings"] = revision
+            val yes = asked["allow"]?.takeIf { current("allow") }
+            if (yes != null) revisions["allow"] = revision
             draft = draft.copy(revision = revision, answers = answers, words = words ?: draft.words, reviewModel = pick ?: draft.reviewModel,
                 buildSettings = build ?: draft.buildSettings,
-                broughtOver = draft.broughtOver - taken.mapNotNull { it["name"].text }.toSet())
+                broughtOver = draft.broughtOver - taken.mapNotNull { it["name"].text }.toSet(), allow = yes ?: draft.allow)
             return JsonObject(mapOf("draft" to json(mapOf(
                 "cardId" to draft.cardId, "lifecycle" to draft.lifecycle, "revision" to draft.revision,
                 "answers" to draft.answers, "words" to draft.words, "notes" to draft.notes, "unsentPicks" to draft.unsentPicks,
                 "broughtOver" to draft.broughtOver,
-            ) + listOf("reviewModel" to draft.reviewModel, "buildSettings" to draft.buildSettings).filter { it.second !is JsonNull })))
+            ) + listOf("reviewModel" to draft.reviewModel, "buildSettings" to draft.buildSettings, "allow" to draft.allow).filter { it.second !is JsonNull })))
         }
 
         /** Another screen's model pick, JSON's null for Auto, taken as the other `elsewhere` takes its answers. */
@@ -107,6 +109,12 @@ class PhoneCardDraftsTest {
         /** Another screen's picked build settings, JSON's null for as usual, taken the same way. */
         fun elsewhereBuild(picks: JsonElement): PhoneCardDraft {
             change(JsonObject(mapOf("since" to JsonPrimitive(draft.revision), "buildSettings" to picks)))
+            return draft
+        }
+
+        /** Another screen's pick on the Allow menu, JSON's null for the button's start. */
+        fun elsewhereAllow(pick: JsonElement): PhoneCardDraft {
+            change(JsonObject(mapOf("since" to JsonPrimitive(draft.revision), "allow" to pick)))
             return draft
         }
 
@@ -754,6 +762,35 @@ class PhoneCardDraftsTest {
         home.drafts.heard(kept.draft.copy(revision = kept.draft.revision + 1, broughtOver = listOf("harbour")))
         home.drafts.cards(emptyList())
         assertNull(home.drafts.broughtOver.value[CARD])
+    }
+
+    /**
+     * The approved plan: "The pick stays in the card's shared draft" and "a pick made in one window shows in another". A
+     * computer from before the menu is sent none, since one part it does not read has it refuse the whole change.
+     */
+    @Test fun anAllowPickIsTheOneBothScreensHold() = runTest {
+        for (takes in listOf(true, false)) {
+            val kept = Kept(PhoneCardDraft(CARD, "open-1", 1))
+            val home = Home(this, kept)
+            home.drafts.readsAllow(takes)
+            home.drafts.cards(listOf(OPEN))
+            home.drafts.welcome(listOf(kept.draft))
+            home.settle()
+
+            home.drafts.pickAllow(CARD, "task")
+            home.quiet()
+            assertEquals(if (takes) JsonPrimitive("task") else JsonNull, kept.draft.allow)
+            assertEquals(if (takes) 1 else 0, home.sent.size)
+
+            home.drafts.heard(kept.elsewhereAllow(JsonPrimitive("project")))
+            home.settle()
+            assertEquals(if (takes) "project" else null, home.drafts.allows.value[CARD])
+
+            home.drafts.pickAllow(CARD, null)
+            home.quiet()
+            assertEquals(if (takes) JsonNull else JsonPrimitive("project"), kept.draft.allow)
+            assertEquals(null, home.drafts.allows.value[CARD])
+        }
     }
 
     private companion object {

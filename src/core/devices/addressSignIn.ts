@@ -67,6 +67,7 @@ export type SignInTrust = Pick<
   | "hostTrustOptions"
   | "sshOptions"
   | "ownSshKey"
+  | "ownKeyPlacedIn"
   | "ownKeyPlacedAt"
 >;
 
@@ -157,6 +158,11 @@ export class AddressSignIn {
       lookTimeoutMs?: number;
     },
   ) {}
+
+  /** The yeses and the key this signs in with, which setting a first mate up over it keeps too. */
+  get trust(): SignInTrust {
+    return this.options.trust;
+  }
 
   /**
    * One step of asking the computer at `text` for a link: its check line

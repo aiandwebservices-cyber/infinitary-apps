@@ -69,6 +69,7 @@ import { endedUnsent, onceDraftsSettle } from "./cardDrafts";
 import { readCardsAgain } from "./cardsReadAgain";
 import { picturesRefusal, takePictures, takesAnyFiles, takesPictureSets } from "./composer";
 import { withDraftAnswers } from "./draftSync";
+import type { WaitingForCard } from "./filesWaiting";
 import { homeCardsOf, type PressAnswer, type PressHold, sendPress } from "./predictedCards";
 import { pressesSoFar } from "./presses";
 import type { ThreadLine } from "./pressLedger";
@@ -119,6 +120,8 @@ export type CardSlice = {
    * docs/card-authoring.md, "A question asked again").
    */
   broughtOver: Record<string, string[]>;
+  /** The pictures and files that wait in each card's field on every page that holds some (./filesWaiting.ts). */
+  waitingElsewhere: Record<string, WaitingForCard>;
   /** Clears the picks brought over to a card, as if none had been. */
   clearBroughtOver: (cardId: string) => void;
   /** Sets a card's review model pick, or clears it back to Auto. */
@@ -571,6 +574,7 @@ export function cardSlice(set: ShellSet, get: ShellGet): CardSlice {
     reviewModelPicks: savedReviewModelPicks(),
     unsentPicks: {},
     broughtOver: {},
+    waitingElsewhere: {},
     clearBroughtOver: (cardId) => {
       const cleared = broughtOverCleared(get().broughtOver[cardId] ?? []);
       if (cleared.length === 0) return;

@@ -543,8 +543,9 @@ export function createApi(ipc: BridgeIpc, electron: BridgeElectron): FirstmateAp
       onThisMac: (listener) => subscribe("inf:devices:this-mac", listener),
       join: (link) => invoke("inf:devices:join", link),
       joinAt: (address, options) => invoke("inf:devices:join-at", address, options),
-      homeAt: (address, options) => invoke("inf:devices:home-at", address, options),
-      cancelHomeAt: (address) => invoke("inf:devices:home-at-cancel", address),
+      setUpRun: () => invoke("inf:devices:set-up-run"),
+      onSetUpRun: (listener) => subscribe("inf:devices:set-up", listener),
+      setUpDo: (ask) => invoke("inf:devices:set-up-do", ask),
       joinHeld: (choice) => invoke("inf:devices:join-held", choice),
       leave: (id) =>
         id === undefined ? invoke("inf:devices:leave") : invoke("inf:devices:leave", id),
@@ -597,6 +598,7 @@ export function createApi(ipc: BridgeIpc, electron: BridgeElectron): FirstmateAp
         invoke("inf:cards:build-menu", cardId, actionId, computer),
       buildWaits: (cardId, actionId) => invoke("inf:cards:build-waits", cardId, actionId),
       draft: (cardId, change) => invoke("inf:cards:draft", cardId, change),
+      waitingHere: (page) => invoke("inf:cards:waiting-here", page),
       past: (cardId) => invoke("inf:cards:past", cardId),
       showPast: (cardId) => invoke("inf:cards:show-past", cardId),
       openPage: (cardId) => invoke("inf:cards:open-page", cardId),
@@ -704,6 +706,13 @@ export function createApi(ipc: BridgeIpc, electron: BridgeElectron): FirstmateAp
           deviceId
             ? invoke("inf:browser:sign-ins:remove-all", deviceId)
             : invoke("inf:browser:sign-ins:remove-all"),
+        ),
+      ownChrome: () => invoke("inf:browser:own-chrome"),
+      changeOwnChrome: (change, where) =>
+        readableRequest("inf:browser:own-chrome:change", () =>
+          where
+            ? invoke("inf:browser:own-chrome:change", change, where)
+            : invoke("inf:browser:own-chrome:change", change),
         ),
       privateSites: () => invoke("inf:browser:private-sites"),
       addPrivateSite: (site) => invoke("inf:browser:private-sites:add", site),

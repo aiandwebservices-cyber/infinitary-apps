@@ -956,7 +956,9 @@ the store's side is `InboxStore`).
   `review-orphan`),
   a failed turn with no guidance to retry (`turn-failed`),
   a personal workspace commit that failed at a turn's end (`commit-failed`,
-  `docs/personal-panels.md`) and a failed task (`task-failed`);
+  `docs/personal-panels.md`),
+  a task whose record could not be saved (`record-refused`,
+  `docs/architecture.md`, "A refused write of a crewmate's record") and a failed task (`task-failed`);
   a settle the captain chose (`settled`:
   refusals,
   failures and discards,

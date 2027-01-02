@@ -125,6 +125,10 @@ Uma resposta em um cartão que aparece enquanto seu imediato está parado espera
 - Digite nele e pressione **Chat** para enviar uma resposta sem escolher.
 - Digite nele e pressione uma escolha para enviar suas palavras junto com essa escolha.
 
+Uma imagem ou um arquivo que você anexa fica onde você o adicionou até ser enviado.
+O mesmo cartão nos seus outros computadores, ou em outra janela, diz acima do campo quantos aguardam e onde.
+Uma resposta enviada de lá vai sem esses anexos.
+
 Uma resposta vai para quem escreveu o cartão.
 Em um cartão que o próprio Infinitary mostra, a resposta vai para o tripulante que o pediu, ou então para o seu imediato.
 A primeira resposta abre uma conversa ao lado do cartão, e o autor responde ali.
@@ -368,7 +372,8 @@ A seta abre um menu com as opções, a mais curta primeiro, cada uma com o que c
 Sua escolha muda as palavras do botão e a linha acima dos botões, e não executa nada até você apertar o botão.
 Ela vale só naquele cartão, e suas outras janelas também a mostram.
 Aperte Delete na seta para voltar à opção com que o cartão chegou.
-Nos apps para iPhone, iPad e Android, cada opção tem seu próprio botão.
+Nos apps para iPhone, iPad e Android, toque na seta, ou mantenha o botão pressionado, para abrir o mesmo menu.
+Uma opção que o celular não pode dar fica esmaecida no menu e diz para escolhê-la em um computador.
 
 ## Escolher ajustes ao aprovar um plano {#choose-settings-as-you-approve-a-plan}
 
@@ -390,7 +395,7 @@ Nos apps de iPhone, iPad e Android, toque na seta, ou mantenha o botão pression
 
 ## Pedir uma crítica de um plano {#critique-a-plan}
 
-Um cartão de plano pronto para aprovar tem um botão **Criticar** à esquerda do botão principal.
+Todo cartão de plano tem os mesmos quatro botões na mesma ordem: **Salvar e adiar**, **Abandonar**, **Criticar** e depois o botão principal, **Aprovar e construir**, ou **Iniciar a próxima etapa** quando nada do que o plano lista muda o projeto.
 Aperte para que um revisor independente leia o plano antes de você aprovar: ele lê o cartão, suas palavras e o relatório do planejador, nunca a conversa do planejador, e vê se a direção e a forma do plano estão certas.
 Nada é aprovado nem fechado.
 O cartão sai da sua pilha na hora e o próximo aparece; a conversa dele e o feed dizem que a crítica começou, e a linha do planejador diz qual modelo está lendo o plano.
@@ -398,7 +403,7 @@ O cartão volta quando a crítica chega e o planejador já respondeu a ela, ou n
 O planejador revisa o mesmo cartão: muda o plano onde concorda, pergunta a você onde só sua escolha decide e recolhe no cartão o que fez com cada apontamento.
 O cartão então abre com o que a crítica encontrou: quantos problemas são graves e quantos são a considerar, cada um em uma frase, e se o plano foi revisado desde então.
 O que o revisor faria no lugar fica recolhido abaixo, e tudo continua em cada versão seguinte do cartão até você pressionar Criticar de novo.
-Depois que o plano muda, o botão passa a ser **Criticar de novo**.
+Enquanto uma crítica está em andamento, o botão fica esmaecido e diz isso; depois que uma termina, ele passa a dizer **Criticar de novo**.
 Decidir automaticamente e deslizar nunca apertam esse botão.
 
 **Criticar**, **Aconselhar** e **Revisar com cuidado** têm cada um uma pequena seta ao lado das palavras que escolhe o modelo que faz a revisão.
@@ -450,10 +455,13 @@ Quando você adia um passo até que algo aconteça, como uma versão, seu imedia
 Uma etapa que precisa de permissões de administrador, como reconstruir o sistema de um Mac, mostra o comando exato por inteiro, com **Copiar**.
 Na janela do Infinitary em um computador que a etapa indica, **Executar no Terminal** abre o comando no seu próprio terminal lá.
 Seu terminal mostra o comando de novo e só o executa quando você pressiona Return; fechar a janela não executa nada.
+Se nenhum terminal abrir em 30 segundos, o cartão volta e avisa, e uma janela que abrir depois disso não executa nada.
 **Executar aqui** abre um terminal no próprio cartão, em qualquer janela do Infinitary em um computador que controle seu imediato.
 Ele mostra o mesmo comando e só o executa no computador que a etapa indica quando você pressiona Return.
 Responda ali mesmo ao que o comando pedir, como uma senha; fechar a janela não interrompe nada.
 Como terminou volta para a conversa do cartão com o final da saída, e uma etapa concluída pelo sucesso do comando se conclui sozinha.
+Até a etapa ser concluída, o cartão mostra como foi a última execução: onde e quando ocorreu, o status de saída ou por que nada foi executado, e as últimas linhas exibidas.
+Quando uma etapa continua depois do comando, o cartão pede o que falta assim que o comando dá certo, e **Executar de novo** fica ao lado.
 Se a etapa indicar o Mac ou o computador Linux do seu imediato, você também pode escolher **Executar via SSH** na janela de outro computador.
 Confira o computador, a conta e o comando, digite a senha de administrador se necessário e escolha **Executar comando**.
 Só o login naquele computador e o sudo recebem essa senha, não o comando nem seu imediato.

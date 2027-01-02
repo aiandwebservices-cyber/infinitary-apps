@@ -52,7 +52,7 @@ private val HAIRLINE_INSET = 8.dp
 /**
  * A card's button with a menu, the Mac's `MenuSplit`: one pill whose border wraps the words and a chevron, parted by a
  * hairline. A tap on the words presses the button; the chevron, and a long press on the words, open the menu.
- * [ReviewModelButton] picks a model, [BuildSettingsButton] settings for the builds an approval files.
+ * [ReviewModelButton] picks a model, [BuildSettingsButton] settings for the builds an approval files, [AllowButton] which yes.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -60,17 +60,19 @@ internal fun MenuSplitButton(
     id: String,
     words: AnnotatedString,
     chevronLabel: String,
-    /** What the menu holds now, read after the chevron's label. */
-    chevronState: String,
+    /** What the menu holds now, read after the chevron's label; null where that label says it. */
+    chevronState: String?,
     chevronTag: String,
     primary: Boolean,
     danger: Boolean,
     muted: Boolean,
     enabled: Boolean,
     armed: Boolean,
-    /** What follows the press, which only a screen reader hears, on the words' half. */
+    /** What follows the press or how far it reaches, which a screen reader hears on the words' half. */
     follows: String?,
     onPress: () -> Unit,
+    /** The words' half to a test; a use of a secret names its own. */
+    tag: String = "card-action-$id",
     menu: @Composable (close: () -> Unit) -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -101,14 +103,14 @@ internal fun MenuSplitButton(
         // The touch halves stand over the drawn pill, each a button of its own to a finger, a keyboard and TalkBack. They are
         // taller than the pill, so the pill's own halves draw their presses, inside its border.
         Row(Modifier.matchParentSize()) {
-            Box(Modifier.weight(1f).fillMaxHeight().testTag("card-action-$id")
+            Box(Modifier.weight(1f).fillMaxHeight().testTag(tag)
                 .then(described(if (armed) PhoneMessages.`uiCallArmed`() else null, follows))
                 .semantics { text = words }
                 .combinedClickable(wordsTouch, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = chevronLabel, onLongClick = { open = true }, onClick = onPress))
             Box(Modifier.width(CHEVRON_TOUCH).fillMaxHeight().testTag(chevronTag)
                 .semantics {
                     contentDescription = chevronLabel
-                    stateDescription = chevronState
+                    chevronState?.let { stateDescription = it }
                 }
                 .clickable(chevronTouch, indication = null, enabled = enabled, role = Role.DropdownList) { open = true })
         }
@@ -152,7 +154,8 @@ internal fun MenuHead(words: String) {
 @Composable
 internal fun MenuRowWords(title: String, under: List<String>, enabled: Boolean = true, lit: Boolean = false) {
     val palette = LocalPalette.current
-    Column {
+    // The platform's menu row gives words taller than its least height no room above or below.
+    Column(Modifier.padding(vertical = PhoneTheme.space2)) {
         Text(title, style = PhoneFonts.callout.ownDirectionFromLeading(), color = if (enabled) palette.text else palette.secondary)
         under.forEach { Text(it, style = PhoneFonts.caption.ownDirectionFromLeading(), color = if (lit) palette.accent else palette.secondary) }
     }

@@ -17,6 +17,7 @@ import { RISK_CHART_GAP } from "../design/cards/riskRadar";
 import { ModelChip } from "../design/core/ModelChip";
 import { useCutWords } from "../design/core/overflowTitle";
 import { TaskPriorityMark } from "../design/core/TaskPriorityMark";
+import { CardCount } from "../phone/PhonePager";
 import { PhoneRisk } from "../phone/PhoneRisk";
 import { usePhoneLayout } from "../phone/phoneLayout";
 import { NoteAnchor } from "./AnnotationControls";
@@ -233,6 +234,7 @@ export function PastCardColumn({
                   {strip}
                 </span>
               ))}
+            {phone && <CardCount />}
             <CardCorner style={{ marginInlineStart: "auto" }} />
           </div>
           {writer && !phone && (

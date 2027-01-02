@@ -18,6 +18,7 @@ import { isCustomApiProvider } from "@shared/customApi";
 import { isMessageTooBig, isProviderRefusal } from "@shared/plainProblem";
 import type { Reasoning } from "@shared/reasoning";
 import { SEAT_COMMAND_TOOL_NAME } from "../axi/seatCommands";
+import { background } from "../background";
 import type { ServedInstructions, ServedMessage, ServedState } from "../orchestrator/seat";
 import { modelTurnsErrorMessage } from "../session/bounds";
 import { compactionNow } from "../session/compaction";
@@ -47,6 +48,7 @@ import {
   eventType,
   holdingRecoverableAttempt,
   isFailedTurnEnd,
+  noSpaceFailure,
   preserveMeasuredUsage,
   rewriteTimedOutTurn,
 } from "./failedTurns";
@@ -354,6 +356,11 @@ export class PiRollingSession implements ModelSession {
       // the final failure through the owner's existing visible-error path instead.
       if (this.resending && isFailedTurnEnd(event)) {
         preserveMeasuredUsage(deliver, event);
+      } else if (
+        isFailedTurnEnd(event) &&
+        noSpaceFailure((event as { message?: unknown }).message)
+      ) {
+        // prompt() throws it: a failed turn would keep the refused words as heard, in no file.
       } else if (!(this.options.local && isFailedTurnEnd(event))) {
         // A local session keeps its own path: prompt() reads a length stop as unfinished.
         deliver(
@@ -417,6 +424,8 @@ export class PiRollingSession implements ModelSession {
         this.backToWhole(again);
         if (again) await this.send(text, parts);
       }
+      const refused = noSpaceFailure(this.lastReply());
+      if (refused) throw refused;
       if (this.options.local) this.checkLocalReply();
     } finally {
       this.resending = false;
@@ -933,13 +942,16 @@ export class PiRollingSession implements ModelSession {
     this.asking?.abort();
     // abort() waits for Pi's run (including noncancellable callbacks), unlike
     // dispose(), which immediately disconnects the transcript writer.
-    void this.session
-      .abort()
-      .then(async () => {
-        await Promise.all(this.promptFinishes);
-        if (!this.letGo) this.release();
-      })
-      .catch(this.failClosed);
+    background.start(
+      "save-ended-session",
+      this.session
+        .abort()
+        .then(async () => {
+          await Promise.all(this.promptFinishes);
+          if (!this.letGo) this.release();
+        })
+        .catch(this.failClosed),
+    );
   }
 
   /**

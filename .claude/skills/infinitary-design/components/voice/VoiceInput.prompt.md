@@ -29,6 +29,7 @@ The field is a textarea at `--text-md` on `--leading-body`.
 It grows one line at a time, instantly, up to 8 lines, or less when its top would reach the first mate's frame (about 6 lines at the 960 × 640 minimum window), and then scrolls inside.
 The radius stays `--prompt-radius` at every height: a pill at one line, a rounded rectangle taller.
 The shell stays clear at every height - its hairline alone, never acrylic, never blur.
+At rest beside a card on a phone's page (`oneLine`) it stays that pill whatever the draft holds, with no Add files and no foot row; focus opens it to the whole draft.
 In the card overlay (`docs/card-overlay.md`) the same input hangs 12px under the pager, typed only, no wider than the card or 560px, on the overlay's pill surface (`--bg-1`, `--line-1`, `--shadow-2`) so it reads over any scene; the newest round above it stands on the same surface at `--radius-m`.
 
 Rows, top to bottom: the chip row (only when something is attached), the text, and the foot row (only when the draft is multi-line - it holds a line break, wraps, or carries a chip - or while recording).

@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 /**
  * A card on a phone's screen as the iPhone app draws it (`PhoneCardPane.swift`):
@@ -13,6 +20,24 @@ const PIN_SHARE = 0.25;
 const PHONE_SCREEN = 500;
 /** The air a field being typed in keeps from what covers the card's words, px. */
 const FIELD_AIR = 16;
+
+/**
+ * The card's surface on a phone. Its fill and hairline are drawn by a plate
+ * behind it (phone/phone.css, "Reading"), which reaches past this box while the
+ * page's bars stand aside, so stepping them aside lays out nothing again.
+ */
+export const PHONE_PLATE: CSSProperties = {
+  border: "1px solid transparent",
+  borderRadius: "var(--radius-l)",
+  overflow: "visible",
+};
+
+/** What the page's two bars cover of the scroller, which stands under both: its first and last rows are as tall. */
+export function barRooms(scroller: HTMLElement): { top: number; foot: number } {
+  const height = (end: string) =>
+    scroller.querySelector<HTMLElement>(`:scope > [data-card-room="${end}"]`)?.offsetHeight ?? 0;
+  return { top: height("top"), foot: height("foot") };
+}
 
 /** Whether the footer comes after the words: only heights that moving it does not change. */
 export function footerFollows(top: number, footer: number, room: number): boolean {
@@ -114,11 +139,13 @@ export function usePhoneCard(enabled: boolean): PhoneCard {
       if (footer) {
         const height = footer.offsetHeight;
         // Over the keyboard a long reply leaves the footer that stays no room: what stands under the field sinks first.
-        const lacks = Math.max(0, above + height - body.clientHeight);
+        const rooms = barRooms(body);
+        const lacks = Math.max(0, above + height - (body.clientHeight - rooms.top - rooms.foot));
         const at = field()?.getBoundingClientRect();
         const under = at ? footer.getBoundingClientRect().bottom - at.bottom - FIELD_AIR : height;
         const sinks = follows ? 0 : Math.min(lacks, Math.max(0, under));
-        footer.style.bottom = `${-sinks}px`;
+        footer.style.setProperty("--foot-sinks", `${sinks}px`);
+        footer.style.setProperty("--foot-height", `${height}px`);
         if (!follows) below = height - sinks;
       }
       body.style.setProperty(COVERED.above, `${above}px`);
@@ -135,7 +162,7 @@ export function usePhoneCard(enabled: boolean): PhoneCard {
       if (!follows) return 0;
       const edge = body.getBoundingClientRect().top;
       const { top: start, bottom: end } = at.getBoundingClientRect();
-      const past = end + FIELD_AIR - (edge + body.clientHeight);
+      const past = end + FIELD_AIR - (edge + body.clientHeight - barRooms(body).foot);
       if (past > 0) return past;
       return Math.min(0, Math.max(past, start - FIELD_AIR - (edge + coveredEdges(body).above)));
     };
@@ -145,7 +172,7 @@ export function usePhoneCard(enabled: boolean): PhoneCard {
       const at = field();
       if (!at || !fieldSeen.current) return;
       const by = lost(at);
-      if (Math.abs(by) >= 1) body.scrollTop += by;
+      if (Math.abs(by) >= 1) moveWords(body, body.scrollTop + by);
     };
     const looked = () => {
       const at = field();
@@ -191,17 +218,69 @@ export function usePhoneCard(enabled: boolean): PhoneCard {
   return { head, foot, follows, headStays };
 }
 
-/** How much of each edge of a card's scroller its own top line and footer cover, px: none but on a phone's screen. */
+/** What its top line and its footer cover of a scroller while they stay: its own, never one a scroller inside it inherits. */
+function ownEdge(scroller: HTMLElement, name: string): number {
+  return Number.parseFloat(scroller.style.getPropertyValue(name)) || 0;
+}
+
+/** How much of each edge of a card's scroller is covered while the page's bars stand in their places, px. */
+export function restingEdges(scroller: HTMLElement): { above: number; below: number } {
+  const rooms = barRooms(scroller);
+  return {
+    above: rooms.top + ownEdge(scroller, COVERED.above),
+    below: rooms.foot + ownEdge(scroller, COVERED.below),
+  };
+}
+
+/**
+ * How much of each edge of a card's scroller is covered now, px, by the page's
+ * bars and by its own top line and footer: none but on a phone's screen. While
+ * the bars stand aside (phone/reading.ts) the words show under them.
+ */
 export function coveredEdges(scroller: HTMLElement): { above: number; below: number } {
-  // Its own, never one a scroller inside it inherits.
-  const own = (name: string) => Number.parseFloat(scroller.style.getPropertyValue(name)) || 0;
-  return { above: own(COVERED.above), below: own(COVERED.below) };
+  const rest = restingEdges(scroller);
+  const room = barRooms(scroller).top;
+  const root = document.documentElement;
+  const away =
+    root.hasAttribute("data-phone-reading") &&
+    scroller.closest('[data-stage-entry="shown"]') !== null;
+  if (!away) return rest;
+  const at = scroller.scrollTop;
+  const left = scroller.scrollHeight - scroller.clientHeight - at;
+  const lifts = root.hasAttribute("data-phone-bar-stays") ? 0 : at;
+  return {
+    above: rest.above - Math.min(room, Math.max(0, lifts)),
+    below: Math.min(rest.below, Math.max(0, rest.below - left)),
+  };
+}
+
+/** Whether the top line stays over the words: it scrolls away with them on a phone held on its side. */
+export function headStands(scroller: HTMLElement): boolean {
+  return ownEdge(scroller, COVERED.above) > 0;
 }
 
 /** Whether `element` stays in place while `scroller` moves: a part of its pinned top line or footer. */
 export function stands(element: Element, scroller: HTMLElement): boolean {
   const row = element.closest("[data-card-head], [data-card-foot]");
   if (row?.parentElement !== scroller) return false;
-  const { above, below } = coveredEdges(scroller);
-  return (row.hasAttribute("data-card-head") ? above : below) > 0;
+  return row.hasAttribute("data-card-head")
+    ? headStands(scroller)
+    : ownEdge(scroller, COVERED.below) > 0;
+}
+
+/** Where the page itself last put a scroller's words, until its scroll is heard. */
+const moved = new WeakMap<HTMLElement, number>();
+
+/** Scrolls a card's words for the page, not the person: no reading, so no bar answers it. */
+export function moveWords(scroller: HTMLElement, top: number): void {
+  const before = scroller.scrollTop;
+  scroller.scrollTop = top;
+  if (scroller.scrollTop !== before) moved.set(scroller, scroller.scrollTop);
+}
+
+/** Whether the scroll just heard is the page's own move (`moveWords`), said once. */
+export function pageMoved(scroller: HTMLElement): boolean {
+  const at = moved.get(scroller);
+  moved.delete(scroller);
+  return at !== undefined && Math.abs(at - scroller.scrollTop) < 1;
 }

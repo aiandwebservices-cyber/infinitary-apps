@@ -22,6 +22,7 @@ import {
   startRunTask,
 } from "@core/helper/windowsTask";
 import { lingerStays } from "@core/helper/words";
+import { BOOT_FOR_WINDOW } from "@shared/bootOptions";
 import { HERE } from "@shared/deviceNames";
 import * as m from "@shared/i18n/messages.generated";
 import type { StartEntry } from "./besideRun";
@@ -153,6 +154,16 @@ export function startAtBootCommand(argv: readonly string[], defaultApp: boolean)
 }
 
 export type BootAsked = { off: true } | { off: false; settings?: string };
+
+/**
+ * The words without the option a setup from another computer adds
+ * (`BOOT_FOR_WINDOW`), and whether it was there. It is no part of the usage:
+ * nobody types it.
+ */
+export function bootForWindow(words: readonly string[]): { words: string[]; forWindow: boolean } {
+  const rest = words.filter((word) => word !== BOOT_FOR_WINDOW);
+  return { words: rest, forWindow: rest.length !== words.length };
+}
 
 export function bootAsked(words: readonly string[]): BootAsked | null {
   if (words.length === 0) return { off: false };

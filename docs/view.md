@@ -205,9 +205,11 @@ A press or ⌘I (`first-mates.open`,
 `docs/keyboard.md`) opens the menu in place:
 each first mate with its reach dot and how it answers from here,
 the shown one checked,
-then Connect to an existing first mate and Manage first mates,
+then Set up a new first mate,
+Connect to an existing first mate and Manage first mates,
 which open Settings -> Devices.
-Connect to an existing first mate opens it with Join by its address open and its field focused (`firstMateConnect`), or at the ways to connect where this computer cannot ask an address.
+Set up a new first mate opens it with the setup's address form open and its field focused, and says under its name how a setup under way stands.
+Connect to an existing first mate opens it with Join by its address open and its field focused (`firstMateAdd`), or at the ways to connect where this computer cannot ask an address.
 The arrows move, Return or Space picks, and Escape closes it.
 `opensFirstMates` (`src/shared/firstMates.ts`) says when the line opens the menu:
 with several kept,
@@ -220,9 +222,15 @@ Command search lists each first mate as "Show your first mate on MacBook Pro", a
 **Add another first mate.**
 Settings -> Devices holds it under the first mates,
 or alone where the computer keeps only another computer's,
-with one row in it:
-Connect to an existing first mate,
+with two rows in it:
+Set up a new first mate,
+with On another computer,
+then Connect to an existing first mate,
 with Join by its address and Paste its link.
+Each form says which of the two it is and hands the other its address:
+Join by its address on a computer with no Infinitary open offers Set it up from here,
+a setup that finds one running offers Connect to it instead,
+and + A computer's form and the setup's link to each other.
 It is a named place (`add-first-mate`,
 `src/shared/settingsPlaces.ts`),
 so command search finds it by words such as another,
@@ -231,8 +239,21 @@ existing,
 connect and switch,
 and the first mate opens it from chat.
 Where this computer's own organization closes connections to other first mates,
-the heading stays and says what the organization allows in place of the row,
-and the menu leaves out Connect to an existing first mate.
+the heading stays and says what the organization allows in place of both rows,
+and the menu leaves out both.
+
+**Set up a new first mate.**
+The shell holds the one run (`SetUpRuns`, `src/main/setUpRun.ts`; `docs/first-launch.md`, "From a window that shows a first mate").
+The window reads it with `inf:devices:set-up-run`, answers it with `inf:devices:set-up-do` and draws each `inf:devices:set-up` push.
+The steps are asked of this computer's own first mate,
+of the command's beside a command,
+or,
+with neither,
+of the shell's own SSH (`src/core/devices/homeSetUp.ts`),
+always as `inf:devices:home-at` from the window's program,
+never its page (`PROGRAM_ONLY_CHANNELS`,
+`src/shared/ipc.ts`).
+Beside a command from before `inf:devices:home-at` (the `home-at` change) the setup is not offered, and one from before `set-up-from-any-window` is asked without `finds`, so it stops as it did then.
 
 **The links in the background.**
 While the app runs, it keeps a link open to each kept first mate the window does not show: a `ViewBackend` with `background` set, opened at start and when a first mate is joined, over the same `HomeLink` the window would dial (`Shell.openLinks`, `src/main/shell.ts`).
@@ -511,6 +532,11 @@ or reads the pieces from the copy this Mac's own work keeps when the file was ma
 and saves it here once it arrives whole (`docs/card-authoring.md`,
 "Files for the captain").
 A card's demo recording plays in this app's picture viewer a range at a time (a GIF demo is asked whole, in the same pieces, each time Play is pressed): each range is asked of the other Mac at most one piece of 1 MB at a time (`inf:cards:media`, a `views` read of a minted recording name, an offset and a length, answering that piece as base64 and the whole file's size), never kept, since the player asks again for what it needs.
+The answer still runs to the end of the range asked,
+each piece asked only as the player takes the bytes (`inPieces`,
+`src/main/frames/mediaResponse.ts`):
+on the app's own scheme the player takes an answer's length as the rest of the file,
+so one cut to a piece would end the recording there.
 
 ## What the first mate asks of a window
 

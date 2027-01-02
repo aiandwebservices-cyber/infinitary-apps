@@ -7,7 +7,7 @@ import { shownEntry } from "../../app/stack";
 import { COLUMN_ATTRIBUTE } from "../../app/stage/columnFocus";
 import { useShellStore } from "../../app/store";
 import { resetShell, throughDoor } from "../../app/storeTestKit";
-import { openBuildsOn, openTask, openTaskFromKey, openTaskOn } from "./openTask";
+import { openBuildsOn, openTask, openTaskFromKey, openTaskOn, putAsideCardOf } from "./openTask";
 
 const navigation = vi.hoisted(() => ({ board: undefined as TaskBoard | undefined }));
 vi.mock("../reads/appExecutor", () => ({
@@ -282,6 +282,59 @@ describe("row cards and task links", () => {
     ]);
     expect(useShellStore.getState().cardFocusTarget).toBe("newest");
     expect(detail).not.toHaveBeenCalled();
+  });
+  // The approved plan's "The row you point at, one card at a time": the card prepared is the one the press shows.
+  it.each([
+    {
+      name: "the newest of its notes",
+      cards: [card("earlier", 1, { minimized: true }), card("newest", 2, { minimized: true })],
+      task: row,
+      prepared: "newest",
+    },
+    {
+      name: "the decision it waits on, ahead of a newer note",
+      cards: [
+        card("decision", 1, {
+          minimized: true,
+          actions: [{ id: "chart", label: "Use the chart" }],
+        }),
+        card("note", 2, { minimized: true }),
+      ],
+      task: { ...row, waitingCardId: "decision" } as TaskDetail,
+      prepared: "decision",
+    },
+    {
+      name: "none when the card the press shows is on the stack",
+      cards: [card("aside", 1, { minimized: true }), card("on-stack", 2)],
+      task: row,
+      prepared: null,
+      shown: "on-stack",
+    },
+  ])("names ahead of the press the put-aside card it shows: $name", async (story) => {
+    const { cards, task, prepared } = story;
+    prepare(cards, task);
+    vi.stubGlobal("window", {
+      infinitary: {
+        tasks: { detail },
+        cards: {
+          minimize: async () => {},
+          list: async () => cards.map(({ minimized: _aside, ...back }) => back),
+        },
+      },
+    });
+    expect(putAsideCardOf(row.id)).toBe(prepared);
+    await openTask({ taskId: row.id });
+    expect(useShellStore.getState().cardFocusTarget).toBe(prepared ?? story.shown);
+  });
+  it("names none for a row whose press asks for a card first or opens the record", () => {
+    prepare([card("note", 2, { minimized: true })], {
+      ...row,
+      requiredAction: { state: "deferred", cardId: "action" },
+    } as TaskDetail);
+    expect(putAsideCardOf(row.id)).toBeNull();
+    prepare([]);
+    expect(putAsideCardOf(row.id)).toBeNull();
+    expect(putAsideCardOf("unknown")).toBeNull();
   });
   it("shows a deferred action before an existing newer note", async () => {
     prepare([card("note", 2)], {

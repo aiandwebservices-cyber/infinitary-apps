@@ -260,6 +260,13 @@ With the phone on its side and the footer after the words, that line scrolls awa
 The words fade over 12 px under the line once they are scrolled.
 A reply being typed keeps 16 px clear of the keyboard, and neither typing nor the keyboard moves the footer to its other place.
 
+Reading on steps the top bar, the bottom bar and a footer that stays aside by the apps' own rule (`docs/browser-door.md`, "On a phone's screen"), and the card's edges move out to 8 px from the page's.
+Leaving takes `--dur-med` and returning `--dur-quick`, both on `--ease-out`; near the card's end the bottom bar and that footer follow the finger instead; reduced motion fades them where they stand.
+The words never move with them.
+While the bars are away the pager's count stands before the corner's buttons in the top line, in mono at `--text-xs` and `--fg-3`, always whole: a task key that does not fit whole beside it goes first, then the kind.
+At rest beside a card the bottom bar is one row: the pager, then the message box on one line with no Add files and no last message above it.
+Focus gives the box the whole row and brings both back.
+
 ## On the computer
 
 On the computer, + A phone opens the existing link panel in two steps, one code at a time (captain's pick on INF-7401's piece 6: "Two steps, one code at a time").

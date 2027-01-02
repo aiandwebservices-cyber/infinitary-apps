@@ -7,6 +7,7 @@ import { seedTask } from "../../src/core/tasks/seedTask";
 import { TaskService } from "../../src/core/tasks/taskService";
 import { seedProject } from "../../src/core/workspace/seedProject";
 import { COMPUTERS_PER_PAGE } from "../../src/renderer/src/character/crew/computers";
+import { HERE } from "../../src/shared/deviceNames";
 import type { DeviceGrant } from "../../src/shared/devices";
 import { FACT_GAP } from "../../src/shared/factGap";
 import * as m from "../../src/shared/i18n/messages.generated";
@@ -15,6 +16,7 @@ import { scratchDir } from "../helpers/scratchDirs";
 import { cloudCrewFixture } from "./cloudCrewFixture";
 import { clusterFixture } from "./clusterFixture";
 import { crewSummary } from "./crew";
+import { drawnMoves, sayCrewMoves, watchMove } from "./crewMoves";
 import { launchApp } from "./launch";
 import { expectClearOf, intersects, type Rect, resizeWindow, within } from "./layout";
 import { promptInput } from "./prompt";
@@ -585,6 +587,116 @@ test("crew in cloud sandboxes sit in their provider's group, by computer alone",
       });
     await runFromSearch(app.app, page, "crew-grouping.computer");
     await expect.poll(() => crewSeats(page)).toEqual(byComputer);
+  } finally {
+    await app.close();
+  }
+});
+
+// INF-25090, the captain's approved plan: by computer, a waiting task "works on
+// in its own seat", a crossing one is two halves with a seat and the group's
+// name open at its destination, a landed one is whole there, and one that
+// stays is whole in its old seat with nothing left where it was going.
+test("a task that moves between computers is drawn waiting, crossing and landed, and one that stays leaves nothing", async () => {
+  const peers: DeviceGrant[] = [];
+  const app = await launchApp({
+    userDataDir: clusterFixture([3, 1, 0], peers),
+    withMockProvider: true,
+  });
+  const { page } = app;
+  const links: Awaited<ReturnType<typeof connectClient>>[] = [];
+  try {
+    for (const peer of peers)
+      links.push(await connectClient({ ...peer, at: `127.0.0.1:${app.connectionPort}` }));
+    const [studio, empty] = peers.map((peer) => peer.deviceId);
+    if (!studio || !empty) throw new Error("The fixture paired no work computers");
+    const groups = async () => (await crewGroups(page)).map(([id]) => id);
+    await expect.poll(groups).toEqual(["home", studio]);
+
+    const moving = "sample-0-0";
+    const target = page.locator(`[data-crew-model-name="${moving}"]`);
+    const plain = (await target.getAttribute("aria-label")) ?? "";
+    const from = "this-mac";
+    const toName = "Studio Mac 1";
+    const stood = await watchMove(page, moving);
+
+    await sayCrewMoves(app, {
+      [moving]: { working: true, toName, crewMove: { from, to: studio, state: "waiting" } },
+    });
+    await expect.poll(() => drawnMoves(page)).toEqual({ [moving]: "waiting" });
+    expect((await crewSeats(page))[moving]).toBe("home");
+    const waits = m.placeMovingWaits({ to: toName });
+    await expect(target).toHaveAccessibleName(`${plain}${FACT_GAP}${waits}`);
+    await focusOn(target);
+    await expect(crewSummary(page)).toContainText(waits);
+
+    await sayCrewMoves(app, { [moving]: { crewMove: { from, to: studio, state: "moving" } } });
+    await expect.poll(() => drawnMoves(page)).toEqual({ [moving]: `crossing:home>${studio}` });
+    await expect(crewSummary(page)).toContainText(m.placeMoving({ to: toName }));
+    await pressKey(target, "Escape");
+
+    await runFromSearch(app.app, page, "crew-grouping.none");
+    await expect.poll(() => drawnMoves(page)).toEqual({});
+    await runFromSearch(app.app, page, "crew-grouping.computer");
+    await expect.poll(() => drawnMoves(page)).toEqual({ [moving]: `crossing:home>${studio}` });
+
+    await sayCrewMoves(app, { [moving]: { crewMove: null, executionDeviceId: studio } });
+    await expect
+      .poll(stood)
+      .toEqual([
+        "waiting",
+        `crossing:home>${studio}`,
+        "",
+        `crossing:home>${studio}`,
+        `landing:home>${studio}`,
+        "",
+      ]);
+    expect((await crewSeats(page))[moving]).toBe(studio);
+    await expect(target).toHaveAccessibleName(plain);
+
+    // The other computer had no crew, so its group is there for this move alone.
+    const staying = "sample-0-1";
+    const stays = await watchMove(page, staying);
+    await sayCrewMoves(app, {
+      [staying]: { toName: "Studio Mac 2", crewMove: { from, to: empty, state: "moving" } },
+    });
+    // Both were paired in the same moment, so their ids alone decide which comes first.
+    await expect.poll(async () => (await groups()).sort()).toEqual(["home", studio, empty].sort());
+    await sayCrewMoves(app, { [staying]: { crewMove: null } });
+    await expect.poll(stays).toEqual([`crossing:home>${empty}`, `returning:home>${empty}`, ""]);
+    await expect.poll(groups).toEqual(["home", studio]);
+    expect((await crewSeats(page))[staying]).toBe("home");
+  } finally {
+    for (const link of links) await link.close();
+    await app.close();
+  }
+});
+
+test("a task that leaves its sandbox crosses from its provider's group, and a provider nobody knows draws no move", async () => {
+  const app = await launchApp({
+    userDataDir: cloudCrewFixture(undefined, {}, ["web-home", "web-e2b", "web-boat"]),
+    withMockProvider: true,
+  });
+  try {
+    const { page } = app;
+    await expect.poll(async () => (await crewSeats(page))["web-e2b"]).toBe("cloud:e2b");
+    const stood = await watchMove(page, "web-e2b");
+    await sayCrewMoves(app, {
+      "web-e2b": {
+        toName: HERE.this,
+        crewMove: { from: "cloud:e2b", to: "this-mac", state: "moving" },
+      },
+      "web-boat": {
+        toName: HERE.this,
+        crewMove: { from: "cloud:unheard-of", to: "this-mac", state: "moving" },
+      },
+    });
+    await expect.poll(() => drawnMoves(page)).toEqual({ "web-e2b": "crossing:cloud:e2b>home" });
+    await sayCrewMoves(app, { "web-e2b": { crewMove: null, sandbox: null } });
+    await expect.poll(stood).toEqual(["crossing:cloud:e2b>home", "landing:cloud:e2b>home", ""]);
+    await expect
+      .poll(async () => (await crewGroups(page)).map(([id]) => id))
+      .toEqual(["home", "cloud:boat"]);
+    expect((await crewSeats(page))["web-e2b"]).toBe("home");
   } finally {
     await app.close();
   }

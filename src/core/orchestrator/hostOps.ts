@@ -61,6 +61,7 @@ import { type ParkedFacts, parkedFacts } from "./restartTold";
 import type { SettingPressCards } from "./settingPressCards";
 import { describeStatus } from "./settleService";
 import { planUnfiledWake, REOPENED_PLAN_FIRST } from "./startWakes";
+import { refusedWrite } from "./unsavedWrites";
 import type { ChoiceSource } from "./voiceClickOnly";
 import { chainHead } from "./waitOwner";
 
@@ -713,7 +714,8 @@ export class HostOps {
    * Drop task on started work: the captain's own drop, by the one drop's
    * rules (`TaskDrop`), which stops its crewmate and keeps a copy of its
    * unfinished work. A real limit answers at once; anything the drop says
-   * after its reads reaches the feed.
+   * after its reads reaches the feed. A close the disk refuses is tried
+   * again on every pass (`UnsavedWrites`), since its crewmate is gone by then.
    */
   private dropStarted(
     taskId: string,
@@ -734,7 +736,17 @@ export class HostOps {
         if (!result.ok) this.reportCardEffectFailure(taskId, new Error(result.text));
         else this.forgetPendingStart(taskId);
       })
-      .catch((caught: unknown) => this.reportCardEffectFailure(taskId, caught));
+      .catch((caught: unknown) => {
+        // Dropping a closed task again would remove the copy it kept, so only an open one is tried again.
+        const record = this.core.options.tasks.get(taskId);
+        if (!refusedWrite(caught) || !record || TaskService.isClosed(record))
+          return this.reportCardEffectFailure(taskId, caught);
+        const write = () => {
+          const now = this.core.options.tasks.get(taskId);
+          if (now && !TaskService.isClosed(now)) this.dropStarted(taskId, via, panel);
+        };
+        this.core.unsaved.hold(taskId, { what: "close", write });
+      });
     return undefined;
   }
 

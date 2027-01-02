@@ -502,6 +502,7 @@ export class CrewToolHooks {
       stops,
       feedback,
       share,
+      computerUse,
     } = this.core.options;
     const browsers = this.core.options.browserDisabled?.(task.id) ? undefined : availableBrowsers;
     // A container is counted in the line once, as it starts, and no command in it waits there.
@@ -549,6 +550,8 @@ export class CrewToolHooks {
     const taskFeedback = feedback?.forTask(task.id);
     // And can share a panel or runbook of the captain's (docs/listing-share.md).
     const taskShare = share?.forTask(task.id);
+    // One the person let use an app here (docs/computer-use.md).
+    const taskComputer = computerUse?.forTask(task.id);
     if (
       !browserRoute &&
       !reach &&
@@ -557,7 +560,8 @@ export class CrewToolHooks {
       !secretRequests &&
       !taskStops &&
       !taskFeedback &&
-      !taskShare
+      !taskShare &&
+      !taskComputer
     )
       return {};
     return {
@@ -578,6 +582,7 @@ export class CrewToolHooks {
         ...(taskStops ? { stops: taskStops } : {}),
         ...(taskFeedback ? { feedback: taskFeedback } : {}),
         ...(taskShare ? { share: taskShare } : {}),
+        ...(taskComputer ? { computer: taskComputer } : {}),
       }),
     };
   }
@@ -607,6 +612,8 @@ export class CrewToolHooks {
     // Its git reaches a code host only through the app's endpoint, with this
     // task's own key (docs/forge.md, "Crew git through the app").
     shell = withTaskGitKey(shell, taskId);
+    const folderRemotes = this.core.options.folderRemotes;
+    if (folderRemotes) shell = await folderRemotes(shell, spec.cwd);
     return commitName ? withCommitName(shell, await commitName(spec.cwd, taskId)) : shell;
   }
 
@@ -760,93 +767,7 @@ export class CrewToolHooks {
           });
           return;
         }
-        if (
-          !task.turn.pause &&
-          (event.type === "input_read" ||
-            event.type === "request_started" ||
-            event.type === "continuation_started")
-        )
-          this.core.restarts.recordRestartOutcome(task.id, "resumed");
-        if (event.type === "turn_failed" && !task.turn.pause)
-          this.core.restarts.recordRestartOutcome(task.id, "stopped", event.error);
-        // A steer is read once its session says so, or once a model request
-        // begins after it was handed over (INF-2603).
-        if (event.type === "input_read") {
-          const at = task.unreadSteers.findIndex((steer) => steer.sha === event.textSha256);
-          if (at >= 0) task.unreadSteers.splice(at, 1);
-        } else if (event.type === "request_started") {
-          task.unreadSteers = [];
-          task.requestSince = this.core.now();
-          task.lastRequestStartedAt = task.requestSince;
-        }
-        this.core.steer.readInput(task, event);
-        // The directions it read stay held until a fold (INF-2599).
-        hearServedFacts(task, event);
-        // A fold is told on the next input, until its session reads it.
-        this.core.sessions.hearFold(task, event);
-        if (event.type === "background_work_changed") {
-          task.clientJobs = event.count;
-          task.clientJobsSince =
-            (event.count ?? 0) > 0 ? (task.clientJobsSince ?? this.core.now()) : undefined;
-          task.clientJob = (event.count ?? 0) > 0 ? event.job : undefined;
-          if (event.count === undefined) this.clientEnded(task);
-          else
-            this.core.jobEnds.clientNamed(
-              task.id,
-              event.tasks,
-              this.core.updates.heldForUpdate(task.id),
-            );
-          this.core.facts.broadcastCrewCounts();
-          return;
-        }
-        if (event.type === "continuation_started") {
-          this.core.turns.startAutonomousTurn(task, laneRowsOf(event.order));
-          this.core.steer.adoptPrompt(task, laneRowsOf(event.order), event.order);
-          return;
-        }
-        if (event.type === "continuation_ended") {
-          this.core.turns.endAutonomousTurn(
-            task,
-            event.error,
-            event.cutOff,
-            event.unheard,
-            event.promptUnread,
-            event.leftOut,
-            event.cut ? { unexpected: event.unexpected === true } : undefined,
-          );
-          return;
-        }
-        if (event.type === "model_served") {
-          this.core.turns.recordServedModel(task, event);
-          return;
-        }
-        if (event.type === "turn_closed") {
-          // A turn's closing words, as its session read them, are its report
-          // candidate (WI-1), and a turn that closed on none leaves none. Pi
-          // ends a turn per model message, so they match what it streamed;
-          // Claude ends one per prompt and closes on the client's final
-          // assistant text, so the text its earlier messages streamed ahead
-          // of their tool calls - a self-brief, a note to itself - never
-          // stands in for a report.
-          task.turnReport = event.text?.trim() ? event.text : undefined;
-          return;
-        }
-        // A turn its computer's update cut is paused, never failed: its end
-        // carries it on (`turnComplete`), and the feed says no failure.
-        if (event.type === "turn_failed" && task.turn.pause) {
-          task.lastTurnError ??= event.error;
-          return;
-        }
-        if (!isBroadcastEvent(event)) return;
-        this.core.watch.noteTaskActivity(task);
-        // Model output ends a run of quiet turns. An interrupted turn's own
-        // tool_end or turn_end can arrive after its stop is counted (Claude
-        // ends the call after the abort resolves), and is no new work.
-        if (MODEL_OUTPUT.has(event.type)) task.quietStops = undefined;
-        this.applyEvent(task, event);
-        // The switch is the feed event for a deliberate disconnect. Keep the failure on the turn.
-        if (event.type === "turn_failed" && task.turn.disconnecting) return;
-        this.core.options.broadcastEvent(enrichEvent(task, event));
+        this.core.unsaved.afterEnd(task, () => this.hear(task, event));
       },
       this.core.now,
       this.core.facts.machineOf(task.id) === LOCAL_MACHINE_ID,
@@ -861,6 +782,104 @@ export class CrewToolHooks {
       throw new Error("The task closed while its transcript was being located.");
     }
     return unsubscribe;
+  }
+
+  /** One session event, once every turn before it is saved (`UnsavedWrites.afterEnd`). */
+  private hear(
+    task: TaskRuntime,
+    event: Exclude<SessionEvent, { type: "tool_observation" }>,
+  ): void {
+    if (
+      !task.turn.pause &&
+      (event.type === "input_read" ||
+        event.type === "request_started" ||
+        event.type === "continuation_started")
+    )
+      this.core.unsaved.attempt(task.id, "restart-outcome", () =>
+        this.core.restarts.recordRestartOutcome(task.id, "resumed"),
+      );
+    if (event.type === "turn_failed" && !task.turn.pause)
+      this.core.unsaved.attempt(task.id, "restart-outcome", () =>
+        this.core.restarts.recordRestartOutcome(task.id, "stopped", event.error),
+      );
+    // A steer is read once its session says so, or once a model request
+    // begins after it was handed over (INF-2603).
+    if (event.type === "input_read") {
+      const at = task.unreadSteers.findIndex((steer) => steer.sha === event.textSha256);
+      if (at >= 0) task.unreadSteers.splice(at, 1);
+    } else if (event.type === "request_started") {
+      task.unreadSteers = [];
+      task.requestSince = this.core.now();
+      task.lastRequestStartedAt = task.requestSince;
+    }
+    this.core.unsaved.attempt(task.id, "input-read", () => this.core.steer.readInput(task, event));
+    // The directions it read stay held until a fold (INF-2599).
+    hearServedFacts(task, event);
+    // A fold is told on the next input, until its session reads it.
+    this.core.sessions.hearFold(task, event);
+    if (event.type === "background_work_changed") {
+      task.clientJobs = event.count;
+      task.clientJobsSince =
+        (event.count ?? 0) > 0 ? (task.clientJobsSince ?? this.core.now()) : undefined;
+      task.clientJob = (event.count ?? 0) > 0 ? event.job : undefined;
+      if (event.count === undefined) this.clientEnded(task);
+      else
+        this.core.jobEnds.clientNamed(
+          task.id,
+          event.tasks,
+          this.core.updates.heldForUpdate(task.id),
+        );
+      this.core.facts.broadcastCrewCounts();
+      return;
+    }
+    if (event.type === "continuation_started") {
+      this.core.turns.startAutonomousTurn(task, laneRowsOf(event.order));
+      this.core.steer.adoptPrompt(task, laneRowsOf(event.order), event.order);
+      return;
+    }
+    if (event.type === "continuation_ended") {
+      this.core.turns.endAutonomousTurn(
+        task,
+        event.error,
+        event.cutOff,
+        event.unheard,
+        event.promptUnread,
+        event.leftOut,
+        event.cut ? { unexpected: event.unexpected === true } : undefined,
+      );
+      return;
+    }
+    if (event.type === "model_served") {
+      this.core.turns.recordServedModel(task, event);
+      return;
+    }
+    if (event.type === "turn_closed") {
+      // A turn's closing words, as its session read them, are its report
+      // candidate (WI-1), and a turn that closed on none leaves none. Pi
+      // ends a turn per model message, so they match what it streamed;
+      // Claude ends one per prompt and closes on the client's final
+      // assistant text, so the text its earlier messages streamed ahead
+      // of their tool calls - a self-brief, a note to itself - never
+      // stands in for a report.
+      task.turnReport = event.text?.trim() ? event.text : undefined;
+      return;
+    }
+    // A turn its computer's update cut is paused, never failed: its end
+    // carries it on (`turnComplete`), and the feed says no failure.
+    if (event.type === "turn_failed" && task.turn.pause) {
+      task.lastTurnError ??= event.error;
+      return;
+    }
+    if (!isBroadcastEvent(event)) return;
+    this.core.watch.noteTaskActivity(task);
+    // Model output ends a run of quiet turns. An interrupted turn's own
+    // tool_end or turn_end can arrive after its stop is counted (Claude
+    // ends the call after the abort resolves), and is no new work.
+    if (MODEL_OUTPUT.has(event.type)) task.quietStops = undefined;
+    this.applyEvent(task, event);
+    // The switch is the feed event for a deliberate disconnect. Keep the failure on the turn.
+    if (event.type === "turn_failed" && task.turn.disconnecting) return;
+    this.core.options.broadcastEvent(enrichEvent(task, event));
   }
 
   /**

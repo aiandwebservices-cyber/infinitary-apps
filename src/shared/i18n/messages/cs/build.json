@@ -21,6 +21,7 @@
   "buildMenuMergesOnItsOwnDetail": "Jakmile projdou jeho kontroly, při jakémkoli riziku",
   "buildMenuMerging": "Sloučení",
   "buildMenuNone": "Toto tlačítko teď žádné nastavení nenabízí",
+  "buildMenuOffNoCrewmate": "Tohle nespustí žádného člena posádky, takže není co nastavit.",
   "buildMenuReading": "Načítá se nastavení",
   "buildMenuSet": "Nastavit",
   "buildMenuStart": "Začátek",

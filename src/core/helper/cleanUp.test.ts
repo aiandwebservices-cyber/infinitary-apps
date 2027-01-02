@@ -33,7 +33,12 @@ import {
   startInBackground,
   writeInstalled,
 } from "./background";
-import { cleanUp, LEFT_CLAUDE_ACCOUNTS, LEFT_CLAUDE_LOGIN } from "./cleanUp";
+import {
+  type CleanUpOptions,
+  LEFT_CLAUDE_ACCOUNTS,
+  LEFT_CLAUDE_LOGIN,
+  cleanUp as removal,
+} from "./cleanUp";
 import { PlacedTasks } from "./placedTasks";
 import { HomeRoute } from "./route";
 import { unpackWindowsCopy, type WindowsCopies, windowsCopiesRoot } from "./windowsCopy";
@@ -59,6 +64,9 @@ vi.setConfig({ testTimeout: 30_000 });
 vi.mock("../utilityQos", async (importOriginal) =>
   (await import("../../../tests/helpers/unclampedQos")).unclampedQos(importOriginal),
 );
+
+const cleanUp = (options: Omit<CleanUpOptions, "resourcesDir">) =>
+  removal({ resourcesDir: ".", ...options });
 
 /** Folders a test made read-only, made writable again so their scratch folder can go. */
 const readOnly: string[] = [];
@@ -259,6 +267,17 @@ describe("removing what Firstmate set up on a computer that runs work", () => {
       xauthority(randomBytes(DISPLAY_KEY_BYTES)),
       { mode: 0o600 },
     );
+
+    expect(await cleanUp({ dataDir: at.dataDir, background: at.background })).toEqual({
+      kept: [],
+    });
+    expect(readdirSync(at.dataDir).sort()).toEqual(["notes.txt"]);
+  });
+
+  it("takes the settings a push into a folder is received with, and a draft a stopped write left", async () => {
+    const at = await computer();
+    writeFileSync(join(at.dataDir, "push-receiver.gitconfig"), "");
+    writeFileSync(join(at.dataDir, "push-receiver.gitconfig.1a2b3c4d"), "");
 
     expect(await cleanUp({ dataDir: at.dataDir, background: at.background })).toEqual({
       kept: [],

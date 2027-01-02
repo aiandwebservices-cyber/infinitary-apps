@@ -30,6 +30,17 @@ function crossingBytes(text: string): number {
 const answerCrossing = (value: unknown) => crossingBytes(JSON.stringify(value) ?? "null");
 
 /**
+ * `denseText` as the paragraphs of a log, for a card a phone also draws: text
+ * with no spaces is one line, cut off at the card's edge, where these words
+ * wrap and the card is taller than any screen. Each space takes a letter's
+ * place, so the tags included it packs to about three quarters of `bytes`.
+ */
+const denseLog = (bytes: number) =>
+  denseText(bytes)
+    .replace(/(.{8})./g, "$1 ")
+    .replace(/.{1,72}/g, "<p>$&</p>");
+
+/**
  * The test home's heavy cards (`PhoneWeakLinkTests`): cards large enough that a list of them outlasts what a slow
  * link carries inside the phone's waits.
  */
@@ -44,7 +55,7 @@ export function phoneHeavyCards(core: Core, home: HeavyCardsHome) {
     core.services.supervisor.addFirstmateCard({
       id: "phone-heavy-card",
       title: "The whole season's harbour log",
-      body: first + denseText(bytes),
+      body: first + denseLog(bytes),
       actions: [],
     });
   const fullList = phoneFullList(core);
@@ -137,7 +148,7 @@ export function phoneHeavyCards(core: Core, home: HeavyCardsHome) {
           // The home sends only the cards that changed, and a card gone is no more than its id left out. So an open
           // `heavy-card` is written anew in the same turn, and one push carries both; it takes as
           // much of the link as the list the check sized it from, whatever other cards the checks sharing this home left
-          // in that list: `denseText` packs to about three quarters of its length.
+          // in that list: `denseLog` packs to about three quarters of its length.
           const left = (await core.dispatch("inf:cards:list", [])).filter(({ id }) => id !== card);
           // Withdrawn by its author, unseen, so it leaves the list: `inf:cards:close` only puts a card aside, and the
           // list would still carry its megabyte.

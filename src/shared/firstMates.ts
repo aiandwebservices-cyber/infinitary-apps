@@ -41,6 +41,7 @@ export interface FirstMateRow {
   runsWork: boolean;
   listedAsWork: boolean;
   takeOver?: TakeOverOffer | undefined;
+  needsSubscription?: true | undefined;
 }
 
 export interface FirstMatesView {
@@ -48,6 +49,7 @@ export interface FirstMatesView {
   rows: FirstMateRow[];
   joinsByAddress: boolean;
   keeps: boolean;
+  setsUp?: true | undefined;
   organizationAllows?: RemoteKind[] | undefined;
 }
 
@@ -73,6 +75,12 @@ export const firstMateRowSchema: z.ZodType<FirstMateRow> = z.strictObject({
    * without switching to it (docs/view.md, "A computer that cannot control").
    */
   takeOver: takeOverOfferSchema.optional(),
+  /**
+   * A first mate the window does not show, which no subscription answers
+   * for: its own welcome, where one is connected, waits for the window to
+   * show it (docs/first-launch.md, "Setting it up from here").
+   */
+  needsSubscription: z.literal(true).optional(),
 });
 export const firstMatesViewSchema: z.ZodType<FirstMatesView> = z.strictObject({
   /** The row the window shows. */
@@ -88,6 +96,8 @@ export const firstMatesViewSchema: z.ZodType<FirstMatesView> = z.strictObject({
    * command, as joining always has (docs/view.md, "Several first mates").
    */
   keeps: z.boolean(),
+  /** A first mate can be set up on another computer from here (docs/first-launch.md, "Setting it up from here"). */
+  setsUp: z.literal(true).optional(),
   /**
    * This computer's own organization lets it show no other first mate: the
    * kinds of remote access its policy leaves open, absent while it leaves

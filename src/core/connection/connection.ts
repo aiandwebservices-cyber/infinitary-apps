@@ -110,6 +110,7 @@ import { readBody } from "./requestBody";
 import { draftFor } from "./reviewModelDraftCompatibility";
 import {
   STEP_TERMINAL_HERE,
+  STEP_TERMINAL_OPENED,
   TERMINAL_STEP,
   type TerminalStepReads,
   terminalStepFrames,
@@ -120,6 +121,7 @@ const CATCH_UP_SHOWN_CHANGE = contractChange(CATCH_UP_SHOWN);
 // Older views cannot read Secrets; phones approve uses without opening its Settings page.
 const SECRETS_FROM_A_VIEW = contractChange("secrets-from-a-view");
 const PAIRED_SECRET_COPY = contractChange("paired-secret-copy");
+const KEYRING_FROM_PHONE = contractChange("keyring-from-phone");
 const ADMIN_STEPS = contractChange("admin-steps");
 const SIGNED_SECRET_REMOVALS = contractChange("signed-secret-removals");
 const SECRETS_PAGE: ReadonlySet<CoreInvokeChannel> = new Set<CoreInvokeChannel>([
@@ -201,6 +203,7 @@ function terminalReadsOf(client: {
     reads: local || listsChange(client.changes, TERMINAL_STEP),
     here,
     inCard: !client.phone && (local || listsChange(client.changes, STEP_TERMINAL_HERE)),
+    picks: !client.phone && (local || listsChange(client.changes, STEP_TERMINAL_OPENED)),
   };
 }
 
@@ -225,6 +228,15 @@ function askerOf(
       device === LOCAL_DEVICE ||
       phone ||
       !listsChange(changes, channel === "inf:admin-step:home" ? ADMIN_STEPS : PAIRED_SECRET_COPY))
+  )
+    return null;
+  // Only a phone asks this way: a window unlocks from its own Secrets page.
+  if (
+    channel === "inf:secrets:keyring" &&
+    (role !== "view" ||
+      device === LOCAL_DEVICE ||
+      !phone ||
+      !listsChange(changes, KEYRING_FROM_PHONE))
   )
     return null;
   // A client of the local door asks as the window on this computer always
@@ -340,7 +352,7 @@ export function startConnection(options: ConnectionOptions): HomeConnection {
   const removalGraceMs = options.removalGraceMs ?? 1_000;
   const maxBufferedBytes = options.maxBufferedBytes ?? 32 * 1024 * 1024;
   // Half the limit goes ahead of an answer at most, leaving the other half
-  // for the one order that waits in the outbox (`whenClear`) and pushes.
+  // for the one order that waits in the outbox (`whenOrderRoom`) and pushes.
   const pacing = {
     pieceBytes: options.pieceBytes ?? 4 * 1024,
     aheadTrips: options.aheadTrips ?? 2,
@@ -552,6 +564,7 @@ export function startConnection(options: ConnectionOptions): HomeConnection {
         const spelled = channelIn(channel, client.spelling);
         const payload =
           channel === DRAFTS_CHANNEL ? draftFor(sent as CardDraft, client.changes) : sent;
+        if (payload === null) continue;
         if (mode === "live") {
           send(client, JSON.stringify({ t: "live", channel: spelled, payload }), "live");
           continue;
@@ -1570,7 +1583,7 @@ export function startConnection(options: ConnectionOptions): HomeConnection {
         // others (docs/connection.md, "Pacing and liveness"): many tasks
         // starting at once each send a piece of a file, and together they
         // would pass `maxBufferedBytes` and cut a connection that works.
-        client.out.whenClear(() => {
+        client.out.whenOrderRoom(() => {
           if (!client.asked.has(id)) return;
           if (behind(client)) {
             client.asked.delete(id);
@@ -1599,7 +1612,7 @@ export function startConnection(options: ConnectionOptions): HomeConnection {
           if (client.out.sendSecretOrder(bytes, sent)) return;
           client.asked.delete(id);
           reject(new Error("A credential's order is longer than SECRET_ORDER_MAX_BYTES."));
-        });
+        }, askOptions?.secret === true);
       });
     },
     viewSupports: (device, change) =>

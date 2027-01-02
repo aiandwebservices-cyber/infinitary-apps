@@ -145,6 +145,7 @@ Infinitary 随后会自己向在那里运行的 Infinitary 要一条链接。
 随后窗口会写着“为……上的大副连接一个订阅。它会从这里登录。”，省略号处是那台电脑的名称。
 在你面前的这台电脑上，选择你的服务商，并按它的要求登录。
 当订阅可以回答时，消息框会打开，你的大副就准备好了。
+你也可以从控制这位大副的 iPhone、iPad 或 Android 手机上连接订阅；参见[手机上的设置](/zh-hans/iphone-and-ipad/#settings-on-the-phone)。
 参见[首次启动](/zh-hans/first-launch/#connect-a-subscription)。
 
 ## 只用手机设置 {#set-it-up-with-only-a-phone}
@@ -235,6 +236,7 @@ infinitary start-at-boot --off
 如果大副在 Linux 上启动后机密仍然锁着，每个窗口都会显示一张卡片。
 解锁前，船员无法使用已保存的机密、在“集成”中登录的账号以及 Google 和 MCP 密钥。
 如果使用 GNOME Keyring，你可以在卡片上输入密钥环密码，即使在另一台电脑上也可以。
+在手机或平板上，按消息框下方提示里的**解锁**，在那里输入密码。
 如果使用 KWallet 或 KeePassXC，请在那台 Linux 电脑上解锁存储。
 机密一打开，所有窗口中的卡片就会消失。
 

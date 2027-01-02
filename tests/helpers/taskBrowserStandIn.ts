@@ -6,6 +6,7 @@ import { taskBrowserLimit } from "../../src/core/browser/browserLimit";
 import type { ConnectionGuardOptions } from "../../src/core/browser/connectionGuard";
 import type { HostTyped } from "../../src/core/browser/keys";
 import type { BrowserNode } from "../../src/core/browser/outline";
+import type { OwnChromeChoice } from "../../src/core/browser/ownChrome";
 import type { ProjectServer } from "../../src/core/browser/projectServer";
 import {
   type BrowserReturned,
@@ -15,22 +16,27 @@ import {
   type TaskBrowsersOptions,
 } from "../../src/core/browser/taskBrowsers";
 import type { WebSignIns } from "../../src/core/browser/webSignIns";
-import type {
-  HostBrowserCookies,
-  HostBrowserEngine,
-  HostBrowserFrame,
-  HostBrowserInput,
-  HostBrowserInputAnswer,
-  HostBrowserOpen,
-  HostBrowserPage,
-  HostChosen,
-  HostCookie,
-  HostDialogAnswer,
-  HostEngineRefused,
-  HostLoadOutcome,
-  HostOriginStorage,
-  HostPageStorage,
-  HostTaskBrowser,
+import {
+  type HostBrowserCookies,
+  type HostBrowserEngine,
+  type HostBrowserFrame,
+  type HostBrowserInput,
+  type HostBrowserInputAnswer,
+  type HostBrowserOpen,
+  type HostBrowserPage,
+  type HostChosen,
+  type HostCookie,
+  type HostDialogAnswer,
+  type HostEngineRefused,
+  type HostLoadOutcome,
+  type HostOriginStorage,
+  type HostOwnChrome,
+  type HostOwnChromeGap,
+  type HostOwnChromeOpen,
+  HostOwnChromeRefused,
+  type HostOwnTab,
+  type HostPageStorage,
+  type HostTaskBrowser,
 } from "../../src/core/host";
 import { MAC_16GB } from "./computerSizes";
 import { scratchDir } from "./scratchDirs";
@@ -51,6 +57,44 @@ export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 /** The picture a crewmate's capture answers with: the stand-in page's PNG, as it travels. */
 export const PICTURE = { data: Buffer.from(PNG).toString("base64"), mimeType: "image/png" };
+
+/** What a test says the person chose of their own Chrome; the rest stands as `stopsAndYeses` keeps it. */
+type PersonsChoice = Pick<OwnChromeChoice, "uses" | "asksFirst" | "allowed" | "title"> &
+  Partial<OwnChromeChoice>;
+
+/** The stops kept as the real record keeps them (src/core/browser/ownChromeHere.ts), for a test that says nothing of them. */
+function stopsAndYeses() {
+  const stopped = new Set<string>();
+  return {
+    profile: () => 1,
+    ownWindow: () => false,
+    stopped: (taskId: string) => stopped.has(taskId),
+    stop: (taskId: string) => void stopped.add(taskId),
+    allow: (taskId: string) => void stopped.delete(taskId),
+    refuse: (taskId: string, _sites: readonly string[], was: boolean) => {
+      if (was) stopped.add(taskId);
+    },
+    forget: (taskId: string) => void stopped.delete(taskId),
+  } satisfies Partial<OwnChromeChoice>;
+}
+
+function ownTab(page: FakePage): HostOwnTab {
+  return {
+    letGo: async (show) => {
+      page.passed = "held";
+      page.effects.push(show ? "let go in front" : "let go");
+    },
+    takeBack: async () => {
+      page.passed = undefined;
+      page.effects.push("taken back");
+      return page.current;
+    },
+    leave: () => {
+      page.passed = "left";
+      page.closed = true;
+    },
+  };
+}
 
 export function formNodes(): BrowserNode[] {
   return [
@@ -174,6 +218,11 @@ export class FakePage implements HostBrowserPage {
   pendingBox: Promise<void> | undefined;
   /** Who watches the page now: the view's pictures go here. */
   watcher: ((frame: HostBrowserFrame) => void) | undefined;
+  /** What a tab in the person's own Chrome was opened with; nothing for any other page. */
+  inOwnChrome: HostOwnChromeOpen | undefined;
+  /** How that tab passed between its task and the person; `left` stays open in their Chrome, theirs for good. */
+  passed: "held" | "left" | undefined;
+  own: HostOwnTab | undefined;
   /** The size it lays out at: the one it opened at, until the core resizes it. */
   size: { width: number; height: number };
 
@@ -447,6 +496,14 @@ export function harness(
     session?: string;
     /** The pages' saved starts; none, so `--start` is refused, when absent. */
     starts?: TaskBrowsersOptions["starts"];
+    /** The person's own Chrome (docs/task-browser.md, "The person's own Chrome"), and what they chose of it; none when absent. */
+    ownChrome?: PersonsChoice & {
+      gap?: () => HostOwnChromeGap | undefined;
+      /** What a press that opens Chrome reaches. */
+      way?: HostOwnChrome["way"];
+      /** A real one in place of the stand-in. */
+      host?: HostOwnChrome;
+    };
     /** Runs as each change is told, after it is recorded, so a test can act at that moment. */
     onChange?: (taskId: string) => void;
     /** Where each audit event goes (docs/audit-stream.md); none when absent. */
@@ -498,6 +555,32 @@ export function harness(
       pages.push(page);
       return page;
     },
+    ...(options.ownChrome
+      ? {
+          own: options.ownChrome.host ?? {
+            ready: () => options.ownChrome?.gap?.() === undefined,
+            gap: async () => options.ownChrome?.gap?.(),
+            ...(options.ownChrome.way ? { way: options.ownChrome.way } : {}),
+            open: async (input) => {
+              await options.holdOpen?.();
+              const gap = options.ownChrome?.gap?.();
+              if (gap) throw new HostOwnChromeRefused(gap);
+              const page = new FakePage(input);
+              page.inOwnChrome = input;
+              page.own = ownTab(page);
+              if (input.from instanceof FakePage) {
+                page.current = input.from.current;
+                input.from.closed = true;
+              }
+              const refused = () => Promise.reject(new Error("no storage is read there"));
+              page.storage = { read: refused, write: refused, clear: refused };
+              page.session = page.storage;
+              pages.push(page);
+              return page;
+            },
+          },
+        }
+      : {}),
     ...(options.chooseFiles ? { chooseFiles: options.chooseFiles } : {}),
     ...(options.openApp ? { openApp: options.openApp } : {}),
     kept: {
@@ -547,6 +630,7 @@ export function harness(
     ...(options.disabled ? { disabled: options.disabled } : {}),
     ...(options.audit ? { audit: options.audit } : {}),
     ...(options.auditing ? { auditing: options.auditing } : {}),
+    ...(options.ownChrome ? { ownChrome: { ...stopsAndYeses(), ...options.ownChrome } } : {}),
     guard: async (guardOptions) => {
       const guard = {
         ...guardOptions,
@@ -626,6 +710,8 @@ export function openPopup(opener: FakePage, url: string): FakePage | undefined {
     opener.store,
   );
   page.current = url;
+  page.inOwnChrome = opener.inOwnChrome;
+  if (opener.own) page.own = ownTab(page);
   popup.opened(page);
   return page;
 }

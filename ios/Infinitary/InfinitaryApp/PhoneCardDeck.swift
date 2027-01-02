@@ -53,6 +53,8 @@ struct PhoneCardDeckSlot: Identifiable {
 @MainActor final class PhoneDeckBridge {
     var cardID: String?
     var readState: (() -> PhoneSwipeCardState)?
+    /// The card with the footer it draws now, whose buttons a throw presses (`PhoneCardPane.drawnCard`).
+    var drawnCard: (() -> PhoneCard)?
     var stepToUnanswered: (() -> Void)?
     var prepareSend: ((PhoneSwipeThrowTarget) async -> PhoneSwipePreparedSend?)?
     var runDirectAction: ((PhoneJSON) -> Void)?
@@ -753,6 +755,11 @@ extension PhoneCards {
         return PhoneSwipeCardState(canChange: session.canChange, changing: false, revealed: false)
     }
 
+    /// The shown card as its pane draws its footer, so a throw presses what its buttons say.
+    private func drawnDeckCard(_ card: PhoneCard) -> PhoneCard {
+        deckBridge.cardID == card.id ? deckBridge.drawnCard?() ?? card : card
+    }
+
     /// Drag began in Swipe to decide mode: the deck is held from here until it rests, with the cards underneath drawn now.
     func deckSwipeBegan() {
         guard !deck.inFlight else { return }
@@ -875,7 +882,7 @@ extension PhoneCards {
             return
         }
         let state = currentDeckCardState()
-        let outcome = PhoneSwipeDecision.resolve(card, side: side, state: state)
+        let outcome = PhoneSwipeDecision.resolve(drawnDeckCard(card), side: side, state: state)
         let line = CGFloat(PhoneSwipeDecideMotion.decideDistance(cardWidth: Double(row.width)))
         guard line > 0 else { return }
 
@@ -927,7 +934,7 @@ extension PhoneCards {
             return
         }
         let state = currentDeckCardState()
-        let outcome = PhoneSwipeDecision.resolve(card, side: side, state: state)
+        let outcome = PhoneSwipeDecision.resolve(drawnDeckCard(card), side: side, state: state)
 
         if case .resist(let reason) = outcome {
             glideDeckBack(speed: velocity)
@@ -1317,6 +1324,7 @@ extension PhoneCards {
         // A question must open on the card, not send a choice through the deck’s Undo hold.
         if rowItem.action["confirmDiscard"].flag || PhoneTheirs.carefulQuestion(live.value, action: rowItem.action) != nil
             || PhoneSwipeDecision.onMac(rowItem.action, on: live) || PhoneSwipeDecision.opensBrowser(rowItem.action)
+            || PhoneSwipeDecision.signsIn(rowItem.action)
             || PhoneSwipeDecision.isSecretAction(rowItem.action, isSecretsApproval: state.isSecretsApproval) {
             glideDeckBack(speed: nil)
             deckBridge.runDirectAction?(rowItem.action)
@@ -1470,7 +1478,9 @@ extension PhoneCards {
     }
 
     /// A held choice that never went took nothing from its card's field, whose words and notes went with the question.
+    /// A version that waited for the typing on it comes up, as after any press that could not go (`PhoneTypedCard`).
     private func giveBack(_ prepared: PhoneSwipePreparedSend) {
+        session.cardDrafts.typed.stops(prepared.cardID)
         guard prepared.goesToMessageBox(session, messageContext) else { return }
         desks.desk(prepared.cardID, session).photos.removeAll { photo in prepared.photos.contains { $0.id == photo.id } }
     }

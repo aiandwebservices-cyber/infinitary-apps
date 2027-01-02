@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { type PairedDevice, startConnection } from "@core/connection/connection";
 import { claimLink } from "@core/devices/dial";
 import { createKeyIdentity } from "@core/devices/identity";
-import { absentKeychain } from "@core/host";
 import { startCore } from "@core/index";
 import type { CardService } from "@core/orchestrator/cardService";
 import { sinceSeenSaid, sinceSeenSection } from "@core/orchestrator/sinceSeen";
@@ -85,8 +84,9 @@ import { raiseEndedCard, raiseTaskEndedCard } from "./phoneEndedCards";
 import { phoneGoogleControls, startPhoneGoogle } from "./phoneGoogle";
 import { phoneHeavyCards } from "./phoneHeavyCards";
 import { type PhoneHomeControls, phoneFaceCommand, phoneHomeKeys } from "./phoneHomeControls";
-import { type PhoneHomeStarts, setPhoneHomeEnv } from "./phoneHomeEnv";
+import { type PhoneHomeStarts, phoneHomeStandIns, setPhoneHomeEnv } from "./phoneHomeEnv";
 import { phoneHomeUpdateStandIn } from "./phoneHomeUpdate";
+import { phoneKeyring } from "./phoneKeyring";
 import {
   LAUNCH_HOME_NAME,
   MAP_PART,
@@ -121,13 +121,16 @@ import {
   seedPhoneSettings,
   seedRunningPhoneSettings,
 } from "./phoneSettings";
-import { phonePreviewDrawer, startPhoneShare } from "./phoneShareCard";
+import { startPhoneShare } from "./phoneShareCard";
+import { standInSignIns } from "./phoneSignIns";
 import { phoneSshControls } from "./phoneSsh";
+import { clearForCharacter, emptyCards } from "./phoneStage";
 import { cardClosed } from "./phoneSwipeFixture";
 import { phoneTakeOverControls } from "./phoneTakeOver";
 import { phoneTalkControls, TALK_WRITES } from "./phoneTalk";
 import { discardChart, longActivity, seedTaskList, updateTaskList } from "./phoneTaskFixtures";
 import { tasksRestCommand } from "./phoneTasksRest";
+import { typedCardCommand } from "./phoneTypedCard";
 import { raiseConversationCard, seedReplyReading, THREAD_WORDS } from "./replyReading";
 import { startScriptedClient } from "./scriptedClient";
 import { bundleSqlProcess } from "./sqlProcessBundle";
@@ -171,8 +174,11 @@ export async function startPhoneHome(
   const paths = appPathsFor(userData);
   mkdirSync(paths.authDir, { recursive: true });
   // The held-turn script streams Anthropic tool results; Pi still owns every model session.
+  const signIns = options.subscriptions ? standInSignIns(root) : undefined;
   const models = JSON.parse(mockModelsJson(provider.port));
   models.providers[MOCK_PROVIDER_ID].api = "anthropic-messages";
+  // A computer nobody connected a subscription to yet serves no model at all.
+  if (signIns) models.providers = {};
   writeFileSync(
     paths.modelsPath,
     JSON.stringify(options.launch ? prepareLaunchHome(models) : models),
@@ -192,8 +198,9 @@ export async function startPhoneHome(
   // INF-5531 piece 2: the `sql` read's query process, the core's own entry built as the app builds it. Only the
   // cards-reads part asks for it, so its controls build it there, before a card first reads the record.
   let sqlEntry: string | undefined;
+  const keyring = options.keyring ? phoneKeyring() : undefined;
   const chrome = await phoneBrowser(root, options);
-  const core = await startCore({
+  const host: Parameters<typeof startCore>[0] = {
     frameLib,
     ...chrome.capabilities,
     sqlProcess: {
@@ -214,28 +221,17 @@ export async function startPhoneHome(
       appDir: join(import.meta.dirname, "..", ".."),
       resourcesDir: join(root, "resources"),
     },
-    openExternal: async () => {
-      throw new Error("The phone test home never opens an external page");
-    },
-    notifications: { supported: () => false, focused: () => false, show: () => {} },
-    presence: { getStartAtLogin: () => false, setStartAtLogin: () => {}, setShowInDock: () => {} },
-    voice: { modelReady: async () => false, ensureModel: async () => {} },
-    keychain: absentKeychain,
-    linkPreview: phonePreviewDrawer,
-    // INF-9469: keep the phone test home off the host disk so a filling CI disk never raises a warning.
-    diskDiscovery: async (paths) => new Map(paths.map((path) => [path, null])),
+    ...phoneHomeStandIns,
     // INF-1109's phone approvals: real Secrets over disposable custody; this computer's confirmation counts each ask.
     secrets: {
-      custody: disposableCustody(),
-      authentication: {
-        available: async () => phoneSecretsElsewhere.confirms,
-        confirm: async () => {
-          secretConfirms += 1;
-          return true;
-        },
-      },
+      ...(keyring?.secrets ?? { custody: disposableCustody() }),
+      authentication: phoneSecretsElsewhere.authentication(() => {
+        secretConfirms += 1;
+      }),
     },
-  });
+  };
+  let core = await startCore(host);
+  signIns?.installs(core);
   const scene = phoneSceneFixture(core, userData, () => connection.settled());
   const driftCard = phoneSceneDrift(core);
   const google = phoneGoogleControls(core, googleStandIn);
@@ -512,7 +508,7 @@ export async function startPhoneHome(
   await new Promise<void>((resolve) => relayServer.listen(relayPort, "127.0.0.1", resolve));
   subscribe("net.server.socket", countAttempt);
   // A refusal is a connection request pairing admits no device for: the 401 a removed phone reads.
-  const pairing = core.services.devices;
+  let pairing = core.services.devices;
   // INF-1156: only this disposable home can omit metadata or lose a pairing reply.
   let routingAddresses: string[] | undefined;
   let legacyRouting = false;
@@ -520,7 +516,8 @@ export async function startPhoneHome(
   let pairCalls = 0;
   let takeOver: ReturnType<typeof phoneTakeOverControls> = { override: () => undefined } as never;
   const devices = new Proxy(pairing, {
-    get(target, name) {
+    get(_first, name) {
+      const target = pairing;
       const taken = takeOver.override(name);
       if (taken) return taken;
       if (name === "offerTargets")
@@ -596,6 +593,7 @@ export async function startPhoneHome(
         )
           cardRequests.push({ channel, args });
         newCards.refuse(channel, args);
+        signIns?.heard(channel);
         taskBrowser.heard(channel);
         if (channel === "inf:cards:draft")
           draftChanges.push(structuredClone((args as unknown[])[1]));
@@ -677,6 +675,15 @@ export async function startPhoneHome(
     return connection;
   };
   let connection = connect();
+  /** The cards-keyring part: Infinitary quits and starts again there: the same data folder, devices and port, and a new core. */
+  const restart = async () => {
+    await connection.close();
+    await core.dispose();
+    core = await startCore(host);
+    pairing = core.services.devices;
+    connection = connect();
+    await connection.settled();
+  };
   const secondHome = phoneSecondHome();
   takeOver = phoneTakeOverControls({
     ...{ devicesDir: paths.devicesDir, name: homeName, userData },
@@ -715,7 +722,7 @@ export async function startPhoneHome(
     startPolicy: "on-request",
   });
   const backgroundWaits = phoneBackgroundWaits(core);
-  const bigHome = phoneBigHome(core, frameLib);
+  const bigHome = phoneBigHome(core, frameLib, { port, relayPort });
   const secretUses = phoneSecretUses(core, task.id, root, SECRET_TOKEN, within);
   const token = randomBytes(24).toString("hex");
   let changed = 0;
@@ -1607,13 +1614,7 @@ export async function startPhoneHome(
         // INF-2565: a first mate card whose thread the captain is reading when the card is revised.
         case "POST flip-card": {
           // A note leaves through its own Got it; the corner only puts a card aside (INF-2794).
-          for (const card of await core.dispatch("inf:cards:list", []))
-            await core.dispatch(
-              card.noteDone && !card.noteDone.closesTask
-                ? "inf:cards:note-done"
-                : "inf:cards:close",
-              [card.id],
-            );
+          await clearPhoneCards(core);
           cardIDs.flip = core.services.supervisor.addFirstmateCard({
             id: "phone-flip",
             title: "Yes, crewmates on the Mac mini are waiting in its test line",
@@ -1674,6 +1675,11 @@ export async function startPhoneHome(
           };
           break;
         }
+        // The cards-revise part's decision with a text box, revised while the captain types in it.
+        case "POST typed-card":
+        case "POST typed-card-revise":
+          result = await typedCardCommand(core, command);
+          break;
         // INF-7472: the next of the scene-drift part's cards, over twenty-four crewmates on this computer.
         case "POST scene-drift-card":
           result = await driftCard();
@@ -1882,6 +1888,8 @@ export async function startPhoneHome(
         case "POST carried-older-home":
         case "POST browser-older-home":
         case "POST community-older-home":
+        case "POST allow-older-home":
+        case "POST subscriptions-older-home":
           await connection.close();
           connection = connect(PROTOCOL_VERSION, true, undefined, olderHome(command));
           await connection.settled();
@@ -2733,14 +2741,7 @@ export async function startPhoneHome(
           result = { ok: true };
           break;
         case "POST empty-cards":
-          // A note leaves through its own Got it; the corner only puts a card aside (INF-2794).
-          for (const card of await core.dispatch("inf:cards:list", []))
-            await core.dispatch(
-              card.noteDone && !card.noteDone.closesTask
-                ? "inf:cards:note-done"
-                : "inf:cards:close",
-              [card.id],
-            );
+          await emptyCards(core);
           result = { ok: true };
           break;
         case "POST stream-reset":
@@ -2819,28 +2820,12 @@ export async function startPhoneHome(
         case "POST character-fixture": {
           // INF-82: the actual first mate holds a turn; never emit a synthetic busy event.
           await until(() => !firstmateBusy);
-          // The previous journey's crew note is obsolete for this fixture. Its author withdraws it:
-          // reading this ordinary note would wake that crew and produce another Rivet count card.
-          for (const card of await core.dispatch("inf:cards:list", [])) {
-            const crew = card.author === "crewmate" ? card.taskId : undefined;
-            if (card.author === "firstmate" || crew)
-              core.services.supervisor.closeCard(
-                card.id,
-                crew ? { kind: "crewmate", taskId: crew } : { kind: "firstmate" },
-                "Character fixture",
-              );
-          }
-          // A card the phone saw stays ended on the stage (INF-3071); closing it tells nobody.
-          for (const card of await core.dispatch("inf:cards:list", []))
-            if (card.ended) await core.dispatch("inf:cards:close", [card.id]);
-          const remaining = (await core.dispatch("inf:cards:list", [])).map((card) => card.author);
-          if (remaining.length) throw new Error(`The stage keeps cards by ${remaining.join(", ")}`);
-          result = { text: FM_SEAT_HOLD_MARKER, cards: remaining.length, busy: firstmateBusy };
+          await clearForCharacter(core);
+          result = { text: FM_SEAT_HOLD_MARKER, cards: 0, busy: firstmateBusy };
           observations.push({ check: "character-fixture", result });
           break;
         }
-        // INF-1066: an older home, on the last major before the scene reads came without a name,
-        // advertises no named additions and refuses unsupported scene reads.
+        // INF-1066: a home of the last major before the scene reads names no additions and refuses them.
         case "POST scene-older-home":
         case "POST scene-current-home":
           await connection.close();
@@ -3071,6 +3056,7 @@ export async function startPhoneHome(
           result ??= await call?.command(core, `${request.method} ${command}`, () =>
             controlBody(request),
           );
+          result ??= await signIns?.command(core, `${request.method} ${command}`);
           result ??= await panels.command(`${request.method} ${command}`);
           result ??= await bigHome.command(`${request.method} ${command}`, () =>
             controlBody(request),
@@ -3080,6 +3066,7 @@ export async function startPhoneHome(
             `${request.method} ${command}`,
             await controlBody(request),
           );
+          result ??= await keyring?.command(core, root, `${request.method} ${command}`, restart);
           if (result === undefined) return { status: 404 };
       }
       return { status: 200, body: result };
@@ -3178,6 +3165,7 @@ export async function startPhoneHome(
       stopConversationReading();
       google.close();
       await core.dispose();
+      signIns?.close();
       await settingsSeed?.close();
       await provider.close();
       await googleStandIn.close();

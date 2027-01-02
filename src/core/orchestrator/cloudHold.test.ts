@@ -158,6 +158,29 @@ describe("a project's first task named for a cloud sandbox", () => {
     expect(seen.filter(([runsIn, sandbox]) => runsIn !== CLOUD && sandbox)).toEqual([]);
   });
 
+  // The approved plan for a move in the crew animation (INF-25090) names each end by its id, and
+  // "states retiring and undoing draw nothing": the placement alone says where it landed.
+  it("names the provider a started task leaves and the computer it goes to until it lands", async () => {
+    const h = await crewInSandbox("panel", "task");
+    const seen: [string | null | undefined, string | undefined][] = [];
+    h.tasks.onChange(() => {
+      const record = h.tasks.get("panel");
+      const move = record && h.supervisor.placement.crewMove(record);
+      if (move) expect(move).toMatchObject({ from: "cloud:boat", to: RUNS_ON_THIS_MAC });
+      const now = [record?.runsIn, move?.state] as (typeof seen)[number];
+      if (now.join() !== seen.at(-1)?.join()) seen.push(now);
+    });
+    await endTurn(h.crewmate, "panel");
+    await h.supervisor.moves.requestComputerMove("panel", RUNS_ON_THIS_MAC, "captain");
+    await vi.waitFor(() => expect(h.left).toContain("panel deleted"));
+    expect(seen).toEqual([
+      [CLOUD, undefined],
+      [CLOUD, "waiting"],
+      [CLOUD, "moving"],
+      [null, undefined],
+    ]);
+  });
+
   // The same words: only its parent put this part in the cloud, so without it its project decides.
   it.each([
     ["mini", "mini"],

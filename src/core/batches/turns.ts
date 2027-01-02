@@ -24,7 +24,12 @@ export type TurnKind =
    * A write a crewmate's request asked for: inside that request it leaves the queue unrun once
    * it has waited `CREW_WRITE_TURN_MS`, or once the home gave up on the request.
    */
-  | "crew";
+  | "crew"
+  /**
+   * A step of the tries on the waiting batch's tip (`BatchPractice.turn`): it goes as a write
+   * does, since a batch that forms by itself waits for the tries, and is no step of a request.
+   */
+  | "try";
 
 /** The crewmate request a turn is asked inside (`currentRequest`, src/core/session/requestLimit.ts). */
 export type TurnRequest = {
@@ -252,6 +257,14 @@ export const SLOW_PASS_MS = 60_000;
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
+/** A Start now at least this long, from its press, writes each of its steps' times to the log. */
+export const SLOW_START_MS = 10_000;
+
+/** Times the steps of a Start now from its press at `askedAt`, as `passPhases` does a pass's. */
+export function startPhases(repoId: string, now: () => number, askedAt: number) {
+  return phases(repoId, now, "start", SLOW_START_MS, askedAt);
+}
+
 /**
  * Times the phases of one pass: `lap` closes the phase running since the last lap, and `end`
  * writes one line naming every phase's time once the whole pass took `SLOW_PASS_MS` or more.
@@ -259,8 +272,19 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
  * phase's are added up, and the phase it left counts as `restarted`.
  */
 export function passPhases(repoId: string, now: () => number) {
-  let started: number | undefined;
-  let at = 0;
+  return phases(repoId, now, "pass", SLOW_PASS_MS);
+}
+
+export type Phases = ReturnType<typeof phases>;
+
+function phases(
+  repoId: string,
+  now: () => number,
+  what: "pass" | "start",
+  slowMs: number,
+  started?: number,
+) {
+  let at = started ?? 0;
   const times = new Map<string, number>();
   const lap = (phase: string): void => {
     const time = now();
@@ -276,9 +300,9 @@ export function passPhases(repoId: string, now: () => number) {
     end(): void {
       if (started === undefined) return;
       const took = now() - started;
-      if (took < SLOW_PASS_MS) return;
+      if (took < slowMs) return;
       const each = [...times].map(([phase, ms]) => `${phase} ${seconds(ms)}`);
-      console.warn(`[batches] ${repoId}: a pass took ${seconds(took)}: ${each.join(", ")}`);
+      console.warn(`[batches] ${repoId}: a ${what} took ${seconds(took)}: ${each.join(", ")}`);
     },
   };
 }
@@ -346,7 +370,7 @@ export class BatchTurns {
     kept?: Turn["kept"],
   ): Promise<T> {
     const line = this.line(repoId);
-    const request = this.options.request?.();
+    const request = kind === "job" || kind === "try" ? undefined : this.options.request?.();
     const inAsk = AsyncLocalStorage.snapshot();
     const begun = () => {
       this.options.begins?.(repoId);
@@ -360,7 +384,7 @@ export class BatchTurns {
         ...(kept ? { kept } : {}),
         start: (run) => {
           release();
-          if (kind !== "job") request?.step(BATCH_TURN_WORDS.recording(this.options.name(repoId)));
+          request?.step(BATCH_TURN_WORDS.recording(this.options.name(repoId)));
           return Promise.resolve()
             .then(() => inAsk(() => inRun.run(run, begun)))
             .then(resolve, reject);
@@ -369,7 +393,7 @@ export class BatchTurns {
       const queue = kind === "job" ? line.others : line.writes;
       queue.push(turn);
       const running = line.running;
-      if (running && request && kind !== "job") {
+      if (running && request) {
         const behind = this.behind(repoId, running, line.writes.length - 1);
         request.step(BATCH_TURN_WORDS.waiting(behind));
         if (kind === "crew") {

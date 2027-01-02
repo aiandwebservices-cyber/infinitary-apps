@@ -1,6 +1,9 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { containerOwner, KEPT_FILE } from "../../src/core/environments/environmentFolders";
+import { newEnvironmentId } from "../../src/core/environments/environmentId";
+import { containersKept } from "../../src/core/helper/cleanUp";
 import { ContainerDriver, OWNER } from "../../worker-environments/drivers/container/driver.ts";
 import { FileLedger } from "../../worker-environments/drivers/container/ledger.ts";
 import { Questions } from "../../worker-environments/drivers/container/runtimes.ts";
@@ -63,7 +66,11 @@ case $verb in
     shift
     exec "$@"
     ;;
-  stop) echo stopped 2>/dev/null >"$machines/$3/state" ;;
+  stop)
+    for one in "$@"; do :; done
+    [ "$(cat "$machines/$one/state" 2>/dev/null)" = running ] || { echo "VM is not running" >&2; exit 2; }
+    echo stopped >"$machines/$one/state"
+    ;;
   delete)
     [ -d "$machines/$1" ] || absent "$1"
     rm -r "$machines/$1"
@@ -107,7 +114,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  for (const owner of ["mine", "theirs"])
+  for (const owner of ["mine", "theirs", containerOwner(join(root, "data"))])
     for (const { id } of await driver.list(owner)) await driver.destroy(id, owner);
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
@@ -131,6 +138,17 @@ describe.skipIf(process.platform === "win32")("the Tart driver", () => {
     ]);
     expect(machines()).toHaveLength(2);
     expect(machines()).toContain("a-persons-own");
+  });
+
+  it("is named to the person as Tart's own list names it, once a removal left it", async () => {
+    const dataDir = join(root, "data");
+    const id = newEnvironmentId("t1");
+    await driver.create(id, spec(containerOwner(dataDir)));
+    const record = join(dataDir, "tasks", "t1");
+    mkdirSync(record, { recursive: true });
+    const kept = { runtime: "tart-linux", id, spec: {}, entered: { kept: [], lent: [] } };
+    writeFileSync(join(record, KEPT_FILE), JSON.stringify(kept));
+    expect((await containersKept(dataDir)).map(({ at }) => at?.name)).toEqual(machines());
   });
 
   it("refuses no network and offers no pause under a Tart from before 2.42", async () => {
@@ -172,6 +190,21 @@ describe.skipIf(process.platform === "win32")("the Tart driver", () => {
     // The computer restarts.
     for (const one of machines()) writeFileSync(join(root, "machines", one, "state"), "stopped\n");
     expect(await driver.get("one")).toMatchObject({ state: "stopped" });
+    expect(await driver.start("one", "mine")).toMatchObject({ state: "ready" });
+  });
+
+  // INF-24289: "Files stay when a container stops". Tart ends a guest as a power cut does.
+  it("writes out what a guest holds in memory before it stops the machine, and starts it again", async () => {
+    const asked = join(root, "asked");
+    writeFileSync(
+      join(root, "bin", "sync"),
+      `#!/bin/sh\ncat "$FAKE_TART"/machines/*/state >>"${asked}"\n`,
+      { mode: 0o755 },
+    );
+    await driver.create("one", spec("mine"));
+    expect(await driver.stop("one", "mine")).toMatchObject({ state: "stopped" });
+    expect(readFileSync(asked, "utf8")).toBe("running\nrunning\n");
+    expect(await driver.stop("one", "mine")).toMatchObject({ state: "stopped" });
     expect(await driver.start("one", "mine")).toMatchObject({ state: "ready" });
   });
 

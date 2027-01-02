@@ -3,26 +3,44 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { appendFile, lstat, open, readFile, realpath, rename, rm, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { withoutSignIn } from "@shared/forge";
 import { refusalLine } from "@shared/gitRefusals";
 import { cutText } from "@shared/textCut";
 import { RENAMED_FROM_LIMIT, UNPUSHED_LIMIT, type Unpushed } from "@shared/workCopies";
+import { BackgroundWork, background } from "../background";
 import { operationRefs } from "../forge/gitEndpoint/appOperation";
-import { bundledGit, gitOperationKey, gitRouteParameters, hostEnv, hostPath } from "../hostEnv";
+import {
+  bundledGit,
+  GIT_SETTINGS_ENV,
+  gitOperationKey,
+  gitRouteParameters,
+  hostEnv,
+  hostPath,
+} from "../hostEnv";
 import { processRoots } from "../placed/processRoots";
+import type { TaskShell } from "../session/session";
+import { waitingOn } from "../waitedOn";
 import { atWorkPriority } from "../workPriority";
 import { dropHolds, holdingAwayCopies } from "./awayCopies";
 import { asCloneCommand, stageAll, withInnerStatus } from "./cloneCommands";
 import { cloneAround, cloneEnvironment, ownGitDir, refuseLinksWithin } from "./cloneSettings";
 import { fetchFailureKind } from "./fetchFailure";
+import {
+  foldersAmong,
+  pushAddresses,
+  pushedTo,
+  RECEIVE_PACK,
+  withFolderRemotes,
+} from "./folderRemotes";
 import { asAsked } from "./gitAnswers";
 import { cleanUp, GitCleanups } from "./gitCleanup";
 import { fileHooksOff, HOOKS_OFF, searchPathHooksOff } from "./gitHooksOff";
 import { removeLeftOverLocks } from "./gitLeftOverLocks";
 import { runGitProcess } from "./gitProcess";
 import { gitStarts } from "./gitStarts";
+import { receiverSettings } from "./receiverSettings";
 
 /**
  * The one identity the app commits under for itself (a new project's first
@@ -48,6 +66,9 @@ export const APP_GIT_IDENTITY = [
  * falls back to the last fetched commit, and a batch's pass reads again.
  */
 export const REMOTE_TIMEOUT_MS = 30 * 1000;
+
+/** Reads what a repository holds itself: a partial clone asks its remote for nothing. */
+export const NO_LAZY_FETCH = { GIT_NO_LAZY_FETCH: "1" };
 
 const usualPriority = new AsyncLocalStorage<boolean>();
 
@@ -152,6 +173,7 @@ async function askGit(
       },
       options,
     );
+  if (commandOf(args) === "push") return push(repoDir, args, options);
   if (commandOf(args) !== "fetch") return runGit(repoDir, args, options);
   const fetch = () => runGit(repoDir, args, options);
   const said = await fetch().catch(async (caught: unknown) => {
@@ -169,6 +191,89 @@ async function askGit(
     return fetch();
   });
   if (!args.includes("--no-auto-maintenance")) askCleanup(repoDir);
+  return said;
+}
+
+/** Where each remote of the repository at `repoDir` pushes; none where git cannot read one there. */
+export async function remotesOf(
+  repoDir: string,
+  options: NonNullable<Parameters<typeof git>[2]> = {},
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  return pushAddresses(
+    await runGit(repoDir, ["remote", "-v"], { ...options, trim: true }).catch(() => ""),
+  );
+}
+
+/**
+ * A task's shell whose git starts no cleanup of git's own in a folder it
+ * pushes into: one that a remote of the working copy at `cwd` names now
+ * (`withFolderRemotes`), and any other, by its address or a later remote
+ * (`receiverSettings.ts`). A git that never answers must not hold a session's open.
+ */
+export async function shellForFolderRemotes(
+  shell: TaskShell | undefined,
+  cwd: string,
+): Promise<TaskShell | undefined> {
+  const limit = { limitMs: 10_000 };
+  const [remotes, settings] = await Promise.all([
+    remotesOf(cwd, limit),
+    receiverSettings((from) => systemSettings(from, limit)),
+  ]);
+  const named = withFolderRemotes(shell, remotes, cwd);
+  if (!settings) return named;
+  const env = {
+    ...named?.env,
+    [GIT_SETTINGS_ENV]: settings,
+    // The launcher of the app's own git reads the name above, and another git on a Mac keeps its own system's.
+    ...(bundledGit() ? {} : { GIT_CONFIG_SYSTEM: settings }),
+  };
+  return { ...named, env, path: named?.path ?? [] };
+}
+
+/**
+ * The system's settings file of the git that runs here; undefined where it has
+ * none. Asked in `from`, which is there and no repository, and in none above
+ * it: git ends the same way for a repository or a folder it cannot read.
+ */
+async function systemSettings(
+  from: string,
+  options: NonNullable<Parameters<typeof git>[2]>,
+): Promise<string | undefined> {
+  const own = bundledGit()?.env.GIT_CONFIG_SYSTEM;
+  if (own) return own;
+  const list = ["config", "--system", "--list", "--show-origin", "-z"];
+  const env = { ...options.env, GIT_CEILING_DIRECTORIES: dirname(from) };
+  const said = await runGit(from, list, { ...options, env }).catch((error: unknown) => {
+    // Git's own way to end where there is no such file.
+    if ((error as { code?: unknown }).code === 128) return "";
+    throw error;
+  });
+  const [origin = ""] = said.split("\0");
+  return origin.startsWith("file:") ? origin.slice("file:".length) : undefined;
+}
+
+/** A push, which starts no cleanup of git's own where it goes into a folder: the app's own follows there. */
+async function push(
+  repoDir: string,
+  args: string[],
+  options: NonNullable<Parameters<typeof git>[2]>,
+): Promise<string> {
+  const at = args.indexOf("push") + 1;
+  const to = pushedTo(args.slice(at));
+  // Another transport's address (`ext::`) is no folder's, and says so itself.
+  if (!to || to.includes("::")) return runGit(repoDir, args, options);
+  const { input: _, onStart: __, ...reading } = options;
+  const addresses = (await remotesOf(repoDir, reading)).get(to) ?? [to];
+  const folders = foldersAmong(addresses, repoDir);
+  if (folders.length === 0) return runGit(repoDir, args, options);
+  const said =
+    folders.length === addresses.length
+      ? await runGit(repoDir, args.toSpliced(at, 0, RECEIVE_PACK), options)
+      : await runGit(repoDir, args, {
+          ...options,
+          systemSettings: await receiverSettings((from) => systemSettings(from, reading)),
+        });
+  for (const folder of folders) inBackground(() => cleanReceiver(folder));
   return said;
 }
 
@@ -234,7 +339,7 @@ const cleanups = new GitCleanups({
 export const holdCleanups = (): (() => void) => cleanups.hold();
 
 /** The cleanups asked for that have not ended, for `cleanupsSettled`. */
-const cleaning = new Set<Promise<void>>();
+const cleaning = new BackgroundWork(background);
 
 /**
  * Resolves once every cleanup asked for has ended. Whoever removes a
@@ -242,22 +347,34 @@ const cleaning = new Set<Promise<void>>();
  * cleanup still running there fails and warns after the folder is gone, and
  * under vitest a warning after the test file ended fails the whole run.
  */
-export async function cleanupsSettled(): Promise<void> {
-  while (cleaning.size > 0) await Promise.allSettled([...cleaning]);
-}
+export const cleanupsSettled = (): Promise<void> => cleaning.settled();
 
 /**
  * Asks for the app's own cleanup of the project `repoDir` is in, which runs on
  * after this returns and never fails its caller. Each fetch asks. So does what
- * commits or merges in a project the app may never fetch, since no git the app
- * runs starts git's own cleanup there (`startGit`) and nothing else would keep
- * its loose files few.
+ * commits or merges in a project the app may never fetch, the save of a
+ * crewmate's unlanded commits included, since no git the app or a crewmate runs
+ * starts git's own cleanup there (`startGit`, `gitRouteEnv`) and nothing else
+ * would keep its loose files few. A push into a folder asks for that one.
  */
 export function askCleanup(repoDir: string): void {
-  const cleanup = usualPriority.run(false, () => cleanProjectOf(repoDir));
-  cleaning.add(cleanup);
-  const settle = () => cleaning.delete(cleanup);
-  cleanup.then(settle, settle);
+  inBackground(() => cleanProjectOf(repoDir));
+}
+
+/**
+ * Asks for the cleanup of each folder the project's remotes push into, which a
+ * crewmate's own push leaves to the app (`shellForFolderRemotes`).
+ */
+export function askRemotesCleanup(repoDir: string): void {
+  inBackground(async () => {
+    for (const addresses of (await remotesOf(repoDir)).values())
+      for (const folder of foldersAmong(addresses, repoDir)) await cleanReceiver(folder);
+  });
+}
+
+/** Runs a cleanup on after its asker, below the UI even where the asker's own gits are not. */
+function inBackground(work: () => Promise<void>): void {
+  cleaning.start("clean-up-project", usualPriority.run(false, work));
 }
 
 async function cleanProjectOf(repoDir: string): Promise<void> {
@@ -265,6 +382,20 @@ async function cleanProjectOf(repoDir: string): Promise<void> {
   if (cloneAround(repoDir)) return;
   const gitFolder = await gitFolderOf(repoDir).catch(() => undefined);
   if (gitFolder) await cleanups.ask(gitFolder);
+}
+
+/** Cleans up the repository a push went into, found at `folder` as git finds it there, unless it asks for no cleanup after one. */
+async function cleanReceiver(folder: string): Promise<void> {
+  // Git looks for a repository at the folder itself, never in one above it.
+  const env = { GIT_CEILING_DIRECTORIES: dirname(folder) };
+  for (const at of [folder, `${folder}.git`]) {
+    const gitFolder = await gitFolderOf(at, { env }).catch(() => undefined);
+    if (!gitFolder) continue;
+    const asked = ["config", "--type=bool", "--default=true", "--get", "receive.autogc"];
+    if ((await runGit(gitFolder, asked, {}).catch(() => "false")) === "true")
+      await cleanProjectOf(gitFolder);
+    return;
+  }
 }
 
 /** The git folder every working copy of one repository shares, by its one real path. */
@@ -647,7 +778,11 @@ function runGit(
     usualPriority.getStore() && !asked.onStart ? { belowUi: false as const, ...asked } : asked;
   // The whole start waits its turn, the environment it builds included: that is half its cost.
   const start = (hooksOff: readonly string[]) =>
-    gitStarts.start(() => startGit(repoDir, args, options, hooksOff));
+    waitingOn(
+      // i18n-exempt: a log line names the command it waits on
+      `git ${args.find((arg, at) => !arg.startsWith("-") && !/^-[cC]$/.test(args[at - 1] ?? ""))}`,
+      () => gitStarts.start(() => startGit(repoDir, args, options, hooksOff)),
+    );
   // The app's own git is newer than the one version that needs its hooks named
   // (tests/release-contract.test.ts), so only the search path's git is asked.
   if (bundledGit()) return start([]);
@@ -684,6 +819,8 @@ async function startGit(
     ownSigning?: boolean;
     ownMaintenance?: boolean;
     cloneOwnSettings?: true;
+    /** A settings file that stands in the system's place and includes it (`receiverSettings.ts`). */
+    systemSettings?: string;
   },
   hooksOff: readonly string[],
 ): Promise<string> {
@@ -727,6 +864,7 @@ async function startGit(
       ...options.env,
       // Where that git's own parts are: never the caller's to change.
       ...app?.env,
+      ...(options.systemSettings ? { GIT_CONFIG_SYSTEM: options.systemSettings } : {}),
       // Left alone, `git status` takes index.lock to save the refreshed
       // index, and a commit the person or a crewmate makes in that folder
       // meanwhile fails. What has to write the index still locks it.
@@ -836,11 +974,11 @@ export async function unpushedPast(
   head: string,
 ): Promise<Unpushed | undefined> {
   if (head === pushed) return undefined;
-  const listed = await git(cwd, [
-    "rev-list",
-    `--max-count=${UNPUSHED_LIMIT}`,
-    `${pushed}..${head}`,
-  ]).catch(() => "");
+  const listed = await git(
+    cwd,
+    ["rev-list", `--max-count=${UNPUSHED_LIMIT}`, `${pushed}..${head}`],
+    { env: NO_LAZY_FETCH },
+  ).catch(() => "");
   const commits = listed.split("\n").filter(Boolean);
   return commits.length > 0 ? { head, commits } : undefined;
 }
@@ -878,16 +1016,6 @@ export async function isGitRepo(dir: string): Promise<boolean> {
 }
 
 /**
- * The git tree id of a commit (INF-7520): the same id for two commits means
- * the same files, whatever their messages or history. Null when the commit
- * is not here. Spawned through `git()`, which uses hostEnv.
- */
-export async function readFilesTree(repoDir: string, headSha: string): Promise<string | null> {
-  const tree = await git(repoDir, ["rev-parse", "--verify", `${headSha}^{tree}`]).catch(() => "");
-  return tree || null;
-}
-
-/**
  * The attribute a project marks its generated files with in `.gitattributes`,
  * as GitHub reads it to fold their differences away (docs/forge.md, "A
  * generated commit").
@@ -898,29 +1026,32 @@ export const GENERATED_ATTRIBUTE = "linguist-generated";
  * Which of `files` the project marks generated by the `.gitattributes` the
  * commit `at` holds. Read through an index of that commit alone, kept in the
  * folder's git directory under a name of its own, so no file of the folder,
- * not its own index and not another reader's moves.
+ * not its own index and not another reader's moves. A partial clone may ask
+ * its remote for the attributes' contents, so `stop` ends these reads too.
  */
 export async function generatedPaths(
   repoDir: string,
   at: string,
   files: readonly string[],
+  stop: { signal?: AbortSignal } = {},
 ): Promise<Set<string>> {
   if (files.length === 0) return new Set();
   const index = resolve(
     repoDir,
-    await git(repoDir, [
-      "rev-parse",
-      "--git-path",
-      `infinitary-generated-${randomUUID().slice(0, 8)}.index`,
-    ]),
+    await git(
+      repoDir,
+      ["rev-parse", "--git-path", `infinitary-generated-${randomUUID().slice(0, 8)}.index`],
+      stop,
+    ),
   );
   const env = { GIT_INDEX_FILE: index };
   try {
-    await git(repoDir, ["read-tree", at], { env });
+    await git(repoDir, ["read-tree", at], { env, ...stop });
     const answer = (
       await git(repoDir, ["check-attr", "-z", "--cached", GENERATED_ATTRIBUTE, "--", ...files], {
         env,
         trim: false,
+        ...stop,
       })
     ).split("\0");
     const generated = new Set<string>();

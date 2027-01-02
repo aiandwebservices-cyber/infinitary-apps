@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apartExec } from "../../../tests/helpers/apartExec";
 import { freePort, gitRouteHere } from "../../../tests/helpers/containersHere";
 import { scratchDir } from "../../../tests/helpers/scratchDirs";
+import { settleWorld, TASK } from "../../../tests/helpers/settleHarness";
 import { MemoryComputer } from "../../../tests/worker-environments/memoryRuntime";
 import { ContainerDriver } from "../../../worker-environments/drivers/container/driver.ts";
 import { providerFailed } from "../../../worker-environments/lib/protocol.ts";
@@ -25,12 +26,23 @@ import { SessionHost } from "../helper/sessionHost";
 import { WorkingCopies } from "../helper/workingCopies";
 import { configureGitRoute } from "../hostEnv";
 import { appPathsFor } from "../paths";
+import { LeftoverPrograms, sweepLeftovers } from "../tasks/leftoverPrograms";
 import { APP_KEPT_PARTS, removeTaskLeftovers } from "../tasks/taskLeftovers";
 import { cloneSettingsDir } from "../workspace/cloneSettings";
 import { git } from "../workspace/git";
-import { configureInsideCopies, forgetInside, type InsideCopy } from "../workspace/insideCopy";
+import {
+  configureInsideCopies,
+  forgetInside,
+  type InsideCopy,
+  standingOf,
+} from "../workspace/insideCopy";
 import { markCopy } from "../workspace/ownCopy";
-import { bringTaskBranch, makeTaskClone, syncTaskClone } from "../workspace/taskClone";
+import {
+  bringTaskBranch,
+  CopyHoldsRepositories,
+  makeTaskClone,
+  syncTaskClone,
+} from "../workspace/taskClone";
 import { keptRefFor } from "../workspace/workspaceRefs";
 import { WorkspaceService } from "../workspace/workspaceService";
 import { inProcess } from "./containerDriver";
@@ -55,7 +67,6 @@ vi.mock("../utilityQos", async (importOriginal) =>
 );
 
 const ME = ["-c", "user.name=Crew", "-c", "user.email=crew@example.test"];
-const TASK = "t1";
 
 let root: string;
 /** What the app keeps of its tasks here: each one's folder, and each one's copy under `worktrees`. */
@@ -176,6 +187,16 @@ const idNow = (taskId = TASK) =>
       id: string;
     }
   ).id;
+
+/** Whether each container runs, and how often one was started. */
+const containers = () => ({
+  running: [...computer.containers.values()].map(({ running }) => running),
+  starts: computer.events.filter(({ did }) => did === "start").length,
+});
+/** A person starts it by hand, so what it holds may have changed since it stopped. */
+const startedByHand = () => {
+  for (const one of computer.containers.values()) one.running = true;
+};
 
 async function run(enter: string, command: string, cwd: string): Promise<string> {
   const child = spawn(enter, ["-c", `{ ${command}\n} 2>&1`], {
@@ -382,54 +403,300 @@ describe.skipIf(process.platform === "win32")("a working copy inside its contain
       const shut = insideOf(idNow(), cwd);
       chmodSync(join(shut, "shut"), 0o700);
       chmodSync(join(shut, "closed.txt"), 0o600);
+      startedByHand();
       await here.close(TASK);
       expect(computer.containers.size).toBe(0);
       expect(readFileSync(join(cwd, "shut/a"), "utf8")).toBe("a\n");
     },
   );
 
-  it.skipIf(process.getuid?.() === 0)(
-    "keeps an unread file past the task's close, a restart and a week, until the task is discarded",
-    async () => {
+  it.skipIf(process.getuid?.() === 0).each([
+    [
+      "an unread file",
+      "echo b >closed.txt; chmod 000 closed.txt",
+      "cannot read closed.txt, so",
+      { unread: ["closed.txt"] },
+    ],
+    [
+      "a repository of its own",
+      "mkdir -p tools/kit; git -C tools/kit init -q; echo plan >tools/kit/plan.md",
+      "cannot come home with the work: tools/kit.",
+      { repositories: ["tools/kit"] },
+    ],
+  ])(
+    "keeps %s past the task's close, a restart and a week, until the task is discarded",
+    async (_, make, named, aside) => {
       const { repo, task, cwd } = await project();
       const here = environments();
       const { enter } = await here.open(task);
-      await run(
-        enter,
-        "git commit -q --allow-empty -m last; echo b >closed.txt; echo edit >open.txt; chmod 000 closed.txt",
-        cwd,
-      );
+      await run(enter, `git commit -q --allow-empty -m last; echo edit >open.txt; ${make}`, cwd);
       const id = idNow();
-      const named = "cannot read closed.txt, so";
       const workspace = new WorkspaceService(appPathsFor(join(root, "app")), { pool: false });
       const copy = { cwd, repoDir: repo, branch: "inf/task", taskId: TASK };
 
       // A move takes the work elsewhere and then removes this copy.
       await expect(bringTaskBranch(cwd, { whole: true })).rejects.toThrow(named);
+      const folder = join(home, "tasks", TASK);
+      const environment = await here.closing(TASK);
+      const close = { taskFolder: folder, folders: [], ...(environment && { environment }) };
+      // It stays on purpose, so the closed task's timeline names no stop that failed.
+      expect((await sweepLeftovers(close)).stops).toEqual([]);
+      // The captain's answer: "Stop it, and start it only when Infinitary needs it".
+      const stopped = { running: [false], starts: 1 };
+      expect(containers()).toEqual(stopped);
       await expect(here.close(TASK)).rejects.toThrow(named);
+      expect(await here.closing(TASK)).not.toHaveProperty("enter");
+      // An earlier version takes any `home` for word that all the work is here, and destroys it.
+      const record: unknown = JSON.parse(readFileSync(join(folder, "environment.json"), "utf8"));
+      expect(record).toMatchObject({ aside });
+      expect(record).not.toHaveProperty("home");
       expect(await workspace.retireTaskWorktree(copy)).toEqual({
         outcome: "kept",
         reason: expect.stringContaining(named),
+        // What the closed task's line says, in the reader's language.
+        refusal: expect.objectContaining({ a: { names: expect.any(String) } }),
       });
+      // A removal of this computer asks it again only beside the folder as the close left it.
+      expect(record).toMatchObject({ stood: await standingOf(cwd) });
       // What git can read is saved all the same, as each close saves it.
       const ref = keptRefFor(TASK);
       expect(await git(repo, ["show", `${ref}:open.txt`])).toBe("edit");
       expect(await git(repo, ["log", "-1", "--format=%s", `${ref}^`])).toBe("last");
       expect(await workspace.taskWorkStatus(copy)).toMatchObject({ dirty: true });
-      const folder = join(home, "tasks", TASK);
       await removeTaskLeftovers(folder, join(root, "trash"), TASK, APP_KEPT_PARTS, () => {});
       forgetInside(id);
       const later = environments();
       expect(await later.sweep(() => false)).toEqual(["docker"]);
-      expect([...computer.containers.keys()]).toHaveLength(1);
       expect(readFileSync(join(cwd, "page.html"), "utf8")).toBe("<p>Before</p>\n");
+      // Nothing above had to start it: what it said as it closed is kept.
+      expect(containers()).toEqual(stopped);
 
-      await workspace.removeTaskWorktree(copy);
-      expect(await later.sweep(() => false)).toEqual([]);
-      expect(computer.containers.size).toBe(0);
+      const world = settleWorld({
+        worktreeDir: cwd,
+        leftovers: {
+          begin: (taskId, after) => leftovers.begin(taskId, after),
+          settled: (taskId) => leftovers.settled(taskId),
+          discarded: (taskId) => leftovers.discarded(taskId),
+        },
+      });
+      const leftovers = new LeftoverPrograms({
+        crewmatesDir: join(home, "tasks"),
+        environments: later,
+        tasks: world.tasks,
+      });
+      const noted = vi.spyOn(world.tasks, "note");
+      world.retireCopy = () => workspace.retireTaskWorktree(copy);
+      world.removeCopy = async () => {
+        await workspace.removeTaskWorktree(copy);
+      };
+      world.tasks.close(TASK, { status: "dropped", reason: "cancelled", actor: "captain" });
+      const discard = { actor: "captain", reason: "discarded" } as const;
+      expect(await world.drops.drop(TASK, discard)).toMatchObject({ ok: true });
+      expect(existsSync(cwd)).toBe(false);
+      // A discard after a restart names no stop that failed either.
+      for (const [, , options] of noted.mock.calls)
+        expect(options?.data ?? {}).not.toHaveProperty("leftoversUnresolved");
+      // It goes with the discard, and waits for no later start.
+      expect(containers()).toEqual({ running: [], starts: 1 });
       expect(existsSync(join(folder, "environment.json"))).toBe(false);
     },
   );
+
+  /**
+   * The ask: "a git repository of its own or a submodule's unpushed work in that copy is not deleted
+   * without a word". Each kind is a command run in a clean submodule, in an order that keeps the ones before.
+   */
+  const LOST: Record<string, string> = {
+    stash: "echo saved >units.txt; git stash -q",
+    branch: "git checkout -q -b own; git commit -q --allow-empty -m own; git checkout -q -",
+    commit: "git commit -q --allow-empty -m more",
+    edit: "echo edited >units.txt",
+    draft: "echo draft >draft.txt",
+  };
+  const NOT_LOST: Record<string, string> = {
+    "an older commit": "git checkout -q HEAD~",
+    "a pushed commit":
+      'git commit -q --allow-empty -m pushed; git push -q origin "HEAD:refs/heads/of-$(basename "$PWD" | tr " " -)"',
+    "an ignored file": "mkdir out; echo built >out/file",
+  };
+
+  /** The ways a submodule's folder, `$at`, leaves the copy while git keeps its commits. */
+  const TAKEN = {
+    "git submodule deinit": 'git submodule deinit -q -f "$at"',
+    "git rm": 'git rm -q -f "$at"',
+    "a removed folder": 'rm -rf "$at"',
+  };
+
+  it("stays for every repository and submodule whose work would go with it, names each, and for no other", async () => {
+    const { repo, task, cwd } = await project();
+    const here = environments();
+    const { enter } = await here.open(task);
+    const library = join(root, "library");
+    const outer = join(root, "outer library");
+    const make = `
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+git init -q -b main '${library}' && cd '${library}' || exit 1
+echo out/ >.gitignore; echo kWh >units.txt; git add -A; git commit -qm units; git commit -q --allow-empty -m more
+git init -q -b main '${outer}' && cd '${outer}' || exit 1
+git submodule add -q '${library}' 'a part' && git commit -qm part || exit 1`;
+    await run("/bin/sh", make, root);
+
+    const kinds = Object.entries({ ...NOT_LOST, ...LOST });
+    /** Each folder that is a repository, what is done in it, and whether that is lost with the container. */
+    const cases: { at: string; does: string[]; lost: boolean }[] = [];
+    /** Each folder under `vendor` that is taken away, by which way, and what git then keeps of its submodules: whether that is lost. */
+    const taken: { at: string; way: string; kept: { at: string; lost: boolean }[] }[] = [];
+    const ways = Object.values(TAKEN);
+    /** What is committed outlives the folder; an edit or a draft went with it, by the command that took it. */
+    const outlives = (does: string) => [LOST.stash, LOST.branch, LOST.commit].includes(does);
+    const sets = 2 ** Object.keys(LOST).length;
+    for (const harmless of [[], Object.values(NOT_LOST)])
+      for (let set = 0; set < sets; set++) {
+        const chosen = Object.values(LOST).filter((_, one) => set & (1 << one));
+        const at = `vendor/${harmless.length ? "with" : "without"} ${set}`;
+        cases.push({ at, does: [...harmless, ...chosen], lost: chosen.length > 0 });
+        // The edits are the two highest of a set, so each mix of the rest meets every way.
+        const way = ways[(set >> 3) % ways.length] as string;
+        taken.push({
+          at,
+          way,
+          kept: [{ at: `.git/modules/${at}`, lost: chosen.some(outlives) }],
+        });
+      }
+    const adds = cases.map(({ at }) => `git submodule add -q '${library}' '${at}' || exit 1`);
+    for (const [kind, does] of kinds) {
+      const at = `vendor/of ${kind}`;
+      adds.push(`git submodule add -q '${outer}' '${at}' || exit 1`);
+      cases.push({ at: `${at}/a part`, does: [does], lost: kind in LOST });
+      const kept = `.git/modules/${at}`;
+      taken.push({
+        at,
+        way: TAKEN["a removed folder"],
+        kept: [
+          { at: kept, lost: false },
+          { at: `${kept}/modules/a part`, lost: outlives(does) },
+        ],
+      });
+    }
+    const added = `
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always
+${adds.join("\n")}
+git submodule update -q --init --recursive && git commit -qm library || exit 1`;
+    await run(enter, added, cwd);
+
+    const file = "echo plan >plan.md";
+    const commit = "git commit -q --allow-empty -m kit";
+    const own = [[], [file], [commit], [file, commit], [file, "git add plan.md; rm plan.md"]];
+    for (const [place, ignored] of [
+      ["kits", false],
+      ["build", true],
+      ["vendor/without 0/kits", false],
+      ["vendor/without 0/out", true],
+    ] as const)
+      own.forEach((does, one) => {
+        const lost = !ignored && does.length > 0;
+        cases.push({ at: `${place}/a kit ${one}`, does: ["git init -q", ...does], lost });
+      });
+    const does = cases.map(
+      ({ at, does }) =>
+        `(mkdir -p '${at}' && cd '${at}' && { ${[...does, ":"].join("\n")}\n}) || exit 1`,
+    );
+    await run(enter, does.join("\n"), cwd);
+
+    const refused = await here.close(TASK).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refused).toBeInstanceOf(CopyHoldsRepositories);
+    const { repositories } = refused as CopyHoldsRepositories;
+    expect(computer.containers.size).toBe(1);
+    // This one holds the repositories made in it.
+    for (const { at, does, lost } of cases)
+      if (at !== "vendor/without 0")
+        expect(repositories.includes(at), `${at}: ${does.join("; ")}`).toBe(lost);
+    expect(cases).toHaveLength(92);
+
+    startedByHand();
+    // Git keeps a submodule's commits once its folder is gone, where no folder names them.
+    const takes = taken.map(({ at, way }) => `at='${at}'; ${way} || exit 1`);
+    await run(enter, [...takes, "rm -rf kits; git commit -qam 'without them'"].join("\n"), cwd);
+    const kept = taken.flatMap(({ kept }) => kept);
+    await expect(here.close(TASK)).rejects.toMatchObject({
+      repositories: expect.toSatisfy((named: string[]) => {
+        for (const { at, lost } of kept) expect(named.includes(at), at).toBe(lost);
+        return named.length === kept.filter(({ lost }) => lost).length;
+      }),
+    });
+    expect(kept).toHaveLength(80);
+
+    startedByHand();
+    await run(enter, "rm -rf .git/modules", cwd);
+    await here.close(TASK);
+    expect(computer.containers.size).toBe(0);
+    expect(await git(repo, ["log", "-1", "--format=%s", "inf/task"])).toBe("without them");
+  }, 240_000);
+
+  it.skipIf(process.getuid?.() === 0)(
+    "stays for a repository git cannot open, and for a submodule's commits once another repository took its folder",
+    async () => {
+      const { task, cwd } = await project();
+      const here = environments();
+      const { enter } = await here.open(task);
+      const holds = () =>
+        here.close(TASK).then(
+          () => [],
+          (error: CopyHoldsRepositories) => error.repositories?.toSorted() ?? error.message,
+        );
+      const add = 'git -c protocol.file.allow=always submodule add -q "$PWD/.git"';
+      await run(
+        enter,
+        `${add} taken; git -C taken commit -q --allow-empty -m own; rm -rf taken; git clone -q .git taken`,
+        cwd,
+      );
+      expect(await holds()).toEqual([".git/modules/taken"]);
+      // Its task's conversation needs it again.
+      await here.open(task);
+      expect(containers()).toEqual({ running: [true], starts: 2 });
+      await run(
+        enter,
+        `rm -rf .git/modules/taken; ${add} gone; rm -rf gone
+         git init -q kit; echo plan >kit/plan.md; chmod 000 kit/.git .git/modules/gone`,
+        cwd,
+      );
+      expect(await holds()).toEqual([".git/modules", "kit"]);
+      startedByHand();
+      await run(
+        enter,
+        `chmod 700 kit/.git .git/modules/gone; rm -rf kit
+         git clone -q .git part; git add part; git commit -qam part; chmod 000 part/.git`,
+        cwd,
+      );
+      expect(await holds()).toEqual(["part"]);
+      startedByHand();
+      await run(enter, "chmod 700 part/.git", cwd);
+      expect(await holds()).toEqual([]);
+      expect(computer.containers.size).toBe(0);
+    },
+  );
+
+  // The captain's answer: "Stop it, and start it only when Infinitary needs it".
+  it("stops a container whose work could not be read, starts it for no reading, and asks it again after a restart", async () => {
+    const { repo, task, cwd } = await project();
+    const here = environments();
+    const { enter } = await here.open(task);
+    await run(enter, "git commit -q --allow-empty -m last; mv .git gone", cwd);
+    await expect(here.close(TASK)).rejects.toThrow();
+    for (const reading of [() => syncTaskClone(cwd), () => here.copyInside(TASK)])
+      await expect(reading()).rejects.toThrow();
+    expect(containers()).toEqual({ running: [false], starts: 1 });
+
+    expect(await environments().sweep(() => false)).toEqual(["docker"]);
+    expect(containers()).toEqual({ running: [false], starts: 2 });
+    await run(enter, "mv gone .git", cwd);
+    expect(await environments().sweep(() => false)).toEqual([]);
+    expect(containers()).toEqual({ running: [], starts: 3 });
+    expect(await git(repo, ["log", "-1", "--format=%s", "inf/task"])).toBe("last");
+  });
 
   it("brings the work and the evidence home before its container goes", async () => {
     const { repo, task, cwd, evidence } = await project();
@@ -677,6 +944,29 @@ describe.skipIf(process.platform === "win32")("a container whose clone's folder 
       expect(edits, name).toEqual([`${last} edit\n`, `${last} new\n`]);
     });
   }, 180_000);
+
+  // The captain's answer: "Stop it, and start it only when Infinitary needs it".
+  it("that stopped for a repository starts for no reading, and the next start brings its work again", async () => {
+    const { task, cwd } = await project();
+    const here = environments();
+    const { enter } = await here.open(task);
+    const made = "mkdir -p tools/kit; git -C tools/kit init -q; echo plan >tools/kit/plan.md";
+    await run(enter, `${made}; echo edit >page.html`, cwd);
+    rmSync(cwd, { recursive: true });
+    mkdirSync(cwd);
+    await expect(here.close(TASK)).rejects.toThrow("is not marked as a task's own working copy");
+    rmSync(cwd, { recursive: true });
+    const named = "cannot come home with the work: tools/kit.";
+    await expect(here.close(TASK)).rejects.toThrow(named);
+    rmSync(cwd, { recursive: true });
+    // It says what the last close did, not the one before.
+    await expect(syncTaskClone(cwd)).rejects.toThrow(named);
+    expect(containers()).toEqual({ running: [false], starts: 2 });
+    forgetInside(idNow());
+    expect(await environments().sweep(() => false)).toEqual(["docker"]);
+    expect(readFileSync(join(cwd, "page.html"), "utf8")).toBe("edit\n");
+    expect(containers()).toEqual({ running: [false], starts: 3 });
+  });
 
   it("stays on a computer that runs work until the home has its work, or the person discards it", async () => {
     const { repo, task, cwd } = await project();

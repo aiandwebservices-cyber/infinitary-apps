@@ -1,8 +1,13 @@
 import { type BrowserKey, type HostTyped, type KeyStroke, strokeOf } from "../../core/browser/keys";
+import { type NamedScript, namedScript } from "./namedScripts";
 import type { ProtocolSend } from "./wheelScroll";
 
 /**
- * Typing at a field's own cursor with real keys (docs/task-browser.md,
+ * What typing in one element of a page takes, in two ways. `focusElement`
+ * readies it for text put in whole (docs/task-browser.md, "Input actions"):
+ * the focus in it, and what it holds selected for the new text to replace.
+ *
+ * `typeKeys` types at a field's own cursor with real keys (docs/task-browser.md,
  * "Typing at the cursor"). A key goes wherever the page's focus is when it
  * arrives, and a page may move the focus at any moment, so a guard inside
  * the field's own document answers for each key as it arrives: one that
@@ -62,75 +67,6 @@ export function keyInputs({
   ];
 }
 
-// i18n-exempt: code the page runs
-const IS_PASSWORD = `function () { return this.type === "password"; }`;
-
-/**
- * Two frames, by when a page that selects the field's text once it has the
- * focus has done so. They are the frames of the field's own document, which
- * may be a frame inside the one `pageDrawn` (./pageProtocol.ts) asks.
- */
-// i18n-exempt: code the page runs
-const DRAWN = `function () {
-  const view = this.ownerDocument.defaultView;
-  return new Promise((done) =>
-    view.requestAnimationFrame(() => view.requestAnimationFrame(() => done(true))));
-}`;
-
-/**
- * Puts the cursor after what the page selected, so the first key adds to the
- * field rather than replacing it, then guards the document's keys until
- * `end`: each of the browser's key events there that is not the field's own is
- * cancelled before the control it was meant for hears it. `next` says why the
- * next key must wait, if it must, and whether a character has reached the field
- * since it was last asked: by its key press, which the field does not get when
- * the page moves the focus as it hears the key down, or by a key down the page
- * answers itself, which it cancels and no key press follows.
- * At the window an event names the outermost element that holds the field's
- * shadow root, so the field's own root says which of its elements has the
- * focus.
- */
-// i18n-exempt: code the page runs
-const GUARD = `function () {
-  const field = this;
-  const page = field.ownerDocument;
-  const view = page.defaultView;
-  const root = field.getRootNode();
-  let outer = field;
-  // A document's own 'host' is the page's form, image or frame of that name.
-  for (let up = root; up instanceof ShadowRoot; up = outer.getRootNode()) outer = up.host;
-  const stops = () => {
-    if (field.type === "password") return "password";
-    if (root.activeElement !== field || !page.hasFocus()) return "focus";
-  };
-  const selection = view.getSelection();
-  if (!stops() && selection.type === "Range") selection.modify("move", "forward", "character");
-  let down;
-  let pressed = false;
-  const guard = (event) => {
-    if (!event.isTrusted) return;
-    const lands = event.target === outer && !stops();
-    if (event.type === "keydown") down = lands ? event : undefined;
-    if (event.type === "keypress") pressed = lands;
-    if (lands) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  const kinds = ["keydown", "keypress", "keyup"];
-  for (const kind of kinds) view.addEventListener(kind, guard, true);
-  return {
-    next: () => {
-      const landed = pressed || down?.defaultPrevented === true;
-      down = undefined;
-      pressed = false;
-      return { landed, stops: stops() };
-    },
-    end: () => {
-      for (const kind of kinds) view.removeEventListener(kind, guard, true);
-    },
-  };
-}`;
-
 type Standing = { landed: boolean; stops?: "focus" | "password" };
 
 export async function typeKeys(
@@ -145,32 +81,32 @@ export async function typeKeys(
   text: string,
   until: number,
 ): Promise<HostTyped> {
-  const run = <T>(objectId: string | undefined, functionDeclaration: string, how: object) =>
+  const run = <T>(objectId: string | undefined, functionDeclaration: NamedScript, how: object) =>
     page
       .sendTo<{ result?: T }>("Runtime.callFunctionOn", { objectId, functionDeclaration, ...how })
       .then((answer) => answer.result);
-  const ask = async <T>(objectId: string | undefined, code: string): Promise<T | undefined> =>
+  const ask = async <T>(objectId: string | undefined, code: NamedScript): Promise<T | undefined> =>
     (await run<{ value?: T }>(objectId, code, { returnByValue: true }))?.value;
 
-  if ((await ask<boolean>(field.objectId, IS_PASSWORD)) === true) {
+  if ((await ask<boolean>(field.objectId, namedScript("isPassword"))) === true) {
     return { typed: 0, stopped: "password" };
   }
   await page.sendTo("DOM.focus", { backendNodeId: field.node });
   let waited: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    run(field.objectId, DRAWN, { awaitPromise: true }).catch(() => undefined),
+    run(field.objectId, namedScript("fieldDrawn"), { awaitPromise: true }).catch(() => undefined),
     new Promise((resolve) => {
       waited = setTimeout(resolve, Math.min(DRAWN_WAIT_MS, until - Date.now()));
     }),
   ]);
   clearTimeout(waited);
-  const guard = (await run<{ objectId?: string }>(field.objectId, GUARD, {}))?.objectId;
+  const guard = (await run<{ objectId?: string }>(field.objectId, namedScript("guardTyping"), {}))
+    ?.objectId;
   // A page that moved on took the field and its guard with it: asking then
   // fails. One that a key closed cannot be asked, and that key reached it.
   const look = async (): Promise<Standing | undefined> =>
     page.alive()
-      ? // i18n-exempt: code the page runs
-        ask<Standing>(guard, "function () { return this.next(); }").catch(() => undefined)
+      ? ask<Standing>(guard, namedScript("typingStands")).catch(() => undefined)
       : { landed: true, stops: "focus" };
   try {
     const characters = Array.from(text);
@@ -189,7 +125,29 @@ export async function typeKeys(
     }
     return { typed: characters.length };
   } finally {
-    // i18n-exempt: code the page runs
-    await ask(guard, "function () { this.end(); }").catch(() => undefined);
+    await ask(guard, namedScript("endTyping")).catch(() => undefined);
   }
+}
+
+/** One element of a page, over the session of the document that holds it. */
+export type PageElement = {
+  /** The engine's own focus, which it refuses to an element that takes none. */
+  focus(): Promise<unknown>;
+  /** Runs a function in the page with the element as its `this`, and gives what it answers. */
+  call(functionDeclaration: NamedScript): Promise<unknown>;
+};
+
+/** Focuses an element and, with `selectAll`, readies it so that typed text takes the place of what it holds. */
+export async function focusElement(
+  element: PageElement,
+  options?: { selectAll?: boolean },
+): Promise<void> {
+  try {
+    await element.focus();
+  } catch (error) {
+    // Only for text: a key pressed on a button there would be typed into the editor.
+    if (!options?.selectAll || (await element.call(namedScript("focusInEditor"))) !== true)
+      throw error;
+  }
+  if (options?.selectAll) await element.call(namedScript("selectAll"));
 }

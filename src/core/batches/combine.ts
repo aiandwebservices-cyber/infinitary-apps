@@ -13,8 +13,9 @@ import {
   PROJECT_PULL_REQUEST_TRAILER,
 } from "../releaseNotes/catalog";
 import { nearestAncestor, readablyHeldIn } from "../workspace/ancestry";
+import { resolveCommit } from "../workspace/changeReading";
 import { resolveCommitName } from "../workspace/commitName";
-import { generatedPaths, git, REMOTE_TIMEOUT_MS } from "../workspace/git";
+import { generatedPaths, git, NO_LAZY_FETCH, REMOTE_TIMEOUT_MS } from "../workspace/git";
 import { matchRewritten } from "../workspace/landedRange";
 import type { BatchBranchVersion } from "./branchVersions";
 import { commitSubject } from "./commitWords";
@@ -30,6 +31,7 @@ import {
   fetchedCommit,
   fetchInto,
   holdingBase,
+  keepFetched,
   mergedTree,
   noteRef,
   readRemote,
@@ -298,7 +300,10 @@ export async function combine(input: CombineInput): Promise<Combined> {
           belowUi,
         })
       : await git(repoDir, ["rev-parse", "--verify", `${input.onto}^{commit}`]);
-  if (input.onto === undefined) noteRef(refs, `refs/heads/${input.defaultBranch}`, base);
+  if (input.onto === undefined) {
+    noteRef(refs, `refs/heads/${input.defaultBranch}`, base);
+    await keepFetched({ ...input, remote: origin }, base);
+  }
   const changeRef = `${input.scratch ?? BATCH_REFS}change`;
   let head = input.probe?.head ?? input.tip?.at(-1)?.commit ?? base;
   const members: BatchMember[] = [...(input.probe?.members ?? input.tip ?? [])];
@@ -484,7 +489,10 @@ export async function combine(input: CombineInput): Promise<Combined> {
       const departed = !onBatch.members.every(
         (carried) => carried.taskId === change.taskId || standsAhead(carried),
       );
-      if (input.probe) await git(input.repoDir, ["cat-file", "-e", `${onBatch.head}^{commit}`]);
+      if (input.probe)
+        await git(input.repoDir, ["cat-file", "-e", `${onBatch.head}^{commit}`], {
+          env: NO_LAZY_FETCH,
+        });
       if (!(await contains(input.repoDir, change.head, onBatch.head, !!input.probe))) {
         leftOut.push({
           change,
@@ -1078,7 +1086,9 @@ export async function landedUnder(
 ): Promise<boolean> {
   const shared = await git(repoDir, ["merge-base", head, tip]).catch(unread);
   if (shared && subject && (await ownLanding(repoDir, version, subject, shared))) return true;
-  const from = shared && (await git(repoDir, ["merge-base", version, shared]).catch(unread));
+  const from =
+    shared &&
+    (await git(repoDir, ["merge-base", version, shared], { env: NO_LAZY_FETCH }).catch(unread));
   if (!shared || !from) return false;
   const line = await git(repoDir, [
     "rev-list",
@@ -1122,7 +1132,7 @@ export async function contains(
   ancestor: string,
   strict = false,
 ): Promise<boolean> {
-  return git(repoDir, ["merge-base", "--is-ancestor", ancestor, head]).then(
+  return git(repoDir, ["merge-base", "--is-ancestor", ancestor, head], { env: NO_LAZY_FETCH }).then(
     () => true,
     (error: unknown) => {
       if (strict && (error as { code?: unknown }).code !== 1) throw error;
@@ -1160,10 +1170,7 @@ export async function fixBase(
 
 /** Whether this clone holds `version` as a commit. */
 export async function readable(repoDir: string, version: string): Promise<boolean> {
-  return git(repoDir, ["cat-file", "-e", `${version}^{commit}`]).then(
-    () => true,
-    () => false,
-  );
+  return (await resolveCommit(repoDir, version)) !== null;
 }
 
 /**
@@ -1468,7 +1475,10 @@ export async function missingCredit(input: {
     const all = await Promise.all(shas.map((sha) => readable(input.repoDir, sha)));
     // Readable alone does not establish that the fallback endpoint reached the target branch.
     if (squash || !all.every(Boolean)) await fetchDefault({ ...input, ref: BASE_REF });
-    if (squash) await git(input.repoDir, ["merge-base", "--is-ancestor", squash, BASE_REF]);
+    if (squash)
+      await git(input.repoDir, ["merge-base", "--is-ancestor", squash, BASE_REF], {
+        env: NO_LAZY_FETCH,
+      });
     // A merge commit has a second parent, and a rebase's last commit keeps its change's title,
     // even when the merged commits could not be read to match it.
     const read =
@@ -1520,12 +1530,9 @@ export async function pushBatch(input: {
   head: string;
   expected: string | null;
   remote?: string;
-  /** What the same push leaves at the project's ref of commits sent ahead (`SentAhead.beside`). */
-  beside?: { ref: string; commit: string };
   /** Bound on the push; a test shortens it. */
   timeoutMs?: number;
 }): Promise<void> {
-  const { beside } = input;
   await git(
     input.repoDir,
     [
@@ -1534,7 +1541,6 @@ export async function pushBatch(input: {
       `--force-with-lease=refs/heads/${input.branch}:${input.expected ?? ""}`,
       input.remote ?? "origin",
       `${input.head}:refs/heads/${input.branch}`,
-      ...(beside ? [`+${beside.commit}:${beside.ref}`] : []),
     ],
     { ...network(input.timeoutMs), belowUi: false },
   );
@@ -1725,14 +1731,10 @@ export async function landedCommits(input: {
   const tip = await fetchDefault({ ...input, ref: BASE_REF });
   try {
     const end = input.merged ?? tip;
-    if (input.merged) await git(input.repoDir, ["merge-base", "--is-ancestor", end, tip]);
+    if (input.merged)
+      await git(input.repoDir, ["merge-base", "--is-ancestor", end, tip], { env: NO_LAZY_FETCH });
     const kept = await Promise.all(
-      input.members.map((member) =>
-        git(input.repoDir, ["merge-base", "--is-ancestor", member.commit, end]).then(
-          () => true,
-          () => false,
-        ),
-      ),
+      input.members.map((member) => contains(input.repoDir, end, member.commit)),
     );
     if (kept.every(Boolean)) {
       for (const member of input.members) landed.set(member.taskId, member.commit);

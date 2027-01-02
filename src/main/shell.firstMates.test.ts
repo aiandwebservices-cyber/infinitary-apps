@@ -1,6 +1,7 @@
+import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONTRACT_CHANGES } from "@core/connection/contractChanges";
+import { CONTRACT_CHANGES, contractChange } from "@core/connection/contractChanges";
 import { claimLink } from "@core/devices/dial";
 import { FirstMates, PRIMARY } from "@core/devices/firstMates";
 import { createKeyIdentity } from "@core/devices/identity";
@@ -13,6 +14,7 @@ import { PRIVATE_NETWORK_LOOK_MS } from "@core/tailscale/privateNetwork";
 import type { CardDraft } from "@shared/cardDrafts";
 import type { Card } from "@shared/cards";
 import { deviceGrantSchema } from "@shared/devices";
+import { FILES_WAITING } from "@shared/filesWaiting";
 import { type FirstMatesView, OWN_FIRST_MATE } from "@shared/firstMates";
 import { HOME_UPDATE_STATUS } from "@shared/homeUpdate";
 import * as m from "@shared/i18n/messages.generated";
@@ -23,6 +25,7 @@ import {
   type ShellPreferences,
 } from "@shared/preferences";
 import type { StandbyViews } from "@shared/standby";
+import type { WebContents } from "electron";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { disposableCustody } from "../../tests/helpers/disposableCustody";
 import { ownCards } from "../../tests/helpers/firstMatesOwnWords";
@@ -42,6 +45,8 @@ import { viewTakeOverWords } from "./view/viewTakeOver";
  */
 
 stopEachTest();
+
+const WAITING = contractChange(FILES_WAITING);
 
 describe("several first mates on one computer", () => {
   /** A first mate here that was used, so a join keeps it instead of starting over as a view. */
@@ -393,6 +398,59 @@ describe("several first mates on one computer", () => {
     expect(background).not.toHaveBeenCalled();
     expect(new JoinedHome(dataDir).read()).toBeNull();
   });
+
+  // docs/card-authoring.md, "Files that wait elsewhere": what waits in this program's reply fields
+  // is said to the first mate the windows show, again at each welcome, and never to one from before
+  // the change.
+  it.each([true, false])(
+    "says what waits in its reply fields to the first mate it shows, at each welcome too (the change listed: %s)",
+    async (listed) => {
+      const pro = await otherMac(
+        listed ? {} : { changes: CONTRACT_CHANGES.names.filter((change) => change !== WAITING) },
+      );
+      const said = () => pro.windowSaid.filter(({ channel }) => channel === "inf:cards:waiting");
+      const last = () => JSON.stringify(said().at(-1)?.said);
+      const air = used();
+      await air.shell.start();
+      await air.shell.join(await pro.link("mac"));
+      await air.until(() => air.view().contact === "in-reach");
+      const proId = air.shell.firstMatesView().shown;
+      const own = () =>
+        air.own.dispatch.mock.calls.filter(([name]) => name === "inf:cards:waiting");
+      const window = new EventEmitter() as unknown as WebContents;
+      const page = { page: "page-1", cards: [{ card: "card-1", pictures: 1, files: 0 }] };
+      const held = JSON.stringify([page]);
+
+      air.shell.filesWaiting.say(window, page);
+      if (!listed) {
+        air.shell.windowFront(true);
+        await air.until(() => pro.lastSaid("inf:window:front") === true);
+        air.sockets.at(-1)?.terminate();
+        await air.until(() => air.sockets.length > 1 && air.view().contact === "in-reach");
+        expect(said()).toEqual([]);
+        return;
+      }
+      await air.until(() => last() === held);
+      expect(own()).toEqual([]);
+
+      // The link drops and comes back: the list is said again unasked.
+      const before = said().length;
+      air.sockets.at(-1)?.terminate();
+      await air.until(() => said().length > before);
+      expect(last()).toBe(held);
+
+      // Its windows show this computer's own first mate: that one hears the list, the other none.
+      await air.shell.show(OWN_FIRST_MATE);
+      await air.until(() => last() === "[]");
+      await air.until(() => JSON.stringify(own().at(-1)?.[1]) === JSON.stringify([[page]]));
+      await air.shell.show(proId);
+      await air.until(() => last() === held);
+
+      // The page loads again without them.
+      window.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+      await air.until(() => last() === "[]");
+    },
+  );
 
   // The plan's piece 2, "Hear every kept first mate's cards on a computer": "a background link to
   // each kept first mate not shown. Each says its window is not in front, and says truthfully

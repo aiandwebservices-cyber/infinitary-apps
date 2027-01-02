@@ -499,6 +499,28 @@ A reply being typed stays in view over the keyboard.
 What the top line and a footer that stays cover is said on the scroller itself (`coveredEdges`), and find, the reading keys, revision links and the reading place all measure from there.
 The desktop layout keeps its head and footer outside the scroller.
 
+Reading a card on steps the top bar,
+the bottom bar and a footer that stays aside,
+by the phone apps' one rule (`docs/ios.md`,
+"Reading a card nearly full screen";
+`src/renderer/src/phone/phoneChrome.ts`).
+40 px of unbroken scroll down hides them.
+24 px up, an upward flick of 600 px a second, the card's top, rest at its end, a tap on its top line, another card, focus on a control, a new window size and the page coming forward bring them back.
+Near the end the bottom bar and a footer that stays ride in with the scroll, and the top bar waits until the words rest.
+Nothing hides on a card that overflows its room by less than 120 px, during a live call on any device, while a choice can be taken back, or while a field is typed in;
+while the reach line shows, the top bar stays and only the rest goes.
+While the bars are away the card's top line shows the pager's count, and a task key or kind that does not fit whole beside it gives way.
+Hidden bars only move off the screen, so a screen reader still reaches them, and focus on one brings them back.
+A page up by key moves by the room the bars leave at rest, since it brings them back over the words.
+With less motion asked for, they fade where they stand.
+
+Nothing scrolls or resizes the card as the bars move (`src/renderer/src/phone/reading.ts`).
+Its scroller reaches under both bars from the start, with room of their height before its first word and after its last (`barRooms`),
+and only the drawn card's edges move (`phone.css`, "Reading").
+So the words keep their place, a coasting scroll runs on, and the last line stays where it came to rest.
+
+Beside a card the message box rests on one line, with no last message over it and no Add files; focus brings both back, and a draft stays.
+
 A finger turns the cards (`src/renderer/src/phone/swipes.ts`): past 35% of the card's width, or on a quick flick, the next or previous card comes, as the pager's arrows do.
 A card's body is a frame, which keeps its touches from the page, so a document a paired browser loads carries a small script that says a sideways drag to the window (`src/shared/browserSwipes.ts`).
 The policy admits it by its hash, and only the first channel it sends counts, so a body's own script gains no more than turning the card it is on.
@@ -531,6 +553,12 @@ so until that sign-in ends, Settings → Integrations asks for the address the b
 A message with many pictures or long files leaves the page in parts, packed by the function a computer uses (`packInvokeFrames`;
 `docs/connection.md`,
 "A request longer than a frame").
+
+A picture or file waiting in a card's field stays in the page.
+The page tells the first mate how many wait on its own connection (`src/web/pageWaiting.ts`),
+again at each welcome,
+and none as it closes or loads again (`docs/card-authoring.md`,
+"Files that wait elsewhere").
 
 ## Watched pages and calls
 

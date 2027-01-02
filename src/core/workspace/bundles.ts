@@ -3,8 +3,8 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { pipeline } from "node:stream/promises";
-import { git } from "./git";
-import { NO_LAZY_FETCH } from "./localFetch";
+import { resolveCommit } from "./changeReading";
+import { git, NO_LAZY_FETCH } from "./git";
 
 /** The settings by which git takes a project for a partial clone, in lower case as git lists them. */
 const PROMISOR_SETTING = /^(extensions\.partialclone|remote\..*\.(promisor|partialclonefilter))$/m;
@@ -166,12 +166,8 @@ async function bundleHeader(file: string): Promise<{ lines: string[]; end: numbe
   throw new Error("The bundle has no pack.");
 }
 
-export async function commitOf(repoDir: string, ref: string): Promise<string | null> {
-  try {
-    return (await git(repoDir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])) || null;
-  } catch {
-    return null;
-  }
+export function commitOf(repoDir: string, ref: string): Promise<string | null> {
+  return resolveCommit(repoDir, ref);
 }
 
 export function sha256Of(file: string): Promise<string> {

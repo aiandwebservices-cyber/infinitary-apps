@@ -160,8 +160,14 @@ Tus otros primeros oficiales se quedan, y un primer oficial guardado en la compu
 En un primer inicio en el que aún no se configuró nada, unirse reemplaza en cambio al primer oficial de la computadora que estás usando, y la pregunta antes de unirse dice cuál de las dos cosas hace.
 Una computadora que tiene su propio primer oficial, o ejecuta trabajo para uno, solo controla los primeros oficiales que añade, y su trabajo no se ejecuta allí.
 
+Para dar a otra computadora Mac o Linux su propio primer oficial, elige **En otra computadora** junto a **Configurar un nuevo primer oficial** en el mismo lugar y escribe la dirección de esa computadora tal como inicias sesión en ella con SSH.
+La computadora que estás usando lo configura y sigue aunque cierres Configuración o muestres otro primer oficial; salir de Infinitary lo detiene.
+El menú de la esquina superior izquierda muestra por dónde va y cuándo necesita tu respuesta.
+Cuando esté listo, pulsa **Mostrarlo e iniciar sesión** para conectarle una suscripción; hasta entonces, la ventana mantiene el primer oficial que muestra.
+Una cuenta que ya ejecuta trabajo para un primer oficial no puede tener uno propio: usa otra cuenta allí.
+
 La esquina superior izquierda de la ventana nombra al primer oficial que se muestra.
-Púlsala, o pulsa ⌘I (Ctrl+I en Linux y Windows), para abrir un menú: lista cada primer oficial y si responde desde aquí, para que puedas cambiar, y luego **Conectar con un primer oficial existente**, que abre **Unirse por su dirección**, y **Gestionar primeros oficiales**.
+Púlsala, o pulsa ⌘I (Ctrl+I en Linux y Windows), para abrir un menú: lista cada primer oficial y si responde desde aquí, para que puedas cambiar, y luego **Configurar un nuevo primer oficial**, **Conectar con un primer oficial existente**, que abre **Unirse por su dirección**, y **Gestionar primeros oficiales**.
 Donde unirse reemplazaría al primer oficial de la computadora que estás usando, esa esquina queda vacía.
 Cada primer oficial que conservas y no se muestra envía sus tarjetas aquí como notificaciones, cada una con su nombre; haz clic en una para mostrar ese primer oficial y su tarjeta.
 
@@ -284,6 +290,7 @@ Desactivarlo mientras hay ejecuciones en espera pregunta primero y dice cuántas
 Las ejecuciones que ya están en marcha siguen en marcha en ambos casos.
 Tras la actualización que lo añadió, una computadora cuya tripulación tenía ejecuciones en espera o en marcha lo mantuvo activado; las demás empiezan con él desactivado.
 Con él activado, tu tripulación también inicia una descarga de unos cuantos gigabytes de modo que ceda el paso: mientras usas esa computadora, o en la de tu primer oficial mientras estás en cualquier ventana o teléfono, todo lo demás en su conexión sigue rápido, y cuando no hay nadie la descarga va a toda velocidad. Las subidas y algunas herramientas, como la descarga de imágenes de Docker, no ceden el paso.
+Si aun así la descarga de una tarea ocupa toda la conexión de esa computadora durante un minuto entero mientras la usas, la línea **Uso** del registro de la tarea lo dice, con su velocidad, y su tripulante lo oye una vez, para que pueda iniciar la descarga de nuevo de modo que ceda el paso o esperar a que no haya nadie. Esto funciona también con el programador desactivado; en una computadora con Windows solo se puede nombrar una descarga que se inició para ceder el paso.
 
 Cuando otra computadora puede tomar ese trabajo ahora, no espera durante horas.
 Cuando una ejecución lleva 30 minutos esperando, la app pasa su tarea a una computadora que acepta trabajo, le quedan más de 30 minutos de su horario, no tiene ninguna ejecución pesada en espera y tiene espacio para ella, salvo que hayas elegido o mantenido la computadora de la tarea o que tus directrices digan otra cosa.
@@ -308,6 +315,8 @@ Una tarea iniciada puede pasar a otra computadora que hace trabajo.
 Abre su registro y presiona **Mover a una computadora**, y luego elige adónde va.
 Conserva su clave, su rama, sus archivos y su registro.
 La tarea se mueve cuando su tripulante termina lo que está haciendo; hasta entonces puedes presionar **Cancelar la mudanza**.
+En la animación de la tripulación, agrupada por computadora, su tripulante sigue trabajando en su lugar mientras la mudanza espera, y algunas de sus líneas se extienden hacia la otra computadora.
+Cuando su trabajo cruza, el tripulante se dibuja a medias en cada computadora hasta que llega, y su resumen dice adónde se muda.
 
 Cuando la computadora donde se ejecuta una tarea está apagada o fuera de alcance, **Mover a una computadora** sigue funcionando.
 La tarea continúa entonces desde la confirmación más reciente que la computadora donde vive tu primer oficial trajo de ella.
@@ -365,6 +374,7 @@ Si luego se pierde la computadora donde vive tu primer oficial, o queda fuera de
 
 Hace una copia completa, y luego cada cambio que guarda tu primer oficial.
 Bajo ese interruptor, su fila dice en qué punto está la copia, como **Copia al día** o **Copia poniéndose al día 3 cambios**, y mientras está fuera de alcance, **Copia de** una hora.
+Cuando no se pudo leer un archivo de tu primer oficial, dice **Copia incompleta** y nombra el archivo: la copia conserva la última versión que tenía, si la había, y tu primer oficial sigue intentándolo.
 Puedes guardar una copia en más de una computadora.
 
 La copia contiene las tareas, tarjetas, conversación, conocimiento y automatizaciones de tu primer oficial.
@@ -373,6 +383,7 @@ Por sí sola, la copia no contiene ninguno de tus proyectos, inicios de sesión 
 
 - Cuando toma el relevo, cada proyecto se vuelve a clonar desde donde se aloja.
   Un proyecto que solo se guardaba en la computadora perdida empieza vacío ahí.
+  Un proyecto que no se pudo clonar también empieza vacío ahí, y se obtiene cuando inicias una tarea en él una vez que responde el lugar donde se aloja.
 - **Listo para tomar el relevo**, bajo el interruptor, enumera lo que esa computadora todavía necesitaría, como un inicio de sesión propio en cada suscripción que usa tu primer oficial, y en el sitio donde se alojan tus proyectos.
   Un botón para cada uno, como **Iniciar sesión en GitHub allí**, empieza ese inicio de sesión desde esta ventana.
 - **Guardar los Secretos allí**, en la misma lista, guarda tus Secretos con la copia cuando confirmas en esa misma computadora.
@@ -402,6 +413,7 @@ Si hay una copia más reciente al alcance, la computadora que estás usando la t
 Tu primer oficial empieza entonces en la computadora que estás usando, que ahora ejecuta a tu primer oficial.
 Tus otras computadoras y tu teléfono la encuentran ahí por sí solos, sin un enlace nuevo.
 Una tarjeta ahí pide cada inicio de sesión que le falta, y vuelves a agregar tus Secretos a menos que los guardara.
+Si un archivo o un proyecto no llegó, la app lo nombra cuando termina el relevo.
 
 Tu teléfono también puede pedirle a una computadora que tome el relevo.
 Mientras la computadora donde vive tu primer oficial está fuera de alcance, toca la línea debajo de la barra superior del teléfono que lo dice, o abre Configuración en el teléfono y toca el nombre de esa computadora.

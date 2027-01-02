@@ -197,7 +197,7 @@ struct PhoneCrewSummary: View {
     }
 
     @ViewBuilder private func rows(_ facts: PhoneTaskFacts, now: Double) -> some View {
-        let project = PhoneWords.row([session.board?.projects.first { $0.id == task.projectId }?.name, task.whereWords]
+        let project = PhoneWords.row([session.board?.projects.first { $0.id == task.projectId }?.name, task.whereWords, task.moveWords(home: session.mac.name)]
             .compactMap { $0 }.filter { !$0.isEmpty }).joined()
         let plan = facts.status.mark == "done" || facts.status.mark == "dropped" ? nil : facts.plan.flatMap { $0.items.isEmpty ? nil : $0 }
         VStack(alignment: .leading, spacing: Self.rowGap) {
